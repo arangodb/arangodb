@@ -25,7 +25,6 @@
 #include "Aql/AqlFunctionsInternalCache.h"
 #include "Aql/Expression.h"
 #include "Aql/InputAqlItemRow.h"
-#include "Containers/FlatHashMap.h"
 #include "Containers/FlatHashSet.h"
 #include "Containers/NodeHashMap.h"
 #include "VectorIndex/Definition.h"
@@ -44,13 +43,8 @@
 #include <velocypack/SliceContainer.h>
 
 #include <cstdint>
-#include <span>
 #include <string>
 #include <vector>
-
-namespace faiss {
-struct IndexIVFRaBitQFastScan;
-}
 
 namespace arangodb {
 
@@ -345,51 +339,6 @@ struct RocksDBInvertedListsIterator final : RocksDBInvertedListsIteratorBase {
       std::conditional_t<Strategy::hasStoredValues,
                          RocksDBVectorIndexEntryValue, std::vector<uint8_t>>>
       _currentEntry;
-};
-
-// Prototype packed layout: one value per list under listNumber |
-// kPackedListBit, holding [count][count docIds][FastScan code blocks].
-inline constexpr std::uint64_t kPackedListBit = std::uint64_t{1} << 62;
-
-std::string makePackedListValue(std::span<std::uint64_t const> docIds,
-                                std::span<std::uint8_t const> blockCodes);
-
-// Packs `count` IndexIVFRaBitQ codes into the block layout of `index`.
-std::vector<std::uint8_t> packFastScanCodes(
-    faiss::IndexIVFRaBitQFastScan const& index,
-    std::span<std::uint8_t const> codes, std::size_t count);
-
-// Read-only inverted lists over the packed list values fetched for one query.
-struct PackedInvertedLists final : faiss::InvertedLists {
-  PackedInvertedLists(std::size_t nlist,
-                      std::span<faiss::idx_t const> listNumbers,
-                      std::vector<rocksdb::PinnableSlice> values);
-
-  std::size_t list_size(std::size_t listNumber) const override;
-  std::uint8_t const* get_codes(std::size_t listNumber) const override;
-  faiss::idx_t const* get_ids(std::size_t listNumber) const override;
-
-  size_t add_entries(std::size_t listNumber, std::size_t nEntry,
-                     faiss::idx_t const* ids,
-                     std::uint8_t const* code) override;
-  void update_entries(std::size_t listNumber, std::size_t offset,
-                      std::size_t nEntry, faiss::idx_t const* ids,
-                      std::uint8_t const* code) override;
-  void resize(std::size_t listNumber, std::size_t newSize) override;
-
-  std::size_t nonEmptyLists() const noexcept { return _lists.size(); }
-  std::size_t totalEntries() const noexcept { return _totalEntries; }
-
- private:
-  struct List {
-    std::size_t count;
-    faiss::idx_t const* ids;
-    std::uint8_t const* codes;
-  };
-
-  std::vector<rocksdb::PinnableSlice> _values;
-  containers::FlatHashMap<std::size_t, List> _lists;
-  std::size_t _totalEntries{0};
 };
 
 using RocksDBFaissIteratorContext =

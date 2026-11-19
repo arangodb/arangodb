@@ -60,6 +60,7 @@
 #include "RocksDBEngine/RocksDBKeyBounds.h"
 #include "RocksDBEngine/RocksDBValue.h"
 #include "RocksDBEngine/RocksDBVectorIndexList.h"
+#include "RocksDBEngine/RocksDBVectorIndexPackedLists.h"
 #include "Transaction/Helpers.h"
 #include "Utils/CollectionGuard.h"
 #include "Utils/DatabaseGuard.h"
@@ -733,6 +734,11 @@ Result ingestVectors(RocksDBVectorIndex& index, rocksdb::DB* rootDB,
       errorExceptionHandler([&] {
         counters.writeConsumeBlocked.fetch_add(blocked,
                                                std::memory_order_relaxed);
+        if (fastScanIndex != nullptr) {
+          collectPackedLists(*item, codeSize);
+          return;
+        }
+
         batch.Clear();
 
         RocksDBKey key;
@@ -756,9 +762,6 @@ Result ingestVectors(RocksDBVectorIndex& index, rocksdb::DB* rootDB,
         status = rootDB->Write(wo, &batch);
         if (not status.ok()) {
           THROW_ARANGO_EXCEPTION(rocksutils::convertStatus(status));
-        }
-        if (fastScanIndex != nullptr) {
-          collectPackedLists(*item, codeSize);
         }
       });
     }
