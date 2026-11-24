@@ -174,6 +174,7 @@ target_link_libraries(arango_basic_utils
          snappy
          lz4_static
          arango_activities_global
+         arango_datetime
 )
 
 # Enterprise
@@ -466,3 +467,4 @@ add_subdirectory(Inspection)
 add_subdirectory(BuildId)
 add_subdirectory(Activities)
 add_subdirectory(Icu)
+add_subdirectory(DateTime)
