@@ -366,6 +366,7 @@ target_link_libraries(arangodbtests
   arango_icu
   arango_tests_activities
   arango_tests_basics
+  arango_tests_datetime
   arango_tests_forest
   arango_tests_replication2
   arango_tests_replication2_pure
