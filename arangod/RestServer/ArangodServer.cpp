@@ -84,7 +84,7 @@ void assertNoTLSWithFips(
       LOG_TOPIC("dfe35", FATAL, Logger::STARTUP)
           << "--server.fips-enable was provided. "
           << "Please remove TLS/SSL endpoints.";
-                FATAL_ERROR_EXIT();
+      FATAL_ERROR_EXIT();
     }
     // No endpoints have ssl enabled, remove the tls options.
     sslServerOptions.cafile.reset();
