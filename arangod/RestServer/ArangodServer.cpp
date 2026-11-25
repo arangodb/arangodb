@@ -76,7 +76,6 @@ void assertNoTLSWithFips(
     [[maybe_unused]] FipsFeatureOptions const& fipsOptions,
     [[maybe_unused]] EndpointFeatureOptions const& endpointOptions,
     [[maybe_unused]] SslServerOptions& sslServerOptions) {
-#ifdef USE_ENTERPRISE
   if (fipsOptions.enableFips) {
     bool const hasSslEndpoint =
         std::ranges::any_of(endpointOptions.endpoints, Endpoint::hasSslPrefix);
@@ -90,12 +89,12 @@ void assertNoTLSWithFips(
     sslServerOptions.cafile.reset();
     sslServerOptions.keyfile.reset();
   }
-#endif  // USE_ENTERPRISE
 }
 
 void assertNoEncryptionAtRestWithFips(
-    FipsFeatureOptions const& fipsOptions,
-    RocksDBEngineOptions const& rocksDBEngineOptions) {
+    [[maybe_unused]] FipsFeatureOptions const& fipsOptions,
+    [[maybe_unused]] RocksDBEngineOptions const& rocksDBEngineOptions) {
+#ifdef USE_ENTERPRISE
   if (fipsOptions.enableFips) {
     auto const& eeOptions = rocksDBEngineOptions.eeOptions;
     // Whatever combination we have here, the moment this true it means that
@@ -114,6 +113,7 @@ void assertNoEncryptionAtRestWithFips(
       FATAL_ERROR_EXIT();
     }
   }
+#endif  // USE_ENTERPRISE
 }
 
 }  // namespace
