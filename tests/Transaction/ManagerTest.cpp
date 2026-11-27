@@ -1201,8 +1201,8 @@ class TransactionManagerFollowerTrxOnShardTest : public TransactionManagerTest {
 
   /// @brief begins a write transaction on `collection`
   void begin(TransactionId tid, std::string_view collection) {
-    auto json = arangodb::velocypack::Parser::fromJson(absl::StrCat(
-        "{ \"collections\":{\"write\": [\"", collection, "\"]}}"));
+    auto json = arangodb::velocypack::Parser::fromJson(
+        absl::StrCat("{ \"collections\":{\"write\": [\"", collection, "\"]}}"));
     ASSERT_TRUE(mgr->ensureManagedTrx(vocbase, tid, json->slice(),
                                       transaction::OperationOriginTestCase{},
                                       tid.isFollowerTransactionId())

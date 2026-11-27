@@ -1577,14 +1577,15 @@ futures::Future<bool> Manager::abortFollowerTrxOnShard(DataSourceId cid) {
       }
       // the recorded collections are accessible without the transaction's
       // lock, so transactions in use are found too
-      bool onShard = std::ranges::find(mtrx.collections, cid) !=
-                     mtrx.collections.end();
+      bool onShard =
+          std::ranges::find(mtrx.collections, cid) != mtrx.collections.end();
       if (!onShard) {
         // collections may have been added at runtime
         TRI_ASSERT(mtrx.state != nullptr);
         TRY_READ_LOCKER(tryGuard, mtrx.rwlock);  // needs lock to access state
-        onShard = tryGuard.isLocked() &&
-                  mtrx.state->collection(cid, AccessMode::Type::NONE) != nullptr;
+        onShard =
+            tryGuard.isLocked() &&
+            mtrx.state->collection(cid, AccessMode::Type::NONE) != nullptr;
       }
       if (onShard) {
         selected.emplace_back(tid);
