@@ -1,8 +1,8 @@
 4.0.0-devel (2026-XX-XX)
 ------------------------
-
-*
-
+* COR-1321: Fixed the AQL query results cache storing results of queries that call
+  non-cacheable functions with constant arguments, e.g. `RETURN DATE_NOW()`,
+  which returned stale values.
 
 4.0.0-beta.1 (2026-11-28)
 -------------------------
