@@ -1,5 +1,5 @@
-4.0.0-devel (XXXX-XX-XX)
-------------------------
+4.0.0-beta.1 (2026-11-28)
+-------------------------
 
 * COR-1287: Documents with a missing or malformed vector attribute are now
   rejected while a vector index is ingesting, instead of being accepted and
