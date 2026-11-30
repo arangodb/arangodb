@@ -52,7 +52,6 @@ class RegexMatcher {
 
  private:
   explicit RegexMatcher(std::unique_ptr<icu_64_64::RegexMatcher> m);
-  Result check(UErrorCode status);
 
   std::unique_ptr<icu_64_64::RegexMatcher> _matcher;
   icu_64_64::UnicodeString _input;
