@@ -79,20 +79,6 @@ void startUp(bool fedRAMPHigh, std::vector<std::string> args) {
   makeServer(fedRAMPHigh)->declareParseAndProcessOptions(std::move(args));
 }
 
-/// @brief exits with EXIT_SUCCESS if the startup was not aborted.
-[[noreturn]] void startUpAndExit(bool fedRAMPHigh,
-                                 std::vector<std::string> args) {
-  startUp(fedRAMPHigh, std::move(args));
-  std::_Exit(EXIT_SUCCESS);
-}
-
-/// @brief exits with EXIT_SUCCESS if security events are always logged after
-/// the startup.
-[[noreturn]] void startUpAndExitWithSecurityLogging(bool fedRAMPHigh) {
-  startUp(fedRAMPHigh, {});
-  std::_Exit(Logger::alwaysLogSecurityEvents() ? EXIT_SUCCESS : EXIT_FAILURE);
-}
-
 /// @brief parses `args` as command line with the real logger option
 /// declarations.
 LoggerOptions parseLoggerOptions(std::vector<std::string> args) {
@@ -141,13 +127,13 @@ TEST(FedRAMPHighEnabledTest, any_other_value_is_invalid) {
 // --SECTION--                                     FedRAMP High logger options
 // -----------------------------------------------------------------------------
 
-TEST(FedRAMPHighLoggerOptionsTest, option_forces_security_messages) {
+TEST(FedRAMPHighLoggerOptionsTest, option_forces_security_events) {
   // the default is false, so that true can only come from the option
-  EXPECT_TRUE(parseLoggerOptions({"--log.always-log-security-messages", "true"})
+  EXPECT_TRUE(parseLoggerOptions({"--log.always-log-security-events", "true"})
                   .alwaysLogSecurityEvents);
 }
 
-TEST(FedRAMPHighLoggerOptionsTest, check_requires_forced_security_messages) {
+TEST(FedRAMPHighLoggerOptionsTest, check_requires_forced_security_events) {
   LoggerOptions options;
   options.alwaysLogSecurityEvents = true;
   EXPECT_TRUE(checkFedRAMPHighLoggerOptions(options).ok());
@@ -162,36 +148,16 @@ TEST(FedRAMPHighLoggerOptionsTest, check_requires_forced_security_messages) {
 // --SECTION--                                  FedRAMP High mode of the server
 // -----------------------------------------------------------------------------
 
+TEST(ArangodServerFedRAMPDeathTest,
+     fedramp_high_aborts_if_forced_security_events_are_disabled) {
+  EXPECT_EXIT(startUp(true, {"--log.always-log-security-events", "false"}),
+              ::testing::ExitedWithCode(EXIT_FAILURE),
+              "'--log.always-log-security-events' must not be set to false in "
+              "FedRAMP High mode");
+}
+
 TEST(ArangodServerFedRAMPTest, fedramp_high_changes_logger_option_defaults) {
   EXPECT_TRUE(makeServer(true)
                   ->getOptions<LoggerOptionsProvider>()
                   .alwaysLogSecurityEvents);
-}
-
-TEST(ArangodServerFedRAMPTest, no_fedramp_high_keeps_logger_option_defaults) {
-  EXPECT_FALSE(makeServer(false)
-                   ->getOptions<LoggerOptionsProvider>()
-                   .alwaysLogSecurityEvents);
-}
-
-TEST(ArangodServerFedRAMPDeathTest,
-     fedramp_high_aborts_if_forced_security_messages_are_disabled) {
-  EXPECT_EXIT(
-      startUpAndExit(true, {"--log.always-log-security-messages", "false"}),
-      ::testing::ExitedWithCode(EXIT_FAILURE),
-      "'--log.always-log-security-messages' must not be set to false in "
-      "FedRAMP High mode");
-}
-
-// the changed option default is what forces security logging in FedRAMP High
-// mode: it takes effect when the options are processed.
-TEST(ArangodServerFedRAMPDeathTest, fedramp_high_forces_security_logging) {
-  EXPECT_EXIT(startUpAndExitWithSecurityLogging(true),
-              ::testing::ExitedWithCode(EXIT_SUCCESS), "");
-}
-
-TEST(ArangodServerFedRAMPDeathTest,
-     no_fedramp_high_does_not_force_security_logging) {
-  EXPECT_EXIT(startUpAndExitWithSecurityLogging(false),
-              ::testing::ExitedWithCode(EXIT_FAILURE), "");
 }

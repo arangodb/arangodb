@@ -25,6 +25,7 @@
 #include <array>
 #include <bit>
 #include <string>
+#include "Assertions/Assert.h"
 
 namespace arangodb {
 
@@ -57,7 +58,13 @@ static_assert(kAllSecurityBits == (1u << kClassifiers.size()) - 1,
 
 void appendSecurityClassifier(std::string& out, LogSecurity security,
                               std::string_view separator) {
-  auto bits = static_cast<std::uint16_t>(static_cast<std::uint16_t>(security));
+  // a security event must belong to at least one known category. an empty
+  // mask (e.g. `LogSecurity{}`) or one with only unknown bits would produce an
+  // empty classifier label. use std::nullopt instead to mark a message as "not
+  // a security event".
+  auto bits = static_cast<std::uint16_t>(security);
+  TRI_ASSERT(isValidSecurity(security))
+      << "invalid security category mask " << bits;
   bool first = true;
   while (bits != 0) {
     if (!first) {

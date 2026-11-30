@@ -1,8 +1,13 @@
 4.0.0-devel (2026-XX-XX)
 ------------------------
 
-*
+* When a full node is lost we must not leave behind stale transactions.
 
+* Add infrastructure for the logging of security events.
+
+* Add a global FEDRAMP_HIGH switch via env variable to enforce security
+  logging and other settings for FedRAMP high mode.
+  
 
 4.0.0-beta.1 (2026-11-28)
 -------------------------
