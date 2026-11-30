@@ -1425,7 +1425,7 @@ AqlValue functions::Split(ExpressionContext* expressionContext, AstNode const&,
       registerWarning(expressionContext, AFN, TRI_ERROR_QUERY_INVALID_REGEX);
       return AqlValue(AqlValueHintNull());
     }
-    const uint16_t uCount = splitRes.get();
+    int32_t const uCount = splitRes.get();
     uint16_t copyThisTime = uCount;
 
     if (copyThisTime > nrResults) {

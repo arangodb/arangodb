@@ -21,10 +21,10 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "IResearch/Wildcard/Filter.h"
-#include "Basics/Utf8Helper.h"
 #include "IResearch/ExpressionFilter.h"
 #include "IResearch/IResearchFilterFactoryCommon.h"
 #include "IResearch/IResearchFilterFactory.h"
+#include "Icu/RegexMatcher.h"
 #include "Basics/Exceptions.h"
 #include "Basics/voc-errors.h"
 
@@ -35,26 +35,17 @@ namespace arangodb::iresearch::wildcard {
 
 class Iterator : public irs::doc_iterator {
  public:
-  Iterator(icu_64_64::RegexMatcher* matcher, ICancellationToken const* token,
-           doc_iterator::ptr&& approx, doc_iterator::ptr&& columnIt)
-      : _approx{std::move(approx)}, _columnIt{std::move(columnIt)} {
+  Iterator(icu_utils::RegexMatcher const& matcher,
+           ICancellationToken const* token, doc_iterator::ptr&& approx,
+           doc_iterator::ptr&& columnIt)
+      : _matcher{matcher.clone()},
+        _approx{std::move(approx)},
+        _columnIt{std::move(columnIt)} {
     TRI_ASSERT(_approx);
     TRI_ASSERT(_columnIt);
     _doc = irs::get<irs::document>(*_approx);
     _stored = irs::get<irs::payload>(*_columnIt);
-    TRI_ASSERT(matcher);
-    // We need to create our own matcher to avoid data race on matcher
-    auto status = U_ZERO_ERROR;
-    matcher = matcher->pattern().matcher(status);
-    if (!matcher) {
-      THROW_ARANGO_EXCEPTION_MESSAGE(TRI_ERROR_INTERNAL_AQL,
-                                     "Cannot create matcher for this pattern");
-    }
-    if (token != nullptr) {
-      basics::abortMatchWhenKilled(*matcher, token);
-    }
-    TRI_ASSERT(status == U_ZERO_ERROR);
-    _matcher = matcher;
+    _matcher->abortWhenKilled(token);
   }
 
   irs::attribute* get_mutable(irs::type_info::type_id type) final {
@@ -81,8 +72,6 @@ class Iterator : public irs::doc_iterator {
     return value();
   }
 
-  ~Iterator() override { delete _matcher; }
-
  private:
   bool Check(irs::doc_id_t doc) const {
     // TODO(MBkkt) we can reduce count of matches if we will account
@@ -97,17 +86,10 @@ class Iterator : public irs::doc_iterator {
       auto size = irs::vread<uint32_t>(terms_begin);
       ++terms_begin;  // skip begin marker
 
-      auto term = icu_64_64::UnicodeString::fromUTF8(
-          icu_64_64::StringPiece{reinterpret_cast<char const*>(terms_begin),
-                                 static_cast<int32_t>(size)});
-
-      _matcher->reset(term);
-      auto status = U_ZERO_ERROR;
-      if (_matcher->matches(status)) {
+      auto res = _matcher->matches(
+          std::string_view{reinterpret_cast<char const*>(terms_begin), size});
+      if (res.ok() && res.get()) {
         return true;
-      }
-      if (status == U_REGEX_STOPPED_BY_CALLER) {
-        THROW_ARANGO_EXCEPTION(TRI_ERROR_QUERY_KILLED);
       }
       terms_begin += size + 1;  // skip data and end marker
     }
@@ -116,7 +98,7 @@ class Iterator : public irs::doc_iterator {
   }
 
   // TODO(MBkkt) we want to use re2 instead of icu, because it works with utf-8
-  icu_64_64::RegexMatcher* _matcher;
+  std::unique_ptr<icu_utils::RegexMatcher> _matcher;
   doc_iterator::ptr _approx;
   doc_iterator::ptr _columnIt;
   irs::document const* _doc{};
@@ -125,7 +107,7 @@ class Iterator : public irs::doc_iterator {
 
 class Query : public irs::filter::prepared {
  public:
-  Query(icu_64_64::RegexMatcher* matcher, std::string_view field,
+  Query(icu_utils::RegexMatcher* matcher, std::string_view field,
         prepared::ptr&& approx)
       : _matcher{matcher}, _field{field}, _approx{std::move(approx)} {
     TRI_ASSERT(_approx);
@@ -159,7 +141,7 @@ class Query : public irs::filter::prepared {
     }
     auto columnIt = column->iterator(irs::ColumnHint::kNormal);
     return irs::memory::make_managed<Iterator>(
-        _matcher, token, std::move(approx), std::move(columnIt));
+        *_matcher, token, std::move(approx), std::move(columnIt));
   }
 
   void visit(const irs::SubReader&, irs::PreparedStateVisitor&,
@@ -170,7 +152,7 @@ class Query : public irs::filter::prepared {
   irs::score_t boost() const noexcept final { return irs::kNoBoost; }
 
  private:
-  icu_64_64::RegexMatcher* _matcher{};
+  icu_utils::RegexMatcher* _matcher{};
   std::string _field;
   prepared::ptr _approx;
 };

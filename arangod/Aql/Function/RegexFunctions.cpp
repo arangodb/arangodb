@@ -28,7 +28,6 @@
 #include "Aql/Functions.h"
 #include "Basics/Exceptions.h"
 #include "Basics/ThreadLocalLeaser.h"
-#include "Basics/Utf8Helper.h"
 #include "Icu/RegexMatcher.h"
 #include "Transaction/Helpers.h"
 #include "Transaction/Methods.h"
@@ -38,10 +37,6 @@
 #include <velocypack/Slice.h>
 
 #include <absl/strings/str_cat.h>
-
-#include <unicode/schriter.h>
-#include <unicode/stsearch.h>
-#include <unicode/uchar.h>
 #include <unicode/unistr.h>
 
 #include <string_view>
