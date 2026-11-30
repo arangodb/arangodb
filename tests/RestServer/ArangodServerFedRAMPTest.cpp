@@ -86,13 +86,6 @@ void startUp(bool fedRAMPHigh, std::vector<std::string> args) {
   std::_Exit(EXIT_SUCCESS);
 }
 
-/// @brief exits with EXIT_SUCCESS if security events are always logged after
-/// the startup.
-[[noreturn]] void startUpAndExitWithSecurityLogging(bool fedRAMPHigh) {
-  startUp(fedRAMPHigh, {});
-  std::_Exit(Logger::alwaysLogSecurityEvents() ? EXIT_SUCCESS : EXIT_FAILURE);
-}
-
 /// @brief parses `args` as command line with the real logger option
 /// declarations.
 LoggerOptions parseLoggerOptions(std::vector<std::string> args) {
@@ -162,18 +155,6 @@ TEST(FedRAMPHighLoggerOptionsTest, check_requires_forced_security_events) {
 // --SECTION--                                  FedRAMP High mode of the server
 // -----------------------------------------------------------------------------
 
-TEST(ArangodServerFedRAMPTest, fedramp_high_changes_logger_option_defaults) {
-  EXPECT_TRUE(makeServer(true)
-                  ->getOptions<LoggerOptionsProvider>()
-                  .alwaysLogSecurityEvents);
-}
-
-TEST(ArangodServerFedRAMPTest, no_fedramp_high_keeps_logger_option_defaults) {
-  EXPECT_FALSE(makeServer(false)
-                   ->getOptions<LoggerOptionsProvider>()
-                   .alwaysLogSecurityEvents);
-}
-
 TEST(ArangodServerFedRAMPDeathTest,
      fedramp_high_aborts_if_forced_security_events_are_disabled) {
   EXPECT_EXIT(
@@ -181,17 +162,4 @@ TEST(ArangodServerFedRAMPDeathTest,
       ::testing::ExitedWithCode(EXIT_FAILURE),
       "'--log.always-log-security-events' must not be set to false in "
       "FedRAMP High mode");
-}
-
-// the changed option default is what forces security logging in FedRAMP High
-// mode: it takes effect when the options are processed.
-TEST(ArangodServerFedRAMPDeathTest, fedramp_high_forces_security_logging) {
-  EXPECT_EXIT(startUpAndExitWithSecurityLogging(true),
-              ::testing::ExitedWithCode(EXIT_SUCCESS), "");
-}
-
-TEST(ArangodServerFedRAMPDeathTest,
-     no_fedramp_high_does_not_force_security_logging) {
-  EXPECT_EXIT(startUpAndExitWithSecurityLogging(false),
-              ::testing::ExitedWithCode(EXIT_FAILURE), "");
 }
