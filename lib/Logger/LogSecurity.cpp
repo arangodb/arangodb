@@ -24,7 +24,6 @@
 
 #include <array>
 #include <bit>
-#include <ostream>
 #include <string>
 
 namespace arangodb {
@@ -54,35 +53,20 @@ static_assert(static_cast<std::uint16_t>(LogSecurity::SystemErrors) ==
 static_assert(kAllSecurityBits == (1u << kClassifiers.size()) - 1,
               "kAllSecurityBits must cover exactly the LogSecurity categories");
 
-// calls `append(part)` for each classifier of `security` and for each
-// separator between them, in order of ascending bit position. unknown bits
-// are ignored.
-template<typename F>
-void forEachClassifierPart(LogSecurity security, F&& append) {
-  auto bits = static_cast<std::uint16_t>(static_cast<std::uint16_t>(security) &
-                                         kAllSecurityBits);
+}  // namespace
+
+void appendSecurityClassifier(std::string& out, LogSecurity security,
+                              std::string_view separator) {
+  auto bits = static_cast<std::uint16_t>(static_cast<std::uint16_t>(security));
   bool first = true;
   while (bits != 0) {
     if (!first) {
-      append(kSecurityClassifierSeparator);
+      out.append(separator);
     }
     first = false;
-    append(kClassifiers[std::countr_zero(bits)]);
+    out.append(kClassifiers[std::countr_zero(bits)]);
     bits &= bits - 1;  // clear lowest set bit
   }
-}
-
-}  // namespace
-
-void appendSecurityClassifier(std::string& out, LogSecurity security) {
-  forEachClassifierPart(security,
-                        [&out](std::string_view part) { out.append(part); });
-}
-
-std::ostream& operator<<(std::ostream& out, LogSecurity security) {
-  forEachClassifierPart(security,
-                        [&out](std::string_view part) { out << part; });
-  return out;
 }
 
 }  // namespace arangodb

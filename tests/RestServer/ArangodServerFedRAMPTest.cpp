@@ -23,7 +23,6 @@
 #include "gtest/gtest.h"
 
 #include "Mocks/Death_Test.h"
-#include "Mocks/LogLevels.h"
 
 #include "Logger/Logger.h"
 #include "Logger/LoggerOptions.h"
@@ -35,7 +34,6 @@
 
 #include <cstdlib>
 #include <memory>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -43,34 +41,6 @@
 using namespace arangodb;
 
 namespace {
-
-/// @brief sets (or unsets) the FEDRAMP_HIGH environment variable for the
-/// lifetime of the object, and restores the previous state afterwards.
-class ScopedFedRAMPHighEnv {
- public:
-  explicit ScopedFedRAMPHighEnv(std::optional<std::string> const& value) {
-    if (char const* old = std::getenv(kFedRAMPHighEnvVar); old != nullptr) {
-      _old = old;
-    }
-    set(value);
-  }
-  ~ScopedFedRAMPHighEnv() { set(_old); }
-
- private:
-  static void set(std::optional<std::string> const& value) {
-    if (value.has_value()) {
-      ::setenv(kFedRAMPHighEnvVar, value->c_str(), 1);
-    } else {
-      ::unsetenv(kFedRAMPHighEnvVar);
-    }
-  }
-
-  std::optional<std::string> _old;
-};
-
-// the ArangodServer constructor sets the global "always log security events"
-// flag in FedRAMP High mode
-using tests::ScopedAlwaysLogSecurityEvents;
 
 /// @brief exposes the startup steps of ArangodServer that run before any
 /// features are created, so that tests can drive them like server::run() does.
@@ -92,46 +62,41 @@ class TestArangodServer final : public ArangodServer {
   }
 };
 
-std::unique_ptr<TestArangodServer> makeServer() {
+std::unique_ptr<TestArangodServer> makeServer(bool fedRAMPHigh) {
   return std::make_unique<TestArangodServer>(
       std::make_shared<options::ProgramOptions>("arangod", "", "", ""), "",
-      "arangod", nullptr, nullptr, nullptr);
+      "arangod", nullptr, nullptr, nullptr, fedRAMPHigh);
 }
 
-bool detectFedRAMPHigh(std::optional<std::string> const& value) {
-  ScopedFedRAMPHighEnv env(value);
-  return makeServer()->isFedRAMPHigh();
-}
-
-/// @brief puts the logger into the state it has during the early server
-/// startup, i.e. inactive. some logger settings can only be changed then, and
-/// an inactive logger writes to stderr, which is what death tests can match
-/// (the active test logger writes to stdout). to be called in the child process
-/// of a death test only.
-void deactivateLogger() { Logger::shutdown(); }
-
-/// @brief runs the option handling of the server startup and exits with
-/// EXIT_SUCCESS if the startup was not aborted. processing the options has
-/// global side effects (e.g. log levels, server role), so this must only be
-/// called in the child process of a death test.
-[[noreturn]] void startUpAndExit(std::optional<std::string> const& envValue,
-                                 std::vector<std::string> args) {
+/// @brief runs the option handling of the server startup. processing the
+/// options has global side effects (e.g. log levels, server role), so this
+/// must only be called in the child process of a death test.
+void startUp(bool fedRAMPHigh, std::vector<std::string> args) {
   disableCoredump();
-  deactivateLogger();
-  ScopedFedRAMPHighEnv env(envValue);
-  makeServer()->declareParseAndProcessOptions(std::move(args));
+  // as in the early server startup, the logger is inactive. it then writes to
+  // stderr, which is what death tests can match.
+  Logger::shutdown();
+  makeServer(fedRAMPHigh)->declareParseAndProcessOptions(std::move(args));
+}
+
+/// @brief exits with EXIT_SUCCESS if the startup was not aborted.
+[[noreturn]] void startUpAndExit(bool fedRAMPHigh,
+                                 std::vector<std::string> args) {
+  startUp(fedRAMPHigh, std::move(args));
   std::_Exit(EXIT_SUCCESS);
 }
 
+/// @brief exits with EXIT_SUCCESS if security events are always logged after
+/// the startup.
+[[noreturn]] void startUpAndExitWithSecurityLogging(bool fedRAMPHigh) {
+  startUp(fedRAMPHigh, {});
+  std::_Exit(Logger::alwaysLogSecurityEvents() ? EXIT_SUCCESS : EXIT_FAILURE);
+}
+
 /// @brief parses `args` as command line with the real logger option
-/// declarations. if `fedRAMPHigh` is set, the FedRAMP High defaults are applied
-/// before the options are declared, as ArangodServer does.
-LoggerOptions parseLoggerOptions(bool fedRAMPHigh,
-                                 std::vector<std::string> args) {
+/// declarations.
+LoggerOptions parseLoggerOptions(std::vector<std::string> args) {
   LoggerOptionsProvider provider;
-  if (fedRAMPHigh) {
-    applyFedRAMPHighLoggerDefaults(provider.mutableOptions());
-  }
   auto programOptions =
       std::make_shared<options::ProgramOptions>("arangod", "", "", "");
   provider.declareOptions(programOptions);
@@ -148,24 +113,26 @@ LoggerOptions parseLoggerOptions(bool fedRAMPHigh,
 
 }  // namespace
 
-TEST(FedRAMPHighSettingTest, unset_variable_means_off) {
-  EXPECT_EQ(parseFedRAMPHighSetting(std::nullopt), FedRAMPHighSetting::kOff);
+TEST(FedRAMPHighEnabledTest, off_means_disabled) {
+  auto result = isFedRAMPHighEnabled("off");
+  ASSERT_TRUE(result.ok());
+  EXPECT_FALSE(result.get());
 }
 
-TEST(FedRAMPHighSettingTest, off_means_off) {
-  EXPECT_EQ(parseFedRAMPHighSetting("off"), FedRAMPHighSetting::kOff);
-}
-
-TEST(FedRAMPHighSettingTest, on_means_on) {
-  EXPECT_EQ(parseFedRAMPHighSetting("on"), FedRAMPHighSetting::kOn);
+TEST(FedRAMPHighEnabledTest, on_means_enabled) {
+  auto result = isFedRAMPHighEnabled("on");
+  ASSERT_TRUE(result.ok());
+  EXPECT_TRUE(result.get());
 }
 
 // a mistyped value must never silently select a mode, so everything except
 // the exact spellings "on" and "off" is invalid.
-TEST(FedRAMPHighSettingTest, any_other_value_is_invalid) {
+TEST(FedRAMPHighEnabledTest, any_other_value_is_invalid) {
   for (std::string_view value :
        {"", "1", "0", "true", "false", "ON", "Off", " on", "on ", "onn"}) {
-    EXPECT_EQ(parseFedRAMPHighSetting(value), FedRAMPHighSetting::kInvalid)
+    auto result = isFedRAMPHighEnabled(value);
+    EXPECT_TRUE(result.fail()) << "value: '" << value << "'";
+    EXPECT_EQ(result.errorNumber(), TRI_ERROR_BAD_PARAMETER)
         << "value: '" << value << "'";
   }
 }
@@ -174,117 +141,57 @@ TEST(FedRAMPHighSettingTest, any_other_value_is_invalid) {
 // --SECTION--                                     FedRAMP High logger options
 // -----------------------------------------------------------------------------
 
-TEST(FedRAMPHighLoggerOptionsTest,
-     security_messages_are_not_forced_by_default) {
-  EXPECT_FALSE(
-      parseLoggerOptions(/*fedRAMPHigh*/ false, {}).alwaysLogSecurityMessages);
+TEST(FedRAMPHighLoggerOptionsTest, option_forces_security_messages) {
+  // the default is false, so that true can only come from the option
+  EXPECT_TRUE(parseLoggerOptions({"--log.always-log-security-messages", "true"})
+                  .alwaysLogSecurityEvents);
 }
 
-TEST(FedRAMPHighLoggerOptionsTest, security_messages_are_forced_by_default) {
-  auto options = parseLoggerOptions(/*fedRAMPHigh*/ true, {});
-  EXPECT_TRUE(options.alwaysLogSecurityMessages);
+TEST(FedRAMPHighLoggerOptionsTest, check_requires_forced_security_messages) {
+  LoggerOptions options;
+  options.alwaysLogSecurityEvents = true;
   EXPECT_TRUE(checkFedRAMPHighLoggerOptions(options).ok());
-}
 
-TEST(FedRAMPHighLoggerOptionsTest, explicitly_forcing_security_messages_is_ok) {
-  auto options = parseLoggerOptions(
-      /*fedRAMPHigh*/ true, {"--log.always-log-security-messages", "true"});
-  EXPECT_TRUE(options.alwaysLogSecurityMessages);
-  EXPECT_TRUE(checkFedRAMPHighLoggerOptions(options).ok());
-}
-
-TEST(FedRAMPHighLoggerOptionsTest, disabling_forced_security_messages_fails) {
-  auto options = parseLoggerOptions(
-      /*fedRAMPHigh*/ true, {"--log.always-log-security-messages", "false"});
+  options.alwaysLogSecurityEvents = false;
   auto result = checkFedRAMPHighLoggerOptions(options);
-  ASSERT_TRUE(result.fail());
-  EXPECT_NE(result.errorMessage().find("--log.always-log-security-messages"),
-            std::string::npos)
-      << result.errorMessage();
+  EXPECT_TRUE(result.fail());
+  EXPECT_EQ(result.errorNumber(), TRI_ERROR_BAD_PARAMETER);
 }
 
 // -----------------------------------------------------------------------------
 // --SECTION--                                  FedRAMP High mode of the server
 // -----------------------------------------------------------------------------
 
-TEST(ArangodServerFedRAMPTest, fedramp_high_is_off_if_variable_is_unset) {
-  EXPECT_FALSE(detectFedRAMPHigh(std::nullopt));
-}
-
-TEST(ArangodServerFedRAMPTest, fedramp_high_is_on_if_variable_is_on) {
-  ScopedAlwaysLogSecurityEvents guard;
-  EXPECT_TRUE(detectFedRAMPHigh("on"));
-}
-
-TEST(ArangodServerFedRAMPTest, fedramp_high_is_detected_per_server_instance) {
-  ScopedAlwaysLogSecurityEvents guard;
-  EXPECT_TRUE(detectFedRAMPHigh("on"));
-  EXPECT_FALSE(detectFedRAMPHigh(std::nullopt));
-}
-
-// which values are invalid is covered by FedRAMPHighSettingTest. here we only
-// check that the server refuses to start on an invalid value.
-TEST(ArangodServerFedRAMPDeathTest, invalid_value_aborts_startup) {
-  EXPECT_EXIT(
-      {
-        disableCoredump();
-        deactivateLogger();
-        detectFedRAMPHigh("ON");
-      },
-      ::testing::ExitedWithCode(EXIT_FAILURE),
-      "invalid value 'ON' for environment variable 'FEDRAMP_HIGH'");
-}
-
 TEST(ArangodServerFedRAMPTest, fedramp_high_changes_logger_option_defaults) {
-  ScopedAlwaysLogSecurityEvents guard;
-  ScopedFedRAMPHighEnv env("on");
-  EXPECT_TRUE(makeServer()
+  EXPECT_TRUE(makeServer(true)
                   ->getOptions<LoggerOptionsProvider>()
-                  .alwaysLogSecurityMessages);
+                  .alwaysLogSecurityEvents);
 }
 
 TEST(ArangodServerFedRAMPTest, no_fedramp_high_keeps_logger_option_defaults) {
-  ScopedFedRAMPHighEnv env(std::nullopt);
-  EXPECT_FALSE(makeServer()
+  EXPECT_FALSE(makeServer(false)
                    ->getOptions<LoggerOptionsProvider>()
-                   .alwaysLogSecurityMessages);
-}
-
-// the INFO message proves that the FedRAMP High checks were run.
-TEST(ArangodServerFedRAMPDeathTest, fedramp_high_starts_with_default_options) {
-  EXPECT_EXIT(startUpAndExit("on", {}), ::testing::ExitedWithCode(EXIT_SUCCESS),
-              "FedRAMP High mode is enabled");
+                   .alwaysLogSecurityEvents);
 }
 
 TEST(ArangodServerFedRAMPDeathTest,
      fedramp_high_aborts_if_forced_security_messages_are_disabled) {
   EXPECT_EXIT(
-      startUpAndExit("on", {"--log.always-log-security-messages", "false"}),
+      startUpAndExit(true, {"--log.always-log-security-messages", "false"}),
       ::testing::ExitedWithCode(EXIT_FAILURE),
       "'--log.always-log-security-messages' must not be set to false in "
       "FedRAMP High mode");
 }
 
-TEST(ArangodServerFedRAMPDeathTest,
-     no_fedramp_high_allows_disabling_forced_security_messages) {
-  EXPECT_EXIT(startUpAndExit(std::nullopt,
-                             {"--log.always-log-security-messages", "false"}),
+// the changed option default is what forces security logging in FedRAMP High
+// mode: it takes effect when the options are processed.
+TEST(ArangodServerFedRAMPDeathTest, fedramp_high_forces_security_logging) {
+  EXPECT_EXIT(startUpAndExitWithSecurityLogging(true),
               ::testing::ExitedWithCode(EXIT_SUCCESS), "");
 }
 
-// in FedRAMP High mode, security events are logged right from the
-// construction of the server, i.e. before options are processed.
-TEST(ArangodServerFedRAMPTest, fedramp_high_forces_security_logging_early) {
-  ScopedAlwaysLogSecurityEvents guard;
-  Logger::setAlwaysLogSecurityEvents(false);
-  EXPECT_TRUE(detectFedRAMPHigh("on"));
-  EXPECT_TRUE(Logger::alwaysLogSecurityEvents());
-}
-
-TEST(ArangodServerFedRAMPTest,
+TEST(ArangodServerFedRAMPDeathTest,
      no_fedramp_high_does_not_force_security_logging) {
-  ScopedAlwaysLogSecurityEvents guard;
-  Logger::setAlwaysLogSecurityEvents(false);
-  EXPECT_FALSE(detectFedRAMPHigh(std::nullopt));
-  EXPECT_FALSE(Logger::alwaysLogSecurityEvents());
+  EXPECT_EXIT(startUpAndExitWithSecurityLogging(false),
+              ::testing::ExitedWithCode(EXIT_FAILURE), "");
 }

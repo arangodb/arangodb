@@ -27,7 +27,6 @@
 #include <type_traits>
 
 #include "Basics/application-exit.h"
-#include "Basics/files.h"
 #include "Logger/LogMacros.h"
 #include "Logger/Logger.h"
 #include "RestServer/FedRAMPHigh.h"
@@ -92,48 +91,21 @@ void assertNoTLSWithFips(
 
 }  // namespace
 
-namespace {
-/// @brief detects FedRAMP High mode from the environment, and aborts the
-/// startup if the environment variable has an invalid value.
-bool detectFedRAMPHigh() {
-  std::string value;
-  std::optional<std::string_view> envValue;
-  if (TRI_GETENV(kFedRAMPHighEnvVar, value)) {
-    envValue = value;
-  }
-  switch (parseFedRAMPHighSetting(envValue)) {
-    case FedRAMPHighSetting::kOff:
-      return false;
-    case FedRAMPHighSetting::kOn:
-      return true;
-    case FedRAMPHighSetting::kInvalid:
-      break;
-  }
-  LOG_TOPIC("a3f1c", FATAL, Logger::STARTUP)
-      << "invalid value '" << value << "' for environment variable '"
-      << kFedRAMPHighEnvVar << "'. allowed values are 'on' and 'off'";
-  FATAL_ERROR_EXIT();
-}
-}  // namespace
-
 ArangodServer::ArangodServer(
     std::shared_ptr<options::ProgramOptions> options, char const* binaryPath,
     std::string binaryName, int* ret,
     std::shared_ptr<crash_handler::DumpManager> dumpManager,
-    std::shared_ptr<crash_handler::DataSourceRegistry> dataSourceRegistry)
+    std::shared_ptr<crash_handler::DataSourceRegistry> dataSourceRegistry,
+    bool fedRAMPHigh)
     : OptionProvidingServer<ArangodOptionProviders>(options, binaryPath,
                                                     std::move(binaryName), ret),
-      _fedRAMPHigh(detectFedRAMPHigh()),
+      _fedRAMPHigh(fedRAMPHigh),
       _dumpManager(dumpManager),
       _dataSourceRegistry(dataSourceRegistry) {
   if (_fedRAMPHigh) {
     // options are declared after construction, so this is the place to change
     // their defaults. they are checked in processFedRAMPHighOptions().
     applyFedRAMPHighLoggerDefaults(mutableOptions<LoggerOptionsProvider>());
-    // in FedRAMP High mode, security events must always be logged. turn this
-    // on right away, so that it already applies to security events logged
-    // during startup, before the options are processed.
-    Logger::setAlwaysLogSecurityEvents(true);
   }
 }
 
@@ -142,7 +114,8 @@ void ArangodServer::processFedRAMPHighOptions() {
     return;
   }
 
-  LOG_TOPIC("7eed3", INFO, Logger::STARTUP)
+  LOG_SECURITY("7eed3", INFO, Logger::STARTUP,
+               LogSecurity::ConfigurationChanges)
       << "FedRAMP High mode is enabled (environment variable '"
       << kFedRAMPHighEnvVar << "' is set to 'on')";
 
