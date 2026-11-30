@@ -1,7 +1,8 @@
 4.0.0-devel (2026-XX-XX)
 ------------------------
 
-*
+* COR-1299: Follow-up to the initial version, to fix a wrong order and
+  fixed corresponding test runs.
 
 
 4.0.0-beta.1 (2026-11-28)
