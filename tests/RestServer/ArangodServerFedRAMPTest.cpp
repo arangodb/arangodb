@@ -80,10 +80,8 @@ void startUp(bool fedRAMPHigh, std::vector<std::string> args) {
 }
 
 /// @brief exits with EXIT_SUCCESS if the startup was not aborted.
-[[noreturn]] void startUpAndExit(bool fedRAMPHigh,
-                                 std::vector<std::string> args) {
+void startUpAndExit(bool fedRAMPHigh, std::vector<std::string> args) {
   startUp(fedRAMPHigh, std::move(args));
-  std::_Exit(EXIT_SUCCESS);
 }
 
 /// @brief parses `args` as command line with the real logger option
