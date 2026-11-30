@@ -1475,6 +1475,48 @@ class instanceManager {
     return count < 500;
   }
 
+  // Runs the test's DDL, then blocks until every coordinator has loaded the
+  // Plan it produced, so follow-up work starts from a converged cluster view.
+  // Plan/Version is read from an agent, i.e. the agency's truth, so a
+  // coordinator whose ClusterInfo missed a Plan update gets caught here.
+  // The server side wait has no timeout of its own; we bound it client side
+  // with one deadline shared by all coordinators.
+  // Single server SUTs have no Plan to converge on: callback only, no wait.
+  withPlanSync(callback, timeout = 5) {
+    const result = callback();
+    if (!this.options.cluster) {
+      return result;
+    }
+    const deadline = time() + timeout;
+    const planVersion = this.agencyMgr.getAt('Plan/Version');
+    const lagging = this.arangods
+      .filter(arangod => arangod.isRole(instanceRole.coordinator))
+      .filter(coordinator => !coordinator.toThisInstance(() => {
+        const remaining = deadline - time();
+        if (remaining <= 0) {
+          return false;
+        }
+        const oldTimeout = arango.timeout();
+        try {
+          arango.timeout(remaining);
+          const res = arango.GET_RAW(
+            `/_api/cluster/cluster-info/wait_for_plan_version/${planVersion}`);
+          return res.code === 200;
+        } finally {
+          arango.timeout(oldTimeout);
+        }
+      }))
+      .map(coordinator => coordinator.name);
+    if (lagging.length > 0) {
+      // the callback's DDL may well have succeeded; keep its status for the caller
+      let err = new Error(`withPlanSync: ${lagging} did not reach Plan/Version ` +
+                          `${planVersion} within ${timeout}s`);
+      err.result = result;
+      throw err;
+    }
+    return result;
+  }
+
   stopServer(urlIDOrShortName) {
     if (urlIDOrShortName === undefined) {
       return;
