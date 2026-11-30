@@ -1,6 +1,9 @@
 3.12.15 (XXXX-XX-XX)
 --------------------
 
+* COR-1112: Count the single row of a COLLECT AGGREGATE without group keys
+  when that row is skipped. `fullCount` was 0 for `LIMIT 1, 1` and `LIMIT 0, 0`.
+
 * BTS-2542: Fix `/_admin/cluster/shardDistribution` reporting the shards of
   SmartGraph edge collections as never in sync, because their `Current` entries
   were looked up under the virtual collection instead of its shadow collections.
