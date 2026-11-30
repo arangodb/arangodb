@@ -1,8 +1,8 @@
 4.0.0-devel (2026-XX-XX)
 ------------------------
 
-*
-
+* The API `POST /_api/cursor/json` is now only available in
+  maintainer-mode builds.
 
 4.0.0-beta.1 (2026-11-28)
 -------------------------
