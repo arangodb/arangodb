@@ -163,3 +163,9 @@ TEST(ArangodServerFedRAMPDeathTest,
       "'--log.always-log-security-events' must not be set to false in "
       "FedRAMP High mode");
 }
+
+TEST(ArangodServerFedRAMPTest, fedramp_high_changes_logger_option_defaults) {
+  EXPECT_TRUE(makeServer(true)
+                  ->getOptions<LoggerOptionsProvider>()
+                  .alwaysLogSecurityEvents);
+}
