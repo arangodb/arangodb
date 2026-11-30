@@ -113,15 +113,13 @@ ResultT<std::string> RegexMatcher::group(int32_t i) {
   return utf8;
 }
 
-ResultT<std::string> RegexMatcher::replace(std::string_view value,
-                                           std::string_view replacement,
-                                           bool all) {
+ResultT<std::string> RegexMatcher::replaceAll(std::string_view value,
+                                              std::string_view replacement) {
   _input = toUnicode(value);
   _matcher->reset(_input);
   UErrorCode status = U_ZERO_ERROR;
   icu_64_64::UnicodeString r = toUnicode(replacement);
-  icu_64_64::UnicodeString result =
-      all ? _matcher->replaceAll(r, status) : _matcher->replaceFirst(r, status);
+  icu_64_64::UnicodeString result = _matcher->replaceAll(r, status);
   if (auto res = check(status); res.fail()) {
     return res;
   }

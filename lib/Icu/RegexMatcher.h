@@ -47,9 +47,8 @@ class RegexMatcher {
   [[nodiscard]] ResultT<int32_t> split(icu_64_64::UnicodeString const& value,
                                        icu_64_64::UnicodeString* out,
                                        int32_t capacity);
-  [[nodiscard]] ResultT<std::string> replace(std::string_view value,
-                                             std::string_view replacement,
-                                             bool all);
+  [[nodiscard]] ResultT<std::string> replaceAll(std::string_view value,
+                                                std::string_view replacement);
 
  private:
   explicit RegexMatcher(std::unique_ptr<icu_64_64::RegexMatcher> m);
