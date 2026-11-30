@@ -29,11 +29,11 @@
 #include "Aql/Function.h"
 #include "Aql/Functions.h"
 #include "Basics/Exceptions.h"
-#include "Basics/IcuRegexMatcher.h"
 #include "Basics/Result.h"
 #include "Basics/ThreadLocalLeaser.h"
 #include "Basics/fpconv.h"
 #include "Basics/tri-strings.h"
+#include "Icu/RegexMatcher.h"
 #include "Transaction/Helpers.h"
 #include "Transaction/Methods.h"
 #include "VocBase/vocbase.h"
@@ -1308,7 +1308,7 @@ AqlValue functions::Like(ExpressionContext* expressionContext, AstNode const&,
   appendAsString(vopts, adapter, regex);
 
   // the matcher is owned by the context!
-  icu_64_64::RegexMatcher* matcher =
+  icu_utils::RegexMatcher* matcher =
       expressionContext->buildLikeMatcher(*buffer, caseInsensitive);
 
   if (matcher == nullptr) {
@@ -1316,7 +1316,7 @@ AqlValue functions::Like(ExpressionContext* expressionContext, AstNode const&,
     registerWarning(expressionContext, AFN, TRI_ERROR_QUERY_INVALID_REGEX);
     return AqlValue(AqlValueHintNull());
   }
-  basics::abortMatchWhenKilled(*matcher, expressionContext);
+  matcher->abortWhenKilled(expressionContext);
 
   // extract value
   buffer->clear();
@@ -1324,18 +1324,16 @@ AqlValue functions::Like(ExpressionContext* expressionContext, AstNode const&,
       aql::functions::extractFunctionParameterValue(parameters, 0);
   appendAsString(vopts, adapter, value);
 
-  bool error = false;
-  bool const result = basics::Utf8Helper::DefaultUtf8Helper.matches(
-      matcher, buffer->data(), buffer->length(), false, error);
+  auto res = matcher->matches(*buffer);
 
-  if (error) {
+  if (res.fail()) {
     functions::throwIfKilled(expressionContext);
     // compiling regular expression failed
     registerWarning(expressionContext, AFN, TRI_ERROR_QUERY_INVALID_REGEX);
     return AqlValue(AqlValueHintNull());
   }
 
-  return AqlValue(AqlValueHintBool(result));
+  return AqlValue(AqlValueHintBool(res.get()));
 }
 
 /// @brief function SPLIT
@@ -1397,7 +1395,7 @@ AqlValue functions::Split(ExpressionContext* expressionContext, AstNode const&,
                                         static_cast<int32_t>(buffer->length()));
   bool isEmptyExpression = false;
 
-  basics::IcuRegexMatcher* matcher = expressionContext->buildIcuSplitMatcher(
+  icu_utils::RegexMatcher* matcher = expressionContext->buildSplitMatcher(
       aqlSeparatorExpression, &trx->vpackOptions(), isEmptyExpression);
   if (matcher == nullptr) {
     // compiling regular expression failed

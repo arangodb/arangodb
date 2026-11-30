@@ -159,23 +159,6 @@ class Utf8Helper {
                 size_t minimalWordLength, size_t maximalWordLength,
                 bool lowerCase);
 
-  //////////////////////////////////////////////////////////////////////////////
-  /// @brief builds a regex matcher for the specified pattern
-  //////////////////////////////////////////////////////////////////////////////
-
-  std::unique_ptr<icu_64_64::RegexMatcher> buildMatcher(std::string const&);
-
-  //////////////////////////////////////////////////////////////////////////////
-  /// @brief whether or not value matches a regex
-  //////////////////////////////////////////////////////////////////////////////
-
-  bool matches(icu_64_64::RegexMatcher*, char const* pattern,
-               size_t patternLength, bool partial, bool& error);
-
-  std::string replace(icu_64_64::RegexMatcher*, char const* pattern,
-                      size_t patternLength, char const* replacement,
-                      size_t replacementLength, bool partial, bool& error);
-
   // append an UTF8 to a string. This will append 1 to 4 bytes.
   static void appendUtf8Character(std::string& result, uint32_t ch) {
     if (ch <= 0x7f) {
