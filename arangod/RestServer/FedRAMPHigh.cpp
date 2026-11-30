@@ -24,14 +24,29 @@
 
 #include "Logger/LoggerOptions.h"
 
+#include <string>
+
 namespace arangodb {
 
+ResultT<bool> isFedRAMPHighEnabled(std::string_view value) {
+  if (value == "on") {
+    return true;
+  }
+  if (value == "off") {
+    return false;
+  }
+  return Result{TRI_ERROR_BAD_PARAMETER,
+                "invalid value '" + std::string{value} +
+                    "' for environment variable '" + kFedRAMPHighEnvVar +
+                    "'. allowed values are 'on' and 'off'"};
+}
+
 void applyFedRAMPHighLoggerDefaults(LoggerOptions& options) noexcept {
-  options.alwaysLogSecurityMessages = true;
+  options.alwaysLogSecurityEvents = true;
 }
 
 Result checkFedRAMPHighLoggerOptions(LoggerOptions const& options) {
-  if (!options.alwaysLogSecurityMessages) {
+  if (!options.alwaysLogSecurityEvents) {
     return {TRI_ERROR_BAD_PARAMETER,
             "'--log.always-log-security-messages' must not be set to false "
             "in FedRAMP High mode"};
