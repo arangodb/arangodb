@@ -2503,7 +2503,7 @@ jobs:
               exit 0
             fi
             if [ "<< pipeline.parameters.build-tarballs >>" = "false" ] || \
-               [ "<< pipeline.parameters.build-ubuntu-images >>" = "false" ]; then
+               [ "<< pipeline.parameters.build-alpine-images >>" = "false" ]; then
               echo "Not a full nightly (packages and images), download hub not updated"
               exit 0
             fi
