@@ -50,6 +50,9 @@
 * COR-1276: Fix a cluster crash for vector search queries that filter on or return only
   the vector attribute of a vector index without `storedValues`.
 
+* COR-1112: Count the single row of a COLLECT AGGREGATE without group keys
+  when that row is skipped. `fullCount` was 0 for `LIMIT 1, 1` and `LIMIT 0, 0`.
+
 * COR-1088: Removing MD5 as password hash for Users, SHA256 is default for many years now.
   SHA1 and SHA224 will lead to a warning and will be deleted in some future release.
 
