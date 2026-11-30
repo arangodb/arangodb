@@ -353,7 +353,7 @@ AqlValue functions::RegexReplace(ExpressionContext* expressionContext,
   std::string_view const replacementView(buffer->data() + split,
                                          buffer->length() - split);
 
-  auto res = matcher->replace(valueView, replacementView, /*all*/ true);
+  auto res = matcher->replaceAll(valueView, replacementView);
   functions::throwIfKilled(expressionContext);
 
   if (res.fail()) {
