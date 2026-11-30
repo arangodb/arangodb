@@ -68,7 +68,7 @@
 /// is true. `security` is a `std::optional<::arangodb::LogSecurity>`, which
 /// marks the log message as a security event of a specific category (or
 /// `std::nullopt` if it is not a security event). if
-/// Logger::alwaysLogSecurityEvents() is set (FedRAMP High mode), security
+/// Logger::alwaysLogSecurityEvents() is set, security
 /// events are logged regardless of the configured log levels.
 /// note: `security` may be evaluated more than once, so it must not have
 /// side effects.

@@ -20,14 +20,11 @@
 ///
 ////////////////////////////////////////////////////////////////////////////////
 
-#include <cstdint>
 #include <iomanip>
 #include <iostream>
-#include <string>
 
 #include "LoggerStream.h"
 
-#include "Basics/debugging.h"
 #include "Logger/Logger.h"
 
 namespace arangodb {
