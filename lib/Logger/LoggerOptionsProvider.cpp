@@ -469,7 +469,7 @@ full, log entries are written synchronously until the queue has space again.)");
       arangodb::options::makeDefaultFlags(arangodb::options::Flags::Uncommon));
 
   opts->addOption(
-          "--log.always-log-security-messages",
+          "--log.always-log-security-events",
           "Always log security events, regardless of the configured log "
           "levels.",
           new BooleanParameter(&options.alwaysLogSecurityEvents),

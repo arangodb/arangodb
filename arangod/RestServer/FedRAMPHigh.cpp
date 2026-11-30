@@ -48,7 +48,7 @@ void applyFedRAMPHighLoggerDefaults(LoggerOptions& options) noexcept {
 Result checkFedRAMPHighLoggerOptions(LoggerOptions const& options) {
   if (!options.alwaysLogSecurityEvents) {
     return {TRI_ERROR_BAD_PARAMETER,
-            "'--log.always-log-security-messages' must not be set to false "
+            "'--log.always-log-security-events' must not be set to false "
             "in FedRAMP High mode"};
   }
   return {};
