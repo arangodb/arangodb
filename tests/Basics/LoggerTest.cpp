@@ -592,7 +592,7 @@ TEST(LogAppenderSyslogTest, forced_messages_have_at_least_info_priority) {
 #endif
 
 // processing the logger options is what makes the option
-// `--log.always-log-security-messages` take effect.
+// `--log.always-log-security-events` take effect.
 TEST(LoggerOptionsProviderTest, processing_applies_always_log_security_flag) {
   tests::ScopedAlwaysLogSecurityEvents guard;
   for (bool value : {true, false}) {

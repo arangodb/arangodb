@@ -132,7 +132,7 @@ int arangodb::syslogPriorityFor(LogLevel level, bool isForcedOutput) noexcept {
       return LOG_INFO;
     case LogLevel::TRACE:
       // syslog daemons commonly discard LOG_DEBUG, which must not happen to
-      // forced security messages
+      // forced security events
       return isForcedOutput ? LOG_INFO : LOG_DEBUG;
   }
   return LOG_ERR;

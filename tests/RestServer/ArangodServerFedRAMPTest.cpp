@@ -141,13 +141,13 @@ TEST(FedRAMPHighEnabledTest, any_other_value_is_invalid) {
 // --SECTION--                                     FedRAMP High logger options
 // -----------------------------------------------------------------------------
 
-TEST(FedRAMPHighLoggerOptionsTest, option_forces_security_messages) {
+TEST(FedRAMPHighLoggerOptionsTest, option_forces_security_events) {
   // the default is false, so that true can only come from the option
-  EXPECT_TRUE(parseLoggerOptions({"--log.always-log-security-messages", "true"})
+  EXPECT_TRUE(parseLoggerOptions({"--log.always-log-security-events", "true"})
                   .alwaysLogSecurityEvents);
 }
 
-TEST(FedRAMPHighLoggerOptionsTest, check_requires_forced_security_messages) {
+TEST(FedRAMPHighLoggerOptionsTest, check_requires_forced_security_events) {
   LoggerOptions options;
   options.alwaysLogSecurityEvents = true;
   EXPECT_TRUE(checkFedRAMPHighLoggerOptions(options).ok());
@@ -175,11 +175,11 @@ TEST(ArangodServerFedRAMPTest, no_fedramp_high_keeps_logger_option_defaults) {
 }
 
 TEST(ArangodServerFedRAMPDeathTest,
-     fedramp_high_aborts_if_forced_security_messages_are_disabled) {
+     fedramp_high_aborts_if_forced_security_events_are_disabled) {
   EXPECT_EXIT(
-      startUpAndExit(true, {"--log.always-log-security-messages", "false"}),
+      startUpAndExit(true, {"--log.always-log-security-events", "false"}),
       ::testing::ExitedWithCode(EXIT_FAILURE),
-      "'--log.always-log-security-messages' must not be set to false in "
+      "'--log.always-log-security-events' must not be set to false in "
       "FedRAMP High mode");
 }
 
