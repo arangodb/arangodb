@@ -533,6 +533,43 @@ function VectorIndexTestCreationWithVectors() {
             }
         },
 
+        testUpdateAddsVectorFieldToDocumentWithoutItInSparseIndex: function() {
+            let gen = randomNumberGeneratorFloat(seed);
+            const newVector = () => Array.from({length: dimension}, () => gen());
+
+            let docs = [];
+            for (let i = 0; i < 30; ++i) {
+                docs.push({_key: `vec_${i}`, vector: newVector()});
+            }
+            docs.push({_key: "noVector", value: 1});
+            collection.insert(docs);
+
+            collection.ensureIndex({
+                name: "vector_l2",
+                type: "vector",
+                fields: ["vector"],
+                inBackground: false,
+                sparse: true,
+                params: {
+                    metric: "l2",
+                    dimension: dimension,
+                    nLists: 1,
+                    trainingIterations: 10,
+                },
+            });
+            assertTrue(waitForVectorIndexState(collection, "vector_l2",
+                VectorIndexTrainingState.kReady));
+
+            const vector = newVector();
+            collection.update("noVector", {vector});
+
+            const result = db._query(
+                "FOR d IN " + collection.name() +
+                " SORT APPROX_NEAR_L2(d.vector, @qp, {nProbe: 1}) " +
+                "LIMIT 5 RETURN d._key", {qp: vector}).toArray();
+            assertTrue(result.includes("noVector"), JSON.stringify(result));
+        },
+
         testCreatingSameVectorIndexWithAndWithoutStoredValues: function() {
             try {
                 collection.ensureIndex({

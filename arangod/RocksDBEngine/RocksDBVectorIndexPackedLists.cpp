@@ -49,31 +49,109 @@ std::string makePackedListValue(std::span<std::uint64_t const> docIds,
   return value;
 }
 
+namespace {
+
 // Same conversion as faiss' IndexIVFRaBitQFastScan(IndexIVFRaBitQ const&).
+void toFastScanCode(faiss::IndexIVFRaBitQFastScan const& index,
+                    std::uint8_t const* code, std::uint8_t* flatCode) {
+  auto const codeSize = index.code_size;
+  auto const dimension = static_cast<std::size_t>(index.d);
+  auto const bitPatternSize = (dimension + 7) / 8;
+  std::fill_n(flatCode, codeSize, 0);
+  for (std::size_t j = 0; j < dimension; ++j) {
+    if ((code[j / 8] >> (j % 8)) & 1) {
+      faiss::rabitq_utils::set_bit_fastscan(flatCode, j);
+    }
+  }
+  std::memcpy(flatCode + bitPatternSize, code + bitPatternSize,
+              codeSize - bitPatternSize);
+}
+
+std::size_t blocksSize(faiss::CodePacker const& packer, std::size_t count) {
+  return (count + packer.nvec - 1) / packer.nvec * packer.block_size;
+}
+
+struct PackedListView {
+  std::uint64_t count;
+  std::uint64_t const* docIds;
+  std::uint8_t const* blocks;
+};
+
+PackedListView parsePackedListValue(std::string_view value) {
+  if (value.size() < sizeof(std::uint64_t)) {
+    return {.count = 0, .docIds = nullptr, .blocks = nullptr};
+  }
+  std::uint64_t count;
+  std::memcpy(&count, value.data(), sizeof(count));
+  auto const* docIds = value.data() + sizeof(count);
+  return {.count = count,
+          .docIds = reinterpret_cast<std::uint64_t const*>(docIds),
+          .blocks = reinterpret_cast<std::uint8_t const*>(
+              docIds + count * sizeof(std::uint64_t))};
+}
+
+}  // namespace
+
 std::vector<std::uint8_t> packFastScanCodes(
     faiss::IndexIVFRaBitQFastScan const& index,
     std::span<std::uint8_t const> codes, std::size_t count) {
   auto const codeSize = index.code_size;
   TRI_ASSERT(codes.size() == count * codeSize);
-  auto const dimension = static_cast<std::size_t>(index.d);
-  auto const bitPatternSize = (dimension + 7) / 8;
   std::unique_ptr<faiss::CodePacker> packer(index.get_CodePacker());
-  auto const numBlocks = (count + packer->nvec - 1) / packer->nvec;
-  std::vector<std::uint8_t> blocks(numBlocks * packer->block_size, 0);
+  std::vector<std::uint8_t> blocks(blocksSize(*packer, count), 0);
   std::vector<std::uint8_t> flatCode(codeSize);
   for (std::size_t i = 0; i < count; ++i) {
-    auto const* code = codes.data() + i * codeSize;
-    std::ranges::fill(flatCode, 0);
-    for (std::size_t j = 0; j < dimension; ++j) {
-      if ((code[j / 8] >> (j % 8)) & 1) {
-        faiss::rabitq_utils::set_bit_fastscan(flatCode.data(), j);
-      }
-    }
-    std::memcpy(flatCode.data() + bitPatternSize, code + bitPatternSize,
-                codeSize - bitPatternSize);
+    toFastScanCode(index, codes.data() + i * codeSize, flatCode.data());
     packer->pack_1(flatCode.data(), i, blocks.data());
   }
   return blocks;
+}
+
+std::string appendToPackedListValue(faiss::IndexIVFRaBitQFastScan const& index,
+                                    std::string_view value, std::uint64_t docId,
+                                    std::span<std::uint8_t const> code) {
+  TRI_ASSERT(code.size() == index.code_size);
+  std::unique_ptr<faiss::CodePacker> packer(index.get_CodePacker());
+  auto const list = parsePackedListValue(value);
+
+  std::vector<std::uint64_t> docIds(list.docIds, list.docIds + list.count);
+  docIds.push_back(docId);
+  std::vector<std::uint8_t> blocks(blocksSize(*packer, docIds.size()), 0);
+  std::copy_n(list.blocks, blocksSize(*packer, list.count), blocks.data());
+
+  std::vector<std::uint8_t> flatCode(index.code_size);
+  toFastScanCode(index, code.data(), flatCode.data());
+  packer->pack_1(flatCode.data(), list.count, blocks.data());
+  return makePackedListValue(docIds, blocks);
+}
+
+std::optional<std::string> removeFromPackedListValue(
+    faiss::IndexIVFRaBitQFastScan const& index, std::string_view value,
+    std::uint64_t docId) {
+  std::unique_ptr<faiss::CodePacker> packer(index.get_CodePacker());
+  auto const list = parsePackedListValue(value);
+  std::vector<std::uint64_t> docIds(list.docIds, list.docIds + list.count);
+  auto const it = std::ranges::find(docIds, docId);
+  if (it == docIds.end()) {
+    return std::nullopt;
+  }
+
+  // Move the last entry into the freed slot
+  auto const slot = static_cast<std::size_t>(it - docIds.begin());
+  auto const last = docIds.size() - 1;
+  std::vector<std::uint8_t> blocks(
+      list.blocks, list.blocks + blocksSize(*packer, list.count));
+  std::vector<std::uint8_t> flatCode(index.code_size);
+  if (slot != last) {
+    packer->unpack_1(blocks.data(), last, flatCode.data());
+    packer->pack_1(flatCode.data(), slot, blocks.data());
+    docIds[slot] = docIds[last];
+  }
+  std::ranges::fill(flatCode, 0);
+  packer->pack_1(flatCode.data(), last, blocks.data());
+  docIds.pop_back();
+  blocks.resize(blocksSize(*packer, docIds.size()));
+  return makePackedListValue(docIds, blocks);
 }
 
 /// PackedInvertedLists

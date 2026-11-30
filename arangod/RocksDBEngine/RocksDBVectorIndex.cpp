@@ -941,6 +941,13 @@ Result RocksDBVectorIndex::insert(transaction::Methods& trx,
   for (auto const listId : assignments.listIds) {
     // Codes of residual encoders depend on the list
     _faissIndex->encode_vectors(1, input.data(), &listId, codes.data());
+    if (_fastScanIndex != nullptr) {
+      if (auto res = appendToPackedList(*methods, listId, documentId, codes);
+          res.fail()) {
+        return res;
+      }
+      continue;
+    }
     rocksdbKey.constructVectorIndexValue(objectId(), listId, documentId);
     auto const value =
         makeVectorIndexValue(codes, storedValues, _formatVersion);
@@ -952,6 +959,43 @@ Result RocksDBVectorIndex::insert(transaction::Methods& trx,
   }
 
   return {};
+}
+
+Result RocksDBVectorIndex::appendToPackedList(
+    RocksDBMethods& methods, faiss::idx_t listId, LocalDocumentId documentId,
+    std::span<std::uint8_t const> code) {
+  RocksDBKey key;
+  key.constructVectorIndexValue(
+      objectId(), static_cast<std::uint64_t>(listId) | vector::kPackedListBit);
+  rocksdb::PinnableSlice existing;
+  if (auto const status = methods.GetForUpdate(_cf, key.string(), &existing);
+      !status.ok() && !status.IsNotFound()) {
+    return rocksutils::convertStatus(status);
+  }
+  auto const value = vector::appendToPackedListValue(
+      *_fastScanIndex, existing.ToStringView(), documentId.id(), code);
+  return rocksutils::convertStatus(methods.Put(_cf, key, value, false));
+}
+
+Result RocksDBVectorIndex::removeFromPackedList(RocksDBMethods& methods,
+                                                faiss::idx_t listId,
+                                                LocalDocumentId documentId) {
+  RocksDBKey key;
+  key.constructVectorIndexValue(
+      objectId(), static_cast<std::uint64_t>(listId) | vector::kPackedListBit);
+  rocksdb::PinnableSlice existing;
+  if (auto const status = methods.GetForUpdate(_cf, key.string(), &existing);
+      !status.ok() && !status.IsNotFound()) {
+    return rocksutils::convertStatus(status);
+  }
+  auto const value = vector::removeFromPackedListValue(
+      *_fastScanIndex, existing.ToStringView(), documentId.id());
+  if (!value.has_value()) {
+    return {TRI_ERROR_INTERNAL,
+            std::format("document {} missing from packed vector list {}",
+                        documentId.id(), listId)};
+  }
+  return rocksutils::convertStatus(methods.Put(_cf, key, *value, false));
 }
 
 /// @brief removes a document from the index
@@ -976,6 +1020,13 @@ Result RocksDBVectorIndex::remove(transaction::Methods& /*trx*/,
 
   RocksDBKey rocksdbKey;
   for (auto const listId : assignments.listIds) {
+    if (_fastScanIndex != nullptr) {
+      if (auto res = removeFromPackedList(*methods, listId, documentId);
+          res.fail()) {
+        return res;
+      }
+      continue;
+    }
     rocksdbKey.constructVectorIndexValue(objectId(), listId, documentId);
     if (auto const status = methods->Delete(_cf, rocksdbKey); !status.ok()) {
       auto const res = rocksutils::convertStatus(status);

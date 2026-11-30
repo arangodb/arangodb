@@ -30,8 +30,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace faiss {
@@ -51,6 +53,17 @@ std::string makePackedListValue(std::span<std::uint64_t const> docIds,
 std::vector<std::uint8_t> packFastScanCodes(
     faiss::IndexIVFRaBitQFastScan const& index,
     std::span<std::uint8_t const> codes, std::size_t count);
+
+// Packed list `value` (empty if absent) with docId and its IndexIVFRaBitQ code
+// appended.
+std::string appendToPackedListValue(faiss::IndexIVFRaBitQFastScan const& index,
+                                    std::string_view value, std::uint64_t docId,
+                                    std::span<std::uint8_t const> code);
+
+// Packed list `value` without docId, or nullopt if it does not contain it.
+std::optional<std::string> removeFromPackedListValue(
+    faiss::IndexIVFRaBitQFastScan const& index, std::string_view value,
+    std::uint64_t docId);
 
 // Read-only inverted lists over the packed list values fetched for one query.
 struct PackedInvertedLists final : faiss::InvertedLists {

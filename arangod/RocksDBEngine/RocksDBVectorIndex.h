@@ -208,6 +208,12 @@ class RocksDBVectorIndex final : public RocksDBIndex {
       std::span<faiss::idx_t const> listNumbers,
       transaction::Methods* trx) const;
 
+  Result appendToPackedList(RocksDBMethods& methods, faiss::idx_t listId,
+                            LocalDocumentId documentId,
+                            std::span<std::uint8_t const> code);
+  Result removeFromPackedList(RocksDBMethods& methods, faiss::idx_t listId,
+                              LocalDocumentId documentId);
+
   void setFaissIndex(std::shared_ptr<faiss::IndexIVF> faissIndex);
 
   std::pair<vector::Labels, vector::Distances> rerankExact(

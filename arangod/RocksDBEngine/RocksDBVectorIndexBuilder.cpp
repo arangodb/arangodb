@@ -688,6 +688,7 @@ Result ingestVectors(RocksDBVectorIndex& index, rocksdb::DB* rootDB,
     std::vector<std::uint8_t> codes;
   };
   std::mutex packedListsMutex;
+  // This basically holds the whole vector index in memory
   std::unordered_map<std::uint64_t, PackedList> packedLists;
 
   auto collectPackedLists = [&](EncodedVectors const& item,

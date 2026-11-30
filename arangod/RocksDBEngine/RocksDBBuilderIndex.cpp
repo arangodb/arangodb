@@ -915,6 +915,10 @@ futures::Future<Result> RocksDBBuilderIndex::fillIndexBackground(
   };
 
   rocksdb::SequenceNumber scanFrom = snap->GetSequenceNumber();
+  // Vector index replays read-modify-write packed lists, so they must read
+  // their own writes
+  bool const needsIndexedBatch =
+      internal->unique() || internal->type() == IndexType::Vector;
 
   // Step 2. Scan the WAL for documents without lock
   int maxCatchups = 3;
@@ -923,7 +927,7 @@ futures::Future<Result> RocksDBBuilderIndex::fillIndexBackground(
   do {
     lastScanned = 0;
     numScanned = 0;
-    if (internal->unique()) {
+    if (needsIndexedBatch) {
       rocksdb::Comparator const* cmp =
           internal->columnFamily()->GetComparator();
       // unique index. we need to keep track of all our changes because we
@@ -960,7 +964,7 @@ futures::Future<Result> RocksDBBuilderIndex::fillIndexBackground(
   // Step 3. Scan the WAL for documents with a lock
 
   scanFrom = lastScanned;
-  if (internal->unique()) {
+  if (needsIndexedBatch) {
     rocksdb::Comparator const* cmp = internal->columnFamily()->GetComparator();
     // unique index. we need to keep track of all our changes because we need
     // to avoid duplicate index keys. must therefore use a WriteBatchWithIndex
