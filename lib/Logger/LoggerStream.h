@@ -41,8 +41,7 @@ class LoggerStreamBase {
   LoggerStreamBase& operator=(LoggerStreamBase const&) = delete;
 
   LoggerStreamBase();
-  explicit LoggerStreamBase(bool enabled);
-  LoggerStreamBase(bool enabled, std::optional<LogSecurity> security);
+  explicit LoggerStreamBase(bool enabled, std::optional<LogSecurity> security);
 
   // intentionally not virtual, as such objects can be created _very_ often!
   ~LoggerStreamBase() = default;
@@ -89,10 +88,8 @@ class LoggerStreamBase {
 class LoggerStream : public LoggerStreamBase {
  public:
 #ifdef ARANGODB_ENABLE_MAINTAINER_MODE
-  explicit LoggerStream(bool enabled);
-  LoggerStream(bool enabled, std::optional<LogSecurity> security);
+  explicit LoggerStream(bool enabled, std::optional<LogSecurity> security);
 #endif
-  LoggerStream();
   explicit LoggerStream(std::optional<LogSecurity> security);
   ~LoggerStream();
 };
