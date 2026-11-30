@@ -73,8 +73,7 @@ constexpr bool isValidSecurity(LogSecurity security) noexcept {
 /// "arango-security-event-authentication,arango-security-event-session-management"
 /// for a combination of categories with given separator ",". Multiple
 /// classifiers are ordered by bit position (not by the order of OR-ing) and
-/// separated by `separator`. No unknown bits are allowed, so this must be
-/// ensured elsewhere.
+/// separated by `separator`.
 void appendSecurityClassifier(std::string& out, LogSecurity security,
                               std::string_view separator);
 

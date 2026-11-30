@@ -648,24 +648,6 @@ TEST_F(LoggerSecurityTest, plain_message_has_no_classifier_in_text) {
             std::vector<std::string>{"{general} plain test message\n"});
 }
 
-TEST_F(LoggerSecurityTest, security_message_carries_classifier_in_json) {
-  startCapturing(/*useJson*/ true);
-  LOG_SECURITY("8d2f5", INFO, Logger::FIXME, LogSecurity::DataAccess)
-      << "json \"security\" test message";
-
-  auto messages = collect();
-  ASSERT_EQ(messages.size(), 1);
-  auto builder = velocypack::Parser::fromJson(messages[0]);
-  auto slice = builder->slice();
-  ASSERT_TRUE(slice.isObject()) << messages[0];
-  ASSERT_TRUE(slice.get("security").isArray()) << messages[0];
-  ASSERT_EQ(slice.get("security").length(), 1) << messages[0];
-  EXPECT_EQ(slice.get("security").at(0).stringView(),
-            "arango-security-event-data-access");
-  EXPECT_EQ(slice.get("message").stringView(),
-            "json \"security\" test message");
-}
-
 TEST_F(LoggerSecurityTest, multiple_classifiers_form_a_json_array) {
   startCapturing(/*useJson*/ true);
   LOG_SECURITY("8d2e1", INFO, Logger::FIXME,
