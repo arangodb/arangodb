@@ -1,6 +1,8 @@
 3.12.15 (XXXX-XX-XX)
 --------------------
 
+* When a full node is lost we must not leave behind stale transactions.
+
 * BTS-2542: Fix `/_admin/cluster/shardDistribution` reporting the shards of
   SmartGraph edge collections as never in sync, because their `Current` entries
   were looked up under the virtual collection instead of its shadow collections.
