@@ -325,6 +325,7 @@ add_executable(arangodbtests
   ${ARANGODB_TESTS_SOURCES})
 
 add_subdirectory(Basics)
+add_subdirectory(Icu)
 add_subdirectory(Inspection)
 add_subdirectory(VelocyPackUtils)
 

@@ -20,7 +20,7 @@
 ///
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "Basics/IcuRegexMatcher.h"
+#include "Icu/RegexMatcher.h"
 
 #include "Basics/Exceptions.h"
 #include "Basics/ICancellationToken.h"
@@ -30,15 +30,16 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <tuple>
 
-namespace arangodb {
+namespace arangodb::icu_utils {
+
 using tests::IsError;
 using tests::IsOk;
-namespace basics {
 
 namespace {
-std::unique_ptr<IcuRegexMatcher> compile(std::string const& pattern) {
-  auto m = IcuRegexMatcher::create(pattern);
+std::unique_ptr<RegexMatcher> compile(std::string const& pattern) {
+  auto m = RegexMatcher::create(pattern);
   EXPECT_NE(m, nullptr) << pattern;
   return m;
 }
@@ -48,23 +49,23 @@ struct AlwaysKilled final : ICancellationToken {
 };
 }  // namespace
 
-TEST(IcuRegexMatcherTest, invalid_pattern_cannot_be_created) {
-  EXPECT_EQ(IcuRegexMatcher::create("["), nullptr);
-  EXPECT_EQ(IcuRegexMatcher::create("(a"), nullptr);
+TEST(RegexMatcherTest, invalid_pattern_cannot_be_created) {
+  EXPECT_EQ(RegexMatcher::create("["), nullptr);
+  EXPECT_EQ(RegexMatcher::create("(a"), nullptr);
 }
 
-TEST(IcuRegexMatcherTest, matches_requires_the_whole_value_to_match) {
+TEST(RegexMatcherTest, matches_requires_the_whole_value_to_match) {
   auto m = compile("a.c");
   EXPECT_TRUE(m->matches("abc").get());
   EXPECT_FALSE(m->matches("xabc").get());
 }
 
-TEST(IcuRegexMatcherTest, values_are_read_as_utf8_with_their_full_length) {
+TEST(RegexMatcherTest, values_are_read_as_utf8_with_their_full_length) {
   EXPECT_TRUE(compile("^.$")->matches("ä").get());
   EXPECT_TRUE(compile("b")->find(std::string_view("a\0b", 3)).get());
 }
 
-TEST(IcuRegexMatcherTest, groups_of_the_last_find_are_returned) {
+TEST(RegexMatcherTest, groups_of_the_last_find_are_returned) {
   auto m = compile("(a+)(b+)");
   ASSERT_TRUE(m->find("xaabbbx").get());
   ASSERT_EQ(m->groupCount(), 2);
@@ -73,7 +74,7 @@ TEST(IcuRegexMatcherTest, groups_of_the_last_find_are_returned) {
   EXPECT_EQ(m->group(2).get(), "bbb");
 }
 
-TEST(IcuRegexMatcherTest, icu_failures_are_returned_as_icu_error) {
+TEST(RegexMatcherTest, icu_failures_are_returned_as_icu_error) {
   auto m = compile("(a)");
   EXPECT_TRUE(IsError(m->group(0), TRI_ERROR_ARANGO_ICU_ERROR));  // no find yet
 
@@ -82,7 +83,7 @@ TEST(IcuRegexMatcherTest, icu_failures_are_returned_as_icu_error) {
       IsError(m->group(2), TRI_ERROR_ARANGO_ICU_ERROR));  // no such group
 }
 
-TEST(IcuRegexMatcherTest, find_matches_anywhere_in_the_value) {
+TEST(RegexMatcherTest, find_matches_anywhere_in_the_value) {
   auto m = compile("abc");
   EXPECT_TRUE(m->find("xxabcxx").get());
 
@@ -91,13 +92,13 @@ TEST(IcuRegexMatcherTest, find_matches_anywhere_in_the_value) {
   EXPECT_FALSE(noMatch.get());
 }
 
-TEST(IcuRegexMatcherTest, replace_first_or_all_occurrences) {
+TEST(RegexMatcherTest, replace_first_or_all_occurrences) {
   auto m = compile("o");
   EXPECT_EQ(m->replace("foo", "0", false).get(), "f0o");
   EXPECT_EQ(m->replace("foo", "0", true).get(), "f00");
 }
 
-TEST(IcuRegexMatcherTest, split_returns_the_pieces_between_matches) {
+TEST(RegexMatcherTest, split_returns_the_pieces_between_matches) {
   auto m = compile(",");
   icu_64_64::UnicodeString out[16];
   auto count = m->split(icu_64_64::UnicodeString::fromUTF8("a,b,c"), out, 16);
@@ -109,7 +110,7 @@ TEST(IcuRegexMatcherTest, split_returns_the_pieces_between_matches) {
   EXPECT_EQ(out[2].toUTF8String(piece), "c");
 }
 
-TEST(IcuRegexMatcherTest, killed_query_stops_a_long_match) {
+TEST(RegexMatcherTest, killed_query_stops_a_long_match) {
   AlwaysKilled token;
   auto m = compile("(a+)+b");  // exponential backtracking on the input below
   m->abortWhenKilled(&token);
@@ -122,13 +123,13 @@ TEST(IcuRegexMatcherTest, killed_query_stops_a_long_match) {
   }
 }
 
-TEST(IcuRegexMatcherTest, null_token_means_no_kill_check) {
+TEST(RegexMatcherTest, null_token_means_no_kill_check) {
   auto m = compile("a");
   m->abortWhenKilled(nullptr);
   EXPECT_TRUE(m->find("a").get());
 }
 
-TEST(IcuRegexMatcherTest, clone_matches_independently) {
+TEST(RegexMatcherTest, clone_matches_independently) {
   auto original = compile("(a)|(b)");
   auto copy = original->clone();
 
@@ -137,5 +138,4 @@ TEST(IcuRegexMatcherTest, clone_matches_independently) {
   EXPECT_EQ(original->group(0).get(), "a");  // not changed by the copy
 }
 
-}  // namespace basics
-}  // namespace arangodb
+}  // namespace arangodb::icu_utils

@@ -20,7 +20,7 @@
 ///
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "IcuRegexMatcher.h"
+#include "RegexMatcher.h"
 
 #include "Basics/Exceptions.h"
 #include "Basics/ICancellationToken.h"
@@ -30,7 +30,7 @@
 #include <unicode/unistr.h>
 #include <unicode/utypes.h>
 
-namespace arangodb::basics {
+namespace arangodb::icu_utils {
 namespace {
 
 icu_64_64::UnicodeString toUnicode(std::string_view s) {
@@ -40,11 +40,10 @@ icu_64_64::UnicodeString toUnicode(std::string_view s) {
 
 }  // namespace
 
-IcuRegexMatcher::IcuRegexMatcher(std::unique_ptr<icu_64_64::RegexMatcher> m)
+RegexMatcher::RegexMatcher(std::unique_ptr<icu_64_64::RegexMatcher> m)
     : _matcher(std::move(m)) {}
 
-std::unique_ptr<IcuRegexMatcher> IcuRegexMatcher::create(
-    std::string const& pattern) {
+std::unique_ptr<RegexMatcher> RegexMatcher::create(std::string const& pattern) {
   UErrorCode status = U_ZERO_ERROR;
   auto m = std::make_unique<icu_64_64::RegexMatcher>(
       icu_64_64::UnicodeString::fromUTF8(pattern), 0, status);
@@ -54,20 +53,20 @@ std::unique_ptr<IcuRegexMatcher> IcuRegexMatcher::create(
   if (U_FAILURE(status)) {
     return nullptr;
   }
-  return std::unique_ptr<IcuRegexMatcher>(new IcuRegexMatcher(std::move(m)));
+  return std::unique_ptr<RegexMatcher>(new RegexMatcher(std::move(m)));
 }
 
-std::unique_ptr<IcuRegexMatcher> IcuRegexMatcher::clone() const {
+std::unique_ptr<RegexMatcher> RegexMatcher::clone() const {
   UErrorCode status = U_ZERO_ERROR;
   std::unique_ptr<icu_64_64::RegexMatcher> m(
       _matcher->pattern().matcher(status));
   if (m == nullptr || U_FAILURE(status)) {
     throw std::bad_alloc();
   }
-  return std::unique_ptr<IcuRegexMatcher>(new IcuRegexMatcher(std::move(m)));
+  return std::unique_ptr<RegexMatcher>(new RegexMatcher(std::move(m)));
 }
 
-void IcuRegexMatcher::abortWhenKilled(ICancellationToken const* token) {
+void RegexMatcher::abortWhenKilled(ICancellationToken const* token) {
   if (token == nullptr) {
     return;
   }
@@ -79,7 +78,7 @@ void IcuRegexMatcher::abortWhenKilled(ICancellationToken const* token) {
       token, status);
 }
 
-ResultT<bool> IcuRegexMatcher::matches(std::string_view value) {
+ResultT<bool> RegexMatcher::matches(std::string_view value) {
   _input = toUnicode(value);
   _matcher->reset(_input);
   UErrorCode status = U_ZERO_ERROR;
@@ -90,7 +89,7 @@ ResultT<bool> IcuRegexMatcher::matches(std::string_view value) {
   return matched;
 }
 
-ResultT<bool> IcuRegexMatcher::find(std::string_view value) {
+ResultT<bool> RegexMatcher::find(std::string_view value) {
   _input = toUnicode(value);
   _matcher->reset(_input);
   UErrorCode status = U_ZERO_ERROR;
@@ -101,9 +100,9 @@ ResultT<bool> IcuRegexMatcher::find(std::string_view value) {
   return found;
 }
 
-int32_t IcuRegexMatcher::groupCount() const { return _matcher->groupCount(); }
+int32_t RegexMatcher::groupCount() const { return _matcher->groupCount(); }
 
-ResultT<std::string> IcuRegexMatcher::group(int32_t i) {
+ResultT<std::string> RegexMatcher::group(int32_t i) {
   UErrorCode status = U_ZERO_ERROR;
   icu_64_64::UnicodeString g = _matcher->group(i, status);
   if (auto res = check(status); res.fail()) {
@@ -114,9 +113,9 @@ ResultT<std::string> IcuRegexMatcher::group(int32_t i) {
   return utf8;
 }
 
-ResultT<std::string> IcuRegexMatcher::replace(std::string_view value,
-                                              std::string_view replacement,
-                                              bool all) {
+ResultT<std::string> RegexMatcher::replace(std::string_view value,
+                                           std::string_view replacement,
+                                           bool all) {
   _input = toUnicode(value);
   _matcher->reset(_input);
   UErrorCode status = U_ZERO_ERROR;
@@ -131,9 +130,9 @@ ResultT<std::string> IcuRegexMatcher::replace(std::string_view value,
   return utf8;
 }
 
-ResultT<int32_t> IcuRegexMatcher::split(icu_64_64::UnicodeString const& value,
-                                        icu_64_64::UnicodeString* out,
-                                        int32_t capacity) {
+ResultT<int32_t> RegexMatcher::split(icu_64_64::UnicodeString const& value,
+                                     icu_64_64::UnicodeString* out,
+                                     int32_t capacity) {
   UErrorCode status = U_ZERO_ERROR;
   int32_t count = _matcher->split(value, out, capacity, status);
   if (auto res = check(status); res.fail()) {
@@ -142,7 +141,7 @@ ResultT<int32_t> IcuRegexMatcher::split(icu_64_64::UnicodeString const& value,
   return count;
 }
 
-Result IcuRegexMatcher::check(UErrorCode status) {
+Result RegexMatcher::check(UErrorCode status) {
   if (status == U_MEMORY_ALLOCATION_ERROR) {
     throw std::bad_alloc();
   }
@@ -155,4 +154,4 @@ Result IcuRegexMatcher::check(UErrorCode status) {
   return {};
 }
 
-}  // namespace arangodb::basics
+}  // namespace arangodb::icu_utils

@@ -83,7 +83,6 @@ add_library(arango_basic_utils STATIC
         Basics/GlobalSerialization.cpp
         Basics/HybridLogicalClock.cpp
         Basics/IndexIter.h
-        Basics/IcuRegexMatcher.cpp
         Basics/Nonce.cpp
         Basics/NumberUtils.cpp
         Basics/ReadWriteSpinLock.cpp
@@ -138,6 +137,8 @@ add_library(arango_basic_utils STATIC
         Basics/threads-posix.cpp
         Basics/tri-strings.cpp
         Basics/CGroupDetection.cpp
+
+        Icu/RegexMatcher.cpp
 
         Utilities/LinenoiseShell.cpp
         Utilities/LineEditor.cpp
