@@ -23,7 +23,7 @@
 #pragma once
 
 #include "Aql/AqlValue.h"
-#include "Basics/IcuRegexMatcher.h"
+#include "Icu/RegexMatcher.h"
 #include "VocBase/Validators.h"
 
 #include <unicode/regex.h>
@@ -46,20 +46,13 @@ class AqlFunctionsInternalCache final {
 
   void clear() noexcept;
 
-  icu_64_64::RegexMatcher* buildRegexMatcher(std::string_view expr,
+  icu_utils::RegexMatcher* buildRegexMatcher(std::string_view expr,
                                              bool caseInsensitive);
-  icu_64_64::RegexMatcher* buildLikeMatcher(std::string_view expr,
+  icu_utils::RegexMatcher* buildLikeMatcher(std::string_view expr,
                                             bool caseInsensitive);
-  icu_64_64::RegexMatcher* buildSplitMatcher(AqlValue const& splitExpression,
+  icu_utils::RegexMatcher* buildSplitMatcher(AqlValue const& splitExpression,
                                              velocypack::Options const* opts,
                                              bool& isEmptyExpression);
-  basics::IcuRegexMatcher* buildIcuRegexMatcher(std::string_view expr,
-                                                bool caseInsensitive);
-  basics::IcuRegexMatcher* buildIcuLikeMatcher(std::string_view expr,
-                                               bool caseInsensitive);
-  basics::IcuRegexMatcher* buildIcuSplitMatcher(AqlValue const& splitExpression,
-                                                velocypack::Options const* opts,
-                                                bool& isEmptyExpression);
 
   /// @brief return validators -- This is currently only used for JSONSchema
   /// validation.
@@ -81,14 +74,9 @@ class AqlFunctionsInternalCache final {
  private:
   /// @brief get matcher from cache, or insert a new matcher for the specified
   /// pattern
-  icu_64_64::RegexMatcher* fromCache(
+  icu_utils::RegexMatcher* fromCache(
       std::string const& pattern,
-      std::unordered_map<std::string, std::unique_ptr<icu_64_64::RegexMatcher>>&
-          cache);
-
-  basics::IcuRegexMatcher* fromCacheIcu(
-      std::string const& pattern,
-      std::unordered_map<std::string, std::unique_ptr<basics::IcuRegexMatcher>>&
+      std::unordered_map<std::string, std::unique_ptr<icu_utils::RegexMatcher>>&
           cache);
 
   static void buildRegexPattern(std::string& out, std::string_view expr,
@@ -98,15 +86,11 @@ class AqlFunctionsInternalCache final {
 
  private:
   /// @brief cache for compiled regexes (REGEX function)
-  std::unordered_map<std::string, std::unique_ptr<icu_64_64::RegexMatcher>>
+  std::unordered_map<std::string, std::unique_ptr<icu_utils::RegexMatcher>>
       _regexCache;
   /// @brief cache for compiled regexes (LIKE function)
-  std::unordered_map<std::string, std::unique_ptr<icu_64_64::RegexMatcher>>
+  std::unordered_map<std::string, std::unique_ptr<icu_utils::RegexMatcher>>
       _likeCache;
-  std::unordered_map<std::string, std::unique_ptr<basics::IcuRegexMatcher>>
-      _regexCacheIcu;
-  std::unordered_map<std::string, std::unique_ptr<basics::IcuRegexMatcher>>
-      _likeCacheIcu;
   /// @brief cache for validators -- This is currently only used for JSONSchema
   /// validation.
   std::unordered_map<std::size_t, std::unique_ptr<arangodb::ValidatorBase>>
