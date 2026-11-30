@@ -62,7 +62,7 @@ void appendSecurityClassifier(std::string& out, LogSecurity security,
   // mask (e.g. `LogSecurity{}`) or one with only unknown bits would produce an
   // empty classifier label. use std::nullopt instead to mark a message as "not
   // a security event".
-  auto bits = static_cast<std::uint16_t>(static_cast<std::uint16_t>(security));
+  auto bits = static_cast<std::uint16_t>(security);
   TRI_ASSERT(isValidSecurity(security))
       << "invalid security category mask " << bits;
   bool first = true;
