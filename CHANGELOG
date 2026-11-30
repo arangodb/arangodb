@@ -1,7 +1,7 @@
 4.0.0-devel (2026-XX-XX)
 ------------------------
 
-*
+* When a full node is lost we must not leave behind stale transactions.
 
 
 4.0.0-beta.1 (2026-11-28)
