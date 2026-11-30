@@ -58,16 +58,11 @@ class QueryExpressionContext : public aql::ExpressionContext {
                        std::string_view msg) override final;
   void registerError(ErrorCode errorCode, std::string_view msg) override final;
 
-  icu_64_64::RegexMatcher* buildRegexMatcher(
+  icu_utils::RegexMatcher* buildRegexMatcher(
       std::string_view expr, bool caseInsensitive) override final;
-  basics::IcuRegexMatcher* buildIcuRegexMatcher(
+  icu_utils::RegexMatcher* buildLikeMatcher(
       std::string_view expr, bool caseInsensitive) override final;
-  icu_64_64::RegexMatcher* buildLikeMatcher(
-      std::string_view expr, bool caseInsensitive) override final;
-  icu_64_64::RegexMatcher* buildSplitMatcher(
-      AqlValue splitExpression, velocypack::Options const* opts,
-      bool& isEmptyExpression) override final;
-  basics::IcuRegexMatcher* buildIcuSplitMatcher(
+  icu_utils::RegexMatcher* buildSplitMatcher(
       AqlValue splitExpression, velocypack::Options const* opts,
       bool& isEmptyExpression) override final;
 
