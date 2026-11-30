@@ -84,6 +84,11 @@ bool LogThread::log(LogGroup& group, std::unique_ptr<LogMessage>& message) {
     return false;
   }
 
+  // Note that we intentionally do this after the previous decision,
+  // since we want that security events are not necessarily pushed
+  // to a full queue, but will lead to flush on the logger thread:
+  flushImmediately |= message->isForcedOutput();
+
   if (!_messages.push({&group, message.get()})) {
     // unable to push message onto the queue.
     // this will also execute the rollback.
@@ -92,8 +97,6 @@ bool LogThread::log(LogGroup& group, std::unique_ptr<LogMessage>& message) {
   }
 
   rollback.cancel();
-
-  flushImmediately |= message->isForcedOutput();
 
   // only release message if adding to the queue succeeded
   // otherwise we would leak here
