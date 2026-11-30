@@ -79,11 +79,6 @@ void startUp(bool fedRAMPHigh, std::vector<std::string> args) {
   makeServer(fedRAMPHigh)->declareParseAndProcessOptions(std::move(args));
 }
 
-/// @brief exits with EXIT_SUCCESS if the startup was not aborted.
-void startUpAndExit(bool fedRAMPHigh, std::vector<std::string> args) {
-  startUp(fedRAMPHigh, std::move(args));
-}
-
 /// @brief parses `args` as command line with the real logger option
 /// declarations.
 LoggerOptions parseLoggerOptions(std::vector<std::string> args) {
@@ -155,11 +150,10 @@ TEST(FedRAMPHighLoggerOptionsTest, check_requires_forced_security_events) {
 
 TEST(ArangodServerFedRAMPDeathTest,
      fedramp_high_aborts_if_forced_security_events_are_disabled) {
-  EXPECT_EXIT(
-      startUpAndExit(true, {"--log.always-log-security-events", "false"}),
-      ::testing::ExitedWithCode(EXIT_FAILURE),
-      "'--log.always-log-security-events' must not be set to false in "
-      "FedRAMP High mode");
+  EXPECT_EXIT(startUp(true, {"--log.always-log-security-events", "false"}),
+              ::testing::ExitedWithCode(EXIT_FAILURE),
+              "'--log.always-log-security-events' must not be set to false in "
+              "FedRAMP High mode");
 }
 
 TEST(ArangodServerFedRAMPTest, fedramp_high_changes_logger_option_defaults) {
