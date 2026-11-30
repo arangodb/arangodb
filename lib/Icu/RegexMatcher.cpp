@@ -33,6 +33,19 @@
 namespace arangodb::icu_utils {
 namespace {
 
+Result check(UErrorCode status) {
+  if (status == U_MEMORY_ALLOCATION_ERROR) {
+    throw std::bad_alloc();
+  }
+  if (status == U_REGEX_STOPPED_BY_CALLER) {
+    THROW_ARANGO_EXCEPTION(TRI_ERROR_QUERY_KILLED);
+  }
+  if (U_FAILURE(status)) {
+    return Result(TRI_ERROR_ARANGO_ICU_ERROR, u_errorName(status));
+  }
+  return {};
+}
+
 icu_64_64::UnicodeString toUnicode(std::string_view s) {
   return icu_64_64::UnicodeString::fromUTF8(
       icu_64_64::StringPiece(s.data(), static_cast<int32_t>(s.size())));
@@ -113,15 +126,13 @@ ResultT<std::string> RegexMatcher::group(int32_t i) {
   return utf8;
 }
 
-ResultT<std::string> RegexMatcher::replace(std::string_view value,
-                                           std::string_view replacement,
-                                           bool all) {
+ResultT<std::string> RegexMatcher::replaceAll(std::string_view value,
+                                              std::string_view replacement) {
   _input = toUnicode(value);
   _matcher->reset(_input);
   UErrorCode status = U_ZERO_ERROR;
   icu_64_64::UnicodeString r = toUnicode(replacement);
-  icu_64_64::UnicodeString result =
-      all ? _matcher->replaceAll(r, status) : _matcher->replaceFirst(r, status);
+  icu_64_64::UnicodeString result = _matcher->replaceAll(r, status);
   if (auto res = check(status); res.fail()) {
     return res;
   }
@@ -139,19 +150,6 @@ ResultT<int32_t> RegexMatcher::split(icu_64_64::UnicodeString const& value,
     return res;
   }
   return count;
-}
-
-Result RegexMatcher::check(UErrorCode status) {
-  if (status == U_MEMORY_ALLOCATION_ERROR) {
-    throw std::bad_alloc();
-  }
-  if (status == U_REGEX_STOPPED_BY_CALLER) {
-    THROW_ARANGO_EXCEPTION(TRI_ERROR_QUERY_KILLED);
-  }
-  if (U_FAILURE(status)) {
-    return Result(TRI_ERROR_ARANGO_ICU_ERROR, u_errorName(status));
-  }
-  return {};
 }
 
 }  // namespace arangodb::icu_utils

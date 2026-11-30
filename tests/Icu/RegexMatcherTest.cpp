@@ -92,10 +92,9 @@ TEST(RegexMatcherTest, find_matches_anywhere_in_the_value) {
   EXPECT_FALSE(noMatch.get());
 }
 
-TEST(RegexMatcherTest, replace_first_or_all_occurrences) {
+TEST(RegexMatcherTest, replace_all_replaces_every_match) {
   auto m = compile("o");
-  EXPECT_EQ(m->replace("foo", "0", false).get(), "f0o");
-  EXPECT_EQ(m->replace("foo", "0", true).get(), "f00");
+  EXPECT_EQ(m->replaceAll("foo", "0").get(), "f00");
 }
 
 TEST(RegexMatcherTest, split_returns_the_pieces_between_matches) {
