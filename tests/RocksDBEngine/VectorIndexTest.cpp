@@ -21,25 +21,29 @@
 
 #include <gtest/gtest.h>
 
-#include "Indexes/VectorIndexDefinitions.h"
+#include "Indexes/VectorIndexTestDefinitions.h"
 #include "RocksDBEngine/StorageEngineIndexTest.h"
 
+#include "Basics/AttributeNameParser.h"
 #include "Basics/ResultAssertions.h"
 #include "Basics/StaticStrings.h"
 #include "Basics/VelocyPackAssertions.h"
-#include "Inspection/VPack.h"
 #include "RocksDBEngine/RocksDBIndex.h"
 #include "RocksDBEngine/RocksDBIndexFactory.h"
-#include "RocksDBEngine/RocksDBVectorIndexBuilder.h"
+#include "RocksDBEngine/RocksDBVectorIndex.h"
 #include "VectorIndex/Definition.h"
 
 #include <faiss/IndexFlat.h>
 #include <faiss/IndexIVFFlat.h>
+#include <faiss/impl/io.h>
+#include <faiss/index_io.h>
 #include <velocypack/Builder.h>
 #include <velocypack/Collection.h>
 #include <velocypack/Iterator.h>
 
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using namespace arangodb;
@@ -54,6 +58,28 @@ VPackBuilder toVPack(Index const& index, Index::Serialize flag) {
   return builder;
 }
 
+std::optional<std::string_view> stringAt(VPackSlice object,
+                                         std::string_view key) {
+  if (auto const value = object.get(key); value.isString()) {
+    return value.stringView();
+  }
+  return std::nullopt;
+}
+
+std::vector<std::string> storedValuePaths(Index const& index) {
+  std::vector<std::string> paths;
+  for (auto const& field : index.storedValues()) {
+    std::string path;
+    basics::TRI_AttributeNamesToString(field, path);
+    paths.push_back(std::move(path));
+  }
+  return paths;
+}
+
+vector::FormatVersion formatVersionOf(Index const& index) {
+  return static_cast<RocksDBVectorIndex const&>(index).formatVersion();
+}
+
 VPackBuilder withId(VPackSlice definition, VPackValue id) {
   VPackBuilder idObject;
   idObject.openObject();
@@ -63,13 +89,13 @@ VPackBuilder withId(VPackSlice definition, VPackValue id) {
                                 /*mergeValues*/ false);
 }
 
-// frozen on-disk format from when trainedData lived in the definition
 VPackBuilder preMigrationMarker() {
   faiss::IndexFlatL2 quantizer(2);
   faiss::IndexIVFFlat ivf(&quantizer, 2, 1);
   std::vector<float> const points{0, 0, 1, 1, 2, 2, 3, 3};
   ivf.train(4, points.data());
-  auto trainedData = arangodb::vector::serializeIndex(ivf);
+  faiss::VectorIOWriter faissBytes;
+  faiss::write_index(&ivf, &faissBytes);
 
   // fresh objectId, so there's no metadata slot and the definition is used
   VPackBuilder marker;
@@ -80,15 +106,17 @@ VPackBuilder preMigrationMarker() {
         R"("fields":["embedding"],"objectId":"98766",)"
         R"("unique":false,"sparse":false,)"
         R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack));
-    marker.add(VPackValue("trainedData"));
-    velocypack::serialize(marker, trainedData);
+    // by hand so the shape can't follow a reader change
+    VPackObjectBuilder trainedData(&marker, "trainedData");
+    VPackArrayBuilder codeData(&marker, "codeData");
+    for (auto const byte : faissBytes.data) {
+      marker.add(VPackValue(uint32_t{byte}));
+    }
   }
   return marker;
 }
 
 }  // namespace
-
-// makeIndex skips enhanceIndexDefinition, where the vector checks live
 
 class StorageEngineVectorIndexTest : public StorageEngineIndexTest {
  protected:
@@ -97,6 +125,7 @@ class StorageEngineVectorIndexTest : public StorageEngineIndexTest {
         definition, normalized, /*isCreation*/ true, *_database);
   }
 
+  // makeIndex alone skips the vector checks
   std::shared_ptr<Index> createNormalized(VPackSlice definition) {
     VPackBuilder normalized;
     auto const res = normalize(definition, normalized);
@@ -109,6 +138,24 @@ class StorageEngineVectorIndexTest : public StorageEngineIndexTest {
         marker, /*generateKey*/ false, *_collection,
         /*isClusterConstructor*/ true);
   }
+
+  // same call as a single server restore
+  std::shared_ptr<Index> restore(VPackSlice dump) {
+    _restored = makeCollection(*_database, "restored");
+    bool created = false;
+    auto index = _restored->getPhysical()
+                     ->createIndex(dump, /*restore*/ true, created)
+                     .waitAndGet();
+    EXPECT_TRUE(created);
+    return index;
+  }
+
+  void TearDown() override {
+    _restored.reset();
+    StorageEngineIndexTest::TearDown();
+  }
+
+  std::shared_ptr<LogicalCollection> _restored;
 };
 
 TEST_F(StorageEngineVectorIndexTest, MinimalDefinitionSerializesWithDefaults) {
@@ -117,11 +164,10 @@ TEST_F(StorageEngineVectorIndexTest, MinimalDefinitionSerializesWithDefaults) {
   EXPECT_EQ(index->type(), IndexType::Vector);
 
   auto out = toVPack(*index, Index::Serialize::Basics);
-  EXPECT_EQ(out.slice().get(StaticStrings::IndexId).stringView(),
+  EXPECT_EQ(stringAt(out.slice(), StaticStrings::IndexId),
             std::to_string(index->id().id()));
-  EXPECT_TRUE(out.slice()
-                  .get(StaticStrings::IndexName)
-                  .stringView()
+  EXPECT_TRUE(stringAt(out.slice(), StaticStrings::IndexName)
+                  .value_or("")
                   .starts_with("idx_"));
   EXPECT_TRUE(EqualsVPack(
       R"({"type":"vector","fields":["embedding"],"unique":false,)"
@@ -134,7 +180,9 @@ TEST_F(StorageEngineVectorIndexTest, MinimalDefinitionSerializesWithDefaults) {
       R"("numberOfDocsPerCentroid":100},)"
       R"("trainingState":"unusable",)"
       R"("errorMessage":"not enough training data for vector index"})"_vpack,
-      withoutKeys(out.slice(), {"id", "name"}).slice()));
+      withoutKeys(out.slice(),
+                  {StaticStrings::IndexId, StaticStrings::IndexName})
+          .slice()));
 }
 
 TEST_F(StorageEngineVectorIndexTest,
@@ -151,7 +199,7 @@ TEST_F(StorageEngineVectorIndexTest,
       R"("defaultNProbe":2,"numberOfDocsPerCentroid":50},)"
       R"("storedValues":["a","b.c"],"trainingState":"unusable",)"
       R"("errorMessage":"not enough training data for vector index"})"_vpack,
-      withoutKeys(out.slice(), {"id"}).slice()));
+      withoutKeys(out.slice(), {StaticStrings::IndexId}).slice()));
 }
 
 TEST_F(StorageEngineVectorIndexTest, ScalingNListsSerializesWithDefaultTiers) {
@@ -177,11 +225,12 @@ TEST_F(StorageEngineVectorIndexTest, ScalingNListsSerializesWithDefaultTiers) {
 TEST_F(StorageEngineVectorIndexTest, InternalsMarkerRoundTripsThroughReload) {
   for (auto const& definition :
        {minimalVectorDefinition(), fullVectorDefinition()}) {
+    SCOPED_TRACE(definition.slice().toJson());
     auto index = createNormalized(definition);
     ASSERT_NE(index, nullptr);
 
     auto marker = toVPack(*index, Index::Serialize::Internals);
-    EXPECT_EQ(marker.slice().get(StaticStrings::ObjectId).stringView(),
+    EXPECT_EQ(stringAt(marker.slice(), StaticStrings::ObjectId),
               std::to_string(
                   std::static_pointer_cast<RocksDBIndex>(index)->objectId()));
     EXPECT_TRUE(EqualsVPack(
@@ -222,31 +271,40 @@ TEST_F(StorageEngineVectorIndexTest,
   auto index = loadIndex(preMigrationMarker().slice());
   ASSERT_NE(index, nullptr);
   auto out = toVPack(*index, Index::Serialize::Internals);
-  EXPECT_EQ(out.slice().get(StaticStrings::IndexTrainingState).stringView(),
+  EXPECT_EQ(stringAt(out.slice(), StaticStrings::IndexTrainingState),
             StaticStrings::IndexTrainingStateReady);
-  EXPECT_EQ(out.slice()
-                .get(StaticStrings::IndexResolvedNLists)
-                .getNumber<std::size_t>(),
-            1u);
+  EXPECT_TRUE(EqualsVPack(R"(1)"_vpack,
+                          out.slice().get(StaticStrings::IndexResolvedNLists)));
 
   // trainedData is never written back, so its own marker reloads untrained
   EXPECT_TRUE(out.slice().get("trainedData").isNone());
   auto reloaded = loadIndex(out.slice());
   ASSERT_NE(reloaded, nullptr);
-  EXPECT_EQ(toVPack(*reloaded, Index::Serialize::Basics)
-                .slice()
-                .get(StaticStrings::IndexTrainingState)
-                .stringView(),
+  EXPECT_EQ(stringAt(toVPack(*reloaded, Index::Serialize::Basics).slice(),
+                     StaticStrings::IndexTrainingState),
             StaticStrings::IndexTrainingStateUnusable);
+}
+
+TEST_F(StorageEngineVectorIndexTest, FormatVersionIsV1OnlyForPreMigration) {
+  // not in toVelocyPack, but entries are decoded by it
+  auto fresh = createNormalized(minimalVectorDefinition());
+  ASSERT_NE(fresh, nullptr);
+  EXPECT_EQ(formatVersionOf(*fresh), vector::kCurrentVectorIndexFormatVersion);
+
+  auto preMigration = loadIndex(preMigrationMarker().slice());
+  ASSERT_NE(preMigration, nullptr);
+  EXPECT_EQ(formatVersionOf(*preMigration), vector::FormatVersion::kV1);
 }
 
 TEST_F(StorageEngineVectorIndexTest, StoredValuesKeepTheirOrderThroughReload) {
   // entries keep the values by position, a reorder would misread them
   auto const expected = R"(["b.c","a"])"_vpack;
+  std::vector<std::string> const expectedPaths{"b.c", "a"};
   auto index = createNormalized(
       R"({"type":"vector","fields":["embedding"],"storedValues":["b.c","a"],)"
       R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack);
   ASSERT_NE(index, nullptr);
+  EXPECT_EQ(storedValuePaths(*index), expectedPaths);
 
   auto marker = toVPack(*index, Index::Serialize::Internals);
   EXPECT_TRUE(EqualsVPack(
@@ -254,6 +312,8 @@ TEST_F(StorageEngineVectorIndexTest, StoredValuesKeepTheirOrderThroughReload) {
 
   auto reloaded = loadIndex(marker.slice());
   ASSERT_NE(reloaded, nullptr);
+  // insert writes from this list
+  EXPECT_EQ(storedValuePaths(*reloaded), expectedPaths);
   EXPECT_TRUE(
       EqualsVPack(expected, toVPack(*reloaded, Index::Serialize::Internals)
                                 .slice()
@@ -270,7 +330,7 @@ TEST_F(StorageEngineVectorIndexTest, ErrorMessageOnlyWhileUnusable) {
   auto trained = loadIndex(preMigrationMarker().slice());
   ASSERT_NE(trained, nullptr);
   auto out = toVPack(*trained, Index::Serialize::Basics);
-  EXPECT_EQ(out.slice().get(StaticStrings::IndexTrainingState).stringView(),
+  EXPECT_EQ(stringAt(out.slice(), StaticStrings::IndexTrainingState),
             StaticStrings::IndexTrainingStateReady);
   EXPECT_FALSE(out.slice().hasKey(StaticStrings::ErrorMessage));
 }
@@ -343,8 +403,8 @@ TEST_F(StorageEngineVectorIndexTest,
   };
 
   for (auto const& c : cases) {
-    EXPECT_EQ(index->matchesDefinition(c.definition), c.matches)
-        << c.definition.slice().toJson();
+    SCOPED_TRACE(c.definition.slice().toJson());
+    EXPECT_EQ(index->matchesDefinition(c.definition), c.matches);
   }
 }
 
@@ -395,4 +455,32 @@ TEST_F(StorageEngineVectorIndexTest,
   EXPECT_FALSE(created);
   ASSERT_NE(existing, nullptr);
   EXPECT_EQ(existing->id(), index->id());
+}
+
+TEST_F(StorageEngineVectorIndexTest, DumpRestoresToTheSameDefinition) {
+  auto index = createNormalized(fullVectorDefinition());
+  ASSERT_NE(index, nullptr);
+  auto dump = toVPack(*index, Index::Serialize::Inventory);
+
+  auto restored = restore(dump.slice());
+  ASSERT_NE(restored, nullptr);
+  EXPECT_TRUE(EqualsVPack(
+      dump.slice(), toVPack(*restored, Index::Serialize::Inventory).slice()));
+}
+
+TEST_F(StorageEngineVectorIndexTest, FrozenDumpRestores) {
+  // frozen dump format, fix the reader rather than this literal
+  auto const dump =
+      R"({"id":"4714","type":"vector","name":"vec","fields":["embedding"],)"
+      R"("unique":false,"sparse":true,)"
+      R"("params":{"dimension":4,"metric":"cosine","nLists":3,)"
+      R"("factory":"IVF3,Flat","trainingIterations":10,)"
+      R"("defaultNProbe":2,"numberOfDocsPerCentroid":50},)"
+      R"("storedValues":["a","b.c"],"trainingState":"unusable",)"
+      R"("errorMessage":"not enough training data for vector index"})"_vpack;
+
+  auto restored = restore(dump);
+  ASSERT_NE(restored, nullptr);
+  EXPECT_TRUE(EqualsVPack(
+      dump, toVPack(*restored, Index::Serialize::Inventory).slice()));
 }

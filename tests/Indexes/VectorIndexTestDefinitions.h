@@ -23,12 +23,7 @@
 
 #include "VelocypackUtils/VelocyPackStringLiteral.h"
 
-#include <velocypack/Builder.h>
-#include <velocypack/Collection.h>
-#include <velocypack/Slice.h>
-
-#include <string>
-#include <vector>
+#include <velocypack/String.h>
 
 namespace arangodb::tests {
 
@@ -46,11 +41,6 @@ inline VPackString fullVectorDefinition() {
          R"("params":{"dimension":4,"metric":"cosine","nLists":3,)"
          R"("factory":"IVF3,Flat","trainingIterations":10,)"
          R"("defaultNProbe":2,"numberOfDocsPerCentroid":50}})"_vpack;
-}
-
-inline VPackBuilder withoutKeys(VPackSlice slice,
-                                std::vector<std::string> const& keys) {
-  return VPackCollection::remove(slice, keys);
 }
 
 }  // namespace arangodb::tests

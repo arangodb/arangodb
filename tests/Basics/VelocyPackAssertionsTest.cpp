@@ -1,0 +1,88 @@
+////////////////////////////////////////////////////////////////////////////////
+/// DISCLAIMER
+///
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
+///
+/// Licensed under the Business Source License 1.1 (the "License");
+/// you may not use this file except in compliance with the License.
+/// You may obtain a copy of the License at
+///
+///     https://github.com/arangodb/arangodb/blob/devel/LICENSE
+///
+/// Unless required by applicable law or agreed to in writing, software
+/// distributed under the License is distributed on an "AS IS" BASIS,
+/// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+/// See the License for the specific language governing permissions and
+/// limitations under the License.
+///
+/// Copyright holder is ArangoDB GmbH, Cologne, Germany
+////////////////////////////////////////////////////////////////////////////////
+
+#include <gmock/gmock.h>
+#include <gtest/gtest.h>
+
+#include "Basics/VelocyPackAssertions.h"
+#include "VelocypackUtils/VelocyPackStringLiteral.h"
+
+#include <velocypack/Builder.h>
+#include <velocypack/Slice.h>
+
+using namespace arangodb::tests;
+using namespace arangodb::velocypack;
+using ::testing::HasSubstr;
+
+TEST(VelocyPackAssertionsTest, EqualValuesMatchWhateverTheKeyOrder) {
+  EXPECT_TRUE(EqualsVPack(R"({"a":1,"b":{"c":[1,"x"]}})"_vpack,
+                          R"({"b":{"c":[1,"x"]},"a":1})"_vpack));
+}
+
+TEST(VelocyPackAssertionsTest, EveryDivergenceIsReportedAtItsPath) {
+  auto const result =
+      EqualsVPack(R"({"a":1,"b":{"c":2},"d":[1,2]})"_vpack,
+                  R"({"b":{"c":3},"d":[1,2,3],"e":true})"_vpack);
+  ASSERT_FALSE(result);
+  EXPECT_THAT(result.message(), HasSubstr("a: missing"));
+  EXPECT_THAT(result.message(), HasSubstr("b.c: expected 2, actual 3"));
+  EXPECT_THAT(result.message(), HasSubstr("d: expected [1,2], actual [1,2,3]"));
+  EXPECT_THAT(result.message(), HasSubstr("e: unexpected true"));
+}
+
+TEST(VelocyPackAssertionsTest, IntegerAndDoubleDiffer) {
+  Builder asDouble;
+  asDouble.openObject();
+  asDouble.add("a", Value(2.0));
+  asDouble.close();
+  EXPECT_FALSE(EqualsVPack(R"({"a":2})"_vpack, asDouble.slice()));
+}
+
+TEST(VelocyPackAssertionsTest, IntegerEncodingsMatch) {
+  Builder asUInt;
+  asUInt.add(Value(uint64_t{300}));
+  Builder asInt;
+  asInt.add(Value(int64_t{300}));
+  EXPECT_TRUE(EqualsVPack(asUInt.slice(), asInt.slice()));
+}
+
+TEST(VelocyPackAssertionsTest, MissingValueIsNotNull) {
+  EXPECT_FALSE(EqualsVPack(Slice::nullSlice(), Slice::noneSlice()));
+  EXPECT_FALSE(EqualsVPack(R"({"a":null})"_vpack, R"({})"_vpack));
+  EXPECT_TRUE(EqualsVPack(Slice::noneSlice(), Slice::noneSlice()));
+}
+
+TEST(VelocyPackAssertionsTest, StringsCompareByBytes) {
+  // same letter, composed vs decomposed
+  EXPECT_FALSE(EqualsVPack(R"("\u00e9")"_vpack, R"("e\u0301")"_vpack));
+}
+
+TEST(VelocyPackAssertionsTest, DuplicateKeyIsReported) {
+  Builder duplicated;
+  duplicated.openObject();
+  duplicated.add("a", Value(1));
+  duplicated.add("a", Value(1));
+  duplicated.close();
+
+  auto const result = EqualsVPack(R"({"a":1})"_vpack, duplicated.slice());
+  ASSERT_FALSE(result);
+  EXPECT_THAT(result.message(), HasSubstr("a: duplicate"));
+}
