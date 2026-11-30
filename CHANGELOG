@@ -1,5 +1,12 @@
-4.0.0 (XXXX-XX-XX)
-------------------
+4.0.0-devel (2026-XX-XX)
+------------------------
+
+*
+
+
+4.0.0-beta.1 (2026-11-28)
+-------------------------
+
 * COR-1287: Documents with a missing or malformed vector attribute are now
   rejected while a vector index is ingesting, instead of being accepted and
   making the index build fail. Addresses GitHub issue #23696.
@@ -9,11 +16,11 @@
   that you can write e.g. `RETURN SPLIT(@param, " ")[-1]` in addition to
   `RETURN LAST(SPLIT(@param, " ")) `.
 
-* A MATCH edge with * 1..1 (e.g. -[e:knows * 1..1]-) is now treated as a single edge 
-  The edge variable holds the edge document, path variables contain one edge and one vertex,
-  and undirected self-loops are matched only once. Previously, it was treated as a
-  variable-length traversal, causing the edge variable to hold a path object and undirected
-  self-loops to be matched twice.
+* A MATCH edge with * 1..1 (e.g. -[e:knows * 1..1]-) is now treated as a single
+  edge. The edge variable holds the edge document, path variables contain one
+  edge and one vertex, and undirected self-loops are matched only once.
+  Previously, it was treated as a variable-length traversal, causing the edge
+  variable to hold a path object and undirected self-loops to be matched twice.
 
 * COR-1016: Added query time budgeting to NFA to DFA pattern determinization.
 
@@ -23,26 +30,20 @@
 
 * Updated ArangoDB Starter to v0.20.0-preview-23.
 
+* BTS-2542: Fix `/_admin/cluster/shardDistribution` reporting the shards of
+  SmartGraph edge collections as never in sync, because their `Current` entries
+  were looked up under the virtual collection instead of its shadow collections.
+
 * BTS-2543: Fix memory and file handle leaks in the zip file functions when a
   path access check failed or threw an exception.
-  
-* COR-1299: Prevent --tls.cafile / --tls.keyfile to work with --server.fips-enable.
+
+* COR-1299: Prevent --tls.cafile / --tls.keyfile to work with
+  --server.fips-enable.
 
 * BTS-2480: Fixed LogicalCollection cleanup on errors in openExistingDatabase().
 
 * Rebuilt included rclone v1.75.1 with go1.26.11 and non-vulnerable
   dependencies.
-
-* Updated ArangoDB Starter to v0.20.0-preview-22.
-
-* BTS-2098: Fix arangorestore failing with "duplicate value for `id` or
-  `name`" when restoring a dump that contains arangosearch views into a single
-  server. The view links could get the same id as an index from the dump.
-  arangorestore now also reports the first failed collection job instead of a
-  follow-up error from creating search-alias views.
-
-* Fixed a data race in the bundled ICU 64 library when several threads ran their
-  first AQL string search (e.g. `CONTAINS`) concurrently.
 
 * COR-1197: Added FIPS 140-3 support. A server built with `USE_FIPS` loads the
   OpenSSL FIPS provider when started with `--server.fips-enable true` and then
@@ -50,75 +51,35 @@
   Docker image is provided. Docker images are now based on Ubuntu 26.04 instead
   of Alpine.
 
-* Patch FAISS v1.16.0 with alubsan fix.
+* COR-1088: Removing MD5 as password hash for Users, SHA256 is default for many
+  years now. SHA1 and SHA224 will lead to a warning and will be deleted in some
+  future release.
 
-* COR-1276: Fix a cluster crash for vector search queries that filter on or return only
-  the vector attribute of a vector index without `storedValues`.
-
-* COR-1088: Removing MD5 as password hash for Users, SHA256 is default for many years now.
-  SHA1 and SHA224 will lead to a warning and will be deleted in some future release.
-
-* BTS-2450: Remove exhausted neighbour cursors, fixes a memory leak in traversal queries
+* BTS-2450: Remove exhausted neighbour cursors, fixes a memory leak in traversal
+  queries.
 
 * Updated compilers to clang-22.1.8 (previously clang-19.1.7) and to g++-14
   (previously g++-13).
 
-* Update libunwind from 1.7.2 to 1.8.3.
-
-* COR-1263 / github issue #23383:
-  - Fixed the extra counting issue in NGRAM_MATCH
-  - Added unit tests
+* COR-367: Update libunwind from 1.7.2 to 1.8.3.
 
 * Creating a collection via `POST /_api/collection` no longer silently corrects
   invalid request bodies. Such requests are now rejected with HTTP 400 instead
   of being accepted with a deprecation warning. This affects, for example,
-  unknown attributes, `null` attribute values, `type` given as a string or as an unknown number,
-  attributes of the wrong type, `replicationFactor: 0` (use `"satellite"`), and
-  cluster attributes that were ignored before, such as `numberOfShards` together
-  with `distributeShardsLike`, or `writeConcern` on a single server.
-
-* Updated FAISS to v1.16.0.
-
-* COR-1259, BTS-2196: Fix silent out-of-sync shards if a query is aborted and
-  the leader had intermediate commits while the follower didn't.
-
-* COR-1177: Fix AQL REPEAT() separators bypassing the 16MB output limit, and
-  REPEAT() with an empty value and no separator taking time proportional to
-  the repetition count.
-
-* COR-1179: Fix AQL SUBSTRING_BYTES() reading past the end of the string when
-  extending left from the end, which could return extra characters.
+  unknown attributes, `null` attribute values, `type` given as a string or as an
+  unknown number, attributes of the wrong type, `replicationFactor: 0` (use
+  `"satellite"`), and cluster attributes that were ignored before, such as
+  `numberOfShards` together with `distributeShardsLike`, or `writeConcern` on a
+  single server.
 
 * Removed support for Unix domain sockets. `unix://` endpoints are no longer
   accepted by arangod or the client tools. The startup option
   `--server.authentication-unix-sockets` is now obsolete and has no effect.
 
-* BTS-2523: AQL range filters on `_key` and `_id` treat floating-point numbers
-  like any other number. Numbers sort before strings, so `doc._key < 1.5`
-  matches no document and `doc._key > 1.5` matches every document. Both
-  queries use the primary index.
-
-* Build faiss with runtime-dispatched SIMD kernels (AVX2/AVX-512 on x86-64,
-  NEON/SVE on aarch64), speeding up vector index operations.
-
 * Updated node modules:
- - fast-uri to 3.1.9 to resolve CVE-2026-75899, CVE-2026-75931,
-   CVE-2026-75975, CVE-2026-76172, CVE-2026-86472, CVE-2026-110180,
-   CVE-2026-110306, CVE-2026-110095 and CVE-2026-110725
  - joi and joi-to-json-schema removed (unused since the Foxx removal) to
    resolve CVE-2026-48038 and CVE-2026-90771
  - minimatch to 11.0.5 to resolve CVE-2026-118764
- - qs to 6.16.1 to resolve CVE-2026-82417, CVE-2026-82562 and
-   CVE-2026-110816
-
-* Fixed an issue where AQL COLLECT WITH COUNT reported fullCount one too high 
-  when used with LIMIT and {fullCount: true}. The single result row was counted
-  twice: once when produced and again during the fullCount skip phase.
-
-* Fixed an issue where AQL COLLECT AGGREGATE without group keys reported an
-  incorrect fullCount for empty input when used with LIMIT and {fullCount: true}.
-  The single result row was counted twice: once when produced and again during
-  the fullCount phase.
 
 * API versions now have the full form `vMAJOR.MINOR-BRANCH`, e.g. `v1.0-4`,
   as reported by `GET /_api/version`.
@@ -135,19 +96,15 @@
   now fails with a parse error when that variable was not bound earlier. It
   previously raised internal error 4 ("variable not found").
 
-* COR-1219: MATCH vertices bound to non-document values (e.g. LET x = null MATCH (x))
-  now raise a parse error instead of internal error 4 ("unexpected match expression member").
+* COR-1219: MATCH vertices bound to non-document values (e.g.
+  LET x = null MATCH (x)) now raise a parse error instead of internal error 4
+  ("unexpected match expression member").
 
 * COR-1200: Update boost from 1.78.0 to 1.92.0
 
 * COR-1208: Expose vector index search statistics (searches, lists scanned,
   distances computed, heap updates, coarse search and list scan time) in query
   statistics and in the profile output.
-
-* The AQL optimizer lets a sorted COLLECT reuse a preceding SORT only if the
-  group variables are the leading keys of that SORT. Otherwise it adds a SORT
-  on the group variables, so a query such as `SORT d.a, d.b COLLECT b = d.b`
-  returns each group once.
 
 * COR-1095: Remove custom AESNI code. This makes the command line
   options
@@ -157,12 +114,8 @@
   removal, and upgrades from deployments using this acceleration to
   not using it should work without problems.
 
-* BTS-2481: Fix double-free on SortedCollectExecutor on hitting resource limit.
-
 * Rename `--server.export-read-write-metrics` startup option to
   `--rocksdb.export-read-write-metrics`
-
-* Upgraded OpenSSL to 3.5.9.
 
 * BTS-2511: arangod sets up its temporary directory once, in a thread-safe
   way. Operations that need it at the same time, such as a hot backup upload
@@ -176,9 +129,6 @@
   `p.edges[*].a[p.edges[0].x]` or `p.edges[* LIMIT p.edges[0].n]._key`, the
   traversal loads the full documents.
 
-* Updated node module brace-expansion to 5.0.12 to resolve CVE-2026-102276,
-  CVE-2026-102277 and CVE-2026-102278.
-
 * COR-1049: Disallow filters on references
   MATCH now rejects filters and attribute constraints applied to variables
   that reference documents defined outside the MATCH pattern.
@@ -190,8 +140,6 @@
   attributes and mandatory system attributes such as _id do not trigger a
   warning. The MATCH statement remains experimental
   (`matchStatement: "experimental"`).
-
-* Updated node module js-yaml to 4.3.2 to resolve CVE-2026-84375.
 
 * COR-959: Fixed AQL `MATCH` silently dropping a target vertex's property
   constraints and `WHERE` expression when a pattern segment was lowered to a
@@ -296,22 +244,26 @@
   A `.` character is still interpreted as a literal top-level attribute name:
   `OPTIONS { weightAttribute: "Data.Weight" }`
 
-* COR-675: Constant-Folding for Object splice, enhanced AQL constant folding 
-  for object literals. Object literals with constant object splices and constant computed attribute names are now precomputed during query optimization, reducing runtime overhead and improving query performance
+* COR-675: Constant-Folding for Object splice, enhanced AQL constant folding for
+  object literals. Object literals with constant object splices and constant
+  computed attribute names are now precomputed during query optimization,
+  reducing runtime overhead and improving query performance
 
 * Removed the deprecated `hash` and `skiplist` index types from the index
   aliases reported by the `GET /_api/engine` endpoint, as they can no longer
   be created.
 
-* COR-679: Added AQL array `ALL`/`ANY`/`NONE`/`AT LEAST` support for the `=~` and
-  `!~` regex operators, e.g. `["foo", "bar"] ANY =~ "^ba"` and
+* COR-679: Added AQL array `ALL`/`ANY`/`NONE`/`AT LEAST` support for the `=~`
+  and `!~` regex operators, e.g. `["foo", "bar"] ANY =~ "^ba"` and
   `["foo1", "bar2", "baz3baz"] AT LEAST(2) =~ "\\w\\d$"`.
 
 * COR-419: Allow multiple edge type in relation.
 
 * COR-707 - CONTAINS(): Raise a warning for non-string inputs.
-  Improved validation for the AQL CONTAINS() function. When either argument is not a string,
-  CONTAINS() now emits a warning and returns null, aligning its behavior with the documented specification. This helps users identify unsupported input types and detect potential query issues more easily.
+  Improved validation for the AQL CONTAINS() function. When either argument is
+  not a string, CONTAINS() now emits a warning and returns null, aligning its
+  behavior with the documented specification. This helps users identify
+  unsupported input types and detect potential query issues more easily.
 
 * COR-564: Allow sub-attribute as weightAttribute for traversal.
   
@@ -332,11 +284,18 @@
 
   `OPTIONS { order: "weighted", weightAttribute: "Data.Weight" }
 
-* COR-552: Added a new AQL string function PARTITION(input, separator [, occurrence]) that splits 
-  a string at the specified occurrence of the separator and returns an array of exactly three strings: the portion before the separator, the separator itself, and the portion after the separator. The optional occurrence parameter defaults to 1 (first match); positive values select the n-th match from the start, negative values select from the end (-1 is the last match).
+* COR-552: Added a new AQL string function
+  PARTITION(input, separator [, occurrence]) that splits a string at the
+  specified occurrence of the separator and returns an array of exactly three
+  strings: the portion before the separator, the separator itself, and the
+  portion after the separator. The optional occurrence parameter defaults to 1
+  (first match); positive values select the n-th match from the start, negative
+  values select from the end (-1 is the last match).
   
-* COR-688: BugFix - Fixed inconsistent handling of null in array and object spread operations. 
-  null spread operands now produce query warnings, matching the behavior of other unsupported operand types.
+
+* COR-688: BugFix - Fixed inconsistent handling of null in array and object
+  spread operations. null spread operands now produce query warnings, matching
+  the behavior of other unsupported operand types.
 
 * COR-553: Added AQL array `ALL`/`ANY`/`NONE`/`AT LEAST` support for the `LIKE`
   operator, e.g. `["foo", "bar"] ANY LIKE "b%"` and
@@ -346,10 +305,12 @@
 
 * COR-380: Bind Parameters in Vertex collection types.
 
-* COR-458: Supports dynamic object composition similar to JavaScript object spreading, 
-  enabling efficient object merging and extension with minimal effort, and now follows 
-  a last-key-wins strategy instead of the previous first-key-wins behavior.
+* COR-458: Supports dynamic object composition similar to JavaScript object
+  spreading, enabling efficient object merging and extension with minimal
+  effort, and now follows a last-key-wins strategy instead of the previous
+  first-key-wins behavior.
   
+
 * COR-572: BugFix - Resolved unintended warnings raised by eager evaluation in 
   the ternary operator during traversal and optimization.
 
@@ -371,25 +332,29 @@
   queries did not use the geo index and were executed as a full collection
   scan.
 
-* COR-540: When spreading arrays, register a warning when input is neither an array nor null.
+* COR-540: When spreading arrays, register a warning when input is neither an
+  array nor null.
 
-* COR-531: With this fix, APPEND() now correctly removes duplicate values when the unique parameter 
-  is set to true, even if the appender array is null/empty or the first parameter is null.
+* COR-531: With this fix, APPEND() now correctly removes duplicate values when
+  the unique parameter is set to true, even if the appender array is null/empty
+  or the first parameter is null.
 
-* COR-542: New AQL function UNION_DISTINCT_STABLE – merges arrays without duplicates
-  while preserving order, helping maintain predictable array ordering in queries
+* COR-542: New AQL function UNION_DISTINCT_STABLE – merges arrays without
+  duplicates while preserving order, helping maintain predictable array ordering
+  in queries
 
-* COR-528: Reserve keywords "INNER_JOIN", "LEFT_JOIN", "RIGHT_JOIN", and "OUTER_JOIN"
-  are introduced for JOIN operations.
+* COR-528: Reserve keywords "INNER_JOIN", "LEFT_JOIN", "RIGHT_JOIN", and
+  "OUTER_JOIN" are introduced for JOIN operations.
   
+
 * COR-469: Removed `ensureVertexCentricIndex` as it was just a wrapper around
   `ensureIndex` with direction parameters.
 
 * COR-470: Removed the `path` attribute from the `_api/database/current`
   response.
 
-* COR-429: Removed support for the `--tls.protocol` startup option values 1, 2 and 3,
-  which stand for SSL v2, SSL v2/3, and SSL v3.
+* COR-429: Removed support for the `--tls.protocol` startup option values 1, 2
+  and 3, which stand for SSL v2, SSL v2/3, and SSL v3.
 
 * COR-420: Removed `statistics` log topic. The remaining log messages were
   migrated to the `general` log topic.
@@ -401,8 +366,9 @@
 * COR-376: Removed startup option `--server.authentication-system-only`. It's
   now considered a legacy option, so it will be silently ignored on startup.
 
-* COR-295: Removed `StatisticsFeature`. The `--server.statistics-all-databases` and
-  `--server.statistics-history` startup options are now obsolete and ignored.
+* COR-295: Removed `StatisticsFeature`. The `--server.statistics-all-databases`
+  and `--server.statistics-history` startup options are now obsolete and
+  ignored.
 
 * COR-527: Changed AQL behavior for the binary `+` operator when a string is
   involved. Previously both operands were always coerced to numbers
@@ -418,41 +384,47 @@
   for `null`, booleans, arrays, objects, and numbers. Constant `+` expressions
   are constant-folded at optimization time using the same rules as at runtime.
 
-* COR-293: Removed ConnectionStatistics and replaced with MetricsFeature for connection tracking.
+* COR-293: Removed ConnectionStatistics and replaced with MetricsFeature for
+  connection tracking.
 
-* Mark `--server.rest-server` and legacy `--no-server` as obsolete startup options.
-  They are still accepted for backward compatibility but are ignored and no longer
-  appear in `--help`. Coordinator runs with `--database.auto-upgrade` now disable
-  the HTTP listener stack without requiring `--server.rest-server false`. Packaging
-  and init scripts no longer pass these flags.
+* Mark `--server.rest-server` and legacy `--no-server` as obsolete startup
+  options. They are still accepted for backward compatibility but are ignored
+  and no longer appear in `--help`. Coordinator runs with
+  `--database.auto-upgrade` now disable the HTTP listener stack without
+  requiring `--server.rest-server false`. Packaging and init scripts no longer
+  pass these flags.
 
-* Remove `RequestStatistics` and `--server.statistics` option; HTTP request metrics
-  are now recorded synchronously via Prometheus metrics.
+* Remove `RequestStatistics` and `--server.statistics` option; HTTP request
+  metrics are now recorded synchronously via Prometheus metrics.
 
 * COR-359: Removed WAL related endpoints `/_api/wal/open-transactions`,
   `/_api/replication/logger-first-tick`, `/_api/replication/logger-tick-ranges`,
   `/_admin/wal/transactions`.
 
-* COR-377: Removed deprecated `status` and `statusString` attributes from collection
-  HTTP responses, and the `status()` collection function from the JavaScript API.
+* COR-377: Removed deprecated `status` and `statusString` attributes from
+  collection HTTP responses, and the `status()` collection function from the
+  JavaScript API.
 
 * Removed leftover unit test and handling of `@arangodb/locals` module that was
   only used for Foxx.
 
-* Remove `GET | DELETE /_admin/log` (superseded by `GET | DELETE /_admin/log/entries`).
+* Remove `GET | DELETE /_admin/log` (superseded by
+  `GET | DELETE /_admin/log/entries`).
 
 * Remove deprecated `Timestamp` attribute from `GET /_admin/cluster/health`.
 
-* COR-353: Removed deprecated JS index creation functions `ensureUniqueConstraint()`,
-  `ensureGeoIndex()`, and `ensureGeoConstraint()` from collection objects.
+* COR-353: Removed deprecated JS index creation functions
+  `ensureUniqueConstraint()`, `ensureGeoIndex()`, and `ensureGeoConstraint()`
+  from collection objects.
+
 * COR-334: Removed _admin/status mode and writeOpsEnabled attributes remainders.
 
 * Removed leftover range() method from collection objects in JavaScript API
 
 * COR-325 Remove FULLTEXT remnants
 
-* Remove `/_admin/job` (duplicate of `/_api/job`), `/_admin/version` (duplicate of
-  `/_api/version`), `/_admin/wal/properties`, and `/_api/endpoint`.
+* Remove `/_admin/job` (duplicate of `/_api/job`), `/_admin/version` (duplicate
+  of `/_api/version`), `/_admin/wal/properties`, and `/_api/endpoint`.
 
 * COR-330: Removed APIs associated with foxx.
 
@@ -479,6 +451,7 @@
   cluster endpoints `/_admin/cluster/nodeStatistics` and
   `/_admin/cluster/statistics`.
   
+
 * COR-198: Removed the overwrite query option for insert operations in favor of
   using overwriteMode
 
@@ -495,19 +468,26 @@
     - database.query-cache-max-results (replaced by "query.cache-entries")
     - database.query-cache-mode (replaced by "query.cache-mode")
     - database.replication-applier (replaced by "replication.auto-start")
-    - javascript.endpoints-blacklist (replaced by "javascript.endpoints-denylist")
-    - javascript.endpoints-whitelist (replaced by "javascript.endpoints-allowlist")
-    - javascript.environment-variables-blacklist (replaced by "javascript.environment-variables-denylist")
-    - javascript.environment-variables-whitelist (replaced by "javascript.environment-variables-allowlist")
+    - javascript.endpoints-blacklist (replaced by
+      "javascript.endpoints-denylist")
+    - javascript.endpoints-whitelist (replaced by
+      "javascript.endpoints-allowlist")
+    - javascript.environment-variables-blacklist (replaced by
+      "javascript.environment-variables-denylist")
+    - javascript.environment-variables-whitelist (replaced by
+      "javascript.environment-variables-allowlist")
     - javascript.files-whitelist (replaced by "javascript.files-allowlist")
-    - javascript.startup-options-blacklist (replaced by "javascript.startup-options-denylist")
-    - javascript.startup-options-whitelist (replaced by "javascript.startup-options-allowlist")
+    - javascript.startup-options-blacklist (replaced by
+      "javascript.startup-options-denylist")
+    - javascript.startup-options-whitelist (replaced by
+      "javascript.startup-options-allowlist")
     - log.tty (replaced by "log.foreground-tty")
     - no-server (replaced by "server.rest-server")
     - rocksdb.delayed_write_rate (replaced by "rocksdb.delayed-write-rate")
     - scheduler.threads (replaced by "server.maximal-threads")
     - server.allow-method-override (replaced by "http.allow-method-override")
-    - server.authenticate-system-only (replaced by "server.authentication-system-only")
+    - server.authenticate-system-only (replaced by
+      "server.authentication-system-only")
     - server.backlog-size (replaced by "tcp.backlog-size")
     - server.cafile (replaced by "ssl.cafile")
     - server.disable-replication-applier (replaced by "replication.auto-start")
@@ -593,10 +573,8 @@
     - recycle-ids
     - envelope  
 
-* Remove /_admin/database/target-version endpoint in favor of /_api/version
-
-* The following keywords should be reserved in AQL, i.e. added to the lexer (tokens.ll):
-  MATCH, WHILE, UNTIL, SCAN, FOLD
+* The following keywords should be reserved in AQL, i.e. added to the lexer
+  (tokens.ll): MATCH, WHILE, UNTIL, SCAN, FOLD
 
 * Uninstall all routes for API version 0, which no longer exists in 4.0.
 
@@ -649,7 +627,8 @@
   been replaced by ArangoSearch (inverted indexes). Existing fulltext indexes
   will be automatically dropped during upgrade. The following functionality
   has been removed:
-  - Fulltext index creation via `ensureFulltextIndex()` and `ensureIndex({type: "fulltext", ...})`
+  - Fulltext index creation via `ensureFulltextIndex()` and
+    `ensureIndex({type: "fulltext", ...})`
   - The `FULLTEXT()` AQL function
   - The `collection.fulltext()` JavaScript method
   - The `PUT /_api/simple/fulltext` REST API endpoint
@@ -662,17 +641,19 @@
 
 * Remove PUT method in /_api/cursor/<cursor-id>.
 
-* Changed the default value of `--rocksdb.format-version` from 5 to 6. This invalidates
-  hotbackups from earlier versions.
+* Changed the default value of `--rocksdb.format-version` from 5 to 6. This
+  invalidates hotbackups from earlier versions.
 
-* Remove the deprecated `algorithm: "legacy"` option from K_SHORTEST_PATHS queries.
-  Yen's algorithm is now the only implementation and is used by default.
+* Remove the deprecated `algorithm: "legacy"` option from K_SHORTEST_PATHS
+  queries. Yen's algorithm is now the only implementation and is used by
+  default.
 
-* arangorestore now automatically converts deprecated `hash` and `skiplist` index
-  types to `persistent` when restoring dumps from older versions.
+* arangorestore now automatically converts deprecated `hash` and `skiplist`
+  index types to `persistent` when restoring dumps from older versions.
 
 * Remove support for creating deprecated index types. The following index types
-  can no longer be created but existing indexes are still supported for upgrades:
+  can no longer be created but existing indexes are still supported for
+  upgrades:
 
   - `hash`: Use `persistent` index type instead.
   - `skiplist`: Use `persistent` index type instead.
@@ -696,9 +677,120 @@
 
 * Remove aardvark and system Foxx apps code.
 
-* Let's note the removals we do in 4.0 here.
-
 * Remove FoxxMaster code.
+
+
+3.12.14 (2026-11-19)
+--------------------
+
+* FE-1318: bump moment from 2.30.1 to 2.31.0 to resolve CVE-2026-17495.
+
+* Updated ArangoDB Starter to v0.19.33.
+
+* BTS-2098: Fix arangorestore failing with "duplicate value for `id` or `name`"
+  when restoring a dump that contains arangosearch views into a single server.
+  The view links could get the same id as an index from the dump.
+  arangorestore now also reports the first failed collection job instead of a
+  follow-up error from creating search-alias views.
+
+* Fixed a data race in the bundled ICU 64 library when several threads ran their
+  first AQL string search (e.g. `CONTAINS`) concurrently.
+
+* Patch FAISS v1.16.0 with alubsan fix.
+
+* Updated FAISS to v1.16.0.
+
+* COR-1276: Fix a cluster crash for vector search queries that filter on or
+  return only the vector attribute of a vector index without `storedValues`.
+
+* COR-1177: Fix AQL REPEAT() separators bypassing the 16MB output limit, and
+  REPEAT() with an empty value and no separator taking time proportional to the
+  repetition count.
+
+* COR-1263 / github issue #23383:
+  - Fixed the extra counting issue in NGRAM_MATCH
+  - Added unit tests
+
+* COR-1179: Fix AQL SUBSTRING_BYTES() reading past the end of the string when
+  extending left from the end, which could return extra characters.
+
+* COR-1259, BTS-2196: Fix silent out-of-sync shards if a query is aborted and
+  the leader had intermediate commits while the follower didn't.
+
+* BTS-2523: AQL range filters on `_key` and `_id` treat floating-point numbers
+  like any other number. Numbers sort before strings, so `doc._key < 1.5`
+  matches no document and `doc._key > 1.5` matches every document. Both queries
+  use the primary index.
+
+* Build faiss with runtime-dispatched SIMD kernels (AVX2/AVX-512 on x86-64,
+  NEON/SVE on aarch64), speeding up vector index operations.
+
+* Updated node modules:
+ - fast-uri to 3.1.9 to resolve CVE-2026-110180, CVE-2026-110306,
+   CVE-2026-110095 and CVE-2026-110725
+ - qs to 6.16.1 to resolve CVE-2026-110816
+
+* Rebuilt included rclone v1.75.1 with go1.26.10 and non-vulnerable
+  dependencies.
+
+* COR-966 Improve foxx installer url matching.
+
+* Fixed an issue where AQL COLLECT WITH COUNT reported fullCount one too high
+  when used with LIMIT and {fullCount: true}. The single result row was counted
+  twice: once when produced and again during the fullCount skip phase.
+
+* Fixed an issue where AQL COLLECT AGGREGATE without group keys reported an
+  incorrect fullCount for empty input when used with LIMIT and
+  {fullCount: true}.
+  The single result row was counted twice: once when produced and again during
+  the fullCount phase.
+
+* The AQL optimizer lets a sorted COLLECT reuse a preceding SORT only if the
+  group variables are the leading keys of that SORT. Otherwise it adds a SORT on
+  the group variables, so a query such as `SORT d.a, d.b COLLECT b = d.b`
+  returns each group once.
+
+* Add `--http.decompressed-request-body-global-memory-limit` startup option,
+  which limits the combined size of all decompressed request bodies. Requests
+  that would exceed it are rejected with 503. The default is 10% of the physical
+  memory.
+
+
+3.12.13 (2026-10-28)
+--------------------
+
+* BTS-2496: AQL `LENGTH()` and `COUNT()` of a subquery that contains a `COLLECT`
+  return the number of rows the subquery produces after the `COLLECT` and any
+  `FILTER` following it. For example,
+  `LENGTH(FOR d IN coll COLLECT WITH COUNT INTO c FILTER c > 0 RETURN true)`
+  returns `1` for a non-empty collection. The `optimize-count` optimizer rule is
+  not applied to such subqueries. Before, such expressions could return `null`
+  or `0`.
+
+* BTS-2502: When an AQL `FILTER` with `OR` is answered by several index lookups
+  in one `IndexNode`, for example `FILTER d.a == 1 OR d.b == 2` with an index on
+  each attribute, the query returns the rows of every lookup, no matter how many
+  rows each lookup produces. Affected versions skipped the remaining lookups
+  when the rows found so far added up to an exact multiple of 1000, and the
+  query silently returned too few results.
+
+* COR-1209: Fixed a crash that occurs when a license is being activated.
+
+* BTS-2497: Fixed AQL wrong result: ALL_SHORTEST_PATHS inside a loop returns no
+  paths for every row after one whose search is empty or starts at the target.
+
+* COR-1045: Fixed a server crash when SEARCH on a search-alias view referenced a
+  field not covered by the inverted index and the query ran with
+  `failOnWarning: true`.
+
+* COR-1031: Adapt permissions for `PUT /_api/query/properties`: the endpoint now
+  asks the new permission `UpdateQueryProperties`, which is scoped to the
+  database of the request, instead of the admin permission `AdminAqlQueries`.
+  With classic authentication it requires read-write access to that database and
+  not read-write access to `_system`. Returns TRI_ERROR_FORBIDDEN on failure.
+
+* Rebuilt included rclone v1.75.1 with go1.26.10 and non-vulnerable
+  dependencies.
 
 * Updated ArangoDB Starter to v0.19.30.
 
@@ -711,10 +803,6 @@
 * The `--server.jwt-secret-folder` startup option now skips everything in the
   folder that is not a regular file (e.g. subfolders, sockets, devices, named
   pipes) instead of trying to load it as a JWT secret.
-
-* Add `--http.decompressed-request-body-global-memory-limit` startup option,
-  which limits the combined size of all decompressed request bodies. Requests that 
-  would exceed it are rejected with 503. The default is 10% of the physical memory.
 
 * Add `--http.max-decompressed-request-body-size` startup option, which limits
   how large a compressed HTTP request body may be after decompression. The
@@ -825,7 +913,14 @@
   locally on the DB-Servers if every `FOR` loop between them is over a
   SatelliteCollection.
 
+* Upgraded OpenSSL to 3.5.9.
+
 * COR-1019: Security issue fix to enable interrupting unbounded AQL analyzers.
+
+* Updated node modules:
+ - brace-expansion to 5.0.12 to resolve CVE-2026-102276, CVE-2026-102277
+   and CVE-2026-102278
+ - fast-uri to 3.1.8 to resolve CVE-2026-86472
 
 * COR-1012 The client tools started with `--server.username`/`--server.password`
   now obtain a JWT via `POST /_open/auth` like arangosh and renew it before it
@@ -1314,7 +1409,6 @@
 * COR-255: Fixed vector index not being properly trained on follower shards when
   replicationFactor is increased. Followers now automatically train and populate
   vector indexes from local documents after initial sync.
-
   Vector index training now happens in the background; index creation returns
   immediately and queries return error 1555
   (`ERROR_QUERY_VECTOR_INDEX_NOT_READY`) until training completes.
@@ -1333,8 +1427,6 @@
     - `--javascript.startup-options-allowlist`
   This changes nothing if you **have set these options**. But if you have not,
   then the default is now "deny".
-
-* Fix an issue when removing documents while using sparse vector index.
 
 * Fix an issue when removing documents while using sparse vector index.
 
@@ -1407,15 +1499,15 @@
 
 * Add support to access the JWT token and the list of roles in the ExecContext.
 
-* Add switch `--server.external-rbac-service` to enable role-based access control.
-  For now, it does not do the actual authorization change.
+* Add switch `--server.external-rbac-service` to enable role-based access
+  control. For now, it does not do the actual authorization change.
 
 * Updated ArangoDB Starter to v0.19.17.
 
-* Added activities API which shows currently on-going high-level processes in the
-  database and their possible dependencies on each other. Until now only a couple
-  of activities are implemented, e.g. a rest handler is called, an aql query is
-  executed, a collection or an index is created or a dump is on-going.
+* Added activities API which shows currently on-going high-level processes in
+  the database and their possible dependencies on each other. Until now only a
+  couple of activities are implemented, e.g. a rest handler is called, an aql
+  query is executed, a collection or an index is created or a dump is on-going.
 
 * BTS-2316: List broken hotbackups and report, why they are broken.
 
@@ -1430,27 +1522,30 @@
   `arangodb_metadata_number_not_replicated_shards`, and
   `arangodb_metadata_shard_followers_out_of_sync_number`.
 
-* Add flag `supportsRBAC` to collections. This is in preparation for RBAC support.
-  Collections which have `supportsRBAC` set to `false` will not be subject to RBAC
-  policies and will always follow the old permission model.
+* Add flag `supportsRBAC` to collections. This is in preparation for RBAC
+  support. Collections which have `supportsRBAC` set to `false` will not be
+  subject to RBAC policies and will always follow the old permission model.
 
-* Fixes BTS-2296: Introduces a backoff and max retry count for the initial loading of the _user collection.
-  Will now try for ~2min before FATAL_ERROR_EXIT.
+* Fixes BTS-2296: Introduces a backoff and max retry count for the initial
+  loading of the _user collection. Will now try for ~2min before
+  FATAL_ERROR_EXIT.
 
 * Added functionality for the ES256 signature scheme for JWT tokens.
   Moved JWT handling code from fuerte to core libs and removed code
   duplication.
 
-* Fixed BTS-2160: Introduced the proper log message when read-only state is reached
-  because of disk-usage and not because of an expired license.
+* Fixed BTS-2160: Introduced the proper log message when read-only state is
+  reached because of disk-usage and not because of an expired license.
 
 * OASIS-26699: Fixed a bug in arangosearch that returned incorrect
   results when condition optimization is turned off.
 
+* Upgraded OpenSSL to 3.5.5.
+
 * FE-954: make view validation on UI less strict.
 
-* COR-139: Fixed `arangodb_vocbase_shards_read_only_by_write_concern` metric not being
-  decremented when dropping a collection.
+* COR-139: Fixed `arangodb_vocbase_shards_read_only_by_write_concern` metric not
+  being decremented when dropping a collection.
 
 * FE-937: fix distribution tab getting stuck on loading.
 
@@ -1471,15 +1566,18 @@
 * Fixed changing writeConcern on a collection
   could cause subsequent writes to fail due to a stale internal write flag.
 
-* Fixed BTS-2298: Supervision cleanup job now correctly removes shadow collections
-  when deleting broken smart edge collections after a coordinator dies.
+* Fixed BTS-2298: Supervision cleanup job now correctly removes shadow
+  collections when deleting broken smart edge collections after a coordinator
+  dies.
 
-* Fixed BTS-2288, ES-2763, COR-51: When an executor with side effects was nested in
-  least three levels of subqueries it could happen that the executor ended up in a
-  state it could not handle and the query would throw an error.
-  The effect seen by the customer was a hanging database because a lock was held.
+* Fixed BTS-2288, ES-2763, COR-51: When an executor with side effects was nested
+  in least three levels of subqueries it could happen that the executor ended up
+  in a state it could not handle and the query would throw an error.
+  The effect seen by the customer was a hanging database because a lock was
+  held.
 
-* Fixed MDS-1307, BTS-2283, BTS-2265: Fix arangosearch constrained sort optimization
+* Fixed MDS-1307, BTS-2283, BTS-2265: Fix arangosearch constrained sort
+  optimization
   - corrected the sorting order of records when using SORT LIMIT expressions
   - enabled sorting using attribute sub objects of a primarySort field
 
@@ -1494,8 +1592,9 @@
 * COR-8: Improved the accuracy of shard metrics on DBservers by updating only
   metrics for databases with changes, rather than recalculating all metrics.
   Added new metrics `arangodb_shards_follower_number` to track the number of
-  follower shards on each DBserver and `arangodb_shard_followers_out_of_sync_number`
-  to track follower shards that are out of sync with their leader.
+  follower shards on each DBserver and
+  `arangodb_shard_followers_out_of_sync_number` to track follower shards that
+  are out of sync with their leader.
 
 * FE-929, BTS-2289: bump qs from 6.11.2 to 6.14.1 for node_modules and core UI.
 
@@ -3404,11 +3503,11 @@
   AQL queries to use up all async prefetching capacity on their own.
 
 * Fix BTS-1807: transactions are bound to the user who started it, and the
-  database they were started for. However, there was a code path that was missing
-  the database check, which allowed the transaction id to be used in a request
-  to a different database. The request would not return an error, but it would
-  actually be executed in the context of the original database, and not the one
-  specified in the request.
+  database they were started for. However, there was a code path that was
+  missing the database check, which allowed the transaction id to be used in a
+  request to a different database. The request would not return an error, but it
+  would actually be executed in the context of the original database, and not
+  the one specified in the request.
   With this fix, such a request will now return an ERROR_TRANSACTION_NOT_FOUND.
 
 

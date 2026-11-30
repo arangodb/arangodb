@@ -2576,6 +2576,43 @@ jobs:
       - store_artifacts:
           path: /tmp/nightly-index
           destination: reports/nightly-index
+      - run:
+          name: Update the download hub feed (arango.ai/downloads)
+          command: |
+            # Replaces this branch's nightly in download-hub-v2.json with the
+            # tree just published (names, sizes, SHA256 from the publish
+            # report, .asc/SBOM presence, Docker images). The tool writes with
+            # if-generation-match and keeps exactly one .backup. Needs a full
+            # nightly (packages and images); a failure here is reported but
+            # does not fail the published nightly. The feed object comes from
+            # DOWNLOAD_HUB_URL (coredb-nightly-packages context).
+            mkdir -p /tmp/download-hub
+            if [ -z "${DOWNLOAD_HUB_URL:-}" ]; then
+              echo "DOWNLOAD_HUB_URL is not set in the context, download hub not updated"
+              exit 0
+            fi
+            if [ "<< pipeline.parameters.build-tarballs >>" = "false" ] || \
+               [ "<< pipeline.parameters.build-ubuntu-images >>" = "false" ]; then
+              echo "Not a full nightly (packages and images), download hub not updated"
+              exit 0
+            fi
+            DST="${NIGHTLY_GCS_DEST:-gs://download.arangodb.com/nightly}"
+            PACKAGES="$(cat /tmp/nightly/nightly-major-minor.txt)"
+            DRY=""
+            if [ "<< pipeline.parameters.pr-run >>" = "true" ]; then
+              DRY="--dry-run"
+            fi
+            if python3 /home/circleci/project/scripts/packaging/download-hub.py nightly \
+                 --from "${DST}/${PACKAGES}" ${DRY} > /tmp/download-hub/download-hub.log 2>&1; then
+              head -1 /tmp/download-hub/download-hub.log
+              tail -1 /tmp/download-hub/download-hub.log
+            else
+              cat /tmp/download-hub/download-hub.log
+              echo "WARNING: download hub feed NOT updated (see above)"
+            fi
+      - store_artifacts:
+          path: /tmp/download-hub
+          destination: reports/download-hub
 
   trigger-benchmarks:
     # Starts the benchmarks pipeline (benchmarks.yml) on this branch as an
