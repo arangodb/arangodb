@@ -33,12 +33,12 @@
 
 namespace arangodb {
 struct ICancellationToken;
-namespace basics {
+namespace icu_utils {
 
-class IcuRegexMatcher {
+class RegexMatcher {
  public:
-  static std::unique_ptr<IcuRegexMatcher> create(std::string const& pattern);
-  std::unique_ptr<IcuRegexMatcher> clone() const;
+  static std::unique_ptr<RegexMatcher> create(std::string const& pattern);
+  std::unique_ptr<RegexMatcher> clone() const;
   void abortWhenKilled(ICancellationToken const* token);
   [[nodiscard]] ResultT<bool> matches(std::string_view value);
   [[nodiscard]] ResultT<bool> find(std::string_view value);
@@ -52,12 +52,12 @@ class IcuRegexMatcher {
                                              bool all);
 
  private:
-  explicit IcuRegexMatcher(std::unique_ptr<icu_64_64::RegexMatcher> m);
+  explicit RegexMatcher(std::unique_ptr<icu_64_64::RegexMatcher> m);
   Result check(UErrorCode status);
 
   std::unique_ptr<icu_64_64::RegexMatcher> _matcher;
   icu_64_64::UnicodeString _input;
 };
 
-}  // namespace basics
+}  // namespace icu_utils
 }  // namespace arangodb
