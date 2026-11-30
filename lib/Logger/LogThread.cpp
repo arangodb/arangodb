@@ -63,7 +63,7 @@ bool LogThread::log(LogGroup& group, std::unique_ptr<LogMessage>& message) {
     return true;
   }
 
-  bool const flushImmediately = isDirectLogLevel(message->_level);
+  bool flushImmediately = isDirectLogLevel(message->_level);
 
   auto numMessages =
       _pendingMessages.fetch_add(1, std::memory_order_relaxed) + 1;
@@ -92,6 +92,8 @@ bool LogThread::log(LogGroup& group, std::unique_ptr<LogMessage>& message) {
   }
 
   rollback.cancel();
+
+  flushImmediately |= message->isForcedOutput();
 
   // only release message if adding to the queue succeeded
   // otherwise we would leak here
