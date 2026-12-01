@@ -600,6 +600,29 @@ jobs:
       - cleanup-pushed-on-failure:
           scope: "*build-image*"
 
+  # Copies the multi-arch build image to Docker Hub under the same name and tag
+  # (arangodb/ubuntubuildarangodb-<MAJOR><MINOR>:<TAG>), where oskar pulls it
+  # from; ECR stays the source of the pipelines and oskar's fallback.
+  # Needs the coredb-nightly-packages context (DOCKER_USER, DOCKER_PASS).
+  mirror-ubuntu-build-image:
+    docker:
+      - image: cimg/base:current
+    resource_class: small
+    steps:
+      - setup_remote_docker
+      - attach_workspace:
+          at: /tmp/workspace
+      - run:
+          name: Copy the build image to Docker Hub
+          command: |
+            set -eu
+            SRC="$(cat /tmp/workspace/tag-updates/build-tag.txt)"
+            DST="arangodb/${SRC#public.ecr.aws/b0b8h2r4/arangodb/}"
+            test "${DST}" != "arangodb/${SRC}" || { echo "ERROR: unexpected image ${SRC}"; exit 1; }
+            echo "${DOCKER_PASS}" | docker login -u "${DOCKER_USER}" --password-stdin
+            docker buildx imagetools create -t "${DST}" "${SRC}"
+            docker buildx imagetools inspect "${DST}"
+
   # Lands the tag updates staged by the manifest jobs in a single commit.
   commit-image-tags:
     docker:
@@ -740,10 +763,15 @@ workflows:
             - aarch64-build-image
             - x64-build-image
 
+      - mirror-ubuntu-build-image:
+          context: [ coredb-nightly-packages ]
+          requires:
+            - build-ubuntu-build-image-manifest
+
       - commit-image-tags:
           context: [ coredb-automated-push ]
           requires:
-            - build-ubuntu-build-image-manifest
+            - mirror-ubuntu-build-image
 
   # Rebuild both image sets (rebuild-images = all): one commit lands both tag bumps.
   build-all-docker-images:
@@ -794,8 +822,13 @@ workflows:
             - aarch64-build-image
             - x64-build-image
 
+      - mirror-ubuntu-build-image:
+          context: [ coredb-nightly-packages ]
+          requires:
+            - build-ubuntu-build-image-manifest
+
       - commit-image-tags:
           context: [ coredb-automated-push ]
           requires:
             - build-test-docker-image-manifest
-            - build-ubuntu-build-image-manifest
+            - mirror-ubuntu-build-image
