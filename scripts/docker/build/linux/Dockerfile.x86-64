@@ -101,7 +101,7 @@ RUN curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.7/install.sh | b
 
 FROM nodejs AS node_modules
 
-RUN cd / ; git clone -n --depth=1 --filter=tree:0 https://github.com/arangodb/arangodb && \
+RUN cd / ; git clone -n --depth=1 --filter=tree:0 --branch 3.12 https://github.com/arangodb/arangodb && \
   cd /arangodb && git sparse-checkout set --no-cone js/apps/system/_admin/aardvark/APP/react && \
   git checkout && \
   cd /arangodb/js/apps/system/_admin/aardvark/APP/react && yarn install && mv node_modules / && \
