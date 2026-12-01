@@ -4,6 +4,13 @@
 * COR-1299: Follow-up to the initial version, to fix a wrong order and
   fixed corresponding test runs.
 
+* When a full node is lost we must not leave behind stale transactions.
+
+* Add infrastructure for the logging of security events.
+
+* Add a global FEDRAMP_HIGH switch via env variable to enforce security
+  logging and other settings for FedRAMP high mode.
+  
 
 4.0.0-beta.1 (2026-11-28)
 -------------------------
