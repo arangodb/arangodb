@@ -7,6 +7,7 @@ add_library(arango_auth STATIC
   Rbac/ServiceImpl.cpp
   Rbac/Service.cpp
   Rbac/BackendImpl.cpp
+  Rbac/CacheImpl.cpp
   TokenCache.cpp
   User.cpp
   UserManagerBase.cpp

@@ -24,14 +24,15 @@
 #include <vector>
 
 #include "Auth/Rbac/Backend.h"
+#include "Auth/Rbac/RequestItem.h"
 
 namespace arangodb::rbac {
 
 struct Cache {
   virtual ~Cache() = default;
   // TODO should to be async
-  virtual auto lookup(JwtToken const&, Backend::RequestItems const&)
-      -> ResultT<std::vector<bool>> = 0;
+  virtual auto lookup(JwtToken const&, RequestItems const&)
+      -> ResultT<std::unordered_map<RequestItem, bool>> = 0;
 };
 
 }  // namespace arangodb::rbac
