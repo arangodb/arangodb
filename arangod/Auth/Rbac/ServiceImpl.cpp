@@ -310,9 +310,6 @@ auto failureMessage(std::span<ActionResource const> queries,
 
 }  // namespace
 
-ServiceImpl::ServiceImpl(std::unique_ptr<Backend> backend)
-    : _backend(std::move(backend)) {}
-
 auto ServiceImpl::check(JwtToken const& token,
                         std::span<ActionResource const> queries) -> Result {
   // An empty batch asks nothing, so it is trivially permitted; short-circuit to
@@ -332,7 +329,8 @@ auto ServiceImpl::check(JwtToken const& token,
 
   // Service::check (and the whole IAuth::check chain) is synchronous for now,
   // so we use the synchronous backend call directly.
-  auto result = _backend->evaluateTokenManySync(token, items);
+  // auto result = _backend->evaluateTokenManySync(token, items);
+  auto result = _cache->lookup(token, items);
 
   if (!result.ok()) {
     // transport or parse errors must be exceptions, the Result
@@ -340,13 +338,13 @@ auto ServiceImpl::check(JwtToken const& token,
     THROW_ARANGO_EXCEPTION(std::move(result).result());
   }
   auto const& response = result.get();
-  if (response.effect == Backend::Effect::Allow) {
+  // TODO what happens when response is empty vector?
+  if (std::ranges::all_of(response, [](bool item) { return item; })) {
     return {};
   }
+  // TODO return the permissions that were not allowed
   return {TRI_ERROR_FORBIDDEN,
-          failureMessage(queries, response.message.empty()
-                                      ? "insufficient permissions"
-                                      : response.message)};
+          failureMessage(queries, "insufficient permissions")};
 }
 
 }  // namespace arangodb::rbac
