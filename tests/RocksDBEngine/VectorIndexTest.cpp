@@ -19,6 +19,7 @@
 /// Copyright holder is ArangoDB GmbH, Cologne, Germany
 ////////////////////////////////////////////////////////////////////////////////
 
+#include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
 #include "Indexes/VectorIndexTestDefinitions.h"
@@ -27,11 +28,14 @@
 #include "Basics/AttributeNameParser.h"
 #include "Basics/ResultAssertions.h"
 #include "Basics/StaticStrings.h"
+#include "Basics/StringUtils.h"
 #include "Basics/VelocyPackAssertions.h"
+#include "Basics/voc-errors.h"
 #include "RocksDBEngine/RocksDBIndex.h"
 #include "RocksDBEngine/RocksDBIndexFactory.h"
 #include "RocksDBEngine/RocksDBVectorIndex.h"
 #include "VectorIndex/Definition.h"
+#include "VocBase/Methods/Indexes.h"
 
 #include <faiss/IndexFlat.h>
 #include <faiss/IndexIVFFlat.h>
@@ -41,6 +45,7 @@
 #include <velocypack/Collection.h>
 #include <velocypack/Iterator.h>
 
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -51,6 +56,34 @@ using namespace arangodb::tests;
 using namespace arangodb::velocypack;
 
 namespace {
+
+std::string paramsError(std::string_view reason) {
+  return std::string{
+      "Error with parsing the `params` attribute in vector index definition: "}
+      .append(reason);
+}
+
+VPackBuilder withAttribute(VPackSlice definition, std::string_view key,
+                           VPackSlice value) {
+  VPackBuilder builder;
+  {
+    VPackObjectBuilder guard(&builder);
+    builder.add(VPackObjectIterator(definition));
+    builder.add(key, value);
+  }
+  return builder;
+}
+
+VPackBuilder storedValuesOf(std::size_t count) {
+  VPackBuilder builder;
+  {
+    VPackArrayBuilder guard(&builder);
+    for (std::size_t i = 0; i < count; ++i) {
+      builder.add(VPackValue("v" + std::to_string(i)));
+    }
+  }
+  return builder;
+}
 
 VPackBuilder toVPack(Index const& index, Index::Serialize flag) {
   VPackBuilder builder;
@@ -120,17 +153,35 @@ VPackBuilder preMigrationMarker() {
 
 class StorageEngineVectorIndexTest : public StorageEngineIndexTest {
  protected:
-  Result normalize(VPackSlice definition, VPackBuilder& normalized) {
-    return engine().indexFactory().enhanceIndexDefinition(
-        definition, normalized, /*isCreation*/ true, *_database);
+  // what POST /_api/index and the DB server's EnsureIndex run
+  Result ensure(VPackSlice definition, VPackBuilder& output,
+                bool create = true) {
+    return methods::Indexes::ensureIndex(*_collection, definition, create,
+                                         output)
+        .waitAndGet();
   }
 
-  // makeIndex alone skips the vector checks
-  std::shared_ptr<Index> createNormalized(VPackSlice definition) {
-    VPackBuilder normalized;
-    auto const res = normalize(definition, normalized);
+  Result ensureFails(VPackSlice definition) {
+    VPackBuilder output;
+    return ensure(definition, output);
+  }
+
+  std::shared_ptr<Index> ensureCreated(VPackSlice definition) {
+    VPackBuilder output;
+    auto const res = ensure(definition, output);
     EXPECT_TRUE(IsOk(res));
-    return res.ok() ? makeIndex(normalized.slice()) : nullptr;
+    if (res.fail()) {
+      return nullptr;
+    }
+    EXPECT_TRUE(output.slice().get("isNewlyCreated").isTrue());
+    return indexOf(output.slice());
+  }
+
+  // the handle comes back as "<collection>/<id>"
+  std::shared_ptr<Index> indexOf(VPackSlice output) {
+    auto const handle = output.get(StaticStrings::IndexId).stringView();
+    return _collection->lookupIndex(IndexId{
+        basics::StringUtils::uint64(handle.substr(handle.find('/') + 1))});
   }
 
   std::shared_ptr<Index> loadIndex(VPackSlice marker) {
@@ -158,8 +209,235 @@ class StorageEngineVectorIndexTest : public StorageEngineIndexTest {
   std::shared_ptr<LogicalCollection> _restored;
 };
 
+TEST_F(StorageEngineVectorIndexTest, InvalidDefinitionsAreRejected) {
+  struct Case {
+    VPackString definition;
+    std::string message;
+  };
+  std::vector<Case> const cases{
+      {R"({"type":"vector","params":{"dimension":2,"metric":"l2"}})"_vpack,
+       "invalid number of index attributes"},
+      {R"({"type":"vector","fields":["a","b"],)"
+       R"("params":{"dimension":2,"metric":"l2"}})"_vpack,
+       "invalid number of index attributes"},
+      {R"({"type":"vector","fields":[""],)"
+       R"("params":{"dimension":2,"metric":"l2"}})"_vpack,
+       "index field names must be non-empty strings"},
+      {R"({"type":"vector","fields":[{"name":"a"}],)"
+       R"("params":{"dimension":2,"metric":"l2"}})"_vpack,
+       "index field names must be only strings"},
+      {R"({"type":"vector","fields":["_id"],)"
+       R"("params":{"dimension":2,"metric":"l2"}})"_vpack,
+       "_id attribute cannot be indexed"},
+      {R"({"type":"vector","fields":["a[*]"],)"
+       R"("params":{"dimension":2,"metric":"l2"}})"_vpack,
+       "cannot use [*] expansion for this type of index"},
+      {R"({"type":"vector","fields":["a"],"error":true,)"
+       R"("params":{"dimension":2,"metric":"l2"}})"_vpack,
+       "bad parameter"},
+      {R"({"type":"vector","fields":["a"]})"_vpack,
+       paramsError("Expecting type Object")},
+      {R"({"type":"vector","fields":["a"],"params":1})"_vpack,
+       paramsError("Expecting type Object")},
+      {R"({"type":"vector","fields":["a"],"params":{"metric":"l2"}})"_vpack,
+       paramsError("Missing required attribute 'dimension'")},
+      {R"({"type":"vector","fields":["a"],)"
+       R"("params":{"dimension":0,"metric":"l2"}})"_vpack,
+       paramsError("Dimension must be greater than 0!")},
+      {R"({"type":"vector","fields":["a"],"params":{"dimension":2}})"_vpack,
+       paramsError("Missing required attribute 'metric'")},
+      {R"({"type":"vector","fields":["a"],)"
+       R"("params":{"dimension":2,"metric":"manhattan"}})"_vpack,
+       paramsError("Unknown enum value manhattan")},
+      {R"({"type":"vector","fields":["a"],)"
+       R"("params":{"dimension":2,"metric":"l2","nLists":0}})"_vpack,
+       paramsError("nLists must be 1 or greater!")},
+      // the spec's own invariant message gets lost in the variant
+      {R"({"type":"vector","fields":["a"],)"
+       R"("params":{"dimension":2,"metric":"l2","nLists":)"
+       R"({"strategy":"autoSqrt","multiplier":0,"minNLists":2}}})"_vpack,
+       paramsError("Could not find matching inline type")},
+      {R"({"type":"vector","fields":["a"],)"
+       R"("params":{"dimension":2,"metric":"l2","defaultNProbe":0}})"_vpack,
+       paramsError("defaultNProbe must be 1 or greater!")},
+      {R"({"type":"vector","fields":["a"],"params":)"
+       R"({"dimension":2,"metric":"l2","numberOfDocsPerCentroid":0}})"_vpack,
+       paramsError("numberOfDocsPerCentroid must be 1 or greater!")},
+      {R"({"type":"vector","fields":["a"],)"
+       R"("params":{"dimension":2,"metric":"l2","nProbe":1}})"_vpack,
+       paramsError("Found unexpected attribute 'nProbe'")},
+      {R"({"type":"vector","fields":["a"],"unique":true,)"
+       R"("params":{"dimension":2,"metric":"l2"}})"_vpack,
+       "Vector index cannot be unique"},
+      {R"({"type":"vector","fields":["a"],)"
+       R"("params":{"dimension":2,"metric":"l2","factory":"IVF4,Flat"}})"_vpack,
+       "The factory string 'IVF4,Flat' fixes nLists, which conflicts with a "
+       "scaling nLists specification; give a fixed nLists or use 'IVF{}'"},
+      {R"({"type":"vector","fields":["a"],"params":)"
+       R"({"dimension":2,"metric":"l2","nLists":3,"factory":"IVF4,Flat"}})"_vpack,
+       "The nLists parameter (3) has to agree with the actual nlists implied "
+       "by the factory string 'IVF4,Flat' (which is 4)"},
+      {R"({"type":"vector","fields":["a"],)"
+       R"("params":{"dimension":2,"metric":"l2","nLists":3,"factory":"Flat"}})"_vpack,
+       "Invalid factory string 'Flat': expected an IVF index"},
+      {R"({"type":"vector","fields":["a"],"storedValues":"b",)"
+       R"("params":{"dimension":2,"metric":"l2"}})"_vpack,
+       "when parsing fields for stored values: storedValues must be an "
+       "array"},
+      {R"({"type":"vector","fields":["a"],"storedValues":[],)"
+       R"("params":{"dimension":2,"metric":"l2"}})"_vpack,
+       "when parsing fields for stored values: invalid number of index "
+       "attributes"},
+      {R"({"type":"vector","fields":["a"],"storedValues":["b","b"],)"
+       R"("params":{"dimension":2,"metric":"l2"}})"_vpack,
+       "when parsing fields for stored values: duplicate attribute name in "
+       "index fields list"},
+      // thrown by the attribute parser, so no stored-values prefix
+      {R"({"type":"vector","fields":["a"],"storedValues":["b[*]"],)"
+       R"("params":{"dimension":2,"metric":"l2"}})"_vpack,
+       "cannot use [*] expansion for this type of index"},
+  };
+
+  for (auto const& c : cases) {
+    SCOPED_TRACE(c.definition.slice().toJson());
+    auto const res = ensureFails(c.definition);
+    EXPECT_TRUE(IsError(res, TRI_ERROR_BAD_PARAMETER));
+    EXPECT_EQ(res.errorMessage(), c.message);
+  }
+}
+
+TEST_F(StorageEngineVectorIndexTest, FirstFailingCheckWins) {
+  struct Case {
+    VPackString definition;
+    std::string message;
+  };
+  std::vector<Case> const cases{
+      {R"({"type":"vector","fields":["a","b"],"params":1})"_vpack,
+       "invalid number of index attributes"},
+      {R"({"type":"vector","fields":["a"],"unique":true,)"
+       R"("params":{"dimension":0,"metric":"l2"}})"_vpack,
+       paramsError("Dimension must be greater than 0!")},
+      {R"({"type":"vector","fields":["a"],"unique":true,)"
+       R"("params":{"dimension":2,"metric":"l2","nLists":3,"factory":"Flat"}})"_vpack,
+       "Vector index cannot be unique"},
+      {R"({"type":"vector","fields":["a"],"storedValues":"b",)"
+       R"("params":{"dimension":2,"metric":"l2","nLists":3,"factory":"Flat"}})"_vpack,
+       "Invalid factory string 'Flat': expected an IVF index"},
+  };
+
+  for (auto const& c : cases) {
+    SCOPED_TRACE(c.definition.slice().toJson());
+    auto const res = ensureFails(c.definition);
+    EXPECT_TRUE(IsError(res, TRI_ERROR_BAD_PARAMETER));
+    EXPECT_EQ(res.errorMessage(), c.message);
+  }
+}
+
+TEST_F(StorageEngineVectorIndexTest, UnparseableFactoryStringIsRejected) {
+  auto const res = ensureFails(
+      R"({"type":"vector","fields":["a"],"params":)"
+      R"({"dimension":2,"metric":"l2","nLists":3,"factory":"IVF3,Random"}})"_vpack);
+
+  // the rest is faiss' own text
+  EXPECT_TRUE(IsError(res, TRI_ERROR_BAD_PARAMETER));
+  EXPECT_THAT(std::string{res.errorMessage()},
+              ::testing::StartsWith("Invalid factory string 'IVF3,Random': "));
+}
+
+TEST_F(StorageEngineVectorIndexTest, PlanEntryCreatesTheIndexUnderItsId) {
+  // frozen Plan entry as EnsureIndex hands it over
+  auto index = ensureCreated(
+      R"({"collection":"s100","id":"4712","type":"vector","name":"vec",)"
+      R"("estimates":false,"fields":["embedding"],"storedValues":["a","b.c"],)"
+      R"("params":{"dimension":4,"metric":"cosine","nLists":3,)"
+      R"("factory":"IVF3,Flat","trainingIterations":10,)"
+      R"("defaultNProbe":2,"numberOfDocsPerCentroid":50},)"
+      R"("sparse":true,"inBackground":true,"parallelism":3,)"
+      R"("isBuilding":true,"coordinator":"CRDN-0001","coordinatorRebootId":1})"_vpack);
+  ASSERT_NE(index, nullptr);
+
+  EXPECT_TRUE(EqualsVPack(
+      R"({"id":"4712","type":"vector","name":"vec","fields":["embedding"],)"
+      R"("unique":false,"sparse":true,)"
+      R"("params":{"dimension":4,"metric":"cosine","nLists":3,)"
+      R"("factory":"IVF3,Flat","trainingIterations":10,)"
+      R"("defaultNProbe":2,"numberOfDocsPerCentroid":50},)"
+      R"("storedValues":["a","b.c"],"trainingState":"unusable",)"
+      R"("errorMessage":"not enough training data for vector index"})"_vpack,
+      toVPack(*index, Index::Serialize::Basics).slice()));
+}
+
+TEST_F(StorageEngineVectorIndexTest, UnknownAttributesAreDroppedSilently) {
+  auto index = ensureCreated(
+      withAttribute(minimalVectorDefinition(), "foo", R"({"bar":1})"_vpack)
+          .slice());
+  ASSERT_NE(index, nullptr);
+  EXPECT_FALSE(
+      toVPack(*index, Index::Serialize::Internals).slice().hasKey("foo"));
+}
+
+TEST_F(StorageEngineVectorIndexTest, SuppliedObjectIdIsIgnored) {
+  auto index =
+      ensureCreated(withAttribute(minimalVectorDefinition(),
+                                  StaticStrings::ObjectId, R"("123")"_vpack)
+                        .slice());
+  ASSERT_NE(index, nullptr);
+  EXPECT_NE(std::static_pointer_cast<RocksDBIndex>(index)->objectId(), 123U);
+}
+
+TEST_F(StorageEngineVectorIndexTest, NumericIdIsKept) {
+  auto index =
+      ensureCreated(withAttribute(minimalVectorDefinition(),
+                                  StaticStrings::IndexId, R"(4712)"_vpack)
+                        .slice());
+  ASSERT_NE(index, nullptr);
+  EXPECT_EQ(index->id().id(), 4712U);
+}
+
+TEST_F(StorageEngineVectorIndexTest, AnyParallelismIsAccepted) {
+  // clamped to [1, 16], used only while building
+  std::vector<VPackString> const values{R"(0)"_vpack, R"(100)"_vpack,
+                                        R"("x")"_vpack};
+  for (auto const& parallelism : values) {
+    SCOPED_TRACE(parallelism.slice().toJson());
+    VPackBuilder output;
+    EXPECT_TRUE(
+        IsOk(ensure(withAttribute(minimalVectorDefinition(),
+                                  StaticStrings::IndexParallelism, parallelism)
+                        .slice(),
+                    output)));
+  }
+}
+
+TEST_F(StorageEngineVectorIndexTest, StoredValuesAllowUpToThirtyTwo) {
+  auto index = ensureCreated(withAttribute(minimalVectorDefinition(),
+                                           StaticStrings::IndexStoredValues,
+                                           storedValuesOf(32).slice())
+                                 .slice());
+  ASSERT_NE(index, nullptr);
+  EXPECT_EQ(index->storedValues().size(), 32U);
+
+  auto const res = ensureFails(withAttribute(minimalVectorDefinition(),
+                                             StaticStrings::IndexStoredValues,
+                                             storedValuesOf(33).slice())
+                                   .slice());
+  EXPECT_TRUE(IsError(res, TRI_ERROR_BAD_PARAMETER));
+  EXPECT_EQ(res.errorMessage(),
+            "when parsing fields for stored values: invalid number of index "
+            "attributes");
+}
+
+TEST_F(StorageEngineVectorIndexTest, StoredValuesMayRepeatTheIndexedField) {
+  auto index = ensureCreated(withAttribute(minimalVectorDefinition(),
+                                           StaticStrings::IndexStoredValues,
+                                           R"(["embedding"])"_vpack)
+                                 .slice());
+  ASSERT_NE(index, nullptr);
+  EXPECT_EQ(storedValuePaths(*index), std::vector<std::string>{"embedding"});
+}
+
 TEST_F(StorageEngineVectorIndexTest, MinimalDefinitionSerializesWithDefaults) {
-  auto index = createNormalized(minimalVectorDefinition());
+  auto index = ensureCreated(minimalVectorDefinition());
   ASSERT_NE(index, nullptr);
   EXPECT_EQ(index->type(), IndexType::Vector);
 
@@ -187,7 +465,7 @@ TEST_F(StorageEngineVectorIndexTest, MinimalDefinitionSerializesWithDefaults) {
 
 TEST_F(StorageEngineVectorIndexTest,
        DefinitionWithEveryOptionSerializesAllOfThem) {
-  auto index = createNormalized(fullVectorDefinition());
+  auto index = ensureCreated(fullVectorDefinition());
   ASSERT_NE(index, nullptr);
 
   auto out = toVPack(*index, Index::Serialize::Basics);
@@ -203,7 +481,7 @@ TEST_F(StorageEngineVectorIndexTest,
 }
 
 TEST_F(StorageEngineVectorIndexTest, ScalingNListsSerializesWithDefaultTiers) {
-  auto index = createNormalized(
+  auto index = ensureCreated(
       R"({"type":"vector","fields":["embedding"],)"
       R"("params":{"dimension":2,"metric":"innerProduct",)"
       R"("nLists":{"strategy":"autoSqrt","multiplier":2,"minNLists":5},)"
@@ -226,7 +504,7 @@ TEST_F(StorageEngineVectorIndexTest, InternalsMarkerRoundTripsThroughReload) {
   for (auto const& definition :
        {minimalVectorDefinition(), fullVectorDefinition()}) {
     SCOPED_TRACE(definition.slice().toJson());
-    auto index = createNormalized(definition);
+    auto index = ensureCreated(definition);
     ASSERT_NE(index, nullptr);
 
     auto marker = toVPack(*index, Index::Serialize::Internals);
@@ -287,7 +565,7 @@ TEST_F(StorageEngineVectorIndexTest,
 
 TEST_F(StorageEngineVectorIndexTest, FormatVersionIsV1OnlyForPreMigration) {
   // not in toVelocyPack, but entries are decoded by it
-  auto fresh = createNormalized(minimalVectorDefinition());
+  auto fresh = ensureCreated(minimalVectorDefinition());
   ASSERT_NE(fresh, nullptr);
   EXPECT_EQ(formatVersionOf(*fresh), vector::kCurrentVectorIndexFormatVersion);
 
@@ -300,7 +578,7 @@ TEST_F(StorageEngineVectorIndexTest, StoredValuesKeepTheirOrderThroughReload) {
   // entries keep the values by position, a reorder would misread them
   auto const expected = R"(["b.c","a"])"_vpack;
   std::vector<std::string> const expectedPaths{"b.c", "a"};
-  auto index = createNormalized(
+  auto index = ensureCreated(
       R"({"type":"vector","fields":["embedding"],"storedValues":["b.c","a"],)"
       R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack);
   ASSERT_NE(index, nullptr);
@@ -321,7 +599,7 @@ TEST_F(StorageEngineVectorIndexTest, StoredValuesKeepTheirOrderThroughReload) {
 }
 
 TEST_F(StorageEngineVectorIndexTest, ErrorMessageOnlyWhileUnusable) {
-  auto untrained = createNormalized(minimalVectorDefinition());
+  auto untrained = ensureCreated(minimalVectorDefinition());
   ASSERT_NE(untrained, nullptr);
   EXPECT_TRUE(toVPack(*untrained, Index::Serialize::Basics)
                   .slice()
@@ -337,7 +615,7 @@ TEST_F(StorageEngineVectorIndexTest, ErrorMessageOnlyWhileUnusable) {
 
 TEST_F(StorageEngineVectorIndexTest,
        MatchesDefinitionComparesFieldsFlagsAndParams) {
-  auto index = createNormalized(
+  auto index = ensureCreated(
       R"({"type":"vector","fields":["embedding"],)"
       R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack);
   ASSERT_NE(index, nullptr);
@@ -413,7 +691,7 @@ TEST_F(StorageEngineVectorIndexTest,
   auto const definition =
       R"({"type":"vector","fields":["embedding"],)"
       R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack;
-  auto index = createNormalized(definition);
+  auto index = ensureCreated(definition);
   ASSERT_NE(index, nullptr);
   auto const id = std::to_string(index->id().id());
   auto const otherId = std::to_string(index->id().id() + 1);
@@ -437,28 +715,42 @@ TEST_F(StorageEngineVectorIndexTest,
 
 TEST_F(StorageEngineVectorIndexTest,
        EnsuringMatchingDefinitionReturnsExistingIndex) {
-  auto index = createNormalized(
+  auto index = ensureCreated(
       R"({"type":"vector","fields":["embedding"],)"
       R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack);
   ASSERT_NE(index, nullptr);
 
-  VPackBuilder normalized;
-  ASSERT_TRUE(IsOk(
-      normalize(R"({"type":"vector","name":"other","fields":["embedding"],)"
-                R"("storedValues":["x"],)"
-                R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack,
-                normalized)));
-  bool created = true;
-  auto existing =
-      _collection->createIndex(normalized.slice(), created).waitAndGet();
+  VPackBuilder output;
+  ASSERT_TRUE(
+      IsOk(ensure(R"({"type":"vector","name":"other","fields":["embedding"],)"
+                  R"("storedValues":["x"],)"
+                  R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack,
+                  output)));
 
-  EXPECT_FALSE(created);
+  EXPECT_TRUE(output.slice().get("isNewlyCreated").isFalse());
+  auto existing = indexOf(output.slice());
+  ASSERT_NE(existing, nullptr);
+  EXPECT_EQ(existing->id(), index->id());
+}
+
+TEST_F(StorageEngineVectorIndexTest, LookupFindsOnlyAnExistingIndex) {
+  VPackBuilder missing;
+  EXPECT_TRUE(
+      IsError(ensure(minimalVectorDefinition(), missing, /*create*/ false),
+              TRI_ERROR_ARANGO_INDEX_NOT_FOUND));
+
+  auto index = ensureCreated(minimalVectorDefinition());
+  ASSERT_NE(index, nullptr);
+  VPackBuilder found;
+  ASSERT_TRUE(IsOk(ensure(minimalVectorDefinition(), found, /*create*/ false)));
+  EXPECT_TRUE(found.slice().get("isNewlyCreated").isFalse());
+  auto existing = indexOf(found.slice());
   ASSERT_NE(existing, nullptr);
   EXPECT_EQ(existing->id(), index->id());
 }
 
 TEST_F(StorageEngineVectorIndexTest, DumpRestoresToTheSameDefinition) {
-  auto index = createNormalized(fullVectorDefinition());
+  auto index = ensureCreated(fullVectorDefinition());
   ASSERT_NE(index, nullptr);
   auto dump = toVPack(*index, Index::Serialize::Inventory);
 
