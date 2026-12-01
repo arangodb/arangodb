@@ -425,9 +425,8 @@ auto SortedCollectExecutor::skipRowsRange(AqlItemBlockInputRange& inputRange,
       // if we are in the same group, we can skip this line
       if (_currentGroup.isSameGroup(input)) {
         INTERNAL_LOG_SC << "input is same group";
-        // COLLECT AGGREGATE without group keys considers all input rows part of
-        // the same group, including the first row. Initialize the group once so
-        // it can be counted when the input is exhausted.
+        // Open the group so that skipping until the input is exhausted counts
+        // every group, including the last one.
         if (_infos.getGroupRegisters().empty() && !_currentGroup.isValid()) {
           _currentGroup.reset(input);
         }
