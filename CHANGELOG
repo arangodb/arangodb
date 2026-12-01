@@ -4,6 +4,20 @@
 * The API `POST /_api/cursor/json` is now only available in
   maintainer-mode builds.
 
+* COR-1299: Follow-up to the initial version, to fix a wrong order and
+  fixed corresponding test runs.
+
+* When a full node is lost we must not leave behind stale transactions.
+
+* COR-1112: Count the single row of a COLLECT AGGREGATE without group keys
+  when that row is skipped. `fullCount` was 0 for `LIMIT 1, 1` and `LIMIT 0, 0`.
+
+* Add infrastructure for the logging of security events.
+
+* Add a global FEDRAMP_HIGH switch via env variable to enforce security
+  logging and other settings for FedRAMP high mode.
+  
+
 4.0.0-beta.1 (2026-11-28)
 -------------------------
 
