@@ -1,8 +1,8 @@
 add_library(arango_vector_index STATIC
-  BuildManager.cpp
-  Feature.cpp
-  OptionsProvider.cpp
-  TrainingSampler.cpp)
+  Build/BuildManager.cpp
+  Build/TrainingSampler.cpp
+  Feature/Feature.cpp
+  Feature/OptionsProvider.cpp)
 
 target_link_libraries(arango_vector_index
   PUBLIC

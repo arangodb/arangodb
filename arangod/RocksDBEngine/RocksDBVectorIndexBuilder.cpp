@@ -60,8 +60,8 @@
 #include "Transaction/Helpers.h"
 #include "Utils/CollectionGuard.h"
 #include "Utils/DatabaseGuard.h"
-#include "VectorIndex/FaissFactory.h"
-#include "VectorIndex/TrainingSampler.h"
+#include "VectorIndex/Build/FaissFactory.h"
+#include "VectorIndex/Build/TrainingSampler.h"
 #include "VocBase/LogicalCollection.h"
 
 #include <rocksdb/db.h>
