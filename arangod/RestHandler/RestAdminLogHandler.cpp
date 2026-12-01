@@ -416,6 +416,16 @@ auto RestAdminLogHandler::handleLogLevel() -> async<void> {
       if (r.fail()) {
         generateError(r.combinedResult());
       } else {
+        // the target server only sees the cluster-internal user, so this is
+        // the only place where the requesting user can be recorded
+        LOG_SECURITY_IF("59cae", INFO, Logger::CONFIG,
+                        LogSecurity::ConfigurationChanges,
+                        _request->requestType() != rest::RequestType::GET)
+            << "log levels of server '" << serverId << "' changed by user '"
+            << ExecContext::current().user() << "' via "
+            << GeneralRequest::translateMethod(_request->requestType()) << " "
+            << _request->fullUrl()
+            << ", new log levels: " << r.slice().toJson();
         generateResult(rest::ResponseCode::OK, r.slice());
       }
       co_return;
@@ -492,12 +502,22 @@ auto RestAdminLogHandler::handleLogLevel() -> async<void> {
 
     // now report current log levels
     VPackBuilder builder = getLogLevels();
+    LOG_SECURITY("205fc", INFO, Logger::CONFIG,
+                 LogSecurity::ConfigurationChanges)
+        << "log levels changed by user '" << ExecContext::current().user()
+        << "', requested: " << slice.toJson()
+        << ", new log levels: " << builder.slice().toJson();
     generateResult(rest::ResponseCode::OK, builder.slice());
   } else if (type == rest::RequestType::DELETE_REQ) {
     Logger::resetLevelsToDefault();
 
     // now report resetted log levels
     VPackBuilder builder = getLogLevels();
+    LOG_SECURITY("095e0", INFO, Logger::CONFIG,
+                 LogSecurity::ConfigurationChanges)
+        << "log levels reset to defaults by user '"
+        << ExecContext::current().user()
+        << "', new log levels: " << builder.slice().toJson();
     generateResult(rest::ResponseCode::OK, builder.slice());
   } else {
     // invalid method
@@ -606,6 +626,12 @@ void RestAdminLogHandler::handleLogStructuredParams() {
       builder.add(param, VPackValue(true));
     }
     builder.close();
+
+    LOG_SECURITY("2a576", INFO, Logger::CONFIG,
+                 LogSecurity::ConfigurationChanges)
+        << "structured log parameters changed by user '"
+        << ExecContext::current().user() << "', requested: " << slice.toJson()
+        << ", new parameters: " << builder.slice().toJson();
 
     generateResult(rest::ResponseCode::OK, builder.slice());
   } else {

@@ -1618,6 +1618,12 @@ async<void> RestAdminClusterHandler::setMaintenance(bool wantToActivate,
   try {
     auto result = co_await sendTransaction();
     if (result.ok() && result.statusCode() == 200) {
+      LOG_SECURITY("9d9cc", INFO, Logger::CONFIG,
+                   LogSecurity::ConfigurationChanges)
+          << "cluster supervision maintenance mode "
+          << (wantToActivate ? "activated until " : "deactivated")
+          << reactivationTime << " by user '" << ExecContext::current().user()
+          << "'";
       co_await waitForSupervisionState(wantToActivate, reactivationTime,
                                        std::chrono::steady_clock::now());
       co_return;
@@ -1738,6 +1744,12 @@ async<void> RestAdminClusterHandler::setDBServerMaintenance(
   try {
     auto result = co_await sendTransaction();
     if (result.ok() && result.statusCode() == 200) {
+      LOG_SECURITY("af5ae", INFO, Logger::CONFIG,
+                   LogSecurity::ConfigurationChanges)
+          << "maintenance mode of DB-Server '" << serverId << "' set to '"
+          << mode << "'" << (isMaintenanceMode ? " until " : "")
+          << reactivationTime << " by user '" << ExecContext::current().user()
+          << "'";
       VPackBuilder builder;
       {
         VPackObjectBuilder obj(&builder);
@@ -2021,6 +2033,10 @@ async<void> RestAdminClusterHandler::handlePutNumberOfServers() {
     auto result =
         co_await AsyncAgencyComm().sendWriteTransaction(20s, std::move(trx));
     if (result.ok() && result.statusCode() == fuerte::StatusOK) {
+      LOG_SECURITY("260e2", INFO, Logger::CONFIG,
+                   LogSecurity::ConfigurationChanges)
+          << "cluster server targets changed by user '"
+          << ExecContext::current().user() << "': " << body.toJson();
       generateOk(rest::ResponseCode::OK, VPackSlice::noneSlice());
     } else {
       generateError(result.asResult());
