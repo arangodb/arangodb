@@ -1770,8 +1770,10 @@ function ahuacatlDateFunctionsTestSuite () {
         [ [1679785200000, "day", "Europe/Berlin"], "2023-03-25T23:00:00.000Z" ],
         [ ["2026-10-25T00:30:00Z", "hour", "Europe/London"], "2026-10-25T00:00:00.000Z" ],
         [ ["2026-10-25T01:30:00Z", "hour", "Europe/London"], "2026-10-25T01:00:00.000Z" ],
-        [ ["2026-03-08T12:00:00Z", "day", "America/Havana"], "2026-03-08T05:00:00.000Z" ],
-        [ ["2026-11-01T12:00:00Z", "day", "America/Havana"], "2026-11-01T05:00:00.000Z" ]
+        [ ["2025-04-05T15:15:00Z", "hour", "Australia/Lord_Howe"], "2025-04-05T14:30:00.000Z" ],
+        [ ["2025-03-09T12:00:00Z", "day", "America/Havana"], "2025-03-09T05:00:00.000Z" ],
+        [ ["2025-11-02T12:00:00Z", "day", "America/Havana"], "2025-11-02T05:00:00.000Z" ],
+        [ ["2025-11-02T04:30:00Z", "day", "America/Havana"], "2025-11-02T05:00:00.000Z" ]
       ];
 
       values.forEach(function (value) {
