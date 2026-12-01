@@ -23,6 +23,7 @@
 #include "gtest/gtest.h"
 
 #include "Auth/Rbac/BackendImpl.h"
+#include "Auth/Rbac/CacheImpl.h"
 #include "Auth/Rbac/ServiceImpl.h"
 #include "Auth/SmockerClient.h"
 #include "Network/ConnectionPool.h"
@@ -167,8 +168,13 @@ struct RbacIntegrationTest : ::testing::Test {
                                                _smockerMockUrl);
   }
 
+  auto makeCache() -> std::unique_ptr<rbac::CacheImpl> {
+    return std::make_unique<rbac::CacheImpl>(makeBackend());
+    ;
+  }
+
   auto makeService() -> std::unique_ptr<rbac::ServiceImpl> {
-    return std::make_unique<rbac::ServiceImpl>(makeBackend());
+    return std::make_unique<rbac::ServiceImpl>(makeCache());
   }
 
   std::unique_ptr<network::ConnectionPool> _pool;
