@@ -217,14 +217,15 @@ int HttpCommTask<T>::on_header_complete(llhttp_t* p) try {
         << "received a 100-continue request";
     char const* response = "HTTP/1.1 100 Continue\r\n\r\n";
     auto buff = asio_ns::buffer(response, strlen(response));
-    asio_ns::async_write(
-        me->_protocol->socket, buff,
-        [self = me->shared_from_this()](asio_ns::error_code const& ec,
-                                        std::size_t) {
-          if (ec) {
-            static_cast<HttpCommTask<T>*>(self.get())->close(ec);
-          }
-        });
+    asio_ns::async_write(me->_protocol->socket, buff,
+                         [self = me->shared_from_this()](
+                             asio_ns::error_code const& ec, std::size_t) {
+                           if (ec) {
+                             static_cast<HttpCommTask<T>*>(self.get())
+                                 ->close(ec,
+                                         ConnectionCloseReason::kNetworkError);
+                           }
+                         });
     return HPE_OK;
   }
 
@@ -424,7 +425,7 @@ bool HttpCommTask<T>::readCallback(asio_ns::error_code ec) {
             << "Failed to send error response for HTTP parsing failure";
       }
     }
-    this->close(ec);
+    this->close(ec, ConnectionCloseReason::kProtocolError);
   }
 
   return err == HPE_OK && !ec;
@@ -454,7 +455,8 @@ void HttpCommTask<T>::setIOTimeout() {
         if ((wasReading && me._reading) || (wasWriting && me._writing)) {
           LOG_TOPIC("5c1e0", INFO, Logger::REQUESTS)
               << "keep alive timeout, closing stream!";
-          static_cast<GeneralCommTask<T>&>(*s).close(ec);
+          static_cast<GeneralCommTask<T>&>(*s).close(
+              ec, ConnectionCloseReason::kIdleTimeout);
         }
       }));
 }
@@ -465,7 +467,7 @@ void HttpCommTask<T>::checkProtocolUpgrade() {
                                               size_t nread) {
     auto& me = static_cast<HttpCommTask<T>&>(*self);
     if (ec) {
-      me.close(ec);
+      me.close(ec, ConnectionCloseReason::kNetworkError);
       return;
     }
     me._protocol->buffer.commit(nread);
@@ -480,14 +482,14 @@ void HttpCommTask<T>::checkProtocolUpgrade() {
           me._server, me._connectionInfo, std::move(me._protocol));
       commTask->setTimingData(1UL, me.stealTimingData(1UL));
       me._server.registerTask(std::move(commTask));
-      me.close(ec);
+      me.close(ec, ConnectionCloseReason::kProtocolUpgrade);
       return;
     }
     if (nread >= vstLen &&
         (std::equal(::vst10, ::vst10 + vstLen, bg, bg + ptrdiff_t(vstLen)) ||
          std::equal(::vst11, ::vst11 + vstLen, bg, bg + ptrdiff_t(vstLen)))) {
       // attempt to use VST 1.0 or VST 1.1
-      me.close(ec);
+      me.close(ec, ConnectionCloseReason::kProtocolError);
       return;
     }
 
@@ -565,7 +567,8 @@ void HttpCommTask<T>::doProcessRequest() {
           this->_server, this->_connectionInfo, std::move(this->_protocol));
       task->setTimingData(1UL, this->stealTimingData(1UL));
       task->upgradeHttp1(std::move(_request));
-      this->close();
+      this->close(asio_ns::error_code(),
+                  ConnectionCloseReason::kProtocolUpgrade);
       return;
     }
   }
@@ -864,7 +867,9 @@ void HttpCommTask<T>::writeResponse(RequestTimingData data) {
 
         llhttp_errno_t err = llhttp_get_errno(&me._parser);
         if (ec || !me._shouldKeepAlive || err != HPE_PAUSED) {
-          me.close(ec);
+          me.close(ec, err != HPE_PAUSED
+                           ? ConnectionCloseReason::kProtocolError
+                           : ConnectionCloseReason::kClientRequestedClose);
         } else {  // ec == HPE_PAUSED
           llhttp_resume(&me._parser);
           me.asyncReadSome();

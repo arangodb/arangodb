@@ -28,8 +28,11 @@
 #include "GeneralServer/GeneralServerFeature.h"
 #include "Logger/LogContext.h"
 #include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "Logger/Logger.h"
 #include "Logger/LoggerStream.h"
+
+#include <utility>
 
 using namespace arangodb;
 using namespace arangodb::rest;
@@ -48,29 +51,27 @@ GeneralCommTask<T>::GeneralCommTask(GeneralServer& server, ConnectionInfo info,
 }
 
 template<SocketType T>
-void GeneralCommTask<T>::stop() {
+void GeneralCommTask<T>::stop(ConnectionCloseReason reason) {
   _stopped.store(true, std::memory_order_release);
   if (!_protocol) {
     return;
   }
-  asio_ns::dispatch(_protocol->context.io_context, [self = shared_from_this()] {
-    static_cast<GeneralCommTask<T>&>(*self).close(asio_ns::error_code());
-  });
+  asio_ns::dispatch(_protocol->context.io_context,
+                    [self = shared_from_this(), reason] {
+                      static_cast<GeneralCommTask<T>&>(*self).close(
+                          asio_ns::error_code(), reason);
+                    });
 }
 
 template<SocketType T>
-void GeneralCommTask<T>::close(asio_ns::error_code const& ec) {
+void GeneralCommTask<T>::close(asio_ns::error_code const& ec,
+                               ConnectionCloseReason reason) {
   _stopped.store(true, std::memory_order_release);
-  if (ec && (ec != asio_ns::error::misc_errors::eof &&
-             ec != asio_ns::ssl::error::stream_truncated)) {
-    // stream_truncated will occur when a peer closes an SSL/TLS connection
-    // without performing a proper connection shutdown. unfortunately that
-    // can happen at any time, and we have no control over it.
-    LOG_TOPIC("2b6b3", WARN, arangodb::Logger::REQUESTS)
-        << "asio IO error: '" << ec.message() << "'";
-  }
 
   if (_protocol) {
+    // without _protocol, the socket was handed over to another CommTask
+    // (protocol upgrade), so the connection itself is not closed here.
+    logConnectionClosed(ec, reason);
     _protocol->timer.cancel();
     _protocol->shutdown(
         [this, self(shared_from_this())](asio_ns::error_code ec) {
@@ -83,6 +84,37 @@ void GeneralCommTask<T>::close(asio_ns::error_code const& ec) {
   } else {
     _server.unregisterTask(this);  // will delete us
   }
+}
+
+template<SocketType T>
+void GeneralCommTask<T>::logConnectionClosed(asio_ns::error_code const& ec,
+                                             ConnectionCloseReason reason) {
+  // close() is called again for operations aborted by the first close().
+  if (std::exchange(_closeLogged, true)) {
+    return;
+  }
+
+  // stream_truncated will occur when a peer closes an SSL/TLS connection
+  // without performing a proper connection shutdown. unfortunately that
+  // can happen at any time, and we have no control over it.
+  if (ec && ec != asio_ns::error::misc_errors::eof &&
+      ec != asio_ns::ssl::error::stream_truncated) {
+    LOG_SECURITY("2b6b3", WARN, arangodb::Logger::REQUESTS,
+                 LogSecurity::SessionManagement)
+        << "connection from " << _connectionInfo.fullClient()
+        << " to endpoint '" << _connectionInfo.endpoint << "' "
+        << describe(ConnectionCloseReason::kNetworkError) << ": '"
+        << ec.message() << "'";
+    return;
+  }
+
+  if (ec) {
+    reason = ConnectionCloseReason::kClientClosed;
+  }
+  LOG_SECURITY("a3f81", DEBUG, arangodb::Logger::REQUESTS,
+               LogSecurity::SessionManagement)
+      << "connection from " << _connectionInfo.fullClient() << " to endpoint '"
+      << _connectionInfo.endpoint << "' " << describe(reason);
 }
 
 template<SocketType T>
@@ -134,13 +166,13 @@ void GeneralCommTask<T>::asyncReadSome() try {
         } catch (...) {
           LOG_TOPIC("2c6b6", ERR, arangodb::Logger::REQUESTS)
               << "unhandled protocol exception, closing connection";
-          me.close(ec);
+          me.close(ec, ConnectionCloseReason::kInternalError);
         }
       }));
 } catch (...) {
   LOG_TOPIC("2c6b5", ERR, arangodb::Logger::REQUESTS)
       << "unhandled protocol exception, closing connection";
-  close();
+  close(asio_ns::error_code(), ConnectionCloseReason::kInternalError);
 }
 
 template<SocketType T>

@@ -37,6 +37,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <string_view>
 
 namespace arangodb {
 class ApiRecordingFeature;
@@ -52,6 +53,23 @@ class ServerSecurityFeature;
 namespace rest {
 class RestHandler;
 class GeneralServer;
+
+/// @brief why a client connection is closed. reported in the security log
+/// (session management), so it must state which side closed the connection.
+enum class ConnectionCloseReason {
+  kClientClosed,
+  kClientRequestedClose,
+  kHttp2SessionEnded,
+  kIdleTimeout,
+  kServerShutdown,
+  // the socket is handed over to a new CommTask, the connection stays open
+  kProtocolUpgrade,
+  kProtocolError,
+  kInternalError,
+  kNetworkError,
+};
+
+std::string_view describe(ConnectionCloseReason reason) noexcept;
 
 //
 // The flow of events is as follows:
@@ -97,7 +115,7 @@ class CommTask : public std::enable_shared_from_this<CommTask> {
 
   // callable from any thread
   virtual void start() = 0;
-  virtual void stop() = 0;
+  virtual void stop(ConnectionCloseReason reason) = 0;
 
   void setTimingData(uint64_t id, RequestTimingData&& data);
 

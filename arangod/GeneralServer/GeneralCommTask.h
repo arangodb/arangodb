@@ -41,9 +41,12 @@ class GeneralCommTask : public CommTask {
 
   virtual ~GeneralCommTask() = default;
 
-  void stop() override;
+  void stop(ConnectionCloseReason reason) override;
 
-  void close(asio_ns::error_code const& err = asio_ns::error_code());
+  /// @brief close the connection. `reason` explains why the connection is
+  /// closed if there is no error. a set `err` takes precedence, as it tells
+  /// whether the client closed the connection or a network error occurred.
+  void close(asio_ns::error_code const& err, ConnectionCloseReason reason);
 
  protected:
   /// read from socket
@@ -77,7 +80,12 @@ class GeneralCommTask : public CommTask {
       std::unordered_map<std::string, std::string> const& headers) const;
 
  private:
+  void logConnectionClosed(asio_ns::error_code const& err,
+                           ConnectionCloseReason reason);
+
   std::atomic<bool> _stopped;
+  /// only touched on the IO thread
+  bool _closeLogged = false;
 };
 }  // namespace rest
 }  // namespace arangodb

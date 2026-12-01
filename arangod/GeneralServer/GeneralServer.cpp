@@ -133,7 +133,7 @@ void GeneralServer::stopConnections() {
   // eventually shut themselves down
   std::lock_guard<std::recursive_mutex> guard(_tasksLock);
   for (auto const& pair : _commTasks) {
-    pair.second->stop();
+    pair.second->stop(ConnectionCloseReason::kServerShutdown);
   }
 }
 

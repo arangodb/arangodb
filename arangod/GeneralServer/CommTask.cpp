@@ -59,6 +59,32 @@ using namespace arangodb;
 using namespace arangodb::basics;
 using namespace arangodb::rest;
 
+std::string_view arangodb::rest::describe(
+    ConnectionCloseReason reason) noexcept {
+  switch (reason) {
+    case ConnectionCloseReason::kClientClosed:
+      return "closed by client";
+    case ConnectionCloseReason::kClientRequestedClose:
+      return "closed by server after response, because client did not request "
+             "keep-alive";
+    case ConnectionCloseReason::kHttp2SessionEnded:
+      return "closed after HTTP/2 session was ended by GOAWAY";
+    case ConnectionCloseReason::kIdleTimeout:
+      return "closed by server because of idle timeout";
+    case ConnectionCloseReason::kServerShutdown:
+      return "closed by server because of shutdown";
+    case ConnectionCloseReason::kProtocolUpgrade:
+      return "handed over for HTTP/2 upgrade";
+    case ConnectionCloseReason::kProtocolError:
+      return "terminated abnormally by server because of protocol error";
+    case ConnectionCloseReason::kInternalError:
+      return "terminated abnormally by server because of internal error";
+    case ConnectionCloseReason::kNetworkError:
+      return "terminated abnormally because of network error";
+  }
+  return "closed for unknown reason";
+}
+
 namespace {
 VocbasePtr lookupDatabaseFromRequest(DatabaseFeature& databaseFeature,
                                      GeneralRequest& req) {
@@ -593,7 +619,7 @@ void CommTask::sendSimpleResponse(rest::ResponseCode code,
   } catch (...) {
     LOG_TOPIC("fc831", WARN, Logger::REQUESTS)
         << "addSimpleResponse received an exception, closing connection";
-    stop();
+    stop(ConnectionCloseReason::kInternalError);
   }
 }
 
@@ -663,7 +689,7 @@ void CommTask::handleRequestStartup(std::shared_ptr<RestHandler> handler) {
     } catch (...) {
       LOG_TOPIC("e1322", WARN, Logger::REQUESTS)
           << "got an exception while sending response, closing connection";
-      self->stop();
+      self->stop(ConnectionCloseReason::kInternalError);
     }
   });
 }
@@ -700,7 +726,7 @@ void CommTask::handleRequestSync(std::shared_ptr<RestHandler> handler) {
       } catch (...) {
         LOG_TOPIC("fc834", WARN, Logger::REQUESTS)
             << "got an exception while sending response, closing connection";
-        self->stop();
+        self->stop(ConnectionCloseReason::kInternalError);
       }
     });
   };

@@ -451,7 +451,7 @@ void H2CommTask<T>::upgradeHttp1(std::unique_ptr<HttpRequest> req) {
     LOG_TOPIC("0103c", INFO, Logger::REQUESTS)
         << "error during HTTP2 upgrade: \"" << nghttp2_strerror((int)rv)
         << "\" (" << rv << ")";
-    this->close();
+    this->close(asio_ns::error_code(), ConnectionCloseReason::kProtocolError);
     return;
   }
 
@@ -465,7 +465,7 @@ void H2CommTask<T>::upgradeHttp1(std::unique_ptr<HttpRequest> req) {
               asio_ns::error_code const& ec, std::size_t nwrite) mutable {
             auto& me = static_cast<H2CommTask<T>&>(*self);
             if (ec) {
-              me.close(ec);
+              me.close(ec, ConnectionCloseReason::kNetworkError);
               return;
             }
 
@@ -509,7 +509,7 @@ void H2CommTask<T>::start() {
 template<SocketType T>
 bool H2CommTask<T>::readCallback(asio_ns::error_code ec) {
   if (ec) {
-    this->close(ec);
+    this->close(ec, ConnectionCloseReason::kNetworkError);
     return false;  // stop read loop
   }
 
@@ -522,7 +522,7 @@ bool H2CommTask<T>::readCallback(asio_ns::error_code ec) {
     LOG_TOPIC("43942", INFO, Logger::REQUESTS)
         << "HTTP2 parsing error: \"" << nghttp2_strerror((int)rv) << "\" ("
         << rv << ")";
-    this->close(ec);
+    this->close(ec, ConnectionCloseReason::kProtocolError);
     return false;  // stop read loop
   }
 
@@ -535,7 +535,8 @@ bool H2CommTask<T>::readCallback(asio_ns::error_code ec) {
   doWrite();
 
   if (!this->_writing && shouldStop()) {
-    this->close();
+    this->close(asio_ns::error_code(),
+                ConnectionCloseReason::kHttp2SessionEnded);
     return false;  // stop read loop
   }
 
@@ -575,7 +576,8 @@ void H2CommTask<T>::setIOTimeout() {
           if (me._numProcessing.load(std::memory_order_relaxed) == 0) {
             LOG_TOPIC("5d6f1", INFO, Logger::REQUESTS)
                 << "keep alive timeout, closing stream!";
-            static_cast<GeneralCommTask<T>&>(*s).close(ec);
+            static_cast<GeneralCommTask<T>&>(*s).close(
+                ec, ConnectionCloseReason::kIdleTimeout);
           } else {
             setIOTimeout();
           }
@@ -959,7 +961,7 @@ void H2CommTask<T>::queueHttp2Responses() {
       LOG_TOPIC("3d794", INFO, arangodb::Logger::REQUESTS)
           << "HTTP2 submit_response error: \"" << nghttp2_strerror((int)rv)
           << "\" (" << rv << ")";
-      this->close();
+      this->close(asio_ns::error_code(), ConnectionCloseReason::kInternalError);
       return;
     }
   }
@@ -1004,7 +1006,7 @@ void H2CommTask<T>::doWrite() {
       LOG_TOPIC("2b6c4", INFO, arangodb::Logger::REQUESTS)
           << "HTTP2 framing error: \"" << nghttp2_strerror((int)rv) << "\" ("
           << rv << ")";
-      this->close();
+      this->close(asio_ns::error_code(), ConnectionCloseReason::kInternalError);
       return;
     }
 
@@ -1026,7 +1028,8 @@ void H2CommTask<T>::doWrite() {
   if (asio_ns::buffer_size(outBuffers) == 0) {
     this->_writing = false;
     if (shouldStop()) {
-      this->close();
+      this->close(asio_ns::error_code(),
+                  ConnectionCloseReason::kHttp2SessionEnded);
     }
     return;
   }
@@ -1043,7 +1046,7 @@ void H2CommTask<T>::doWrite() {
         auto& me = static_cast<H2CommTask<T>&>(*self);
         me._writing = false;
         if (ec) {
-          me.close(ec);
+          me.close(ec, ConnectionCloseReason::kNetworkError);
           return;
         }
 

@@ -30,11 +30,28 @@
 #include "GeneralServer/HttpCommTask.h"
 #include "Logger/LogContext.h"
 #include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "Logger/Logger.h"
 #include "Logger/LoggerStream.h"
 
+#include <absl/strings/str_cat.h>
+
 using namespace arangodb;
 using namespace arangodb::rest;
+
+namespace {
+std::string clientOf(asio_ns::ip::tcp::endpoint const& peer) {
+  return absl::StrCat(peer.address().to_string(), ":", peer.port());
+}
+
+void logConnectionAccepted(Endpoint const& endpoint,
+                           asio_ns::ip::tcp::endpoint const& peer) {
+  LOG_SECURITY("853aa", DEBUG, arangodb::Logger::COMMUNICATION,
+               LogSecurity::SessionManagement)
+      << "connection from " << clientOf(peer) << " to endpoint '"
+      << endpoint.specification() << "' accepted";
+}
+}  // namespace
 
 namespace arangodb {
 namespace rest {
@@ -144,9 +161,7 @@ void AcceptorTcp<SocketType::Tcp>::asyncAccept() {
       info.clientAddress = asioSocket->peer.address().to_string();
       info.clientPort = asioSocket->peer.port();
 
-      LOG_TOPIC("853aa", DEBUG, arangodb::Logger::COMMUNICATION)
-          << "accepted connection from " << info.clientAddress << ":"
-          << info.clientPort;
+      logConnectionAccepted(*self->_endpoint, asioSocket->peer);
 
       auto commTask = std::make_shared<HttpCommTask<SocketType::Tcp>>(
           self->_server, std::move(info), std::move(asioSocket));
@@ -203,8 +218,12 @@ void AcceptorTcp<SocketType::Ssl>::performHandshake(
     proto->timer.cancel();
     if (auto self = self_ptr.lock(); self != nullptr) {
       if (ec) {
-        LOG_TOPIC("4c6b4", DEBUG, arangodb::Logger::COMMUNICATION)
-            << "error during TLS handshake: '" << ec.message() << "'";
+        LOG_SECURITY("4c6b4", DEBUG, arangodb::Logger::COMMUNICATION,
+                     LogSecurity::SessionManagement)
+            << "connection from " << clientOf(proto->peer) << " to endpoint '"
+            << self->_endpoint->specification()
+            << "' terminated abnormally because of TLS handshake error: '"
+            << ec.message() << "'";
         proto.reset();  // ungraceful shutdown
         return;
       }
@@ -254,6 +273,7 @@ void AcceptorTcp<SocketType::Ssl>::asyncAccept() {
         return;
       }
 
+      logConnectionAccepted(*self->_endpoint, asioSocket->peer);
       self->performHandshake(std::move(asioSocket));
       self->asyncAccept();
     }
