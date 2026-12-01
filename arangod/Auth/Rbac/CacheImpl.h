@@ -60,10 +60,8 @@ namespace arangodb::rbac {
 struct CacheImpl : Cache {
  public:
   CacheImpl(std::unique_ptr<Backend> backend) : _backend{std::move(backend)} {}
-  auto lookup(JwtToken const&, Backend::RequestItems const&)
-      -> ResultT<std::vector<bool>> override {
-    return {};
-  }
+  auto lookup(JwtToken const& token, RequestItems const& items)
+      -> ResultT<std::unordered_map<RequestItem, bool>> override;
 
  private:
   ConcurrentBooleanCache<Key, 5> _cache;

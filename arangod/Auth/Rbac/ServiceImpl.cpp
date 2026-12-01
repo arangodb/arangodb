@@ -318,18 +318,15 @@ auto ServiceImpl::check(JwtToken const& token,
     return {};
   }
 
-  Backend::RequestItems items;
+  RequestItems items;
   items.items.reserve(queries.size());
   for (auto const& query : queries) {
-    items.items.push_back(Backend::RequestItem{
-        .action = std::string{actionToWireString(query.action)},
-        .resource = resourceToWireString(query.resource),
-        .attributeValues = {}});
+    items.items.push_back(
+        RequestItem{.action = std::string{actionToWireString(query.action)},
+                    .resource = resourceToWireString(query.resource),
+                    .attributeValues = {}});
   }
 
-  // Service::check (and the whole IAuth::check chain) is synchronous for now,
-  // so we use the synchronous backend call directly.
-  // auto result = _backend->evaluateTokenManySync(token, items);
   auto result = _cache->lookup(token, items);
 
   if (!result.ok()) {
@@ -339,7 +336,9 @@ auto ServiceImpl::check(JwtToken const& token,
   }
   auto const& response = result.get();
   // TODO what happens when response is empty vector?
-  if (std::ranges::all_of(response, [](bool item) { return item; })) {
+  if (std::ranges::all_of(response, [](std::tuple<RequestItem, bool> item) {
+        return std::get<1>(item);
+      })) {
     return {};
   }
   // TODO return the permissions that were not allowed

@@ -34,22 +34,21 @@ namespace {
 struct MockCache : rbac::Cache {
   Result result = {};
   bool nextLookup = true;
-  std::vector<rbac::Backend::RequestItem> lastItems;
+  std::vector<rbac::RequestItem> lastItems;
   std::string lastJwtToken;
   int calls = 0;
 
-  auto lookup(rbac::JwtToken const& token,
-              rbac::Backend::RequestItems const& items)
-      -> ResultT<std::vector<bool>> override {
+  auto lookup(rbac::JwtToken const& token, rbac::RequestItems const& items)
+      -> ResultT<std::unordered_map<rbac::RequestItem, bool>> override {
     ++calls;
     lastJwtToken = token.jwtToken;
     lastItems = items.items;
     if (not result.ok()) {
       return result;
     }
-    auto response = std::vector<bool>{};
-    for ([[maybe_unused]] auto const& item : items.items) {
-      response.emplace_back(nextLookup);
+    auto response = std::unordered_map<rbac::RequestItem, bool>{};
+    for (auto const& item : items.items) {
+      response.emplace(item, nextLookup);
     }
     return {response};
   }

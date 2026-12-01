@@ -42,7 +42,7 @@ concept EqualComparable = requires(T const& left, T const& right) {
    Shards the cache into NShards shards, each having its own shared mutex
  */
 template<typename Key, std::size_t NShards>
-  requires Hashable<Key> && EqualComparable<Key>
+requires Hashable<Key> && EqualComparable<Key>
 struct ConcurrentBooleanCache {
  public:
   using TimePoint = std::chrono::steady_clock::time_point;
@@ -50,10 +50,10 @@ struct ConcurrentBooleanCache {
     bool value;
     TimePoint created;
   };
-  auto get(Key& key) -> std::optional<ValueSnapshot>;
-  auto put(Key& key, bool value) -> void;
-  auto erase(Key& key) -> void;
-  auto lastUsed(Key& key) -> std::optional<TimePoint>;
+  auto get(Key& key) -> std::optional<ValueSnapshot> { return std::nullopt; }
+  auto put(Key& key, bool value) -> void {}
+  auto erase(Key& key) -> void{};
+  auto lastUsed(Key& key) -> std::optional<TimePoint> { return std::nullopt; }
 
  private:
   struct Entry {
