@@ -23,9 +23,40 @@
 
 #include "Auth/Rbac/Backend.h"
 #include "Auth/Rbac/Cache.h"
+#include "Auth/Rbac/ConcurrentBooleanCache.h"
+#include <boost/container_hash/hash.hpp>
 
 namespace arangodb::rbac {
+struct Key {
+  std::string token;
+  std::string action;
+  std::string resource;
+  auto operator==(Key const& other) const -> bool = default;
+};
+}  // namespace arangodb::rbac
 
+namespace std {
+template<>
+struct hash<arangodb::rbac::Key> {
+  auto operator()(arangodb::rbac::Key const& x) const noexcept -> size_t {
+    std::size_t seed = 0;
+    boost::hash_combine(seed, x.token);
+    boost::hash_combine(seed, x.action);
+    boost::hash_combine(seed, x.resource);
+    return seed;
+  };
+};
+
+template<>
+struct equal_to<arangodb::rbac::Key> {
+  auto operator()(arangodb::rbac::Key const& left,
+                  arangodb::rbac::Key const& right) const noexcept -> bool {
+    return left == right;
+  }
+};
+}  // namespace std
+
+namespace arangodb::rbac {
 struct CacheImpl : Cache {
  public:
   CacheImpl(std::unique_ptr<Backend> backend) : _backend{std::move(backend)} {}
@@ -35,6 +66,7 @@ struct CacheImpl : Cache {
   }
 
  private:
+  ConcurrentBooleanCache<Key, 5> _cache;
   std::unique_ptr<Backend> _backend;
 };
 
