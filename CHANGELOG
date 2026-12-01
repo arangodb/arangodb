@@ -1,6 +1,9 @@
 4.0.0-devel (2026-XX-XX)
 ------------------------
 
+* COR-1299: Follow-up to the initial version, to fix a wrong order and
+  fixed corresponding test runs.
+
 * When a full node is lost we must not leave behind stale transactions.
 
 * COR-1112: Count the single row of a COLLECT AGGREGATE without group keys
