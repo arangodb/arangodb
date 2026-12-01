@@ -25,6 +25,7 @@
 #include "Auth/Rbac/BackendImpl.h"
 #include "Auth/Rbac/CacheImpl.h"
 #include "Auth/Rbac/ServiceImpl.h"
+#include "Auth/Rbac/ShardedHashMap.h"
 #include "GeneralServer/AuthenticationFeature.h"
 #include "GeneralServer/GeneralServerFeature.h"
 #include "Logger/LogMacros.h"
@@ -62,7 +63,8 @@ void RbacFeature::prepare() {
   auto endpoint = _authenticationFeature.externalRbacService();
   auto backend = std::make_unique<rbac::BackendImpl>(
       *pool, std::string{endpoint}, &requestDuration);
-  auto cache = std::make_unique<rbac::CacheImpl>(std::move(backend));
+  auto cache = std::make_unique<rbac::CacheImpl>(
+      std::move(backend), std::make_unique<rbac::ShardedHashMap<10>>());
   _service = std::make_unique<rbac::ServiceImpl>(std::move(cache));
 
   LOG_TOPIC("66f4a", INFO, Logger::AUTHORIZATION)

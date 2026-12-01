@@ -32,7 +32,7 @@ auto CacheImpl::lookup(JwtToken const& token, RequestItems const& items)
     auto key = Key{.token = token.jwtToken,
                    .action = item.action,
                    .resource = item.resource};
-    auto cached = _cache.get(key);
+    auto cached = _map->get(key);
     if (not cached.has_value()) {
       backendRequests.items.emplace_back(item);
     } else {
@@ -60,7 +60,7 @@ auto CacheImpl::lookup(JwtToken const& token, RequestItems const& items)
     auto key = Key{.token = token.jwtToken,
                    .action = request.action,
                    .resource = request.resource};
-    _cache.put(key, allowed);
+    _map->put(key, allowed);
     results.emplace(backendRequests.items[count], allowed);
   }
   return results;

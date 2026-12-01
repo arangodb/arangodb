@@ -21,6 +21,8 @@
 ////////////////////////////////////////////////////////////////////////////////
 #pragma once
 
+#include "Auth/Rbac/HashMap.h"
+
 #include <atomic>
 #include <chrono>
 #include <concepts>
@@ -29,31 +31,26 @@
 
 namespace arangodb::rbac {
 
-template<typename T>
-concept Hashable = requires(T const& value) {
-  { std::hash<T>{}(value) } -> std::convertible_to<std::size_t>;
-};
-template<typename T>
-concept EqualComparable = requires(T const& left, T const& right) {
-  { std::equal_to<T>{}(left, right) } -> std::convertible_to<bool>;
-};
-
 /**
    Shards the cache into NShards shards, each having its own shared mutex
  */
-template<typename Key, std::size_t NShards>
-requires Hashable<Key> && EqualComparable<Key>
-struct ConcurrentBooleanCache {
+template<std::size_t NShards>
+struct ShardedHashMap : HashMap {
  public:
-  using TimePoint = std::chrono::steady_clock::time_point;
-  struct ValueSnapshot {
-    bool value;
-    TimePoint created;
-  };
-  auto get(Key& key) -> std::optional<ValueSnapshot> { return std::nullopt; }
-  auto put(Key& key, bool value) -> void {}
-  auto erase(Key& key) -> void{};
-  auto lastUsed(Key& key) -> std::optional<TimePoint> { return std::nullopt; }
+  // TODO returns std::optional<futures::Future<ValueSnapshot>>
+  //      - start of future: get timepoint for created
+  //      - we always request several values, have to create a future for each
+  //        value
+  //      - probably have to use std::shared_ptr for payload
+  auto get(Key& key) -> std::optional<ValueSnapshot> override {
+    return std::nullopt;
+  }
+  // TODO put(Key, futures::Future<ValueSnapshot>)
+  auto put(Key& key, bool value) -> void override {}
+  auto erase(Key& key) -> void override{};
+  auto lastUsed(Key& key) -> std::optional<TimePoint> override {
+    return std::nullopt;
+  }
 
  private:
   struct Entry {

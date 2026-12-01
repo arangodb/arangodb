@@ -20,6 +20,7 @@
 ///
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "Auth/Rbac/ShardedHashMap.h"
 #include "gtest/gtest.h"
 
 #include "Auth/Rbac/BackendImpl.h"
@@ -169,7 +170,8 @@ struct RbacIntegrationTest : ::testing::Test {
   }
 
   auto makeCache() -> std::unique_ptr<rbac::CacheImpl> {
-    return std::make_unique<rbac::CacheImpl>(makeBackend());
+    return std::make_unique<rbac::CacheImpl>(
+        makeBackend(), std::make_unique<rbac::ShardedHashMap<10>>());
     ;
   }
 
