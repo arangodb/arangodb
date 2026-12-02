@@ -20,7 +20,7 @@
 ///
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "VectorIndex/Build/FaissFactory.h"
+#include "VectorIndex/FaissFactory.h"
 
 #include "Basics/voc-errors.h"
 

@@ -32,7 +32,7 @@
 #include "Indexes/Index.h"
 #include "Indexes/IndexTypeCatalog.h"
 #include "VectorIndex/Definition.h"
-#include "VectorIndex/Build/FaissFactory.h"
+#include "VectorIndex/FaissFactory.h"
 #include "IResearch/IResearchCommon.h"
 #include "Inspection/VPack.h"
 #include "RestServer/BootstrapFeature.h"
