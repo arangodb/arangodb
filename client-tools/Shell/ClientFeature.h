@@ -54,6 +54,16 @@ struct SimpleHttpClientParams;
 
 }  // namespace httpclient
 
+/**
+ * The token request ClientFeature POSTs to the server
+ */
+enum class TokenRequest {
+  /// POST /_open/auth with credentials
+  kAuthenticate,
+  /// POST /_open/auth/renew with the current token
+  kRenew,
+};
+
 class ClientFeature final : public HttpEndpointProvider {
  public:
   constexpr static std::string_view name() noexcept { return "Client"; }

@@ -98,16 +98,6 @@ auto applyRenewal(JwtTokenState state, TokenOutcome const& outcome,
                   JwtClock::time_point now) -> JwtTokenState;
 
 /**
- * The request a token reply answers
- */
-enum class TokenRequest {
-  /// POST /_open/auth with credentials
-  kAuthenticate,
-  /// POST /_open/auth/renew with the current token
-  kRenew,
-};
-
-/**
  * Interprets the HTTP reply of a POST to /_open/auth or /_open/auth/renew
  *
  * A server that has authentication disabled issues no token.
