@@ -22,7 +22,6 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
-#include "Indexes/VectorIndexTestDefinitions.h"
 #include "RocksDBEngine/StorageEngineIndexTest.h"
 
 #include "Basics/AttributeNameParser.h"
@@ -36,6 +35,7 @@
 #include "RocksDBEngine/RocksDBVectorIndex.h"
 #include "StorageEngine/PhysicalCollection.h"
 #include "VectorIndex/Definition.h"
+#include "VelocypackUtils/VelocyPackStringLiteral.h"
 #include "VocBase/LogicalCollection.h"
 #include "VocBase/Methods/Indexes.h"
 #include "VocBase/Properties/CollectionDescriptor.h"
@@ -48,6 +48,7 @@
 #include <velocypack/Builder.h>
 #include <velocypack/Collection.h>
 #include <velocypack/Iterator.h>
+#include <velocypack/String.h>
 
 #include <cstddef>
 #include <optional>
@@ -66,6 +67,20 @@ VPackBuilder copyOf(VPackSlice value) {
   VPackBuilder builder;
   builder.add(value);
   return builder;
+}
+
+VPackString minimalVectorDefinition() {
+  return R"({"type":"vector","fields":["embedding"],)"
+         R"("params":{"dimension":2,"metric":"l2"}})"_vpack;
+}
+
+VPackString fullVectorDefinition() {
+  return R"({"type":"vector","name":"vec","fields":["embedding"],)"
+         R"("sparse":true,"estimates":true,"inBackground":true,)"
+         R"("parallelism":3,"storedValues":["a","b.c"],)"
+         R"("params":{"dimension":4,"metric":"cosine","nLists":3,)"
+         R"("factory":"IVF3,Flat","trainingIterations":10,)"
+         R"("defaultNProbe":2,"numberOfDocsPerCentroid":50}})"_vpack;
 }
 
 VPackString storedDefinition() {
