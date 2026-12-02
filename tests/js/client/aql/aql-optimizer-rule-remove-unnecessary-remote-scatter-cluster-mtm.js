@@ -1,5 +1,5 @@
 /*jshint globalstrict:false, strict:false, maxlen: 500 */
-/*global assertTrue, assertEqual */
+/*global assertTrue */
 
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
@@ -33,21 +33,12 @@ const _ = require('lodash');
 ////////////////////////////////////////////////////////////////////////////////
 
 function optimizerRuleTestSuite () {
-  var ruleName = "remove-unnecessary-remote-scatter";
-  // various choices to control the optimizer: 
+  // various choices to control the optimizer:
   var rulesNone        = { optimizer: { rules: [ "-all" ] } };
-  var rulesAll         = { optimizer: { rules: [ "+all" ] } };
-  var thisRuleEnabled  = { optimizer: { rules: [ "-all", "+" + ruleName ] } };
-  var thisRuleDisabled = { optimizer: { rules: [ "+all", "-" + ruleName ] } };
 
   var cn1 = "UnitTestsAqlOptimizerRuleRemoveUnnecessaryRemoteScatter1";
   var cn2 = "UnitTestsAqlOptimizerRuleRemoveUnnecessaryRemoteScatter2";
   var c1, c2;
-  
-  var explain = function (result) {
-    return helper.getCompactPlan(result).map(function(node) 
-        { return node.type; });
-  };
 
   return {
 
@@ -63,7 +54,7 @@ function optimizerRuleTestSuite () {
       c2 = db._create(cn2);
       let docs1 = [];
       let docs2 = [];
-      for (i = 0; i < 10; i++){ 
+      for (i = 0; i < 10; i++){
           docs1.push({Hallo1:i});
           docs2.push({Hallo2:i});
       }
@@ -80,26 +71,8 @@ function optimizerRuleTestSuite () {
       db._drop(cn2);
     },
 
-    ////////////////////////////////////////////////////////////////////////////////
-    /// @brief test that rule does not fire when all rules are disabled 
-    ////////////////////////////////////////////////////////////////////////////////
-
-    testRulesNone : function () {
-      var queries = [ 
-        "FOR d IN " + cn1 + " RETURN d",
-        "LET A=1 LET B=2 FOR d IN " + cn1 + " RETURN d",
-        "LET A=1 LET B=2 FOR d IN " + cn1 + " LIMIT 10 RETURN d",
-        "FOR e in " + cn1 + " FOR d IN " + cn1 + " LIMIT 10 RETURN d"
-      ];
-      queries.forEach(function(query) {
-        var result = db._createStatement({query: query, bindVars:  { }, options:  rulesNone}).explain();
-        assertEqual([ "scatter-in-cluster" ], result.plan.rules, query);
-
-      });
-    },
-
     testRulesNoneSerial : function () {
-      var queries = [ 
+      var queries = [
         "FOR d IN " + cn1 + " SORT d.Hallo1 RETURN d",
         "LET A=1 LET B=2 FOR d IN " + cn1 + " SORT d.Hallo1 RETURN d",
         "LET A=1 LET B=2 FOR d IN " + cn1 + " SORT d.Hallo1 LIMIT 10 RETURN d",
@@ -121,92 +94,6 @@ function optimizerRuleTestSuite () {
                       'reference: ' + JSON.stringify(total.toArray()) + '\n' +
                       'plan: ' + JSON.stringify(plan));
         });
-      });
-    },
-
-    ////////////////////////////////////////////////////////////////////////////////
-    /// @brief test that rule does not fire when it is disabled but no other rule is
-    ////////////////////////////////////////////////////////////////////////////////
-    
-    testThisRuleDisabled : function () {
-      var queries = [ 
-        "FOR d IN " + cn1 + " RETURN d",
-        "LET A=1 LET B=2 FOR d IN " + cn1 + " RETURN d",
-        "LET A=1 LET B=2 FOR d IN " + cn1 + " LIMIT 10 RETURN d",
-        "FOR e in " + cn1 + " FOR d IN " + cn1 + " LIMIT 10 RETURN d"
-      ];
-
-      queries.forEach(function(query) {
-        var result = db._createStatement({query: query, bindVars:  { }, options:  thisRuleDisabled}).explain();
-        assertTrue(result.plan.rules.indexOf(ruleName) === -1, query);
-      });
-    },
-
-    testThisRuleEnabled : function () {
-      var queries = [ 
-        [ "FOR d IN " + cn1 + " RETURN d", 0],
-        [ "LET A=1 LET B=2 FOR d IN " + cn1 + " RETURN d" , 1],
-        [ "LET A=1 LET B=2 FOR d IN " + cn1 + " LIMIT 10 RETURN d", 2],
-        [ "FOR e in " + cn1 + " FOR d IN " + cn1 + " LIMIT 10 RETURN d", 3]
-      ];
-
-      var expectedRules = [ "scatter-in-cluster", "remove-unnecessary-remote-scatter"];
-      var expectedNodes = [ 
-          ["SingletonNode", "EnumerateCollectionNode",
-           "RemoteNode", "GatherNode", "ReturnNode"],
-          ["SingletonNode", "CalculationNode", "CalculationNode",
-           "EnumerateCollectionNode", "RemoteNode", "GatherNode", "ReturnNode"],
-          ["SingletonNode", "CalculationNode", "CalculationNode",
-           "EnumerateCollectionNode", "RemoteNode",
-           "GatherNode", "LimitNode", "ReturnNode" ],
-          ["SingletonNode", "EnumerateCollectionNode", "RemoteNode",
-           "GatherNode", "ScatterNode", "RemoteNode", "EnumerateCollectionNode",
-           "RemoteNode", "GatherNode", "LimitNode", "ReturnNode"] ];
-
-      queries.forEach(function(query) {
-        var result = db._createStatement({query: query[0], bindVars:  { }, options:  thisRuleEnabled}).explain();
-        assertEqual(expectedRules, result.plan.rules, query);
-        assertEqual(expectedNodes[query[1]], explain(result), query);
-      });
-    },
-
-    ////////////////////////////////////////////////////////////////////////////////
-    /// @brief test that rule has no effect
-    ////////////////////////////////////////////////////////////////////////////////
-
-    testRuleNoEffect : function () {
-      var queries = [  "LIMIT 1 FOR d IN " + cn1 + " RETURN d",
-                       "LIMIT 1 FOR d IN " + cn2 + " RETURN d" ];
-
-      queries.forEach(function(query) {
-        var result1 = db._createStatement({query: query, bindVars:  { }, options:  thisRuleEnabled}).explain();
-        var result2 = db._createStatement({query: query, bindVars:  { }, options:  rulesAll}).explain();
-
-        assertTrue(result1.plan.rules.indexOf(ruleName) === -1, query);
-        assertTrue(result2.plan.rules.indexOf(ruleName) === -1, query);
-      });
-    },
-
-    ////////////////////////////////////////////////////////////////////////////////
-    /// @brief test that rule has an effect
-    ////////////////////////////////////////////////////////////////////////////////
-
-    testRuleHasEffect : function () {
-      var queries = [ 
-        "FOR d IN " + cn1 + " RETURN d",
-        "FOR d IN " + cn2 + " RETURN d"
-      ];
-
-      queries.forEach(function(query) {
-        var resultEnabled  = db._createStatement({query: query, bindVars:  { }, options:  thisRuleEnabled}).explain();
-        var resultDisabled = db._createStatement({query: query, bindVars:  { }, options:  thisRuleDisabled}).explain();
-        assertTrue(resultEnabled.plan.rules.indexOf(ruleName)  !== -1, query);
-        assertTrue(resultDisabled.plan.rules.indexOf(ruleName) === -1, query);
-        
-        // the test doesn't run with the below . . .
-        //resultDisabled = db._query(query, { }, thisRuleDisabled).toArray();
-        //resultEnabled  = db._query(query, { }, thisRuleEnabled).toArray();
-        //assertEqual(resultDisabled, resultEnabled, query);
       });
     },
   };

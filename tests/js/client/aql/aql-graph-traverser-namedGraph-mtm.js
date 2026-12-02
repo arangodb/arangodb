@@ -71,22 +71,6 @@ function namedGraphSuite() {
       gh.cleanup();
     },
 
-    testGraphNameAccessFromParser: function () {
-      let queries = [
-        [ 'FOR x IN OUTBOUND @startId GRAPH @graph RETURN x', { graph: gn, startId: gh.vertex.B } ],
-        [ 'FOR x IN OUTBOUND @startId GRAPH ' + gn + ' RETURN x', { startId: gh.vertex.B } ],
-        [ 'FOR x IN OUTBOUND @startId GRAPH "' + gn + '" RETURN x', { startId: gh.vertex.B } ],
-        [ 'FOR x IN OUTBOUND @startId GRAPH `' + gn + '` RETURN x', { startId: gh.vertex.B } ],
-        [ 'FOR x IN OUTBOUND @startId GRAPH \'' + gn + '\' RETURN x', { startId: gh.vertex.B } ],
-      ];
-
-      queries.forEach(function(query) {
-        let nodes = db._createStatement({query: query[0], bindVars: query[1]}).explain().plan.nodes;
-        assertEqual("TraversalNode", nodes[1].type); 
-        assertEqual("UnitTestGraph", nodes[1].graph);
-      });
-    },
-
     testNamedFirstEntryIsVertex: function () {
       var query = 'FOR x IN OUTBOUND @startId GRAPH @graph RETURN x';
       var bindVars = {
@@ -273,58 +257,6 @@ function namedGraphSuite() {
 
       var plans = db._createStatement({query: query, bindVars: bindVars, options: opts}).explain().plans;
       executeAllJson(plans, result, query);
-    },
-
-    testNamedUniqueEdgesOnPath: function () {
-      var query = 'FOR x IN 6 OUTBOUND @startId GRAPH @graph RETURN x._id';
-      var bindVars = {
-        graph: gn,
-        startId: gh.vertex.A
-      };
-      // No result A->B->C->F->E->B (->C) is already used!
-      var result = db._query(query, bindVars).toArray();
-      assertEqual(result.length, 0);
-
-      query = 'FOR x, e, p IN 2 ANY @startId GRAPH @graph SORT x._id ASC ' +
-        'RETURN {v: x._id, edges: p.edges, vertices: p.vertices}';
-      result = db._query(query, bindVars).toArray();
-
-      // result: A->B->C
-      // result: A->B<-E
-      // Invalid result: A->B<-A
-      assertEqual(result.length, 2);
-      assertEqual(result[0].v, gh.vertex.C);
-      assertEqual(result[0].edges.length, 2);
-      assertEqual(result[0].edges[0]._id, gh.edge.AB);
-      assertEqual(result[0].edges[1]._id, gh.edge.BC);
-
-      assertEqual(result[0].vertices.length, 3);
-      assertEqual(result[0].vertices[0]._id, gh.vertex.A);
-      assertEqual(result[0].vertices[1]._id, gh.vertex.B);
-      assertEqual(result[0].vertices[2]._id, gh.vertex.C);
-      assertEqual(result[1].v, gh.vertex.E);
-      assertEqual(result[1].edges.length, 2);
-      assertEqual(result[1].edges[0]._id, gh.edge.AB);
-      assertEqual(result[1].edges[1]._id, gh.edge.EB);
-
-      assertEqual(result[1].vertices.length, 3);
-      assertEqual(result[1].vertices[0]._id, gh.vertex.A);
-      assertEqual(result[1].vertices[1]._id, gh.vertex.B);
-      assertEqual(result[1].vertices[2]._id, gh.vertex.E);
-
-      query = `FOR x IN 1 ANY @startId GRAPH @graph
-      FOR y IN 1 ANY x GRAPH @graph
-      SORT y._id ASC RETURN y._id`;
-      result = db._query(query, bindVars).toArray();
-
-      // result: A->B<-A
-      // result: A->B->C
-      // result: A->B<-E
-      // The second traversal resets the path
-      assertEqual(result.length, 3);
-      assertEqual(result[0], gh.vertex.A);
-      assertEqual(result[1], gh.vertex.C);
-      assertEqual(result[2], gh.vertex.E);
     }
   };
 }

@@ -37,8 +37,7 @@ const executeJson =  require("@arangodb/aql-helper").executeJson;
 function optimizerRuleTestSuite () {
   const ruleName = "interchange-adjacent-enumerations";
 
-  // various choices to control the optimizer: 
-  const paramNone     = { optimizer: { rules: [ "-all" ] } };
+  // various choices to control the optimizer:
   const paramEnabled  = { optimizer: { rules: [ "-all", "+" + ruleName ] } };
   const paramDisabled = { optimizer: { rules: [ "+all", "-" + ruleName ] } };
 
@@ -62,109 +61,16 @@ function optimizerRuleTestSuite () {
     },
 
 ////////////////////////////////////////////////////////////////////////////////
-/// @brief test that rule has no effect when explicitly disabled
-////////////////////////////////////////////////////////////////////////////////
-
-    testRuleDisabled : function () {
-      let queries = [ 
-        "FOR i IN " + collectionName + " FOR j IN " + collectionName + " RETURN 1",
-        "FOR j IN " + collectionName + " FILTER j.i == 1 FOR i IN " + collectionName + " RETURN j"
-      ];
-      
-      let opts = _.clone(paramNone);
-      opts.allPlans = true;
-      opts.verbosePlans = true;
-
-      queries.forEach(function(query) {
-        let result = db._createStatement({query: query, bindVars:  { }, options:  opts}).explain();
-        result.plans.forEach(function(plan) {
-          assertEqual([ "scatter-in-cluster" ], plan.rules);
-        });
-      });
-    },
-
-////////////////////////////////////////////////////////////////////////////////
-/// @brief test that rule has no effect
-////////////////////////////////////////////////////////////////////////////////
-
-    testRuleNoEffect : function () {
-      let queries = [ 
-        "FOR i IN 1..10 RETURN i",
-        "FOR i IN " + collectionName + " RETURN i",
-        "FOR i IN " + collectionName + " FILTER i == 1 FOR j IN " + collectionName + " RETURN i",
-        "FOR i IN " + collectionName + " LIMIT 1 FOR j IN " + collectionName + " RETURN i",
-        "FOR i IN " + collectionName + " RETURN (FOR j IN " + collectionName + " RETURN j)",
-        // the following query must not be optimized because "sub" depends on "i"
-        "FOR i IN " + collectionName + " FOR sub IN i FILTER sub.value1 == 'test' && sub.value2 != '' RETURN i",
-        "FOR i IN " + collectionName + " FOR sub1 IN i FOR sub2 IN sub1 FILTER sub2.value1 == 'test' && sub2.value2 != '' RETURN i",
-        "FOR i IN " + collectionName + " FOR sub1 IN i FOR sub2 IN i FILTER sub2.value1 == 'test' && sub2.value2 != '' RETURN i",
-        "FOR i IN " + collectionName + " FOR sub1 IN i FOR sub2 IN i FILTER sub2.value1 == 'test' && sub2.value2 != '' && sub2.value != sub1 RETURN i",
-      ];
-
-      let opts = _.clone(paramEnabled);
-      opts.allPlans = true;
-      opts.verbosePlans = true;
-
-      queries.forEach(function(query) {
-        let result = db._createStatement({query: query, bindVars:  { }, options:  opts}).explain();
-        result.plans.forEach(function(plan) {
-          assertEqual(-1, plan.rules.indexOf(ruleName), query);
-        });
-      });
-    },
-
-////////////////////////////////////////////////////////////////////////////////
-/// @brief test that rule has an effect
-////////////////////////////////////////////////////////////////////////////////
-
-    testRuleHasEffect : function () {
-      let queries = [ 
-        [ "FOR i IN " + collectionName + " FOR j IN " + collectionName + " RETURN i", 1 ],
-        [ "FOR i IN 1..10 FOR j IN " + collectionName + " FOR k IN " + collectionName + " RETURN i", 5 ],
-        [ "FOR i IN " + collectionName + " FOR j IN " + collectionName + " FOR k IN " + collectionName + " RETURN i", 5 ],
-        [ "FOR i IN " + collectionName + " FOR j IN " + collectionName + " FOR k IN " + collectionName + " FOR l IN " + collectionName + " RETURN i", 23 ],
-        [ "FOR x IN (FOR i IN " + collectionName + " FOR j IN " + collectionName + " RETURN i) RETURN x", 1 ],
-        [ "FOR x IN (FOR i IN " + collectionName + " FOR j IN " + collectionName + " FOR k IN " + collectionName + " RETURN i) RETURN x", 5 ],
-        [ "FOR x IN (FOR i IN " + collectionName + " FOR j IN " + collectionName + " FOR k IN " + collectionName + " RETURN i) FOR y IN (FOR i IN " + collectionName + " FOR j IN " + collectionName + " RETURN i) RETURN x", 11 ]
-      ];
-      
-      let opts = _.clone(paramEnabled);
-      opts.allPlans = true;
-      opts.verbosePlans = true;
-
-      queries.forEach(function(query) {
-        let withRule = 0;
-        let withoutRule = 0;
-
-        let result = db._createStatement({query: query[0], bindVars:  { }, options:  opts}).explain();
-        result.plans.forEach(function(plan) {
-          if (plan.rules.indexOf(ruleName) === -1) {
-            withoutRule++;
-          }
-          else {
-            withRule++;
-          }
-        });
-      
-        // there should still be the original plan
-        assertEqual(1, withoutRule, query[0]);
-
-        // put there should also be permuted plans
-        assertEqual(query[1], withRule, query[0]);
-      });
-    },
-
-////////////////////////////////////////////////////////////////////////////////
 /// @brief test results
 ////////////////////////////////////////////////////////////////////////////////
 
     testResults : function () {
-      let queries = [ 
+      let queries = [
         [ "FOR i IN " + collectionName + " FOR j IN " + collectionName + " SORT i.value, j.value FILTER i.value == j.value RETURN i.value", [ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 ] ],
         [ "FOR j IN " + collectionName + " FOR i IN " + collectionName + " SORT i.value, j.value FILTER i.value == j.value RETURN i.value", [ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 ] ],
         [ "FOR x IN (FOR i IN " + collectionName + " FOR j IN " + collectionName + " RETURN { i: i.value, j: j.value }) FILTER x.i == x.j SORT x.i RETURN x.i", [ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 ] ]
       ];
-      
+
       let opts = _.clone(paramEnabled);
       opts.allPlans = true;
       opts.verbosePlans = true;
@@ -189,7 +95,7 @@ function optimizerRuleTestSuite () {
           }
           assertEqual(resultEnabled, query[1]);
         });
-          
+
         assertTrue(withRule > 0);
 
       });

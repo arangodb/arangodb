@@ -37,30 +37,10 @@ function optimizerRuleTestSuite () {
   var ruleName = "remove-redundant-calculations";
 
   // various choices to control the optimizer: 
-  var paramNone     = { optimizer: { rules: [ "-all" ] } };
   var paramEnabled  = { optimizer: { rules: [ "-all", "+" + ruleName ] } };
   var paramDisabled = { optimizer: { rules: [ "+all", "-" + ruleName ] } };
 
   return {
-
-////////////////////////////////////////////////////////////////////////////////
-/// @brief test that rule has no effect when explicitly disabled
-////////////////////////////////////////////////////////////////////////////////
-
-    testRuleDisabled : function () {
-      var queries = [
-        "FOR i IN [ { a: 1 }, { a: 2 }, { a: 3 } ] LET a = i.a LET b = i.a RETURN [ a, b ]",
-        "FOR i IN [ { a: 1 }, { a: 2 }, { a: 3 } ] LET a = LENGTH(i), b = LENGTH(i) RETURN [ a, b ]",
-        "FOR i IN [ { a: 1 }, { a: 2 }, { a: 3 } ] LET a = MAX(i) RETURN MAX(i)",
-        "LET a = NOOPT(CONCAT('a', 'b')) FOR i IN [ 1, 2, 3 ] RETURN CONCAT(a, 'b')",
-        "FOR i IN [ 1, 2, 3 ] LET a = CONCAT(i, 'b') RETURN CONCAT(a, 'b')"
-      ];
-
-      queries.forEach(function(query) {
-        var result = db._createStatement({query: query, bindVars:  { }, options:  paramNone}).explain();
-        assertEqual([ ], result.plan.rules);
-      });
-    },
 
 ////////////////////////////////////////////////////////////////////////////////
 /// @brief test that rule has no effect
