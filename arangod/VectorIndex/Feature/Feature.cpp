@@ -19,7 +19,7 @@
 /// Copyright holder is ArangoDB GmbH, Cologne, Germany
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "VectorIndex/Feature.h"
+#include "VectorIndex/Feature/Feature.h"
 
 #include "ApplicationFeatures/ApplicationServer.h"
 #include "Futures/Utilities.h"

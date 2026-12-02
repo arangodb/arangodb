@@ -30,7 +30,7 @@
 #include "Basics/StaticStrings.h"
 #include "RocksDBIndex.h"
 #include "VectorIndex/Definition.h"
-#include "VectorIndex/VectorReadBatch.h"
+#include "VectorIndex/Search/VectorReadBatch.h"
 #include "RocksDBEngine/RocksDBIndex.h"
 #include "RocksDBEngine/RocksDBVectorIndexBuilder.h"
 #include "VocBase/Identifiers/IndexId.h"
