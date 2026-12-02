@@ -32,7 +32,7 @@
 #include "Basics/ResourceUsage.h"
 #include "Containers/FlatHashMap.h"
 #include "Containers/NodeHashMap.h"
-#include "VectorIndex/VectorReadBatch.h"
+#include "VectorIndex/Search/VectorReadBatch.h"
 #include "Transaction/Methods.h"
 #include "VocBase/LogicalCollection.h"
 
