@@ -94,7 +94,8 @@ void assertNoTLSWithFips(
 void assertNoEncryptionAtRestWithFips(
     [[maybe_unused]] FipsFeatureOptions const& fipsOptions,
     [[maybe_unused]] RocksDBEngineOptions const& rocksDBEngineOptions,
-    [[maybe_unused]] EncryptionOptions const& encryptionOptions) {
+    [[maybe_unused]] EncryptionOptions const& encryptionOptions,
+    [[maybe_unused]] TemporaryStorageFeatureOptions const& tempStorageOptions) {
 #ifdef USE_ENTERPRISE
   if (fipsOptions.enableFips) {
     auto const& eeRocksDBOptions = rocksDBEngineOptions.eeOptions;
@@ -110,7 +111,8 @@ void assertNoEncryptionAtRestWithFips(
     bool const encryptionFeatureRequested =
         encryptionOptions.keyFile.has_value() ||
         encryptionOptions.keyGenerator.has_value();
-    if (rocksDBEncryptionAtRestRequested || encryptionFeatureRequested) {
+    if (rocksDBEncryptionAtRestRequested || encryptionFeatureRequested ||
+        tempStorageOptions.useEncryption) {
       LOG_TOPIC("dbf29", FATAL, Logger::STARTUP)
           << "--server.fips-enable was provided. "
           << "Please remove everything related to encryption at rest.";
@@ -225,8 +227,10 @@ void ArangodServer::processOptions() {
   assertNoTLSWithFips(fipsOptions, endpointOptions, sslServerOption);
   auto const& rocksDBEngineOptions = getOptions<RocksDBEngineOptionsProvider>();
   auto const& encryptionOptions = getOptions<EncryptionOptionsProvider>();
+  auto const& tempStorageOptions =
+      getOptions<TemporaryStorageOptionsProvider>();
   assertNoEncryptionAtRestWithFips(fipsOptions, rocksDBEngineOptions,
-                                   encryptionOptions);
+                                   encryptionOptions, tempStorageOptions);
 }
 
 void ArangodServer::validateOptions() {
