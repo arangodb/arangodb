@@ -24,6 +24,8 @@
 
 #include "Basics/ResultT.h"
 
+#include <velocypack/Slice.h>
+
 #include <chrono>
 #include <functional>
 #include <mutex>
@@ -98,11 +100,31 @@ auto applyRenewal(JwtTokenState state, TokenOutcome const& outcome,
                   JwtClock::time_point now) -> JwtTokenState;
 
 /**
- * Interprets the HTTP reply of a POST to /_open/auth or /_open/auth/renew
- *
- * A server that has authentication disabled issues no token.
+ * The request a token reply answers
  */
-auto parseTokenResponse(httpclient::SimpleHttpResult const& response)
+enum class TokenRequest {
+  /// POST /_open/auth with credentials
+  kAuthenticate,
+  /// POST /_open/auth/renew with the current token
+  kRenew,
+};
+
+/**
+ * Interprets the reply to a POST to /_open/auth or /_open/auth/renew
+ *
+ * body is the parsed reply body, or None if it is empty or no valid JSON.
+ * Like HttpResponseChecker, only HTTP status 400 and up is an error. A server
+ * that has authentication disabled issues no token, nor does one that does
+ * not implement /_open/auth (HTTP 404 or 501 to an authenticate request).
+ */
+auto parseTokenReply(TokenRequest request, int httpStatus,
+                     velocypack::Slice body) -> TokenOutcome;
+
+/**
+ * Interprets the HTTP reply of a POST to /_open/auth or /_open/auth/renew
+ */
+auto parseTokenResponse(TokenRequest request,
+                        httpclient::SimpleHttpResult const& response)
     -> TokenOutcome;
 
 /**

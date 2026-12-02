@@ -29,6 +29,8 @@
 
 #include <absl/strings/escaping.h>
 #include <absl/strings/str_cat.h>
+#include <velocypack/Parser.h>
+#include <velocypack/Slice.h>
 
 #include <atomic>
 #include <chrono>
@@ -199,15 +201,16 @@ TEST(RenewingJwtTokenTest, failedRenewalKeepsTokenAndSchedulesRetry) {
 // parseTokenResponse
 
 TEST(RenewingJwtTokenTest, parsesRenewedTokenFromResponse) {
-  auto const outcome =
-      parseTokenResponse(*completeResponse(200, R"({"jwt":"renewed"})"));
+  auto const outcome = parseTokenResponse(
+      TokenRequest::kRenew, *completeResponse(200, R"({"jwt":"renewed"})"));
 
   ASSERT_TRUE(outcome.ok());
   EXPECT_EQ(outcome.get(), std::optional<JwtToken>{"renewed"});
 }
 
 TEST(RenewingJwtTokenTest, parsesEmptyResponseAsNoTokenIssued) {
-  auto const outcome = parseTokenResponse(*completeResponse(200, "{}"));
+  auto const outcome =
+      parseTokenResponse(TokenRequest::kRenew, *completeResponse(200, "{}"));
 
   ASSERT_TRUE(outcome.ok());
   EXPECT_EQ(outcome.get(), std::nullopt);
@@ -215,17 +218,19 @@ TEST(RenewingJwtTokenTest, parsesEmptyResponseAsNoTokenIssued) {
 
 TEST(RenewingJwtTokenTest, parsesInvalidTokenAsNoTokenIssued) {
   // the server answers with the token "invalid" when authentication is off
-  auto const outcome =
-      parseTokenResponse(*completeResponse(200, R"({"jwt":"invalid"})"));
+  auto const outcome = parseTokenResponse(
+      TokenRequest::kRenew, *completeResponse(200, R"({"jwt":"invalid"})"));
 
   ASSERT_TRUE(outcome.ok());
   EXPECT_EQ(outcome.get(), std::nullopt);
 }
 
 TEST(RenewingJwtTokenTest, parsesHttpErrorIntoErrorNumberAndMessage) {
-  auto const outcome = parseTokenResponse(*completeResponse(
-      401,
-      R"({"error":true,"errorNum":11,"errorMessage":"User not authenticated","code":401})"));
+  auto const outcome = parseTokenResponse(
+      TokenRequest::kAuthenticate,
+      *completeResponse(
+          401,
+          R"({"error":true,"errorNum":11,"errorMessage":"User not authenticated","code":401})"));
 
   ASSERT_TRUE(outcome.fail());
   EXPECT_EQ(outcome.errorNumber(), TRI_ERROR_FORBIDDEN);
@@ -234,38 +239,70 @@ TEST(RenewingJwtTokenTest, parsesHttpErrorIntoErrorNumberAndMessage) {
 }
 
 TEST(RenewingJwtTokenTest, rejectsUnexpectedResponseBodies) {
-  EXPECT_TRUE(parseTokenResponse(*completeResponse(200, "[]")).fail());
-  EXPECT_TRUE(
-      parseTokenResponse(*completeResponse(200, R"({"jwt":1})")).fail());
-  EXPECT_TRUE(parseTokenResponse(*completeResponse(200, "not json")).fail());
-  EXPECT_TRUE(parseTokenResponse(*completeResponse(200, "")).fail());
+  for (auto const body : {"[]", R"({"jwt":1})", "not json", ""}) {
+    EXPECT_TRUE(
+        parseTokenResponse(TokenRequest::kRenew, *completeResponse(200, body))
+            .fail())
+        << body;
+  }
 }
 
-TEST(RenewingJwtTokenTest, parsesUnimplementedAuthEndpointAsError) {
-  // a server without /_open/auth is an error like any other; the caller
-  // falls back to basic authentication either way
+TEST(RenewingJwtTokenTest,
+     parsesUnimplementedAuthenticateEndpointAsNoTokenIssued) {
+  // servers without /_open/auth answer with 404 or 501
   for (auto const status : {404, 501}) {
-    auto const response =
-        completeResponse(status, R"({"error":true,"errorNum":1,"code":404})");
+    auto const outcome = parseTokenResponse(
+        TokenRequest::kAuthenticate,
+        *completeResponse(status, R"({"error":true,"errorNum":1,"code":404})"));
 
-    EXPECT_TRUE(parseTokenResponse(*response).fail()) << status;
+    ASSERT_TRUE(outcome.ok()) << status;
+    EXPECT_EQ(outcome.get(), std::nullopt) << status;
+  }
+}
+
+TEST(RenewingJwtTokenTest, parsesUnimplementedRenewEndpointAsError) {
+  // only an authenticate request learns from 404 that no tokens are issued
+  for (auto const status : {404, 501}) {
+    EXPECT_TRUE(parseTokenResponse(TokenRequest::kRenew,
+                                   *completeResponse(status, "{}"))
+                    .fail())
+        << status;
   }
 }
 
 TEST(RenewingJwtTokenTest, parsesHttpErrorWithoutErrorBodyIntoStatus) {
-  auto const outcome = parseTokenResponse(*completeResponse(503, "busy"));
+  auto const outcome =
+      parseTokenResponse(TokenRequest::kRenew, *completeResponse(503, "busy"));
 
   ASSERT_TRUE(outcome.fail());
   EXPECT_EQ(outcome.errorNumber(), ErrorCode{503});
   EXPECT_NE(outcome.errorMessage().find("HTTP 503"), std::string::npos);
 }
 
-TEST(RenewingJwtTokenTest, parsesEmptyTokenAsNotTokenIssued) {
-  auto const outcome =
-      parseTokenResponse(*completeResponse(200, R"({"jwt":""})"));
+TEST(RenewingJwtTokenTest, parsesEmptyTokenAsNoTokenIssued) {
+  auto const outcome = parseTokenResponse(
+      TokenRequest::kRenew, *completeResponse(200, R"({"jwt":""})"));
 
   ASSERT_TRUE(outcome.ok());
   EXPECT_EQ(outcome.get(), std::nullopt);
+}
+
+// parseTokenReply
+
+TEST(RenewingJwtTokenTest, parseTokenReplyRejectsMissingBody) {
+  EXPECT_TRUE(
+      parseTokenReply(TokenRequest::kRenew, 200, velocypack::Slice{}).fail());
+}
+
+TEST(RenewingJwtTokenTest, parseTokenReplyTreatsOnlyStatus400AndUpAsError) {
+  // like HttpResponseChecker: a 2xx other than 200 still carries the token
+  auto const builder = velocypack::Parser::fromJson(R"({"jwt":"t"})");
+
+  auto const outcome =
+      parseTokenReply(TokenRequest::kRenew, 201, builder->slice());
+
+  ASSERT_TRUE(outcome.ok());
+  EXPECT_EQ(outcome.get(), std::optional<JwtToken>{"t"});
 }
 
 // RenewingJwtToken

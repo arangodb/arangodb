@@ -336,7 +336,7 @@ TokenOutcome ClientFeature::postForToken(
       return TokenOutcome::error(TRI_ERROR_SIMPLE_CLIENT_COULD_NOT_CONNECT,
                                  client->getErrorMessage());
     }
-    return parseTokenResponse(*response);
+    return parseTokenResponse(request, *response);
   } catch (std::exception const& ex) {
     return TokenOutcome::error(TRI_ERROR_INTERNAL, ex.what());
   }

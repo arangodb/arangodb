@@ -22,8 +22,10 @@
 
 #include "RenewingJwtToken.h"
 
+#include "Basics/StaticStrings.h"
 #include "Logger/LogMacros.h"
 #include "Logger/Logger.h"
+#include "Rest/CommonDefines.h"
 #include "SimpleHttpClient/HttpResponseChecker.h"
 #include "SimpleHttpClient/SimpleHttpResult.h"
 #include "Ssl/jwt.h"
@@ -35,6 +37,7 @@
 #include <algorithm>
 #include <chrono>
 #include <exception>
+#include <memory>
 #include <string_view>
 #include <utility>
 
@@ -112,6 +115,26 @@ auto parseTokenBody(velocypack::Slice body) -> TokenOutcome {
   return TokenOutcome::success(jwt.copyString());
 }
 
+/**
+ * The error an HTTP error reply reports, from its error body if it has one
+ */
+auto httpError(int httpStatus, velocypack::Slice body) -> TokenOutcome {
+  auto errorNum = ErrorCode{httpStatus};
+  std::string errorMessage = absl::StrCat("HTTP ", httpStatus);
+  if (body.isObject()) {
+    if (auto const num = body.get(StaticStrings::ErrorNum); num.isNumber()) {
+      errorNum = ErrorCode{num.getNumber<int>()};
+    }
+    if (auto const msg = body.get(StaticStrings::ErrorMessage);
+        msg.isString()) {
+      errorMessage = msg.copyString();
+    }
+  }
+  return TokenOutcome::error(
+      errorNum, absl::StrCat("got invalid response from server: HTTP ",
+                             httpStatus, ": '", errorMessage, "'"));
+}
+
 }  // namespace
 
 auto tokenStateFor(JwtToken token, JwtClock::time_point now) -> JwtTokenState {
@@ -143,20 +166,36 @@ auto applyRenewal(JwtTokenState state, TokenOutcome const& outcome,
   return state;
 }
 
-auto parseTokenResponse(httpclient::SimpleHttpResult const& response)
+auto parseTokenReply(TokenRequest request, int httpStatus,
+                     velocypack::Slice body) -> TokenOutcome {
+  if (request == TokenRequest::kAuthenticate &&
+      (httpStatus == static_cast<int>(rest::ResponseCode::NOT_FOUND) ||
+       httpStatus == static_cast<int>(rest::ResponseCode::NOT_IMPLEMENTED))) {
+    // the server does not implement /_open/auth, so it issues no tokens
+    return TokenOutcome::success(std::nullopt);
+  }
+  if (httpStatus >= static_cast<int>(rest::ResponseCode::BAD)) {
+    return httpError(httpStatus, body);
+  }
+  return parseTokenBody(body);
+}
+
+auto parseTokenResponse(TokenRequest request,
+                        httpclient::SimpleHttpResult const& response)
     -> TokenOutcome {
-  if (auto const check = HttpResponseChecker::check("", &response);
-      check.fail()) {
-    return check;
+  if (!response.isComplete()) {
+    // no reply at all, e.g. the connection failed
+    return HttpResponseChecker::check("", &response);
   }
+  std::shared_ptr<velocypack::Builder> parsed;
+  velocypack::Slice body;
   try {
-    auto const builder = response.getBodyVelocyPack();
-    return parseTokenBody(builder->slice());
-  } catch (std::exception const& ex) {
-    return TokenOutcome::error(
-        TRI_ERROR_INTERNAL,
-        absl::StrCat("cannot parse reply from /_open/auth: ", ex.what()));
+    parsed = response.getBodyVelocyPack();
+    body = parsed->slice();
+  } catch (std::exception const&) {
+    // not JSON; body stays None
   }
+  return parseTokenReply(request, response.getHttpReturnCode(), body);
 }
 
 RenewingJwtToken::RenewingJwtToken(JwtToken initialToken, Renewer renewer,
