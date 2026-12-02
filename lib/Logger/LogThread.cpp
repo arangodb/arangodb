@@ -45,6 +45,16 @@ LogThread::~LogThread() {
   shutdown();
 }
 
+namespace {
+// messages of these levels are flushed right away, and are therefore never
+// held back by a full queue
+bool isDirectLogLevel(LogLevel level) noexcept {
+  return level == LogLevel::FATAL || level == LogLevel::ERR ||
+         level == LogLevel::WARN;
+}
+
+}  // namespace
+
 bool LogThread::log(LogGroup& group, std::unique_ptr<LogMessage>& message) {
   TRI_ASSERT(message != nullptr);
 
@@ -53,9 +63,12 @@ bool LogThread::log(LogGroup& group, std::unique_ptr<LogMessage>& message) {
     return true;
   }
 
-  bool isDirectLogLevel =
-      (message->_level == LogLevel::FATAL || message->_level == LogLevel::ERR ||
-       message->_level == LogLevel::WARN);
+  bool const isDirect = isDirectLogLevel(message->_level);
+  // Note that this is intentionally not part of the queue-full decision
+  // below: security events are not necessarily pushed to a full queue, but
+  // they lead to a flush on the logger thread. It must be read before the
+  // push, since the logger thread may delete the message right after it.
+  bool const flushImmediately = isDirect || message->isForcedOutput();
 
   auto numMessages =
       _pendingMessages.fetch_add(1, std::memory_order_relaxed) + 1;
@@ -69,25 +82,28 @@ bool LogThread::log(LogGroup& group, std::unique_ptr<LogMessage>& message) {
     Logger::onDroppedMessage();
   });
 
-  if (numMessages >= _maxQueuedLogMessages && !isDirectLogLevel) {
+  if (numMessages >= _maxQueuedLogMessages && !isDirect) {
     // log queue is full, and the message is not important enough
     // to push it anyway. this will execute the rollback.
+    // Note that we will instead log the message synchronously!
     return false;
   }
 
   if (!_messages.push({&group, message.get()})) {
     // unable to push message onto the queue.
     // this will also execute the rollback.
+    // Note that we will instead log the message synchronously!
     return false;
   }
 
-  rollback.cancel();
-
-  // only release message if adding to the queue succeeded
-  // otherwise we would leak here
+  // the logger thread owns the message now and may already have deleted it,
+  // so it must not be touched anymore. only release it if adding to the queue
+  // succeeded, otherwise we would leak here.
   std::ignore = message.release();
 
-  if (isDirectLogLevel) {
+  rollback.cancel();
+
+  if (flushImmediately) {
     this->flush();
   }
   return true;

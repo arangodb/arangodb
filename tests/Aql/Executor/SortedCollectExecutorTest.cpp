@@ -1157,4 +1157,102 @@ TEST(SortedCollectExecutorEmptyAggregate, skipThenFullCountDoesNotDoubleCount) {
   EXPECT_EQ(0, fullCountSkipped);
 }
 
+// COLLECT AGGREGATE without group keys still emits one row when the input
+// is not empty. Skipping that row, or counting it for fullCount without
+// returning it, must report one skipped row and must not count it twice.
+TEST(SortedCollectExecutorAggregateWithoutKeys, skipCountsTheSingleGroup) {
+  arangodb::GlobalResourceMonitor global{};
+  arangodb::ResourceMonitor monitor{global};
+  AqlItemBlockManager itemBlockManager{monitor};
+
+  mocks::MockAqlServer server{};
+  std::shared_ptr<arangodb::aql::Query> fakedQuery = server.createFakeQuery();
+
+  std::vector<std::pair<RegisterId, RegisterId>> groupRegisters;
+  std::vector<std::pair<RegisterId, RegisterId>> aggregateRegisters{{1, 0}};
+  std::vector<std::string> aggregateTypes{"MAX"};
+  std::vector<std::pair<std::string, RegisterId>> variables;
+  RegisterId collectRegister = RegisterPlan::MaxRegisterId;
+  RegisterId expressionRegister = RegisterPlan::MaxRegisterId;
+
+  auto registerInfos = RegisterInfos(RegIdSet{0}, RegIdSet{1}, 1, 2, RegIdSet{},
+                                     RegIdSetStack{{}});
+  auto executorInfos = SortedCollectExecutorInfos(
+      std::move(groupRegisters), collectRegister, expressionRegister, nullptr,
+      std::move(aggregateTypes), std::move(variables),
+      std::move(aggregateRegisters), &VPackOptions::Defaults,
+      fakedQuery->resourceMonitor());
+
+  SharedAqlItemBlockPtr inputBlock =
+      buildBlock<1>(itemBlockManager, {{1}, {5}, {3}});
+  SingleRowFetcherHelper<BlockPassthrough::Disable> fetcher(
+      itemBlockManager, std::make_shared<VPackBuffer<uint8_t>>(), false);
+  SortedCollectExecutor testee(fetcher, executorInfos);
+
+  AqlItemBlockInputRange inputRange(MainQueryState::DONE, 0, inputBlock, 0);
+
+  AqlCall offsetSkip{1};
+  auto [skipState, skipStats, skipped, skipCall] =
+      testee.skipRowsRange(inputRange, offsetSkip);
+  EXPECT_EQ(ExecutorState::DONE, skipState);
+  EXPECT_EQ(1, skipped);
+
+  AqlCall fullCountSkip{0, true, 0, AqlCall::LimitType::HARD};
+  auto [fullCountState, fullCountStats, fullCountSkipped, fullCountCall] =
+      testee.skipRowsRange(inputRange, fullCountSkip);
+  EXPECT_EQ(ExecutorState::DONE, fullCountState);
+  EXPECT_EQ(0, fullCountSkipped);
+}
+
+TEST(SortedCollectExecutorAggregateWithoutKeys,
+     produceThenFullCountCountsOnce) {
+  arangodb::GlobalResourceMonitor global{};
+  arangodb::ResourceMonitor monitor{global};
+  AqlItemBlockManager itemBlockManager{monitor};
+
+  mocks::MockAqlServer server{};
+  std::shared_ptr<arangodb::aql::Query> fakedQuery = server.createFakeQuery();
+
+  std::vector<std::pair<RegisterId, RegisterId>> groupRegisters;
+  std::vector<std::pair<RegisterId, RegisterId>> aggregateRegisters{{1, 0}};
+  std::vector<std::string> aggregateTypes{"MAX"};
+  std::vector<std::pair<std::string, RegisterId>> variables;
+  RegisterId collectRegister = RegisterPlan::MaxRegisterId;
+  RegisterId expressionRegister = RegisterPlan::MaxRegisterId;
+
+  auto registerInfos = RegisterInfos(RegIdSet{0}, RegIdSet{1}, 1, 2, RegIdSet{},
+                                     RegIdSetStack{{}});
+  auto executorInfos = SortedCollectExecutorInfos(
+      std::move(groupRegisters), collectRegister, expressionRegister, nullptr,
+      std::move(aggregateTypes), std::move(variables),
+      std::move(aggregateRegisters), &VPackOptions::Defaults,
+      fakedQuery->resourceMonitor());
+
+  SharedAqlItemBlockPtr inputBlock =
+      buildBlock<1>(itemBlockManager, {{1}, {99}, {3}});
+  SingleRowFetcherHelper<BlockPassthrough::Disable> fetcher(
+      itemBlockManager, std::make_shared<VPackBuffer<uint8_t>>(), false);
+  SortedCollectExecutor testee(fetcher, executorInfos);
+
+  AqlItemBlockInputRange inputRange(MainQueryState::DONE, 0, inputBlock, 0);
+  SharedAqlItemBlockPtr outputBlock =
+      itemBlockManager.requestBlock(1, registerInfos.numberOfOutputRegisters());
+  OutputAqlItemRow result(outputBlock, registerInfos.getOutputRegisters(),
+                          registerInfos.registersToKeep(),
+                          registerInfos.registersToClear(), {});
+
+  auto [state, stats, upstreamCall] = testee.produceRows(inputRange, result);
+  ASSERT_EQ(ExecutorState::DONE, state);
+  ASSERT_EQ(1, result.numRowsWritten());
+  AqlValue aggregate = outputBlock->getValue(0, 1);
+  ASSERT_TRUE(aggregate.isNumber());
+  EXPECT_EQ(99, aggregate.toInt64());
+
+  AqlCall fullCountSkip{0, true, 0, AqlCall::LimitType::HARD};
+  auto [skipState, skipStats, skipped, skipCall] =
+      testee.skipRowsRange(inputRange, fullCountSkip);
+  EXPECT_EQ(ExecutorState::DONE, skipState);
+  EXPECT_EQ(0, skipped);
+}
+
 }  // namespace arangodb::tests::aql
