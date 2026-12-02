@@ -135,6 +135,244 @@ IResearchInvertedIndexMeta::IResearchInvertedIndexMeta() {
       std::make_unique<IResearchInvertedIndexMetaIndexingContext>(this, false);
 }
 
+bool IResearchInvertedIndexMeta::loadAnalyzerDefinitions(
+    arangodb::application_features::ApplicationServer& server,
+    VPackSlice const& slice, std::string& errorField,
+    std::string_view const defaultVocbase) {
+
+  // optional object list
+  // load analyzer definitions if requested (used on cluster)
+  // @note must load definitions before loading 'analyzers' to ensure presence
+  auto field = slice.get(kAnalyzerDefinitionsFieldName);
+  if (field.isNone()) {
+    //  no analyzer found
+    return true;
+  }
+
+  if (!field.isArray()) {
+    errorField = kAnalyzerDefinitionsFieldName;
+    return false;
+  }
+
+  for (velocypack::ArrayIterator itr(field); itr.valid(); ++itr) {
+    auto value = *itr;
+
+    if (!value.isObject()) {
+      errorField =
+          absl::StrCat(kAnalyzerDefinitionsFieldName, "[", itr.index(), "]");
+      return false;
+    }
+
+    std::string name;
+
+    {
+      // required string value
+      constexpr std::string_view kSubFieldName{"name"};
+
+      auto nameSlice = value.get(kSubFieldName);
+      if (!nameSlice.isString()) {
+        errorField = absl::StrCat(kAnalyzerDefinitionsFieldName, "[",
+                                  itr.index(), "].", kSubFieldName);
+        return false;
+      }
+
+      name = nameSlice.stringView();
+      if (!irs::IsNull(defaultVocbase)) {
+        name = IResearchAnalyzerFeature::normalize(name, defaultVocbase, true);
+      }
+    }
+    std::string_view type;
+
+    {
+      // required string value
+      constexpr std::string_view kSubFieldName{"type"};
+      auto typeSlice = value.get(kSubFieldName);
+
+      if (!typeSlice.isString()) {
+        errorField = absl::StrCat(kAnalyzerDefinitionsFieldName, "[",
+                                  itr.index(), "].", kSubFieldName);
+        return false;
+      }
+
+      type = typeSlice.stringView();
+    }
+
+    VPackSlice properties;
+
+    {
+      // optional string value
+      constexpr std::string_view kSubFieldName{"properties"};
+
+      auto subField = value.get(kSubFieldName);
+      if (!subField.isNone()) {
+        if (!subField.isObject() && !subField.isNull()) {
+          errorField = absl::StrCat(kAnalyzerDefinitionsFieldName, "[",
+                                    itr.index(), "].", kSubFieldName);
+          return false;
+        }
+
+        properties = subField;
+      }
+    }
+    Features features;
+    {
+      // optional string list
+      constexpr std::string_view kSubFieldName{"features"};
+
+      auto subField = value.get(kSubFieldName);
+      if (!subField.isNone()) {
+        auto featuresRes = features.fromVelocyPack(subField);
+        if (featuresRes.fail()) {
+          errorField = absl::StrCat(kAnalyzerDefinitionsFieldName, " (",
+                                    featuresRes.errorMessage(), ")");
+          return false;
+        }
+      }
+    }
+
+    arangodb::AnalyzersRevision::Revision revision{
+        arangodb::AnalyzersRevision::MIN};
+    auto const revisionSlice =
+        value.get(arangodb::StaticStrings::AnalyzersRevision);
+    if (!revisionSlice.isNone()) {
+      if (revisionSlice.isNumber()) {
+        revision =
+            revisionSlice.getNumber<arangodb::AnalyzersRevision::Revision>();
+      } else {
+        errorField = arangodb::StaticStrings::AnalyzersRevision;
+        return false;
+      }
+    }
+
+  bool const extendedNames =
+      server.getFeature<DatabaseFeature>().extendedNames();
+
+    AnalyzerPool::ptr analyzer;
+    auto const res = IResearchAnalyzerFeature::createAnalyzerPool(
+        analyzer, name, type, properties, revision, features,
+        static_cast<LinkVersion>(_version), extendedNames);
+
+    if (res.fail() || !analyzer) {
+      errorField = absl::StrCat(kFieldName, "[", itr.index(), "]");
+      if (res.fail()) {
+        absl::StrAppend(&errorField, ": ", res.errorMessage());
+      }
+      return false;
+    }
+    _analyzerDefinitions.emplace(analyzer);
+  }
+
+  return true;
+}
+
+// optional version
+bool IResearchInvertedIndexMeta::getVersionField(
+  VPackSlice const& slice, std::string& errorField) {
+  auto const field = slice.get(kVersionFieldName);
+  if (field.isNumber()) {
+    auto version = field.getNumber<uint32_t>();
+    if (version > static_cast<uint32_t>(LinkVersion::MAX)) {
+      errorField = kVersionFieldName;
+      return false;
+    }
+    _version = static_cast<uint32_t>(static_cast<LinkVersion>(version));
+  } else if (field.isNone()) {
+    // not present -> last version
+    _version = static_cast<uint32_t>(LinkVersion::MAX);
+  } else {
+    errorField = kVersionFieldName;
+    return false;
+  }
+  return true;
+}
+
+// optional primarySort
+bool IResearchInvertedIndexMeta::getPrimarySortField(VPackSlice const& slice,
+                                                     std::string& errorField) {
+  auto const field = slice.get(kPrimarySortFieldName);
+  if (!field.isNone() && !_sort.fromVelocyPack(field, errorField)) {
+    errorField = kPrimarySortFieldName;
+    return false;
+  }
+
+  return true;
+}
+
+// optional stored values
+bool IResearchInvertedIndexMeta::getStoredValuesField(VPackSlice const& slice,
+                                                 std::string& errorField) {
+  auto const field = slice.get(kStoredValuesFieldName);
+  if (!field.isNone() && !_storedValues.fromVelocyPack(field, errorField)) {
+    errorField = kStoredValuesFieldName;
+    return false;
+  }
+  return true;
+}
+
+// consistency (optional)
+bool IResearchInvertedIndexMeta::getConsistencyField(VPackSlice const& slice,
+                                                     std::string& errorField) {
+  auto consistencySlice = slice.get(kConsistencyFieldName);
+  if (!consistencySlice.isNone()) {
+    if (consistencySlice.isString()) {
+      auto it = consistencyTypeMap.find(consistencySlice.stringView());
+      if (it != consistencyTypeMap.end()) {
+        _consistency = it->second;
+      } else {
+        errorField = kConsistencyFieldName;
+        return false;
+      }
+    } else {
+      errorField = kConsistencyFieldName;
+      return false;
+    }
+  }
+  return true;
+}
+
+bool IResearchInvertedIndexMeta::getCollectionNameField(
+    VPackSlice const& slice, std::string& errorField) {
+  auto collectionName = slice.get(StaticStrings::CollectionNameField);
+  if (collectionName.isString()) {
+    _collectionName = collectionName.stringView();
+  } else if (!collectionName.isNone()) {
+    errorField = StaticStrings::CollectionNameField;
+    return false;
+  }
+
+  return true;
+}
+
+#ifdef USE_ENTERPRISE
+//  kCachePrimaryKeyField
+bool IResearchInvertedIndexMeta::getCachePrimaryKeyField(VPackSlice const& slice,
+    std::string& errorField) {
+  auto const pkCacheSlice = slice.get(StaticStrings::kCachePrimaryKeyField);
+  if (!pkCacheSlice.isNone()) {
+    if (!pkCacheSlice.isBool()) {
+      errorField = StaticStrings::kPrimarySortCacheField;
+      return false;
+    }
+    _pkCache = pkCacheSlice.getBool();
+  }
+  return true;
+}
+
+//  kOptimizeTopKField
+bool IResearchInvertedIndexMeta::getOptimizeTopKField(VPackSlice const& slice,
+    std::string& errorField) {
+  auto optimizeTopKSlice = slice.get(StaticStrings::kOptimizeTopKField);
+  if (!optimizeTopKSlice.isNone()) {
+    std::string err;
+    if (!_optimizeTopK.fromVelocyPack(optimizeTopKSlice, err)) {
+      errorField = absl::StrCat(StaticStrings::kOptimizeTopKField, ": ", err);
+      return false;
+    }
+  }
+  return true;
+}
+#endif
+
 // FIXME(Dronplane): make all constexpr defines consistent
 bool IResearchInvertedIndexMeta::init(
     arangodb::application_features::ApplicationServer& server,
@@ -145,231 +383,50 @@ bool IResearchInvertedIndexMeta::init(
   }
 
   if (ServerState::instance()->isDBServer()) {
-    auto collectionName = slice.get(StaticStrings::CollectionNameField);
-    if (collectionName.isString()) {
-      _collectionName = collectionName.stringView();
-    } else if (!collectionName.isNone()) {
-      errorField = StaticStrings::CollectionNameField;
-      return false;
-    }
+    if (!getCollectionNameField(slice, errorField)) return false;
   }
 
-  // consistency (optional)
-  {
-    auto consistencySlice = slice.get(kConsistencyFieldName);
-    if (!consistencySlice.isNone()) {
-      if (consistencySlice.isString()) {
-        auto it = consistencyTypeMap.find(consistencySlice.stringView());
-        if (it != consistencyTypeMap.end()) {
-          _consistency = it->second;
-        } else {
-          errorField = kConsistencyFieldName;
-          return false;
-        }
-      } else {
-        errorField = kConsistencyFieldName;
-        return false;
-      }
-    }
-  }
-  {
-    // optional stored values
-    auto const field = slice.get(kStoredValuesFieldName);
-    if (!field.isNone() && !_storedValues.fromVelocyPack(field, errorField)) {
-      errorField = kStoredValuesFieldName;
-      return false;
-    }
-  }
-  {
-    // optional primarySort
-    auto const field = slice.get(kPrimarySortFieldName);
-    if (!field.isNone() && !_sort.fromVelocyPack(field, errorField)) {
-      errorField = kPrimarySortFieldName;
-      return false;
-    }
-  }
-  {
-    // optional version
-    auto const field = slice.get(kVersionFieldName);
-    if (field.isNumber()) {
-      auto version = field.getNumber<uint32_t>();
-      if (version > static_cast<uint32_t>(LinkVersion::MAX)) {
-        errorField = kVersionFieldName;
-        return false;
-      }
-      _version = static_cast<uint32_t>(static_cast<LinkVersion>(version));
-    } else if (field.isNone()) {
-      // not present -> last version
-      _version = static_cast<uint32_t>(LinkVersion::MAX);
-    } else {
-      errorField = kVersionFieldName;
-      return false;
-    }
-  }
+  if (!getConsistencyField(slice, errorField)) return false;
+  if (!getStoredValuesField(slice, errorField)) return false;
+  if (!getPrimarySortField(slice, errorField)) return false;
+  if (!getVersionField(slice, errorField)) return false;
+
   bool const extendedNames =
       server.getFeature<DatabaseFeature>().extendedNames();
 
   auto const& identity = *IResearchAnalyzerFeature::identity();
   AnalyzerPool::ptr versionSpecificIdentity;
 
+  //  analyzer pool
   auto const res = IResearchAnalyzerFeature::copyAnalyzerPool(
       versionSpecificIdentity, identity, static_cast<LinkVersion>(_version),
       extendedNames);
-
   if (res.fail() || !versionSpecificIdentity) {
     TRI_ASSERT(false);
     return false;
   }
+
   // replace default with version specific default
   _analyzers[0] = std::move(versionSpecificIdentity);
 
-  {
-    // clear existing definitions
-    _analyzerDefinitions.clear();
-
-    // optional object list
-    // load analyzer definitions if requested (used on cluster)
-    // @note must load definitions before loading 'analyzers' to ensure presence
-    if (velocypack::Slice field;
-        readAnalyzerDefinition &&
-        !(field = slice.get(kAnalyzerDefinitionsFieldName)).isNone()) {
-      if (!field.isArray()) {
-        errorField = kAnalyzerDefinitionsFieldName;
-        return false;
-      }
-
-      for (velocypack::ArrayIterator itr(field); itr.valid(); ++itr) {
-        auto value = *itr;
-
-        if (!value.isObject()) {
-          errorField = absl::StrCat(kAnalyzerDefinitionsFieldName, "[",
-                                    itr.index(), "]");
-          return false;
-        }
-
-        std::string name;
-
-        {
-          // required string value
-          constexpr std::string_view kSubFieldName{"name"};
-
-          auto nameSlice = value.get(kSubFieldName);
-          if (!nameSlice.isString()) {
-            errorField = absl::StrCat(kAnalyzerDefinitionsFieldName, "[",
-                                      itr.index(), "].", kSubFieldName);
-            return false;
-          }
-
-          name = nameSlice.stringView();
-          if (!irs::IsNull(defaultVocbase)) {
-            name =
-                IResearchAnalyzerFeature::normalize(name, defaultVocbase, true);
-          }
-        }
-        std::string_view type;
-
-        {
-          // required string value
-          constexpr std::string_view kSubFieldName{"type"};
-          auto typeSlice = value.get(kSubFieldName);
-
-          if (!typeSlice.isString()) {
-            errorField = absl::StrCat(kAnalyzerDefinitionsFieldName, "[",
-                                      itr.index(), "].", kSubFieldName);
-            return false;
-          }
-
-          type = typeSlice.stringView();
-        }
-
-        VPackSlice properties;
-
-        {
-          // optional string value
-          constexpr std::string_view kSubFieldName{"properties"};
-
-          auto subField = value.get(kSubFieldName);
-          if (!subField.isNone()) {
-            if (!subField.isObject() && !subField.isNull()) {
-              errorField = absl::StrCat(kAnalyzerDefinitionsFieldName, "[",
-                                        itr.index(), "].", kSubFieldName);
-              return false;
-            }
-
-            properties = subField;
-          }
-        }
-        Features features;
-        {
-          // optional string list
-          constexpr std::string_view kSubFieldName{"features"};
-
-          auto subField = value.get(kSubFieldName);
-          if (!subField.isNone()) {
-            auto featuresRes = features.fromVelocyPack(subField);
-            if (featuresRes.fail()) {
-              errorField = absl::StrCat(kAnalyzerDefinitionsFieldName, " (",
-                                        featuresRes.errorMessage(), ")");
-              return false;
-            }
-          }
-        }
-
-        arangodb::AnalyzersRevision::Revision revision{
-            arangodb::AnalyzersRevision::MIN};
-        auto const revisionSlice =
-            value.get(arangodb::StaticStrings::AnalyzersRevision);
-        if (!revisionSlice.isNone()) {
-          if (revisionSlice.isNumber()) {
-            revision = revisionSlice
-                           .getNumber<arangodb::AnalyzersRevision::Revision>();
-          } else {
-            errorField = arangodb::StaticStrings::AnalyzersRevision;
-            return false;
-          }
-        }
-
-        AnalyzerPool::ptr analyzer;
-        auto const res = IResearchAnalyzerFeature::createAnalyzerPool(
-            analyzer, name, type, properties, revision, features,
-            static_cast<LinkVersion>(_version), extendedNames);
-
-        if (res.fail() || !analyzer) {
-          errorField = absl::StrCat(kFieldName, "[", itr.index(), "]");
-          if (res.fail()) {
-            absl::StrAppend(&errorField, ": ", res.errorMessage());
-          }
-          return false;
-        }
-        _analyzerDefinitions.emplace(analyzer);
-      }
+  // load analyzer definitions
+  // clear existing definitions first
+  _analyzerDefinitions.clear();
+  if (readAnalyzerDefinition) {
+    if (!loadAnalyzerDefinitions(server, slice, errorField, defaultVocbase)) {
+      LOG_TOPIC("1d04d", ERR, arangodb::iresearch::TOPIC)
+          << "loadAnalyzerDefinitions(errorField: " << errorField << ") FAILED";
+      return false;
     }
   }
-  TRI_ASSERT(server.hasFeature<IResearchAnalyzerFeature>());
-  auto& analyzers = server.getFeature<IResearchAnalyzerFeature>();
 
 #ifdef USE_ENTERPRISE
-  {
-    auto const pkCacheSlice = slice.get(StaticStrings::kCachePrimaryKeyField);
-    if (!pkCacheSlice.isNone()) {
-      if (!pkCacheSlice.isBool()) {
-        errorField = StaticStrings::kPrimarySortCacheField;
-        return false;
-      }
-      _pkCache = pkCacheSlice.getBool();
-    }
-  }
-  {
-    auto optimizeTopKSlice = slice.get(StaticStrings::kOptimizeTopKField);
-    if (!optimizeTopKSlice.isNone()) {
-      std::string err;
-      if (!_optimizeTopK.fromVelocyPack(optimizeTopKSlice, err)) {
-        errorField = absl::StrCat(StaticStrings::kOptimizeTopKField, ": ", err);
-        return false;
-      }
-    }
-  }
+  if (!getCachePrimaryKeyField(slice, errorField)) return false;
+  if (!getOptimizeTopKField(slice, errorField)) return false;
 #endif
+
+  TRI_ASSERT(server.hasFeature<IResearchAnalyzerFeature>());
+  auto& analyzers = server.getFeature<IResearchAnalyzerFeature>();
 
   if (!InvertedIndexField::init(
           slice, _analyzerDefinitions, static_cast<LinkVersion>(_version),
@@ -567,6 +624,78 @@ bool InvertedIndexField::json(
   }
   return true;
 }
+bool InvertedIndexField::getCacheField(VPackSlice const& slice,
+                                       std::string& errorField) {
+  auto cacheSlice = slice.get(StaticStrings::kCacheField);
+  if (!cacheSlice.isNone()) {
+    if (!cacheSlice.isBool()) {
+      errorField = StaticStrings::kCacheField;
+      return false;
+    }
+    _cache = cacheSlice.getBool();
+  }
+  return true;
+}
+
+bool InvertedIndexField::getIsSearchField(VPackSlice const& slice,
+                                          std::string& errorField) {
+  if (auto value = slice.get(kIsSearchField); !value.isNone()) {
+    if (value.isBoolean()) {
+      _isSearchField = value.getBoolean();
+    } else {
+      LOG_TOPIC("1d04d", ERR, arangodb::iresearch::TOPIC)
+          << "Error parsing attribute: " << kIsSearchField;
+      errorField = kIsSearchField;
+      return false;
+    }
+  }
+  return true;
+}
+
+bool InvertedIndexField::getNameField(
+    VPackSlice const& slice, std::string& errorField,
+    std::vector<basics::AttributeName>& fieldParts) {
+  // name attribute
+  auto nameSlice = slice.get(kNameFieldName);
+  if (!nameSlice.isString()) {
+    errorField = kNameFieldName;
+    return false;
+  }
+  try {
+    TRI_ParseAttributeString(nameSlice.stringView(), fieldParts,
+                             !_isSearchField);
+    TRI_ASSERT(!fieldParts.empty());
+  } catch (arangodb::basics::Exception const& err) {
+    LOG_TOPIC("84c20", ERR, arangodb::iresearch::TOPIC)
+        << "Error parsing attribute: " << err.what();
+    errorField = kNameFieldName;
+    return false;
+  }
+  return true;
+}
+
+bool InvertedIndexField::getFeaturesField(VPackSlice const& slice,
+                                          std::string& errorField,
+                                          InvertedIndexField const& parent,
+                                          bool rootMode) {
+  if (auto v = slice.get(kFeaturesFieldName); !v.isNone()) {
+    Features tmp;
+    auto featuresRes = tmp.fromVelocyPack(v);
+    if (featuresRes.fail()) {
+      errorField = kFeaturesFieldName;
+      LOG_TOPIC("2d52d", ERR, arangodb::iresearch::TOPIC)
+          << "Error parsing features " << featuresRes.errorMessage();
+      return false;
+    }
+    _features = std::move(tmp);
+  } else if (rootMode || !slice.get(kAnalyzerFieldName).isNone()) {
+    TRI_ASSERT(_analyzers[0]);
+    _features = _analyzers[0]._pool->features();
+  } else {
+    _features = parent._features;
+  }
+  return true;
+}
 
 bool InvertedIndexField::init(
     VPackSlice slice,
@@ -587,6 +716,8 @@ bool InvertedIndexField::init(
     _cache = parent._cache;
 #endif
   }
+
+
   std::vector<basics::AttributeName> fieldParts;
   if (slice.isString()) {
     TRI_ASSERT(!rootMode);
@@ -604,46 +735,15 @@ bool InvertedIndexField::init(
     }
   } else if (slice.isObject()) {
 #ifdef USE_ENTERPRISE
-    {
-      auto cacheSlice = slice.get(StaticStrings::kCacheField);
-      if (!cacheSlice.isNone()) {
-        if (!cacheSlice.isBool()) {
-          errorField = StaticStrings::kCacheField;
-          return false;
-        }
-        _cache = cacheSlice.getBool();
-      }
-    }
+    if (!getCacheField(slice, errorField)) return false;
 #endif
-    if (auto value = slice.get(kIsSearchField); !value.isNone()) {
-      if (value.isBoolean()) {
-        _isSearchField = value.getBoolean();
-      } else {
-        LOG_TOPIC("1d04d", ERR, arangodb::iresearch::TOPIC)
-            << "Error parsing attribute: " << kIsSearchField;
-        errorField = kIsSearchField;
-        return false;
-      }
-    }
+    if (!getIsSearchField(slice, errorField)) return false;
+
     if (!rootMode) {
-      // name attribute
-      auto nameSlice = slice.get(kNameFieldName);
-      if (!nameSlice.isString()) {
-        errorField = kNameFieldName;
-        return false;
-      }
-      try {
-        TRI_ParseAttributeString(nameSlice.stringView(), fieldParts,
-                                 !_isSearchField);
-        TRI_ASSERT(!fieldParts.empty());
-      } catch (arangodb::basics::Exception const& err) {
-        LOG_TOPIC("84c20", ERR, arangodb::iresearch::TOPIC)
-            << "Error parsing attribute: " << err.what();
-        errorField = kNameFieldName;
-        return false;
-      }
+      if (!getNameField(slice, errorField, fieldParts)) return false;
     }
 
+    //  kAnalyzerFieldName
     if (auto analyzerSlice = slice.get(kAnalyzerFieldName);
         !analyzerSlice.isNone()) {
       AnalyzerPool::ptr analyzer;
@@ -713,22 +813,11 @@ bool InvertedIndexField::init(
       }
       analyzerDefinitions.emplace(analyzer._pool);
     }
-    if (auto v = slice.get(kFeaturesFieldName); !v.isNone()) {
-      Features tmp;
-      auto featuresRes = tmp.fromVelocyPack(v);
-      if (featuresRes.fail()) {
-        errorField = kFeaturesFieldName;
-        LOG_TOPIC("2d52d", ERR, arangodb::iresearch::TOPIC)
-            << "Error parsing features " << featuresRes.errorMessage();
-        return false;
-      }
-      _features = std::move(tmp);
-    } else if (rootMode || !slice.get(kAnalyzerFieldName).isNone()) {
-      TRI_ASSERT(_analyzers[0]);
-      _features = _analyzers[0]._pool->features();
-    } else {
-      _features = parent._features;
-    }
+
+    //  kFeaturesFieldName
+    if (!getFeaturesField(slice, errorField, parent, rootMode)) return false;
+
+    //  kExpressionFieldName
     if (velocypack::Slice subSlice;
         !rootMode && !(subSlice = slice.get(kExpressionFieldName)).isNone()) {
       if (!subSlice.isString()) {
@@ -737,6 +826,8 @@ bool InvertedIndexField::init(
       }
       _expression = subSlice.stringView();
     }
+
+    //  kIsArrayFieldName
     if (auto subSlice = slice.get(kIsArrayFieldName); !subSlice.isNone()) {
       if (!subSlice.isBool()) {
         errorField = kIsArrayFieldName;
@@ -744,6 +835,8 @@ bool InvertedIndexField::init(
       }
       _isArray = subSlice.getBool();
     }
+
+    //  kTrackListPositionsFieldName
     if (auto subSlice = slice.get(kTrackListPositionsFieldName);
         !subSlice.isNone()) {
       if (!subSlice.isBool()) {
@@ -752,6 +845,8 @@ bool InvertedIndexField::init(
       }
       _trackListPositions = subSlice.getBool();
     }
+
+    //  kIncludeAllFieldsFieldName
     if (auto subSlice = slice.get(kIncludeAllFieldsFieldName);
         !subSlice.isNone()) {
       if (!subSlice.isBool()) {
@@ -760,6 +855,8 @@ bool InvertedIndexField::init(
       }
       _includeAllFields = subSlice.getBool();
     }
+
+    //  kOverrideFieldName
     if (auto subSlice = slice.get(kOverrideFieldName); !subSlice.isNone()) {
       if (!subSlice.isBoolean()) {
         errorField = kOverrideFieldName;
