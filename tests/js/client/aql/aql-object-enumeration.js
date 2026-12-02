@@ -390,6 +390,49 @@ function enumerateObjectLimitTestSuite() {
   const offsets = [0, 1, 5, 12, 78, 300, 345, 1003];
   const counts = [1, 5, 80, 501, 1005, 2000, 6000];
 
+  // LIMIT is applied directly to object iteration. fullCount previously used
+  // index() as the skip count, but it is 0 for each new object, so the query
+  // never finished. Five objects with ten keys each produce 50 rows.
+  testSuite.testEntriesObjectIterationLimitFullCount = function () {
+    const objs = [];
+    for (let i = 0; i < 5; ++i) {
+      const o = {};
+      for (let j = 0; j < 10; ++j) {
+        o["k" + j] = i * 100 + j;
+      }
+      objs.push(o);
+    }
+    const query = "FOR doc IN @objs FOR [k, v] IN ENTRIES(doc) LIMIT 2, 3 RETURN v";
+    const options = {
+      fullCount: true,
+      optimizer: {rules: ["+replace-entries-with-object-iteration"]}
+    };
+    const stmt = db._createStatement({query, bindVars: {objs}, options});
+    const plan = stmt.explain().plan;
+    const enumerate = plan.nodes.filter(node => node.type === "EnumerateListNode");
+    assertEqual(1, enumerate.length);
+    assertEqual("object", enumerate[0].mode);
+    assertTrue(plan.rules.includes("replace-entries-with-object-iteration"));
+
+    const cursor = stmt.execute();
+    assertEqual([2, 3, 4], cursor.toArray());
+    assertEqual(50, cursor.getExtra().stats.fullCount);
+
+    const disabled = db._query(query, {objs}, {
+      fullCount: true,
+      optimizer: {rules: ["-replace-entries-with-object-iteration"]}
+    });
+    assertEqual([2, 3, 4], disabled.toArray());
+    assertEqual(50, disabled.getExtra().stats.fullCount);
+
+    // fullCount starts on a fresh object, where the old skip amount was 0.
+    const none = db._query(
+      "FOR doc IN @objs FOR [k, v] IN ENTRIES(doc) LIMIT 0, 0 RETURN v",
+      {objs}, options);
+    assertEqual([], none.toArray());
+    assertEqual(50, none.getExtra().stats.fullCount);
+  };
+
   for (const offset of offsets) {
     for (const count of counts) {
 
