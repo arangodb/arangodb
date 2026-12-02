@@ -78,6 +78,11 @@ Result IResearchInvertedIndexDefinition::normalize(
     bool isCreation, TRI_vocbase_t const& vocbase) const {
   TRI_ASSERT(normalized.isOpenObject());
 
+  LOG_TOPIC("79384", ERR, iresearch::TOPIC) << "KDBG: IResearchInvertedIndexDefinition::normalize: " <<
+      "isCoordinator: " << std::boolalpha << ServerState::instance()->isCoordinator();
+  LOG_TOPIC("79384", ERR, iresearch::TOPIC) << "KDBG: IResearchInvertedIndexDefinition::normalize: " <<
+      "definition: " << definition.toJson();
+
   auto res = IndexFactory::validateFieldsDefinition(
       definition, arangodb::StaticStrings::IndexFields, 0, SIZE_MAX,
       /*allowSubAttributes*/ true, /*allowIdAttribute*/ false);
