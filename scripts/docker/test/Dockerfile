@@ -7,9 +7,9 @@ RUN apt-get update && \
     apt-get install -y --no-install-recommends ca-certificates curl gcc libc6-dev make perl && \
     rm -rf /var/lib/apt/lists/*
 RUN cd /tmp && \
-    version=3.1.2 && \
-    sha256=a0ce69b8b97ea6a35b96875235aa453b966ba3cba8af2de23657d8b6767d6539 && \
-    curl -fsSL -o openssl-${version}.tar.gz https://www.openssl.org/source/old/3.1/openssl-${version}.tar.gz && \
+    version=3.5.9 && \
+    sha256=603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a && \
+    curl -fsSL -o openssl-${version}.tar.gz https://www.openssl.org/source/old/3.5/openssl-${version}.tar.gz && \
     echo "${sha256}  openssl-${version}.tar.gz" | sha256sum -c - && \
     tar xzf openssl-${version}.tar.gz && \
     cd openssl-${version} && \

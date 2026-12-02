@@ -354,7 +354,7 @@ The `USE_FIPS` CMake option, set by the `pr-x64-fips` and `pr-arm64-fips`
 presets, builds an `arangod` that can use the OpenSSL FIPS provider. Such a
 build links glibc dynamically instead of statically, because OpenSSL loads the
 provider (`fips.so`) at runtime. The build container provides the provider of
-OpenSSL 3.1.2 at `/opt/lib/ossl-modules/fips.so`.
+OpenSSL 3.5.9 at `/opt/lib/ossl-modules/fips.so`.
 
 The startup option `--server.fips-enable true` makes the server load the
 provider from `/opt/lib/ossl-modules/`, with the configuration
