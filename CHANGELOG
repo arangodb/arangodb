@@ -1,6 +1,8 @@
 v3.11.14.7 (XXXX-XX-XX)
 -----------------------
 
+* Upgraded OpenSSL to 3.5.10 and OpenLDAP to 2.6.16.
+
 * Updated ArangoDB Starter to v0.18.36.
 
 * Upgraded the base of the Docker image to Alpine 3.24.
@@ -29,8 +31,6 @@ v3.11.14.7 (XXXX-XX-XX)
  - qs to 6.16.1 to resolve CVE-2026-110816
 
 * Update timezone database as of 05.10.2026.
-
-* Upgraded OpenSSL to 3.5.9 and OpenLDAP to 2.6.15.
 
 * Updated node module brace-expansion to 1.1.21 to resolve CVE-2026-102276,
   CVE-2026-102277 and CVE-2026-102278.
