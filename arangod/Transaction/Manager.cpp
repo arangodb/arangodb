@@ -1379,7 +1379,7 @@ void Manager::iterateManagedTrx(
 }
 
 futures::Future<Result> Manager::abortOrSoftAbortManagedTrx(
-    TransactionId tid, std::string const& database) {
+    TransactionId tid, std::string database) {
   Result res = co_await abortManagedTrx(tid, database);
   if (res.is(TRI_ERROR_LOCKED)) {
     // The transaction is still in use after waiting for it. if it's left it
