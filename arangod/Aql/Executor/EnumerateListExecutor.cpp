@@ -566,8 +566,10 @@ EnumerateListObjectExecutor::skipRowsRange(AqlItemBlockInputRange& inputRange,
           return call.getOffset();
         } else {
           TRI_ASSERT(call.needsFullCount());
-          // fullCount phase - skippen bis zum ende
-          return _objIterator.index();
+          // Skip the remaining entries in this object. For a new object,
+          // index()
+          // is 0, so using it would not skip any entries.
+          return _objIterator.size() - _objIterator.index();
         }
       });
       auto const skipped = skipElement(skip);
