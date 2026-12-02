@@ -115,6 +115,15 @@ struct InvertedIndexField {
 
   bool isArray() const noexcept { return _isArray || _hasExpansion; }
 
+private:
+  bool getCacheField(VPackSlice const& slice, std::string& errorField);
+  bool getIsSearchField(VPackSlice const& slice, std::string& errorField);
+  bool getNameField(VPackSlice const& slice, std::string& errorField,
+    std::vector<basics::AttributeName>& fieldParts);
+  bool getFeaturesField(VPackSlice const& slice, std::string& errorField,
+  InvertedIndexField const& parent, bool rootMode);
+
+public:
   /// @brief nested fields
   std::vector<InvertedIndexField> _fields;
   /// @brief analyzer to apply. Array to comply with old views definition
@@ -251,6 +260,37 @@ struct IResearchInvertedIndexMeta : public IResearchDataStoreMeta,
   bool sortCache() const noexcept { return _sort.cache(); }
 #endif
 
+private:
+#ifdef USE_ENTERPRISE
+    bool getOptimizeTopKField(VPackSlice const& slice,
+      std::string& errorField);
+
+    bool getCachePrimaryKeyField(VPackSlice const& slice,
+      std::string& errorField);
+#endif
+
+    bool getCollectionNameField(VPackSlice const& slice,
+      std::string& errorField);
+
+    bool getConsistencyField(VPackSlice const& slice,
+      std::string& errorField);
+
+    bool getStoredValuesField(VPackSlice const& slice,
+      std::string& errorField);
+
+    bool getPrimarySortField(VPackSlice const& slice,
+      std::string& errorField);
+
+    bool getVersionField(VPackSlice const& slice,
+      std::string& errorField);
+
+    bool loadAnalyzerDefinitions(
+      arangodb::application_features::ApplicationServer& server,
+      VPackSlice const& slice,
+      std::string& errorField,
+      std::string_view const defaultVocbase);
+
+public:
   std::unique_ptr<IResearchInvertedIndexMetaIndexingContext> _indexingContext;
 
   InvertedIndexField::AnalyzerDefinitions _analyzerDefinitions;
