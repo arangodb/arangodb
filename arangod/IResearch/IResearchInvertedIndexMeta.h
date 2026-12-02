@@ -122,6 +122,17 @@ private:
     std::vector<basics::AttributeName>& fieldParts);
   bool getFeaturesField(VPackSlice const& slice, std::string& errorField,
   InvertedIndexField const& parent, bool rootMode);
+  bool getAnalyzerField(VPackSlice slice, AnalyzerDefinitions& analyzerDefinitions,
+            LinkVersion version, bool extendedNames,
+            IResearchAnalyzerFeature& analyzers,
+            InvertedIndexField const& parent,
+            std::string_view const defaultVocbase, bool rootMode,
+            std::string& errorField);
+  bool getExpressionField(VPackSlice const& slice, std::string& errorField, bool rootMode);
+  bool isArrayField(VPackSlice const& slice, std::string& errorField);
+  bool getTrackListPositionsField(VPackSlice const& slice, std::string& errorField);
+  bool getIncludeAllFieldsField(VPackSlice const& slice, std::string& errorField);
+  bool getOverrideField(VPackSlice const& slice, std::string& errorField);
 
 public:
   /// @brief nested fields

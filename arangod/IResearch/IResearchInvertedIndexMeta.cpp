@@ -624,6 +624,86 @@ bool InvertedIndexField::json(
   }
   return true;
 }
+
+//  kAnalyzerFieldName
+bool InvertedIndexField::getAnalyzerField(
+    VPackSlice slice, AnalyzerDefinitions& analyzerDefinitions,
+    LinkVersion version, bool extendedNames,
+    IResearchAnalyzerFeature& analyzers, InvertedIndexField const& parent,
+    std::string_view const defaultVocbase, bool rootMode,
+    std::string& errorField) {
+  if (auto analyzerSlice = slice.get(kAnalyzerFieldName);
+      !analyzerSlice.isNone()) {
+    AnalyzerPool::ptr analyzer;
+    if (analyzerSlice.isString()) {
+      std::string name{analyzerSlice.stringView()};
+      auto shortName = name;
+      if (!irs::IsNull(defaultVocbase)) {
+        name = IResearchAnalyzerFeature::normalize(name, defaultVocbase);
+        shortName =
+            IResearchAnalyzerFeature::normalize(name, defaultVocbase, false);
+      }
+
+      bool found = false;
+      if (!analyzerDefinitions.empty()) {
+        auto it = analyzerDefinitions.find(std::string_view(name));
+
+        if (it != analyzerDefinitions.end()) {
+          analyzer = *it;
+          found = static_cast<bool>(analyzer);
+
+          if (ADB_UNLIKELY(!found)) {
+            TRI_ASSERT(false);              // should not happen
+            analyzerDefinitions.erase(it);  // remove null analyzer
+          }
+        }
+      }
+      if (!found) {
+        // for cluster only check cache to avoid ClusterInfo locking
+        // issues analyzer should have been populated via
+        // 'analyzerDefinitions' above
+        analyzer = analyzers.get(
+            name, QueryAnalyzerRevisions::QUERY_LATEST,
+            transaction::OperationOriginInternal{"fetching analyzer"},
+            ServerState::instance()->isClusterRole());
+        if (analyzer) {
+          // Remap analyzer features to match version.
+          AnalyzerPool::ptr remappedAnalyzer;
+
+          auto const res = IResearchAnalyzerFeature::copyAnalyzerPool(
+              remappedAnalyzer, *analyzer, LinkVersion{version}, extendedNames);
+
+          LOG_TOPIC_IF("2d81d", ERR, arangodb::iresearch::TOPIC, res.fail())
+              << "Error remapping analyzer '" << name
+              << "' Error:" << res.errorMessage();
+          analyzer = remappedAnalyzer;
+        }
+      }
+      if (!analyzer) {
+        errorField = kAnalyzerFieldName;
+        LOG_TOPIC("2d79d", ERR, arangodb::iresearch::TOPIC)
+            << "Error loading analyzer '" << name << "'";
+        return false;
+      }
+      // save in referencedAnalyzers
+      analyzerDefinitions.emplace(analyzer);
+      _analyzers[0] =
+          FieldMeta::Analyzer(std::move(analyzer), std::move(shortName));
+    } else {
+      errorField = kAnalyzerFieldName;
+      return false;
+    }
+  } else {
+    auto& analyzer = parent.analyzer();
+    if (!rootMode) {
+      _analyzers[0] = analyzer;
+    }
+    analyzerDefinitions.emplace(analyzer._pool);
+  }
+
+  return true;
+}
+
 bool InvertedIndexField::getCacheField(VPackSlice const& slice,
                                        std::string& errorField) {
   auto cacheSlice = slice.get(StaticStrings::kCacheField);
@@ -697,6 +777,75 @@ bool InvertedIndexField::getFeaturesField(VPackSlice const& slice,
   return true;
 }
 
+bool InvertedIndexField::getExpressionField(VPackSlice const& slice, std::string& errorField, bool rootMode) {
+
+    //  kExpressionFieldName
+    if (velocypack::Slice subSlice;
+        !rootMode && !(subSlice = slice.get(kExpressionFieldName)).isNone()) {
+      if (!subSlice.isString()) {
+        errorField = kExpressionFieldName;
+        return false;
+      }
+      _expression = subSlice.stringView();
+    }
+    return true;
+}
+
+
+bool InvertedIndexField::isArrayField(VPackSlice const& slice, std::string& errorField) {
+    //  kIsArrayFieldName
+    if (auto subSlice = slice.get(kIsArrayFieldName); !subSlice.isNone()) {
+      if (!subSlice.isBool()) {
+        errorField = kIsArrayFieldName;
+        return false;
+      }
+      _isArray = subSlice.getBool();
+    }
+    return true;
+}
+
+
+bool InvertedIndexField::getTrackListPositionsField(VPackSlice const& slice, std::string& errorField) {
+    //  kTrackListPositionsFieldName
+    if (auto subSlice = slice.get(kTrackListPositionsFieldName);
+        !subSlice.isNone()) {
+      if (!subSlice.isBool()) {
+        errorField = kTrackListPositionsFieldName;
+        return false;
+      }
+      _trackListPositions = subSlice.getBool();
+    }
+
+return true;
+}
+
+bool InvertedIndexField::getIncludeAllFieldsField(VPackSlice const& slice, std::string& errorField) {
+
+    //  kIncludeAllFieldsFieldName
+    if (auto subSlice = slice.get(kIncludeAllFieldsFieldName);
+        !subSlice.isNone()) {
+      if (!subSlice.isBool()) {
+        errorField = kIncludeAllFieldsFieldName;
+        return false;
+      }
+      _includeAllFields = subSlice.getBool();
+    }
+return true;
+}
+
+
+bool InvertedIndexField::getOverrideField(VPackSlice const& slice, std::string& errorField) {
+    //  kOverrideFieldName
+    if (auto subSlice = slice.get(kOverrideFieldName); !subSlice.isNone()) {
+      if (!subSlice.isBoolean()) {
+        errorField = kOverrideFieldName;
+        return false;
+      }
+      _overrideValue = subSlice.getBoolean();
+    }
+    return true;
+}
+
 bool InvertedIndexField::init(
     VPackSlice slice,
     InvertedIndexField::AnalyzerDefinitions& analyzerDefinitions,
@@ -716,7 +865,6 @@ bool InvertedIndexField::init(
     _cache = parent._cache;
 #endif
   }
-
 
   std::vector<basics::AttributeName> fieldParts;
   if (slice.isString()) {
@@ -743,127 +891,14 @@ bool InvertedIndexField::init(
       if (!getNameField(slice, errorField, fieldParts)) return false;
     }
 
-    //  kAnalyzerFieldName
-    if (auto analyzerSlice = slice.get(kAnalyzerFieldName);
-        !analyzerSlice.isNone()) {
-      AnalyzerPool::ptr analyzer;
-      if (analyzerSlice.isString()) {
-        std::string name{analyzerSlice.stringView()};
-        auto shortName = name;
-        if (!irs::IsNull(defaultVocbase)) {
-          name = IResearchAnalyzerFeature::normalize(name, defaultVocbase);
-          shortName =
-              IResearchAnalyzerFeature::normalize(name, defaultVocbase, false);
-        }
-
-        bool found = false;
-        if (!analyzerDefinitions.empty()) {
-          auto it = analyzerDefinitions.find(std::string_view(name));
-
-          if (it != analyzerDefinitions.end()) {
-            analyzer = *it;
-            found = static_cast<bool>(analyzer);
-
-            if (ADB_UNLIKELY(!found)) {
-              TRI_ASSERT(false);              // should not happen
-              analyzerDefinitions.erase(it);  // remove null analyzer
-            }
-          }
-        }
-        if (!found) {
-          // for cluster only check cache to avoid ClusterInfo locking
-          // issues analyzer should have been populated via
-          // 'analyzerDefinitions' above
-          analyzer = analyzers.get(
-              name, QueryAnalyzerRevisions::QUERY_LATEST,
-              transaction::OperationOriginInternal{"fetching analyzer"},
-              ServerState::instance()->isClusterRole());
-          if (analyzer) {
-            // Remap analyzer features to match version.
-            AnalyzerPool::ptr remappedAnalyzer;
-
-            auto const res = IResearchAnalyzerFeature::copyAnalyzerPool(
-                remappedAnalyzer, *analyzer, LinkVersion{version},
-                extendedNames);
-
-            LOG_TOPIC_IF("2d81d", ERR, arangodb::iresearch::TOPIC, res.fail())
-                << "Error remapping analyzer '" << name
-                << "' Error:" << res.errorMessage();
-            analyzer = remappedAnalyzer;
-          }
-        }
-        if (!analyzer) {
-          errorField = kAnalyzerFieldName;
-          LOG_TOPIC("2d79d", ERR, arangodb::iresearch::TOPIC)
-              << "Error loading analyzer '" << name << "'";
-          return false;
-        }
-        // save in referencedAnalyzers
-        analyzerDefinitions.emplace(analyzer);
-        _analyzers[0] =
-            FieldMeta::Analyzer(std::move(analyzer), std::move(shortName));
-      } else {
-        errorField = kAnalyzerFieldName;
-        return false;
-      }
-    } else {
-      auto& analyzer = parent.analyzer();
-      if (!rootMode) {
-        _analyzers[0] = analyzer;
-      }
-      analyzerDefinitions.emplace(analyzer._pool);
-    }
-
-    //  kFeaturesFieldName
+    if (!getAnalyzerField(slice, analyzerDefinitions, version, extendedNames, analyzers, 
+      parent, defaultVocbase, rootMode, errorField)) return false;
     if (!getFeaturesField(slice, errorField, parent, rootMode)) return false;
-
-    //  kExpressionFieldName
-    if (velocypack::Slice subSlice;
-        !rootMode && !(subSlice = slice.get(kExpressionFieldName)).isNone()) {
-      if (!subSlice.isString()) {
-        errorField = kExpressionFieldName;
-        return false;
-      }
-      _expression = subSlice.stringView();
-    }
-
-    //  kIsArrayFieldName
-    if (auto subSlice = slice.get(kIsArrayFieldName); !subSlice.isNone()) {
-      if (!subSlice.isBool()) {
-        errorField = kIsArrayFieldName;
-        return false;
-      }
-      _isArray = subSlice.getBool();
-    }
-
-    //  kTrackListPositionsFieldName
-    if (auto subSlice = slice.get(kTrackListPositionsFieldName);
-        !subSlice.isNone()) {
-      if (!subSlice.isBool()) {
-        errorField = kTrackListPositionsFieldName;
-        return false;
-      }
-      _trackListPositions = subSlice.getBool();
-    }
-
-    //  kIncludeAllFieldsFieldName
-    if (auto subSlice = slice.get(kIncludeAllFieldsFieldName);
-        !subSlice.isNone()) {
-      if (!subSlice.isBool()) {
-        errorField = kIncludeAllFieldsFieldName;
-        return false;
-      }
-      _includeAllFields = subSlice.getBool();
-    }
-
-    //  kOverrideFieldName
-    if (auto subSlice = slice.get(kOverrideFieldName); !subSlice.isNone()) {
-      if (!subSlice.isBoolean()) {
-        errorField = kOverrideFieldName;
-        return false;
-      }
-      _overrideValue = subSlice.getBoolean();
-    }
+    if (!getExpressionField(slice, errorField, rootMode)) return false;
+    if (!isArrayField(slice, errorField)) return false;
+    if (!getTrackListPositionsField(slice, errorField)) return false;
+    if (!getIncludeAllFieldsField(slice, errorField)) return false;
+    if (!getOverrideField(slice, errorField)) return false;
   } else {
     errorField = "<String or object expected>";
     return false;
