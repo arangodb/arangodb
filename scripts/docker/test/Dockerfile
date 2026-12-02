@@ -51,7 +51,7 @@ RUN apt-get update && \
 # with that option (use-fips pipelines).
 COPY --from=fips /opt/lib/ossl-modules/fips.so /opt/lib/ossl-modules/fips.so
 COPY fips-only.cnf /opt/ssl/fips-only.cnf
-RUN openssl fipsinstall -module /opt/lib/ossl-modules/fips.so -out /opt/ssl/fipsmodule.cnf
+RUN openssl fipsinstall -pedantic -module /opt/lib/ossl-modules/fips.so -out /opt/ssl/fipsmodule.cnf
 
 RUN pip3 install awscli psutil py7zr --break-system-packages
 

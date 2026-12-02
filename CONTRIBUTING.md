@@ -363,7 +363,7 @@ these up in the build container:
 
     mkdir -p /opt/ssl
     cp scripts/docker/deploy/fips-only.cnf /opt/ssl/
-    openssl fipsinstall -module /opt/lib/ossl-modules/fips.so -out /opt/ssl/fipsmodule.cnf
+    openssl fipsinstall -pedantic -module /opt/lib/ossl-modules/fips.so -out /opt/ssl/fipsmodule.cnf
 
 Builds without `USE_FIPS` refuse to start with `--server.fips-enable`. The
 `arangodb/core-fips-preview` Docker image, which the nightly pipeline builds
