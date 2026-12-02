@@ -409,9 +409,9 @@ function enumerateObjectLimitTestSuite() {
     };
     const stmt = db._createStatement({query, bindVars: {objs}, options});
     const plan = stmt.explain().plan;
-    const enumerate = plan.nodes.filter(node => node.type === "EnumerateListNode");
+    // FOR doc IN @objs is a second EnumerateListNode, count only the object one.
+    const enumerate = plan.nodes.filter(node => node.type === "EnumerateListNode" && node.mode === "object");
     assertEqual(1, enumerate.length);
-    assertEqual("object", enumerate[0].mode);
     assertTrue(plan.rules.includes("replace-entries-with-object-iteration"));
 
     const cursor = stmt.execute();
