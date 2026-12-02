@@ -99,7 +99,7 @@ void assertNoEncryptionAtRestWithFips(
 #ifdef USE_ENTERPRISE
   if (fipsOptions.enableFips) {
     auto const& eeRocksDBOptions = rocksDBEngineOptions.eeOptions;
-    // Whatever combination we have here, the moment this true it means that
+    // Whatever combination we have here, the moment this is true it means that
     // the customer provided some argument regarding encryption-at-rest.
     // We do not allow that with FIPS enabled.
     bool const rocksDBEncryptionAtRestRequested =
