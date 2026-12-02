@@ -1,6 +1,9 @@
 4.0.0-devel (2026-XX-XX)
 ------------------------
 
+* The API `POST /_api/cursor/json` is now only available in
+  maintainer-mode builds.
+
 * COR-1299: Follow-up to the initial version, to fix a wrong order and
   fixed corresponding test runs.
 
