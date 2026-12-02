@@ -66,6 +66,18 @@ auto toRenewalThreshold(double seconds) -> arangodb::JwtClock::duration {
   return std::chrono::duration_cast<arangodb::JwtClock::duration>(
       std::chrono::duration<double>{seconds});
 }
+
+auto tokenPath(arangodb::TokenRequest request) -> char const* {
+  // no default: -Wswitch flags a new TokenRequest without a path
+  switch (request) {
+    case arangodb::TokenRequest::kAuthenticate:
+      return "/_open/auth";
+    case arangodb::TokenRequest::kRenew:
+      return "/_open/auth/renew";
+  }
+  TRI_ASSERT(false);
+  return "";
+}
 }  // anonymous namespace
 
 namespace arangodb {
@@ -196,10 +208,11 @@ void ClientFeature::prepare() {
 
 void ClientFeature::start() {
   if (shouldLoginViaOpenAuth()) {
-    auto const login = loginViaOpenAuth();
+    auto const login = authenticateViaOpenAuth();
     if (login.ok() && login.get().has_value()) {
       _renewingJwtToken = std::make_shared<RenewingJwtToken>(
-          *login.get(), [this](JwtToken const&) { return loginViaOpenAuth(); },
+          *login.get(),
+          [this](JwtToken const&) { return authenticateViaOpenAuth(); },
           renewalThreshold(), &JwtClock::now);
       LOG_TOPIC("f1a92", INFO, Logger::AUTHENTICATION)
           << "authenticated as user '" << username() << "' via /_open/auth";
@@ -312,8 +325,7 @@ std::unique_ptr<httpclient::SimpleHttpClient> ClientFeature::createHttpClient(
 TokenOutcome ClientFeature::postForToken(
     TokenRequest request, std::string const& body,
     std::unordered_map<std::string, std::string> const& headers) const {
-  auto const path =
-      request == TokenRequest::kLogin ? "/_open/auth" : "/_open/auth/renew";
+  auto const path = tokenPath(request);
   try {
     // a malformed endpoint is reported by the tool's own client, not here
     auto const client = createBareHttpClient(
@@ -324,13 +336,13 @@ TokenOutcome ClientFeature::postForToken(
       return TokenOutcome::error(TRI_ERROR_SIMPLE_CLIENT_COULD_NOT_CONNECT,
                                  client->getErrorMessage());
     }
-    return parseTokenResponse(request, *response);
+    return parseTokenResponse(*response);
   } catch (std::exception const& ex) {
     return TokenOutcome::error(TRI_ERROR_INTERNAL, ex.what());
   }
 }
 
-TokenOutcome ClientFeature::loginViaOpenAuth() const {
+TokenOutcome ClientFeature::authenticateViaOpenAuth() const {
   // read the raw options: username() would answer with the token's user
   auto const credentials = [&] {
     READ_LOCKER(locker, _settingsLock);
@@ -343,7 +355,7 @@ TokenOutcome ClientFeature::loginViaOpenAuth() const {
     return builder.toJson();
   }();
   return postForToken(
-      TokenRequest::kLogin, credentials,
+      TokenRequest::kAuthenticate, credentials,
       {{StaticStrings::ContentTypeHeader, StaticStrings::MimeTypeJson}});
 }
 

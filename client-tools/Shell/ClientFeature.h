@@ -165,7 +165,7 @@ class ClientFeature final : public HttpEndpointProvider {
   /**
    * POSTs /_open/auth with the configured username and password
    */
-  TokenOutcome loginViaOpenAuth() const;
+  TokenOutcome authenticateViaOpenAuth() const;
 
   /**
    * POSTs /_open/auth/renew authenticated with the given token
