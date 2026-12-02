@@ -1,6 +1,10 @@
 4.0.0-devel (2026-XX-XX)
 ------------------------
 
+* COR-1321: Fixed the AQL query results cache storing results of queries that call
+  non-cacheable functions with constant arguments, e.g. `RETURN DATE_NOW()`,
+  which returned stale values.
+
 * BTS-2505: Fixed an issue where UPDATE, REPLACE, or REMOVE operations on a
   SmartGraph edge, found through a join condition such as e._from == x._id or
   e._to == x._id, could fail with error 1202 (document not found) when the
@@ -20,7 +24,6 @@
 
 * Add a global FEDRAMP_HIGH switch via env variable to enforce security
   logging and other settings for FedRAMP high mode.
-  
 
 4.0.0-beta.1 (2026-11-28)
 -------------------------
