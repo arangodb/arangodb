@@ -42,7 +42,7 @@
 #include "ProgramOptions/ProgramOptions.h"
 #include "Rest/Version.h"
 #include "Utils/ExecContext.h"
-#include "VectorIndex/Feature.h"
+#include "VectorIndex/Feature/Feature.h"
 
 using namespace arangodb;
 

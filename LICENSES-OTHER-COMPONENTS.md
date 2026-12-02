@@ -404,8 +404,8 @@ _Enterprise Edition only_
 ### OpenSSL
 
 * Name: OpenSSL
-* Version: 3.5.9
-* Date: 2026-09-29
+* Version: 3.5.10
+* Date: 2026-12-01
 * Project Home: https://www.openssl.org/
 * License: https://github.com/openssl/openssl/blob/master/LICENSE.txt
 * License Name: Apache License 2.0
