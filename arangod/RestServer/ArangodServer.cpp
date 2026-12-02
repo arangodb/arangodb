@@ -29,6 +29,7 @@
 #include "Basics/application-exit.h"
 #include "Logger/LogMacros.h"
 #include "Logger/Logger.h"
+#include "RestServer/FedRAMPHigh.h"
 #include "RocksDBEngine/ISortingPolicy.h"
 
 // The list of includes for the features is defined in the following file -
@@ -70,10 +71,72 @@ void applyAgencyRocksDBMemoryLimits(
         rocksdbOptions.totalWriteBufferSize, uint64_t{512} << 20);  // 512 MiB
   }
 }
+
+void assertNoTLSWithFips(
+    [[maybe_unused]] FipsFeatureOptions const& fipsOptions,
+    [[maybe_unused]] EndpointFeatureOptions const& endpointOptions,
+    [[maybe_unused]] SslServerOptions& sslServerOptions) {
+#ifdef USE_ENTERPRISE
+  if (fipsOptions.enableFips) {
+    bool const hasSslEndpoint =
+        std::ranges::any_of(endpointOptions.endpoints, Endpoint::hasSslPrefix);
+    if (hasSslEndpoint) {
+      LOG_TOPIC("dfe35", FATAL, Logger::STARTUP)
+          << "--server.fips-enable was provided. "
+          << "Please remove TLS/SSL endpoints.";
+      FATAL_ERROR_EXIT();
+    }
+    // No endpoints have ssl enabled, remove the tls options.
+    sslServerOptions.cafile.reset();
+    sslServerOptions.keyfile.reset();
+  }
+#endif  // USE_ENTERPRISE
+}
+
 }  // namespace
+
+ArangodServer::ArangodServer(
+    std::shared_ptr<options::ProgramOptions> options, char const* binaryPath,
+    std::string binaryName, int* ret,
+    std::shared_ptr<crash_handler::DumpManager> dumpManager,
+    std::shared_ptr<crash_handler::DataSourceRegistry> dataSourceRegistry,
+    bool fedRAMPHigh)
+    : OptionProvidingServer<ArangodOptionProviders>(options, binaryPath,
+                                                    std::move(binaryName), ret),
+      _fedRAMPHigh(fedRAMPHigh),
+      _dumpManager(dumpManager),
+      _dataSourceRegistry(dataSourceRegistry) {
+  if (_fedRAMPHigh) {
+    // options are declared after construction, so this is the place to change
+    // their defaults. they are checked in processFedRAMPHighOptions().
+    applyFedRAMPHighLoggerDefaults(mutableOptions<LoggerOptionsProvider>());
+  }
+}
+
+void ArangodServer::processFedRAMPHighOptions() {
+  if (!_fedRAMPHigh) {
+    return;
+  }
+
+  LOG_SECURITY("7eed3", INFO, Logger::STARTUP,
+               LogSecurity::ConfigurationChanges)
+      << "FedRAMP High mode is enabled (environment variable '"
+      << kFedRAMPHighEnvVar << "' is set to 'on')";
+
+  if (auto result =
+          checkFedRAMPHighLoggerOptions(getOptions<LoggerOptionsProvider>());
+      result.fail()) {
+    LOG_TOPIC("74d25", FATAL, Logger::STARTUP) << result.errorMessage();
+    FATAL_ERROR_EXIT();
+  }
+}
 
 void ArangodServer::processOptions() {
   OptionProvidingServer<ArangodOptionProviders>::processOptions();
+
+  // must run after the OptionProvidingServer::processOptions() call above,
+  // so that the final values of the options are checked.
+  processFedRAMPHighOptions();
 
 #ifdef ARANGODB_HAVE_FORK
   if (getOptions<SupervisorOptionsProvider>().supervisor) {
@@ -128,6 +191,11 @@ void ArangodServer::processOptions() {
         options()->processingResult(),
         mutableOptions<RocksDBOptionFeatureOptionsProvider>());
   }
+
+  auto const& fipsOptions = getOptions<FipsFeatureOptionsProvider>();
+  auto const& endpointOptions = getOptions<EndpointOptionsProvider>();
+  auto& sslServerOption = mutableOptions<SslServerOptionsProvider>();
+  assertNoTLSWithFips(fipsOptions, endpointOptions, sslServerOption);
 }
 
 void ArangodServer::validateOptions() {
@@ -392,6 +460,8 @@ void ArangodServer::addFeatures() {
                  BlackHoleStateMachineFeature>();
   addFeature<
       replication2::replicated_state::document::DocumentStateMachineFeature>();
+
+  addFeature<FipsFeature>(getOptions<FipsFeatureOptionsProvider>());
 }
 
 }  // namespace arangodb

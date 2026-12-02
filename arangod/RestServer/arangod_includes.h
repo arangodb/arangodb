@@ -128,9 +128,10 @@
 #include "RocksDBEngine/RocksDBOptionFeature.h"
 #include "Scheduler/SchedulerFeature.h"
 #include "Sharding/ShardingFeature.h"
+#include "Ssl/FipsFeature.h"
 #include "Ssl/SslFeature.h"
 #include "Transaction/ManagerFeature.h"
-#include "VectorIndex/Feature.h"
+#include "VectorIndex/Feature/Feature.h"
 
 #ifdef USE_ENTERPRISE
 #include "Enterprise/Audit/AuditFeature.h"

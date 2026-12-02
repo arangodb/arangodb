@@ -2628,6 +2628,10 @@ void ExecutionPlan::findVarUsage() {
   if (varUsageComputed()) {
     return;
   }
+  bool const wasValid = _planValid;
+  // The counts are inconsistent during a walk, so if it throws
+  // ~ExecutionPlan must skip its count check.
+  _planValid = false;
 
   // reset all counters
   for (auto& counter : _typeCounts) {
@@ -2638,6 +2642,7 @@ void ExecutionPlan::findVarUsage() {
   VarUsageFinder finder(&_varSetBy);
   root()->walk(finder);
 
+  _planValid = wasValid;
   setVarUsageComputed();
 }
 
@@ -3108,7 +3113,7 @@ struct Shower final
       --indent;
     }
 
-    LoggerStream logLn;
+    LoggerStream logLn(std::nullopt);
     logLn << Logger::LOGID("24fa8") << LogLevel::INFO << Logger::AQL;
 
     for (int i = 0; i < 2 * indent; i++) {

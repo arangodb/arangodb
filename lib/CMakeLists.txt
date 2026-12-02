@@ -243,6 +243,7 @@ add_library(arango_basic_logger STATIC
         Logger/LogAppenderSyslog.cpp
         Logger/LogContext.cpp
         Logger/LogLevel.cpp
+        Logger/LogSecurity.cpp
         Logger/LogThread.cpp
         Logger/LogTopic.cpp
         Logger/Logger.cpp
@@ -284,6 +285,8 @@ add_library(arango_basic_http_client STATIC
         Ssl/ssl-helper.cpp
         Ssl/jwt.cpp
         Ssl/AuthInfo.cpp
+        Ssl/FipsFeature.cpp
+        Ssl/FipsFeatureOptionsProvider.cpp
         Ssl/JwtKeys.cpp
         Ssl/JwtSignature.cpp
 

@@ -37,7 +37,7 @@
 #include "Inspection/VPack.h"
 #include "RestServer/BootstrapFeature.h"
 #include "RestServer/DatabaseFeature.h"
-#include "VectorIndex/Feature.h"
+#include "VectorIndex/Feature/Feature.h"
 #include "Utilities/NameValidator.h"
 #include "VocBase/LogicalCollection.h"
 #include "VocBase/vocbase.h"
@@ -124,7 +124,7 @@ Result IndexFactory::enhanceIndexDefinition(  // normalize definition
     velocypack::ObjectBuilder b(&normalized);
     auto const id = helpers::extractId(definition);
     if (id.isSet()) {
-      absl::AlphaNum toStr{id.id()};
+      absl::AlphaNum toStr(id.id());
       normalized.add(StaticStrings::IndexId, velocypack::Value{toStr.Piece()});
     }
 

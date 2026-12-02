@@ -30,7 +30,7 @@
 #include "Basics/StaticStrings.h"
 #include "RocksDBIndex.h"
 #include "VectorIndex/Definition.h"
-#include "VectorIndex/VectorReadBatch.h"
+#include "VectorIndex/Search/VectorReadBatch.h"
 #include "RocksDBEngine/RocksDBIndex.h"
 #include "RocksDBEngine/RocksDBVectorIndexBuilder.h"
 #include "VocBase/Identifiers/IndexId.h"
@@ -127,6 +127,8 @@ class RocksDBVectorIndex final : public RocksDBIndex {
 
   Result prepareIndex(std::unique_ptr<rocksdb::Iterator> it,
                       rocksdb::Slice upper, RocksDBMethods* methods) override;
+
+  Result validateDocument(velocypack::Slice doc) const override;
 
   void truncateCommit(TruncateGuard&& guard, TRI_voc_tick_t tick,
                       transaction::Methods* trx) override;
