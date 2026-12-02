@@ -4,6 +4,8 @@
 * COR-1112: Count the single row of a COLLECT AGGREGATE without group keys
   when that row is skipped. `fullCount` was 0 for `LIMIT 1, 1` and `LIMIT 0, 0`.
 
+* When a full node is lost we must not leave behind stale transactions.
+
 * BTS-2511: arangod sets up its temporary directory once, in a thread-safe
   way. Operations that need it at the same time, such as a hot backup upload
   and download that start right after server start, all use the same
