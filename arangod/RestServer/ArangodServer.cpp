@@ -93,20 +93,24 @@ void assertNoTLSWithFips(
 
 void assertNoEncryptionAtRestWithFips(
     [[maybe_unused]] FipsFeatureOptions const& fipsOptions,
-    [[maybe_unused]] RocksDBEngineOptions const& rocksDBEngineOptions) {
+    [[maybe_unused]] RocksDBEngineOptions const& rocksDBEngineOptions,
+    [[maybe_unused]] EncryptionOptions const& encryptionOptions) {
 #ifdef USE_ENTERPRISE
   if (fipsOptions.enableFips) {
-    auto const& eeOptions = rocksDBEngineOptions.eeOptions;
+    auto const& eeRocksDBOptions = rocksDBEngineOptions.eeOptions;
     // Whatever combination we have here, the moment this true it means that
     // the customer provided some argument regarding encryption-at-rest.
     // We do not allow that with FIPS enabled.
-    bool const encryptionAtRestRequested =
-        eeOptions.optionKeyFile.has_value() ||
-        eeOptions.optionKeyGenerator.has_value() ||
-        eeOptions.optionKeyFolder.has_value() ||
-        eeOptions.optionGenerateRandomKey ||
-        eeOptions.encryptionKeyRotationEnabled;
-    if (encryptionAtRestRequested) {
+    bool const rocksDBEncryptionAtRestRequested =
+        eeRocksDBOptions.optionKeyFile.has_value() ||
+        eeRocksDBOptions.optionKeyGenerator.has_value() ||
+        eeRocksDBOptions.optionKeyFolder.has_value() ||
+        eeRocksDBOptions.optionGenerateRandomKey ||
+        eeRocksDBOptions.encryptionKeyRotationEnabled;
+    bool const encryptionFeatureRequested =
+        encryptionOptions.keyFile.has_value() ||
+        encryptionOptions.keyGenerator.has_value();
+    if (rocksDBEncryptionAtRestRequested || encryptionFeatureRequested) {
       LOG_TOPIC("dbf29", FATAL, Logger::STARTUP)
           << "--server.fips-enable was provided. "
           << "Please remove everything related to encryption at rest.";
@@ -220,7 +224,9 @@ void ArangodServer::processOptions() {
   auto& sslServerOption = mutableOptions<SslServerOptionsProvider>();
   assertNoTLSWithFips(fipsOptions, endpointOptions, sslServerOption);
   auto const& rocksDBEngineOptions = getOptions<RocksDBEngineOptionsProvider>();
-  assertNoEncryptionAtRestWithFips(fipsOptions, rocksDBEngineOptions);
+  auto const& encryptionOptions = getOptions<EncryptionOptionsProvider>();
+  assertNoEncryptionAtRestWithFips(fipsOptions, rocksDBEngineOptions,
+                                   encryptionOptions);
 }
 
 void ArangodServer::validateOptions() {
