@@ -603,7 +603,9 @@ jobs:
   # Copies the multi-arch build image to Docker Hub under the same name and tag
   # (arangodb/ubuntubuildarangodb-<MAJOR><MINOR>:<TAG>), where oskar pulls it
   # from; ECR stays the source of the pipelines and oskar's fallback.
-  # Needs the coredb-nightly-packages context (DOCKER_USER, DOCKER_PASS).
+  # Needs DOCKER_USER/DOCKER_PASS of the coredb-automated-push context: a
+  # Docker Hub organization access token with Image Push on the
+  # ubuntubuildarangodb-* repositories only.
   mirror-ubuntu-build-image:
     docker:
       - image: cimg/base:current
@@ -658,20 +660,28 @@ jobs:
             }
             # Pipelines pin the bare tag and run on both amd64 and arm64 executors,
             # so only a multi-arch manifest with both platforms may be committed.
+            # Its digest goes into VERSIONS (<KEY>_SHA256, see
+            # scripts/ci/image-pins.sh): every consumer checks the tag it uses
+            # against it, so a re-pushed tag cannot change a build's toolchain.
             require_multiarch() {
-              local repo="${1#public.ecr.aws/b0b8h2r4/}" tag="$2" token platforms
-              token="$(curl -fsS "https://public.ecr.aws/token/?scope=repository:b0b8h2r4/${repo}:pull" | jq -r .token)"
-              platforms="$(curl -fsS -H "Authorization: Bearer ${token}" \
+              local repo="${1#public.ecr.aws/b0b8h2r4/}" tag="$2" token platforms body
+              body="$(mktemp)"
+              token="$(curl -fsS --retry 8 --retry-all-errors --retry-delay 15 \
+                "https://public.ecr.aws/token/?scope=repository:b0b8h2r4/${repo}:pull" | jq -r .token)"
+              curl -fsS --retry 8 --retry-all-errors --retry-delay 15 -H "Authorization: Bearer ${token}" \
                 -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json" \
-                "https://public.ecr.aws/v2/b0b8h2r4/${repo}/manifests/${tag}" \
-                | jq -r '[.manifests[]?.platform | "\(.os)/\(.architecture)"] | join(" ")')"
+                "https://public.ecr.aws/v2/b0b8h2r4/${repo}/manifests/${tag}" -o "${body}"
+              platforms="$(jq -r '[.manifests[]?.platform | "\(.os)/\(.architecture)"] | join(" ")' "${body}")"
               for p in linux/amd64 linux/arm64; do
                 case " ${platforms} " in
                   *" ${p} "*) ;;
                   *) echo "ERROR: ${1}:${tag} has no ${p} image (platforms: ${platforms:-none})"; exit 1 ;;
                 esac
               done
-              echo "${1}:${tag}: ${platforms}"
+              DIGEST="sha256:$(sha256sum "${body}" | cut -d' ' -f1)"
+              rm -f "${body}"
+              bash scripts/ci/image-pins.sh set "$(bash scripts/ci/image-pins.sh key "${1}")" "${DIGEST}"
+              echo "${1}:${tag}: ${platforms} ${DIGEST}"
             }
             if [ -f /tmp/workspace/tag-updates/test-tag.txt ]; then
               TAG="$(cat /tmp/workspace/tag-updates/test-tag.txt)"
@@ -682,7 +692,7 @@ jobs:
                 require_multiarch "${repo}" "${TAG}"
               done
               echo "${TAG}" > scripts/docker/amd64-tag.txt
-              git add scripts/docker/amd64-tag.txt
+              git add scripts/docker/amd64-tag.txt VERSIONS
               update_refs public.ecr.aws/b0b8h2r4/test-ubuntu "public.ecr.aws/b0b8h2r4/test-ubuntu:${TAG}"
               update_refs public.ecr.aws/b0b8h2r4/test-ubuntu-cp-schema-registry \
                 "public.ecr.aws/b0b8h2r4/test-ubuntu-cp-schema-registry:${TAG}"
@@ -691,7 +701,7 @@ jobs:
               IMAGE_REF="$(cat /tmp/workspace/tag-updates/build-tag.txt)"
               require_multiarch "${IMAGE_REF%:*}" "${IMAGE_REF##*:}"
               echo "${IMAGE_REF}" > scripts/docker/build/linux/amd64-build-tag.txt
-              git add scripts/docker/build/linux/amd64-build-tag.txt
+              git add scripts/docker/build/linux/amd64-build-tag.txt VERSIONS
               update_refs "${IMAGE_REF%:*}" "${IMAGE_REF}"
             fi
       - commit-and-push:
@@ -764,7 +774,7 @@ workflows:
             - x64-build-image
 
       - mirror-ubuntu-build-image:
-          context: [ coredb-nightly-packages ]
+          context: [ coredb-automated-push ]
           requires:
             - build-ubuntu-build-image-manifest
 
@@ -823,7 +833,7 @@ workflows:
             - x64-build-image
 
       - mirror-ubuntu-build-image:
-          context: [ coredb-nightly-packages ]
+          context: [ coredb-automated-push ]
           requires:
             - build-ubuntu-build-image-manifest
 
