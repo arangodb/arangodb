@@ -345,8 +345,8 @@ _Enterprise Edition only_
 ### jemalloc
 
 * Name: jemalloc
-* Version: 5.3.1 commit 81034ce1f1373e37dc865038e1bc8eeecf559ce8
-* Date: 2026-04-13
+* Version: 5.3.1, commit 81034ce1f1373e37dc865038e1bc8eeecf559ce8
+* Date: 2026-04-13 17:12:37 -0700
 * Project Home: https://github.com/jemalloc/jemalloc
 * License: https://raw.githubusercontent.com/jemalloc/jemalloc/dev/COPYING
 * License Comment: free as-is license
