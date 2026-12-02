@@ -348,8 +348,8 @@ class Manager final : public IManager {
   /// user returns it, or by the next garbage collection run.
   /// `database` is taken by value: this coroutine can outlive its caller's
   /// argument.
-  futures::Future<Result> abortOrSoftAbortManagedTrx(
-      TransactionId tid, std::string database);
+  futures::Future<Result> abortOrSoftAbortManagedTrx(TransactionId tid,
+                                                     std::string database);
 
   /// @brief Mark a managed transaction expired, it is aborted
   /// when it is returned by its current user or by the next garbage
