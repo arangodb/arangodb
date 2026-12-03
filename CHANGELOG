@@ -5,6 +5,8 @@
   `FOR [k, v] IN ENTRIES(obj)` with a LIMIT. The object iterator skipped
   entries already consumed instead of the entries still left in the object.
 
+* Upgrade jemalloc 5.3.0 -> 5.3.1
+
 * BTS-2505: Fixed an issue where UPDATE, REPLACE, or REMOVE operations on a
   SmartGraph edge, found through a join condition such as e._from == x._id or
   e._to == x._id, could fail with error 1202 (document not found) when the
