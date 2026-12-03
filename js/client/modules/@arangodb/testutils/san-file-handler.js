@@ -224,7 +224,19 @@ class sanHandler {
   }
 }
 
+// renders the result of instanceManager.getNewSanitizerReports()
+function formatSanitizerReports(reports) {
+  return reports.map(({instance, pid, reports}) => {
+    let text = `\nSanitizer report of ${instance} (PID ${pid}):`;
+    for (const [fileName, lines] of Object.entries(reports)) {
+      text += `\n${fileName}:\n${lines.join('\n')}`;
+    }
+    return text;
+  }).join('');
+}
+
 exports.sanHandler = sanHandler;
+exports.formatSanitizerReports = formatSanitizerReports;
 exports.formatReportTimestampLine = formatReportTimestampLine;
 exports.getNumSanitizerReports = () => foundReportFiles.size;
 exports.registerOptions = function(optionsDefaults, optionsDocumentation, optionHandlers) {
