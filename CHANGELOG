@@ -1,6 +1,8 @@
 4.0.0-devel (2026-XX-XX)
 ------------------------
 
+* COR-924: Force the JWT secret key to be at minimum 32 bytes.
+
 * COR-1296: Prevent encryption at rest when --server.fips-enable is turned on.
 
 * Upgrade jemalloc 5.3.0 -> 5.3.1

@@ -41,7 +41,7 @@ const IM = global.instanceManager;
 function TLSRotation() {
   'use strict';
 
-  const jwtSecret1 = 'jwtsecret-1';
+  const jwtSecret1 = 'ThisIsAThirtyTwoByteJwtSecret-01';
   const jwt1 = crypto.jwtEncode(jwtSecret1, {
     "server_id": "ABCD",
     "iss": "arangodb", "exp": Math.floor(Date.now() / 1000) + 3600

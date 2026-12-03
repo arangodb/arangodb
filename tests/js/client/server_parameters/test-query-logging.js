@@ -35,7 +35,7 @@ const internal = require('internal');
 const errors = internal.errors;
 let IM = global.instanceManager;
 
-const jwtSecret = 'haxxmann';
+const jwtSecret = 'ThisIsAThirtyTwoByteJwtSecret123';
 const cn = "UnitTestsQueries";
 // fetch everything at once
 const batchSize = 10 * 1000;

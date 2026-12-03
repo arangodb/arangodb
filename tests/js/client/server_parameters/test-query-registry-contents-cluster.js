@@ -31,7 +31,7 @@ const arango = arangodb.arango;
 const db = arangodb.db;
 let IM = global.instanceManager;
 
-const jwtSecret = 'haxxmann';
+const jwtSecret = 'ThisIsAThirtyTwoByteJwtSecret123';
 
 if (getOptions === true) {
   return {
