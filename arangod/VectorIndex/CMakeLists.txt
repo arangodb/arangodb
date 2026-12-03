@@ -1,5 +1,4 @@
-add_library(arango_vector_index STATIC
-  Ivf/ListAssignment.cpp)
+add_library(arango_vector_index STATIC)
 
 target_link_libraries(arango_vector_index
   PUBLIC
@@ -15,3 +14,4 @@ target_include_directories(arango_vector_index PRIVATE
 
 add_subdirectory(Build)
 add_subdirectory(Feature)
+add_subdirectory(Ivf)
