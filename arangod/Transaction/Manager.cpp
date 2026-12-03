@@ -1067,8 +1067,7 @@ transaction::Status Manager::getManagedTrxStatus(TransactionId tid) const {
 }
 
 futures::Future<Result> Manager::statusChangeWithTimeout(
-    TransactionId tid, std::string const& database,
-    transaction::Status status) {
+    TransactionId tid, std::string database, transaction::Status status) {
   double startTime = 0.0;
   double maxWaitTime = 9.0;
   TRI_IF_FAILURE("transaction::Manager::shortStatusChangeTimeout") {
@@ -1100,14 +1099,14 @@ futures::Future<Result> Manager::statusChangeWithTimeout(
 }
 
 futures::Future<Result> Manager::commitManagedTrx(TransactionId tid,
-                                                  std::string const& database) {
-  co_return co_await statusChangeWithTimeout(tid, database,
+                                                  std::string database) {
+  co_return co_await statusChangeWithTimeout(tid, std::move(database),
                                              transaction::Status::COMMITTED);
 }
 
 futures::Future<Result> Manager::abortManagedTrx(TransactionId tid,
-                                                 std::string const& database) {
-  co_return co_await statusChangeWithTimeout(tid, database,
+                                                 std::string database) {
+  co_return co_await statusChangeWithTimeout(tid, std::move(database),
                                              transaction::Status::ABORTED);
 }
 
@@ -1379,8 +1378,8 @@ void Manager::iterateManagedTrx(
 }
 
 futures::Future<Result> Manager::abortOrSoftAbortManagedTrx(
-    TransactionId tid, std::string const& database) {
-  Result res = co_await abortManagedTrx(tid, database);
+    TransactionId tid, std::string database) {
+  Result res = co_await abortManagedTrx(tid, std::move(database));
   if (res.is(TRI_ERROR_LOCKED)) {
     // The transaction is still in use after waiting for it. if it's left it
     // may never get aborted. The lock remains here until expiry.

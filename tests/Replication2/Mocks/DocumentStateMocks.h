@@ -49,7 +49,7 @@ struct MockDocumentStateSnapshotHandler;
 
 struct MockTransactionManager : transaction::IManager {
   MOCK_METHOD(futures::Future<Result>, abortManagedTrx,
-              (TransactionId, std::string const& database), (override));
+              (TransactionId, std::string database), (override));
 };
 
 struct MockCollectionReader : replicated_state::document::ICollectionReader {
