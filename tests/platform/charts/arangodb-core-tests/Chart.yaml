@@ -1,0 +1,6 @@
+apiVersion: v2
+name: arangodb-core-tests
+description: Tests run with `helm test` against the ArangoDB core of a platform deployment
+type: application
+# Set by tests/platform/package-chart.sh.
+version: 0.0.0-PLACEHOLDER

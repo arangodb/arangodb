@@ -1,0 +1,72 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "tests.name" . }}-rbac-smoke
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "tests.labels" . | nindent 4 }}
+    type: test
+    # Makes this a pod of the deployment: the operator injects the integration
+    # sidecar and ARANGO_DEPLOYMENT_ENDPOINT.
+    profiles.arangodb.com/deployment: {{ include "tests.deployment" . }}
+    # Mounts the token's JWT and sets ARANGO_TOKEN to its path.
+    permissions.arangodb.com/token: {{ include "tests.name" . }}-admin
+    # Stops the injected sidecar once the test container has exited. Without
+    # it the pod never completes and `helm test` runs into its timeout.
+    integration.profiles.arangodb.com/shutdown: v1
+  annotations:
+    core.shutdown.arangodb.com/test: wait
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  restartPolicy: Never
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: kubernetes.io/arch
+                operator: In
+                values: {{ toJson .Values.arangodb_platform.architectures }}
+  securityContext:
+    runAsNonRoot: true
+    # The image's user is given by name, which runAsNonRoot cannot verify.
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: test
+      image: "{{ .Values.images.test.registry }}/{{ .Values.images.test.image }}:{{ .Values.images.test.tag }}"
+      command:
+        - arangosh
+        - --server.endpoint=none
+        - --javascript.execute=/tests/rbac-smoke.js
+      env:
+        # arangosh keeps its history in $HOME.
+        - name: HOME
+          value: /tmp
+        - name: RBAC_ROLE
+          value: {{ .Values.rbac.role | quote }}
+        - name: RBAC_PROPAGATION_TIMEOUT
+          value: {{ .Values.rbac.propagationTimeout | quote }}
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        {{- toYaml .Values.resources.test | nindent 8 }}
+      volumeMounts:
+        - name: scripts
+          mountPath: /tests
+          readOnly: true
+        - name: tmp
+          mountPath: /tmp
+  volumes:
+    - name: scripts
+      configMap:
+        name: {{ include "tests.name" . }}-scripts
+    - name: tmp
+      emptyDir: {}

@@ -115,7 +115,10 @@ class CircleCIGenerator(OutputGenerator):
                 )
                 self._add_workflow(circleci_config["workflows"], all_jobs, build_config)
 
-        if self.config.circleci.create_test_docker_images != "none":
+        if (
+            self.config.circleci.create_test_docker_images != "none"
+            or self.config.circleci.platform_tests
+        ):
             self._add_docker_images_workflow(circleci_config["workflows"], "test")
         if self.config.circleci.create_preview_docker_images != "none":
             self._add_docker_images_workflow(circleci_config["workflows"], "preview")
@@ -355,9 +358,57 @@ class CircleCIGenerator(OutputGenerator):
             workflow["jobs"].append(image_job)
             image_job_names.append(image_job["build-docker-image"]["name"])
 
-        workflow["jobs"].append(
-            self._create_docker_manifest_job(flavor, tag, image_job_names)
-        )
+        manifest_job = self._create_docker_manifest_job(flavor, tag, image_job_names)
+        workflow["jobs"].append(manifest_job)
+
+        if flavor == "test" and self.config.circleci.platform_tests:
+            workflow["jobs"].extend(
+                self._create_platform_test_jobs(
+                    community,
+                    enterprise,
+                    tag,
+                    manifest_job["push-docker-manifest"]["name"],
+                )
+            )
+
+    def _create_platform_test_jobs(
+        self, community: str, enterprise: str, tag: str, manifest_job_name: str
+    ) -> List[Dict[str, Any]]:
+        """Create the jobs that run the platform tests (tests/platform)
+        against the test images of this pipeline: one publishes the
+        arangodb-core-tests chart, whose test pods run this commit's
+        client-tools-test image, the other has the Platform IT Jenkins job
+        install it into a platform running this commit's server image.
+
+        The chart version only has to identify the commit pair. It cannot be
+        the image tag: an underscore is not valid SemVer, and neither is a
+        numeric pre-release identifier with a leading zero, which an all-digit
+        short sha can be - hence the g prefixes."""
+        chart_version = f"0.0.0-g{community}-g{enterprise}"
+        server_image = "core-fips-test" if self.config.fips else "core-test"
+        publish_name = "publish-platform-test-chart"
+        return [
+            {
+                "publish-platform-test-chart": {
+                    "name": publish_name,
+                    "context": ["aws"],
+                    "chart-version": chart_version,
+                    "image-tag": tag,
+                    "requires": [manifest_job_name],
+                }
+            },
+            {
+                "run-platform-tests": {
+                    "name": "platform-tests",
+                    "context": ["ArangoML-CI-Jenkins"],
+                    "chart-version": chart_version,
+                    "arangodb-image": (
+                        f"public.ecr.aws/b0b8h2r4/arangodb/{server_image}:{tag}"
+                    ),
+                    "requires": [publish_name],
+                }
+            },
+        ]
 
     def _create_docker_compile_job(
         self,

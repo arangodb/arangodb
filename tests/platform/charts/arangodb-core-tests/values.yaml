@@ -1,0 +1,34 @@
+images:
+  # arangosh and the other client tools, built from the commit under test.
+  # The tag is set by tests/platform/package-chart.sh.
+  test:
+    registry: public.ecr.aws/b0b8h2r4
+    image: arangodb/client-tools-test
+    tag: PLACEHOLDER
+    kind: Test
+
+resources:
+  test:
+    requests:
+      memory: 256Mi
+      cpu: 250m
+    limits:
+      memory: 1Gi
+      cpu: "1"
+
+rbac:
+  # Role the smoke test binds to its user, scoped to one database. The
+  # predefined coredb roles get their policies from the
+  # arangodb-core-rbac-permissions chart, which has to be installed as well.
+  role: managed:predefined:coredb-developer
+  # Seconds to wait until a new role binding is effective.
+  propagationTimeout: 120
+
+# Set by the platform when the chart is installed as a service.
+arangodb_platform:
+  deployment:
+    name: ""
+  hibernated: false
+  architectures:
+    - amd64
+    - arm64

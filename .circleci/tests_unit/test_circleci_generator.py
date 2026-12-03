@@ -1336,3 +1336,105 @@ class TestAddOptionalJobs:
         )
 
         assert "run-clang-tidy" not in self.job_names(workflow)
+
+
+class TestPlatformTests:
+    """Test the platform test jobs appended to the test-docker-images
+    workflow (run-platform-tests)."""
+
+    ENV = {"CIRCLE_SHA1": "0123456abcdef", "ENTERPRISE_COMMIT": "cafe42abcdef"}
+
+    def generate_workflows(self, platform_tests=True, test_images="none", fips=False):
+        config = GeneratorConfig(
+            filter_criteria=FilterCriteria(),
+            circleci=CircleCIConfig(
+                create_test_docker_images=test_images,
+                platform_tests=platform_tests,
+                test_image="default",
+            ),
+            fips=fips,
+        )
+        gen = CircleCIGenerator(
+            config,
+            base_config={},
+            env_getter=lambda k, default: self.ENV.get(k, default),
+        )
+        return gen.generate([])["workflows"]
+
+    @staticmethod
+    def jobs_by_type(workflow):
+        return {
+            job_type: params for job in workflow["jobs"] for job_type, params in job.items()
+        }
+
+    def test_implies_the_test_docker_images_workflow(self):
+        """The tests need this commit's images, so asking for them alone
+        creates the workflow that builds and publishes those."""
+        workflows = self.generate_workflows()
+
+        assert "test-docker-images" in workflows
+        jobs = workflows["test-docker-images"]["jobs"]
+        assert [next(iter(job)) for job in jobs][-3:] == [
+            "push-docker-manifest",
+            "publish-platform-test-chart",
+            "run-platform-tests",
+        ]
+
+    def test_jobs_are_chained_after_the_manifest(self):
+        jobs = self.jobs_by_type(self.generate_workflows()["test-docker-images"])
+
+        publish = jobs["publish-platform-test-chart"]
+        assert publish["requires"] == ["push-test-manifest"]
+        assert publish["context"] == ["aws"]
+        tests = jobs["run-platform-tests"]
+        assert tests["requires"] == [publish["name"]]
+        assert tests["context"] == ["ArangoML-CI-Jenkins"]
+
+    def test_chart_and_images_come_from_this_commit(self):
+        """The chart version is valid SemVer for any sha (no underscore, no
+        numeric identifier with a leading zero), and both jobs agree on it."""
+        jobs = self.jobs_by_type(self.generate_workflows()["test-docker-images"])
+
+        publish = jobs["publish-platform-test-chart"]
+        assert publish["image-tag"] == "0123456_cafe42a"
+        assert publish["chart-version"] == "0.0.0-g0123456-gcafe42a"
+        tests = jobs["run-platform-tests"]
+        assert tests["chart-version"] == publish["chart-version"]
+        assert (
+            tests["arangodb-image"]
+            == "public.ecr.aws/b0b8h2r4/arangodb/core-test:0123456_cafe42a"
+        )
+
+    def test_fips_runs_the_fips_server_image(self):
+        workflows = self.generate_workflows(fips=True)
+
+        jobs = self.jobs_by_type(workflows["test-fips-docker-images"])
+        assert (
+            jobs["run-platform-tests"]["arangodb-image"]
+            == "public.ecr.aws/b0b8h2r4/arangodb/core-fips-test:0123456_cafe42a"
+        )
+
+    def test_not_added_unless_requested(self):
+        workflows = self.generate_workflows(platform_tests=False, test_images="ubuntu")
+
+        jobs = self.jobs_by_type(workflows["test-docker-images"])
+        assert "publish-platform-test-chart" not in jobs
+        assert "run-platform-tests" not in jobs
+
+    def test_not_added_to_the_preview_workflow(self):
+        config = GeneratorConfig(
+            filter_criteria=FilterCriteria(),
+            circleci=CircleCIConfig(
+                create_preview_docker_images="ubuntu",
+                platform_tests=True,
+                test_image="default",
+            ),
+        )
+        gen = CircleCIGenerator(
+            config, base_config={}, env_getter=lambda k, default: default
+        )
+        workflows = gen.generate([])["workflows"]
+
+        jobs = self.jobs_by_type(workflows["preview-docker-images"])
+        assert "run-platform-tests" not in jobs
+        assert "run-platform-tests" in self.jobs_by_type(workflows["test-docker-images"])

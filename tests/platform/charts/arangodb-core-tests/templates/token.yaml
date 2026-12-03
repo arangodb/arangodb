@@ -1,0 +1,26 @@
+# The identity the test pods administer the deployment with: they create
+# databases and users, and bind roles to those users through the RBAC
+# management API. The operator creates the user, keeps a JWT for it in a
+# Secret and mounts that into pods labelled permissions.arangodb.com/token.
+apiVersion: permission.arangodb.com/v1alpha1
+kind: ArangoPermissionToken
+metadata:
+  name: {{ include "tests.name" . }}-admin
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "tests.labels" . | nindent 4 }}
+spec:
+  deployment:
+    name: {{ include "tests.deployment" . }}
+  ttl: 2h
+  policy:
+    statements:
+      - effect: Allow
+        actions: ["*"]
+        resources: ["*"]
+  # A policy without a scope grants nothing.
+  scope:
+    statements:
+      - effect: Allow
+        actions: ["*"]
+        resources: ["*"]

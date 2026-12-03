@@ -158,6 +158,7 @@ def create_generator_config(
     validate_only: bool,
     test_suite: str,
     fips: bool = False,
+    platform_tests: bool = False,
 ) -> GeneratorConfig:
     """
     Create GeneratorConfig from command line arguments.
@@ -206,6 +207,7 @@ def create_generator_config(
     circleci_config = CircleCIConfig(
         create_test_docker_images=create_test_docker_images,
         create_preview_docker_images=create_preview_docker_images,
+        platform_tests=platform_tests,
         test_image=test_image,
     )
 
@@ -315,6 +317,13 @@ def create_generator_config(
     "release-like; Ubuntu 26.04 based) to public ECR from the build results",
 )
 @click.option(
+    "--platform-tests",
+    is_flag=True,
+    help="Run the platform tests (tests/platform) in the test-docker-images "
+    "workflow, against the images it publishes. Implies "
+    "--create-test-docker-images ubuntu",
+)
+@click.option(
     "--validate-only",
     is_flag=True,
     help="Validate test definitions without generating config",
@@ -342,6 +351,7 @@ def main(
     replication_two: bool,
     create_test_docker_images: str,
     create_preview_docker_images: str,
+    platform_tests: bool,
     validate_only: bool,
     test_suite: str,
 ):
@@ -377,6 +387,7 @@ def main(
             replication_two=replication_two,
             create_test_docker_images=create_test_docker_images,
             create_preview_docker_images=create_preview_docker_images,
+            platform_tests=platform_tests,
             validate_only=validate_only,
             test_suite=test_suite,
             fips=fips,

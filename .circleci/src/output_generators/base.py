@@ -32,6 +32,9 @@ class CircleCIConfig:
     # Preview Docker images (non-maintainer, release-like) to build and
     # publish: "none" or "ubuntu"
     create_preview_docker_images: str = "none"
+    # Run the platform tests (tests/platform) against the test Docker images.
+    # Implies building and publishing them.
+    platform_tests: bool = False
     test_image: str = ""
 
 

@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "tests.name" . }}-scripts
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "tests.labels" . | nindent 4 }}
+data:
+  {{- range $path, $_ := .Files.Glob "files/*.js" }}
+  {{ base $path }}: |
+    {{- $.Files.Get $path | nindent 4 }}
+  {{- end }}

@@ -42,6 +42,10 @@ parameters:
   rebuild-test-docker-images:
     type: boolean
     default: false
+  # Consumed by the config generator (setup pipeline), like use-fips.
+  run-platform-tests:
+    type: boolean
+    default: false
   full:
     type: boolean
     default: false
@@ -92,6 +96,18 @@ parameters:
   test-build-targets:
     type: string
     default: "arangodbtests fuertetest"
+  # only used by the platform tests (run-platform-tests)
+  platform-runner-image:
+    type: string
+    # arangodb-platform-framework's runner image: ships framework-helper, helm
+    # and kubectl. The public ECR copy pulls without credentials.
+    default: "public.ecr.aws/arangodb-ci/release/prd/framework/runner:v0.2.45@sha256:6f4f59e4084a249bf526acb369bb27ee267e9095374e74a0caaa21a431d09a21"
+  platform-chart-role:
+    type: string
+    # Needs write access to charts/arangodb/arangodb-core-tests/ in the dev
+    # chart registry bucket and StartExecution/DescribeExecution on the dev
+    # index state machine. Provisioned with the devstack, not in this repo.
+    default: "arn:aws:iam::889010145541:role/circleci-project-dev-arangodb"
   # only used by the kafka driver tests
   kafkaHostList:
     type: string
@@ -1146,6 +1162,97 @@ jobs:
                 --amend "${IMAGE}:<< parameters.tag >>-arm64v8"
               retry docker manifest push --purge "${IMAGE}:<< parameters.tag >>"
             done
+
+  # Platform tests, see tests/platform/README.md. The platform is not started
+  # here: framework-helper triggers the Jenkins job OperatorTestInvokePlatformCI,
+  # which builds one in the devstack EKS cluster from charts in the dev chart
+  # registry. So the chart with this commit's tests has to be published there
+  # first, and the registry's index.yaml regenerated.
+  publish-platform-test-chart:
+    parameters:
+      # SemVer version the chart is published under
+      chart-version:
+        type: string
+      # Tag of the arangodb/client-tools-test image the test pods run
+      image-tag:
+        type: string
+    docker:
+      - image: << pipeline.parameters.platform-runner-image >>
+    # Self-hosted container runner of the devstack
+    resource_class: arangodb/small-amd64
+    steps:
+      - checkout-arangodb:
+          with-submodules: false
+          destination: "."
+      - aws-cli/setup:
+          role_arn: << pipeline.parameters.platform-chart-role >>
+          region: us-east-1
+      - run:
+          name: Package and upload the test chart
+          command: |
+            set -eu
+            CHART="$(tests/platform/package-chart.sh dest "<< parameters.chart-version >>" "<< parameters.image-tag >>")"
+            aws s3 cp "$CHART" "s3://arangodb-platform-dev-chart-registry/charts/arangodb/arangodb-core-tests/<< parameters.chart-version >>/$(basename "$CHART")"
+      - run:
+          name: Regenerate the chart registry index
+          command: |
+            framework-helper snf \
+              --arn "arn:aws:states:us-east-1:889010145541:stateMachine:arangodb-platform-dev-lambda-s3" \
+              --version arangodb-core-tests
+
+  run-platform-tests:
+    parameters:
+      # Version publish-platform-test-chart published the chart under
+      chart-version:
+        type: string
+      # Server image the ArangoDeployment runs
+      arangodb-image:
+        type: string
+      # Space separated features of the Platform IT job: central authorization
+      # service on the gateway (rbac), enforcing instead of only logging
+      # (rbac_enforced), and arangod asking the authorization sidecar in its
+      # own pod (rbac_coredb).
+      features:
+        type: string
+        default: "rbac rbac_enforced rbac_coredb"
+      arm64:
+        type: boolean
+        default: false
+    docker:
+      - image: << pipeline.parameters.platform-runner-image >>
+    resource_class: arangodb/small-amd64
+    steps:
+      - run:
+          name: Run the platform tests
+          # The Jenkins console is streamed, but allocating nodes is silent.
+          no_output_timeout: 60m
+          command: |
+            set -eu
+            FEATURES=()
+            for feature in << parameters.features >>; do
+              FEATURES+=(--feature "$feature")
+            done
+            # arangodb-core-rbac-permissions attaches the policies to the
+            # predefined coredb roles; without a version the latest one is used.
+            framework-helper jenkins ci \
+              --user "$MY_CI_USERNAME" \
+              --pass "$MY_CI_PASSWORD" \
+              --arangodb-image "<< parameters.arangodb-image >>" \
+              --chart arangodb-core-rbac-permissions \
+              --chart "arangodb-core-tests=<< parameters.chart-version >>" \
+              --service arangodb-core-rbac-permissions \
+              --service arangodb-core-tests \
+              --test arangodb-core-tests \
+              "${FEATURES[@]}" \
+              --amd64 <<# parameters.arm64 >>--arm64<</ parameters.arm64 >> \
+              --nodes 3 --nodes-arm64 3
+      # framework-helper downloads the Jenkins build's artifacts (junit.xml,
+      # debug packages) to ./build, also for a failed build.
+      - store_artifacts:
+          path: build
+          destination: platform-tests
+      - store_test_results:
+          path: build
 
   run-linux-tests:
     parameters:
