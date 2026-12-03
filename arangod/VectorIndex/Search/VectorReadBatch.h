@@ -52,7 +52,6 @@ namespace vector {
 
 // FAISS uses int64_t labels; the static_assert in RocksDBVectorIndex.cpp
 // guards this assumption against future faiss changes.
-using Vector = std::vector<float>;
 using LabelId = std::int64_t;
 using Labels = std::vector<LabelId>;
 using Distance = float;
