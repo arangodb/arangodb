@@ -20,7 +20,7 @@
 ///
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "VectorIndex/BuildManager.h"
+#include "VectorIndex/Build/BuildManager.h"
 
 #include "Basics/Exceptions.h"
 #include "Basics/GlobalResourceMonitor.h"
