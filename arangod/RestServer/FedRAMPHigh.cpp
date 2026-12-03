@@ -23,6 +23,7 @@
 #include "RestServer/FedRAMPHigh.h"
 
 #include "Logger/LoggerOptions.h"
+#include "Ssl/FipsFeatureOptions.h"
 
 #include <string>
 
@@ -45,11 +46,24 @@ void applyFedRAMPHighLoggerDefaults(LoggerOptions& options) noexcept {
   options.alwaysLogSecurityEvents = true;
 }
 
+void applyFedRAMPHighFipsDefaults(FipsFeatureOptions& options) noexcept {
+  options.enableFips = true;
+}
+
 Result checkFedRAMPHighLoggerOptions(LoggerOptions const& options) {
   if (!options.alwaysLogSecurityEvents) {
     return {TRI_ERROR_BAD_PARAMETER,
             "'--log.always-log-security-events' must not be set to false "
             "in FedRAMP High mode"};
+  }
+  return {};
+}
+
+Result checkFedRAMPHighFipsOptions(FipsFeatureOptions const& options) {
+  if (!options.enableFips) {
+    return {
+        TRI_ERROR_BAD_PARAMETER,
+        "--server.enable-fips must not be set to false in FedRAMP High mode"};
   }
   return {};
 }
