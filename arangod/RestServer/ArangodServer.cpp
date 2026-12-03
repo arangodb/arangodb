@@ -137,8 +137,10 @@ ArangodServer::ArangodServer(
       _dataSourceRegistry(dataSourceRegistry) {
   if (_fedRAMPHigh) {
     // options are declared after construction, so this is the place to change
-    // their defaults. they are checked in processFedRAMPHighOptions().
+    // their defaults. they are checked in
+    // processFedRAMPHighOptions()/processOptions().
     applyFedRAMPHighLoggerDefaults(mutableOptions<LoggerOptionsProvider>());
+    applyFedRAMPHighFipsDefaults(mutableOptions<FipsFeatureOptionsProvider>());
   }
 }
 
@@ -152,10 +154,16 @@ void ArangodServer::processFedRAMPHighOptions() {
       << "FedRAMP High mode is enabled (environment variable '"
       << kFedRAMPHighEnvVar << "' is set to 'on')";
 
-  if (auto result =
+  if (auto const result =
           checkFedRAMPHighLoggerOptions(getOptions<LoggerOptionsProvider>());
       result.fail()) {
     LOG_TOPIC("74d25", FATAL, Logger::STARTUP) << result.errorMessage();
+    FATAL_ERROR_EXIT();
+  }
+  if (auto const result =
+          checkFedRAMPHighFipsOptions(getOptions<FipsFeatureOptionsProvider>());
+      result.fail()) {
+    LOG_TOPIC("74d26", FATAL, Logger::STARTUP) << result.errorMessage();
     FATAL_ERROR_EXIT();
   }
 }
