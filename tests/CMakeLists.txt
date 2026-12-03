@@ -301,8 +301,6 @@ set(ARANGODB_TESTS_SOURCES
   Utils/ExecContextTest.cpp
   Utils/NameValidatorTest.cpp
   Utils/QuickGen.cpp
-  VectorIndex/Build/TrainingSamplerTest.cpp
-  VectorIndex/Ivf/ListAssignmentTest.cpp
   VocBase/ComputedValuesTest.cpp
   VocBase/CreateShardTest.cpp
   VocBase/KeyGeneratorTest.cpp
@@ -454,3 +452,4 @@ add_subdirectory(SystemMonitor)
 add_subdirectory(InternalRestHandler)
 add_subdirectory(Scheduler)
 add_subdirectory(Probe)
+add_subdirectory(VectorIndex)
