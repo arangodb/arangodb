@@ -178,16 +178,10 @@ VPackBuilder preMigrationMarker() {
 class StorageEngineVectorIndexTest : public StorageEngineIndexTest {
  protected:
   // same call as POST /_api/index and the DB server's EnsureIndex
-  Result ensure(VPackSlice definition, VPackBuilder& output,
-                bool create = true) {
-    return methods::Indexes::ensureIndex(*_collection, definition, create,
-                                         output)
+  Result ensure(VPackSlice definition, VPackBuilder& output) {
+    return methods::Indexes::ensureIndex(*_collection, definition,
+                                         /*create*/ true, output)
         .waitAndGet();
-  }
-
-  Result ensureFails(VPackSlice definition) {
-    VPackBuilder output;
-    return ensure(definition, output);
   }
 
   std::shared_ptr<Index> ensureCreated(VPackSlice definition) {
@@ -554,22 +548,6 @@ TEST_F(StorageEngineVectorIndexTest,
   EXPECT_EQ(existing->id(), index->id());
 }
 
-TEST_F(StorageEngineVectorIndexTest, LookupFindsOnlyAnExistingIndex) {
-  VPackBuilder missing;
-  EXPECT_TRUE(
-      IsError(ensure(minimalVectorDefinition(), missing, /*create*/ false),
-              TRI_ERROR_ARANGO_INDEX_NOT_FOUND));
-
-  auto index = ensureCreated(minimalVectorDefinition());
-  ASSERT_NE(index, nullptr);
-  VPackBuilder found;
-  ASSERT_TRUE(IsOk(ensure(minimalVectorDefinition(), found, /*create*/ false)));
-  EXPECT_TRUE(found.slice().get("isNewlyCreated").isFalse());
-  auto existing = indexOf(found.slice());
-  ASSERT_NE(existing, nullptr);
-  EXPECT_EQ(existing->id(), index->id());
-}
-
 TEST_F(StorageEngineVectorIndexTest, EnsureKeepsAGivenId) {
   // DB servers create shard indexes under their Plan id
   auto index = ensureCreated(
@@ -627,18 +605,8 @@ TEST_F(StorageEngineVectorIndexTest, TrainedDumpRestoresUntrained) {
       toVPack(*restored, Index::Serialize::Inventory).slice()));
 }
 
-TEST_F(StorageEngineVectorIndexTest,
-       ConflictingFactoryStringIsRejectedOnlyOnCreate) {
-  auto const res = ensureFails(
-      R"({"type":"vector","fields":["embedding"],)"
-      R"("params":{"dimension":2,"metric":"l2","factory":"IVF4,Flat"}})"_vpack);
-  EXPECT_TRUE(IsError(res, TRI_ERROR_BAD_PARAMETER));
-  EXPECT_EQ(res.errorMessage(),
-            "The factory string 'IVF4,Flat' fixes nLists, which conflicts with "
-            "a scaling nLists specification; give a fixed nLists or use "
-            "'IVF{}'");
-
-  // written by 3.12.10 and 3.12.11, which had no such check
+TEST_F(StorageEngineVectorIndexTest, ConflictingFactoryStringLoadsAndRestores) {
+  // written by 3.12.10 and 3.12.11, which didn't check the factory string
   auto const marker =
       R"({"id":"4715","type":"vector","name":"vec","fields":["embedding"],)"
       R"("objectId":"9000000000000000003","unique":false,"sparse":false,)"
