@@ -27,7 +27,7 @@
 #include "Aql/ExecutionNodeId.h"
 #include "Aql/ExecutionNode/CollectionAccessingNode.h"
 #include "Aql/Expression.h"
-#include "VectorIndex/VectorSearchStrategy.h"
+#include "VectorIndex/Search/VectorSearchStrategy.h"
 #include "Transaction/Methods.h"
 
 #include <memory>

@@ -20,7 +20,7 @@
 ///
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "VectorIndex/TrainingSampler.h"
+#include "VectorIndex/Build/TrainingSampler.h"
 
 #include <array>
 #include <cstddef>
