@@ -73,8 +73,13 @@ std::unique_ptr<RegexMatcher> RegexMatcher::clone() const {
   UErrorCode status = U_ZERO_ERROR;
   std::unique_ptr<icu_64_64::RegexMatcher> m(
       _matcher->pattern().matcher(status));
-  if (m == nullptr || U_FAILURE(status)) {
+  if (status == U_MEMORY_ALLOCATION_ERROR) {
     throw std::bad_alloc();
+  }
+  if (m == nullptr || U_FAILURE(status)) {
+    // cloned RegexMatcher just reuses already compiled pattern (pattern() func)
+    // so this if block should not happen
+    THROW_ARANGO_EXCEPTION_MESSAGE(TRI_ERROR_INTERNAL, u_errorName(status));
   }
   return std::unique_ptr<RegexMatcher>(new RegexMatcher(std::move(m)));
 }

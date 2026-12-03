@@ -138,8 +138,6 @@ add_library(arango_basic_utils STATIC
         Basics/tri-strings.cpp
         Basics/CGroupDetection.cpp
 
-        Icu/RegexMatcher.cpp
-
         Utilities/LinenoiseShell.cpp
         Utilities/LineEditor.cpp
         Utilities/NameValidator.cpp
@@ -245,6 +243,7 @@ add_library(arango_basic_logger STATIC
         Logger/LogAppenderSyslog.cpp
         Logger/LogContext.cpp
         Logger/LogLevel.cpp
+        Logger/LogSecurity.cpp
         Logger/LogThread.cpp
         Logger/LogTopic.cpp
         Logger/Logger.cpp
@@ -466,3 +465,4 @@ add_subdirectory(Assertions)
 add_subdirectory(Inspection)
 add_subdirectory(BuildId)
 add_subdirectory(Activities)
+add_subdirectory(Icu)

@@ -218,7 +218,7 @@ parameters:
     description: "Nightly date (YYYYMMDD), pinned once by the setup config so all jobs derive the same version even when the workflow runs across midnight. Cannot be set at trigger time (the setup config does not declare it)."
   build-docker-image:
     type: string
-    default: "public.ecr.aws/b0b8h2r4/arangodb/ubuntubuildarangodb-40:26.04-a8978021"
+    default: "public.ecr.aws/b0b8h2r4/arangodb/ubuntubuildarangodb-40:26.04-135612ee"
     description: "Ubuntu build image (compiler toolchain + packaging/scan tools) the compile, packaging, scan, and sign jobs run in. The tag is bumped automatically by the infrastructure pipeline's build-image rebuild; override only to try a new build image."
   build-tarballs:
     type: boolean
@@ -2087,6 +2087,12 @@ jobs:
             # commit phase promotes with fast server-side copies) but outside
             # of it, so it is neither indexed nor linked from anywhere.
             STAGE_GCS="${DST}-staging/${CIRCLE_WORKFLOW_ID}"
+            PR_RUN="<< pipeline.parameters.pr-run >>"
+            PUBLISHED_TO="Packages published to"
+            if [ "${PR_RUN}" = "true" ]; then
+              echo "pr-run: DRY RUN, staging only to ${STAGE_GCS} (not visible, deleted again by the commit step); nothing goes to ${DST}"
+              PUBLISHED_TO="Packages that would be published to (dry run, NOT published)"
+            fi
 
             # Stage with the historical layout (uname -m arch dirs):
             # nightly/<major.minor>/Linux/{x86_64,aarch64}/ — plus
@@ -2132,7 +2138,7 @@ jobs:
             VERSION="$(cat /tmp/nightly/nightly-version.txt)"
             SECTION=/tmp/package-publish-section.txt
             {
-              printf 'Packages published to %s/%s/Linux/:\n' "${DST}" "${PACKAGES}"
+              printf '%s %s/%s/Linux/:\n' "${PUBLISHED_TO}" "${DST}" "${PACKAGES}"
               for arch in amd64 arm64; do
                 printf '\n%s:\n' "${GCS_ARCH[$arch]}"
                 printf '  %-84s %9s  %s\n' "FILE" "SIZE (MB)" "SHA256"
@@ -2151,6 +2157,9 @@ jobs:
               echo "Version:   ${VERSION}"
               echo "Published: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
               echo "Workflow:  ${CIRCLE_WORKFLOW_ID}"
+              if [ "${PR_RUN}" = "true" ]; then
+                echo "Mode:      PR TEST RUN - dry run, NOTHING was actually published"
+              fi
               cat /tmp/gate-status-line.txt
               echo
               cat "${SECTION}"
@@ -2518,7 +2527,11 @@ jobs:
               echo "ArangoDB nightly publish report"
               echo "==============================="
               echo "Version:   ${VERSION}"
-              echo "Published: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+              if [ "${PR_RUN}" = "true" ]; then
+                echo "Dry run:   $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+              else
+                echo "Published: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+              fi
               echo "Workflow:  ${CIRCLE_WORKFLOW_ID}"
               if [ "${PR_RUN}" = "true" ]; then
                 echo "Mode:      PR TEST RUN - dry run, NOTHING was actually published"
@@ -2576,6 +2589,46 @@ jobs:
       - store_artifacts:
           path: /tmp/nightly-index
           destination: reports/nightly-index
+      - run:
+          name: Update the download hub feed (arango.ai/downloads)
+          command: |
+            # Replaces this branch's nightly in download-hub-v2.json with the
+            # tree just published (names, sizes, SHA256 from the publish
+            # report, .asc/SBOM presence, Docker images). The tool writes with
+            # if-generation-match and keeps exactly one .backup. Needs a full
+            # nightly (packages and images); a failure here is reported but
+            # does not fail the published nightly. The feed object comes from
+            # DOWNLOAD_HUB_URL (coredb-nightly-packages context).
+            mkdir -p /tmp/download-hub
+            if [ -z "${DOWNLOAD_HUB_URL:-}" ]; then
+              echo "DOWNLOAD_HUB_URL is not set in the context, download hub not updated"
+              exit 0
+            fi
+            if [ "<< pipeline.parameters.build-tarballs >>" = "false" ] || \
+               [ "<< pipeline.parameters.build-ubuntu-images >>" = "false" ]; then
+              echo "Not a full nightly (packages and images), download hub not updated"
+              exit 0
+            fi
+            DST="${NIGHTLY_GCS_DEST:-gs://download.arangodb.com/nightly}"
+            PACKAGES="$(cat /tmp/nightly/nightly-major-minor.txt)"
+            DRY=""
+            if [ "<< pipeline.parameters.pr-run >>" = "true" ]; then
+              DRY="--dry-run"
+              echo "pr-run: DRY RUN, the download hub feed is NOT updated; the feed it would"
+              echo "write is in the reports/download-hub artifact. It is computed from the live"
+              echo "${DST}/${PACKAGES} tree, i.e. from the last real nightly, since this run published nothing."
+            fi
+            if python3 /home/circleci/project/scripts/packaging/download-hub.py nightly \
+                 --from "${DST}/${PACKAGES}" ${DRY} > /tmp/download-hub/download-hub.log 2>&1; then
+              head -1 /tmp/download-hub/download-hub.log
+              tail -1 /tmp/download-hub/download-hub.log
+            else
+              cat /tmp/download-hub/download-hub.log
+              echo "WARNING: download hub feed NOT updated (see above)"
+            fi
+      - store_artifacts:
+          path: /tmp/download-hub
+          destination: reports/download-hub
 
   trigger-benchmarks:
     # Starts the benchmarks pipeline (benchmarks.yml) on this branch as an

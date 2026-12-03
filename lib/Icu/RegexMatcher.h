@@ -38,6 +38,8 @@ namespace icu_utils {
 class RegexMatcher {
  public:
   static std::unique_ptr<RegexMatcher> create(std::string const& pattern);
+  // cloned RegexMatcher uses the same compiled pattern of the original matcher
+  // therefore, cloned one must not outlive the original
   std::unique_ptr<RegexMatcher> clone() const;
   void abortWhenKilled(ICancellationToken const* token);
   [[nodiscard]] ResultT<bool> matches(std::string_view value);
