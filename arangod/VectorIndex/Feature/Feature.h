@@ -29,8 +29,8 @@
 #include "ApplicationFeatures/ApplicationFeature.h"
 #include "Basics/Result.h"
 #include "Futures/Future.h"
-#include "VectorIndex/BuildManager.h"
-#include "VectorIndex/FeatureOptions.h"
+#include "VectorIndex/Build/BuildManager.h"
+#include "VectorIndex/Feature/FeatureOptions.h"
 #include "VocBase/Identifiers/IndexId.h"
 
 namespace arangodb {

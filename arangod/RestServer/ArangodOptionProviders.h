@@ -51,7 +51,7 @@
 #include "SystemMonitor/Activities/OptionsProvider.h"
 #include "SystemMonitor/AsyncRegistry/OptionsProvider.h"
 #include "Transaction/ManagerOptionsProvider.h"
-#include "VectorIndex/OptionsProvider.h"
+#include "VectorIndex/Feature/OptionsProvider.h"
 
 #ifdef USE_ENTERPRISE
 #include "Enterprise/Audit/AuditOptionsProvider.h"
