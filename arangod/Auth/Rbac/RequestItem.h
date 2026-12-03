@@ -39,6 +39,7 @@ struct RequestItem {
 };
 struct RequestItems {
   std::vector<RequestItem> items;
+  auto operator==(RequestItems const&) const -> bool = default;
 };
 
 // Transformer that maps a flat std::vector<std::string> to the nested JSON

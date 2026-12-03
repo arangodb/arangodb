@@ -53,7 +53,13 @@ auto CacheImpl::lookup(JwtToken const& token, RequestItems const& items)
     THROW_ARANGO_EXCEPTION(std::move(backendResponse).result());
   }
   auto count = 0;
+  if (backendResponse.get().items.size() != backendRequests.items.size()) {
+    return Result{TRI_ERROR_INTERNAL,
+                  std::format("Failed to get all permission responses for {}",
+                              inspection::json(backendRequests.items))};
+  }
   for (auto const& item : backendResponse.get().items) {
+    // TODO is it correct that responses are sorted the same way as requests?
     auto request = backendRequests.items[count];
     auto allowed = item.effect == Backend::Effect::Allow ? true : false;
 
@@ -62,6 +68,7 @@ auto CacheImpl::lookup(JwtToken const& token, RequestItems const& items)
                    .resource = request.resource};
     _map->put(key, allowed);
     results.emplace(backendRequests.items[count], allowed);
+    count++;
   }
   return results;
 }
