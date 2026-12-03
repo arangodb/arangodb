@@ -1,6 +1,8 @@
 4.0.0-devel (2026-XX-XX)
 ------------------------
 
+* COR-924: Force the JWT secret key to be at minimum 32 bytes.
+
 * Upgrade jemalloc 5.3.0 -> 5.3.1
 
 * BTS-2505: Fixed an issue where UPDATE, REPLACE, or REMOVE operations on a
