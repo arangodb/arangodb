@@ -1,6 +1,8 @@
 4.0.0-devel (2026-XX-XX)
 ------------------------
 
+* COR-1296: Prevent encryption at rest when --server.fips-enable is turned on.
+
 * Upgrade jemalloc 5.3.0 -> 5.3.1
 
 * BTS-2505: Fixed an issue where UPDATE, REPLACE, or REMOVE operations on a
@@ -59,8 +61,6 @@
 
 * COR-1299: Prevent --tls.cafile / --tls.keyfile to work with
   --server.fips-enable.
-
-* COR-1296: Prevent encryption at rest when --server.fips-enable is turned on.
 
 * BTS-2480: Fixed LogicalCollection cleanup on errors in openExistingDatabase().
 
