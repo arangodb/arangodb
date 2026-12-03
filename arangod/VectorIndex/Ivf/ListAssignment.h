@@ -22,7 +22,7 @@
 
 #pragma once
 
-#include "VectorIndex/VectorReadBatch.h"
+#include "VectorIndex/Search/VectorReadBatch.h"
 
 #include <cstddef>
 #include <vector>
