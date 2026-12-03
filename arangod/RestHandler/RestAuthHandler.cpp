@@ -53,33 +53,29 @@ bool shouldLogSecurityEvents() noexcept {
 }
 
 /// @brief security log for the outcome of a login attempt (issuing a JWT
-/// from user credentials or renewing a JWT). failed attempts are both
-/// authentication events and security violations, so they are tagged with
-/// both categories.
-void logLoginSuccess(GeneralRequest const& req, std::string_view action,
-                     std::string_view username, double expirySeconds) {
+/// from user credentials). failed attempts are both authentication events
+/// and security violations, so they are tagged with both categories.
+void logLoginSuccess(GeneralRequest const& req, std::string_view username,
+                     double expirySeconds) {
   LOG_SECURITY_IF("a220f", INFO, Logger::AUTHENTICATION,
                   LogSecurity::Authentication, shouldLogSecurityEvents())
-      << action << " succeeded for user '" << username
+      << "login succeeded for user '" << username
       << "', JWT issued with expiry time " << expirySeconds
       << "s, client=" << req.connectionInfo().fullClient()
       << ", request=" << GeneralRequest::translateMethod(req.requestType())
       << " " << req.fullUrl();
 }
 
-void logLoginFailure(GeneralRequest const& req, std::string_view action,
-                     std::string_view username, std::string_view reason) {
+void logLoginFailure(GeneralRequest const& req, std::string_view username,
+                     std::string_view reason) {
   LOG_SECURITY_IF("a210f", INFO, Logger::AUTHENTICATION,
                   LogSecurity::Authentication | LogSecurity::Violations,
                   shouldLogSecurityEvents())
-      << action << " failed for user '" << username << "': reason='" << reason
+      << "login failed for user '" << username << "': reason='" << reason
       << "', client=" << req.connectionInfo().fullClient()
       << ", request=" << GeneralRequest::translateMethod(req.requestType())
       << " " << req.fullUrl();
 }
-
-constexpr std::string_view kLogin = "login";
-constexpr std::string_view kRenew = "JWT renewal";
 }  // namespace
 
 RestAuthHandler::RestAuthHandler(
@@ -117,14 +113,7 @@ RestStatus RestAuthHandler::execute() {
   auth::UserManager* um = AuthenticationFeature::instance()->userManager();
   if (um == nullptr) {
     std::string msg = "This server does not support users";
-    if (shouldLogSecurityEvents()) {
-      LOG_SECURITY("2e7d4", WARN, Logger::AUTHENTICATION,
-                   LogSecurity::Authentication | LogSecurity::Violations)
-          << msg << ", login attempt rejected, client="
-          << _request->connectionInfo().fullClient();
-    } else {
-      LOG_TOPIC("df689", WARN, Logger::AUTHENTICATION) << msg;
-    }
+    LOG_TOPIC("2e7d4", WARN, Logger::AUTHENTICATION) << msg;
     generateError(rest::ResponseCode::UNAUTHORIZED, TRI_ERROR_HTTP_UNAUTHORIZED,
                   msg);
     return RestStatus::DONE;
@@ -137,8 +126,6 @@ RestStatus RestAuthHandler::execute() {
     if (!_request->authenticated() || _request->user().empty() ||
         _request->authenticationMethod() !=
             arangodb::rest::AuthenticationMethod::JWT) {
-      logLoginFailure(*_request, kRenew, _request->user(),
-                      "request is not authenticated with a user JWT");
       generateError(rest::ResponseCode::NOT_FOUND, TRI_ERROR_USER_NOT_FOUND);
     } else {
       VPackBuilder resultBuilder;
@@ -152,8 +139,6 @@ RestStatus RestAuthHandler::execute() {
               static_cast<uint64_t>(af->sessionTimeout()));
           resultBuilder.add("jwt",
                             VPackValue(generateJwt(_request->user(), expiry)));
-          logLoginSuccess(*_request, kRenew, _request->user(),
-                          static_cast<double>(expiry.count()));
         }
         // otherwise we will send an empty body back. callers must handle
         // this case!
@@ -175,14 +160,11 @@ RestStatus RestAuthHandler::execute() {
   double expiryTimeSeconds = 0.0;
   std::string_view failureReason = "invalid request body";
   auto securityLogGuard = scopeGuard([&]() noexcept {
-    if (!shouldLogSecurityEvents()) {
-      return;
-    }
     try {
       if (loginSucceeded) {
-        logLoginSuccess(*_request, kLogin, resolvedUsername, expiryTimeSeconds);
+        logLoginSuccess(*_request, resolvedUsername, expiryTimeSeconds);
       } else {
-        logLoginFailure(*_request, kLogin, username, failureReason);
+        logLoginFailure(*_request, username, failureReason);
       }
     } catch (...) {
       // nothing we can do
