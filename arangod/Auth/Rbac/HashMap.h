@@ -59,7 +59,8 @@ struct equal_to<arangodb::rbac::Key> {
 namespace arangodb::rbac {
 
 struct HashMap {
-  using TimePoint = std::chrono::steady_clock::time_point;
+  using Clock = std::chrono::steady_clock;
+  using TimePoint = Clock::time_point;
   struct ValueSnapshot {
     bool value;
     TimePoint created;
