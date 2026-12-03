@@ -23,6 +23,7 @@
 #pragma once
 
 #include "Basics/Result.h"
+#include "Utils/ConnectionConfig.h"
 #include "Utils/ConnectionHandles.h"
 #include "Utils/RenewingJwtToken.h"
 
@@ -36,20 +37,6 @@
 #include <vector>
 
 namespace arangodb {
-
-/**
- * Endpoint, credentials and database to connect with, as the client gave them
- *
- * At most one of jwtToken and jwtSecret is set.
- */
-struct ConnectionSettings {
-  std::string endpoint;
-  std::string username;
-  std::string password;
-  std::string jwtToken;
-  std::string jwtSecret;
-  std::string databaseName;
-};
 
 /**
  * The connections of a client to its servers, and how they authenticate
@@ -159,31 +146,6 @@ class ConnectionManager {
   void clear();
 
  private:
-  // how the jwt token of a connection is kept fresh
-  struct TokenRenewal {
-    enum class Kind {
-      // basic auth, no auth, or a token without expiry from the jwt secret
-      kNone,
-      // a user token from /_open/auth, renewed by logging in again
-      kLogin,
-      // the jwt token option, renewed by the client
-      kJwtTokenOption,
-    };
-    Kind kind = Kind::kNone;
-    // token state of kLogin, which logs in with the credentials of the
-    // Configuration
-    JwtTokenState token;
-  };
-
-  struct Configuration {
-    fuerte::ConnectionBuilder builder;
-    TokenRenewal renewal;
-    // whichever of them the authentication mode uses. the database is not
-    // part of the identity: requests name their database, so switching it
-    // keeps the connection
-    ConnectionSettings settings;
-  };
-
   // Requests a token at the endpoint of target: kAuthenticate logs in via
   // /_open/auth with username and password, kRenew renews the token of target
   // via /_open/auth/renew, over the active connection if that has the token.
@@ -205,7 +167,7 @@ class ConnectionManager {
   // the config() of the active entry is the one to connect with next while no
   // connection is active; whoever retargets it to another connection has to
   // deactivate() the active connection first
-  ConnectionHandles<Configuration> _handles;
+  ConnectionHandles _handles;
 };
 
 }  // namespace arangodb

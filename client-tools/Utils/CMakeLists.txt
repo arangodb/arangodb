@@ -1,6 +1,7 @@
 add_library(clienttools_utils STATIC
   BackgroundJwtRenewal.cpp
   ClientManager.cpp
+  ConnectionHandles.cpp
   ConnectionManager.cpp
   ManagedDirectory.cpp
   RenewingJwtToken.cpp

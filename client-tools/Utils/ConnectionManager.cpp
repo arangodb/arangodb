@@ -121,9 +121,9 @@ auto ConnectionManager::configure(ConnectionSettings const& settings,
   // the configuration describes the active connection, so put that into the
   // cache for later reuse before retargeting it
   _handles.deactivate();
-  _handles.config() = Configuration{.builder = std::move(builder),
-                                    .renewal = std::move(renewal),
-                                    .settings = settings};
+  _handles.config() = ConnectionConfig{.builder = std::move(builder),
+                                       .renewal = std::move(renewal),
+                                       .settings = settings};
   return {};
 }
 
@@ -144,7 +144,7 @@ auto ConnectionManager::connect(bool bypassCache, bool forceJson)
   // the cache has one connection per handle. the active connection is only
   // replaced once the new one has proven to work
   std::string const id = connectionIdentifier(_handles.config().builder);
-  ConnectionHandles<Configuration>::Entry candidate{nullptr, _handles.config()};
+  ConnectionHandles::Entry candidate{nullptr, _handles.config()};
   bool wasFromCache = false;
   if (!bypassCache) {
     if (auto cached = _handles.take(id); cached.has_value()) {
@@ -426,7 +426,7 @@ auto ConnectionManager::handleTable() const -> std::vector<HandleInfo> {
   std::vector<HandleInfo> table;
   auto const addEntry = [&](std::string const& id,
                             std::shared_ptr<fu::Connection> const& conn,
-                            Configuration const& config, bool isActive) {
+                            ConnectionConfig const& config, bool isActive) {
     std::optional<HandleInfo::Peer> peer;
     if (conn) {
       peer = HandleInfo::Peer{
