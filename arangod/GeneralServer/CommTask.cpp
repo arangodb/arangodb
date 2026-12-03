@@ -931,7 +931,15 @@ auth::TokenCache::Entry CommTask::checkAuthHeader(GeneralRequest& req,
     // do not audit-log anything in this case, because there is
     // nothing we can do to verify the credentials.
     if (authMethod == AuthenticationMethod::BASIC && _auth->rbacEnabled()) {
-      logBasicAuthWithRbac(req, /*credentialsValid*/ false);
+      LOG_SECURITY_IF("cb026", DEBUG, Logger::AUTHENTICATION,
+                      LogSecurity::Authentication | LogSecurity::Violations,
+                      ServerState::instance()->isSingleServerOrCoordinator())
+          << "basic authentication used although RBAC is enabled: early "
+          << "startup, so we do not know if credentials are valid"
+          << ", user='" << req.user()
+          << "', client=" << req.connectionInfo().fullClient()
+          << ", request=" << GeneralRequest::translateMethod(req.requestType())
+          << " " << req.fullUrl();
     }
     return auth::TokenCache::Entry::Unauthenticated();
   }
@@ -954,7 +962,7 @@ auth::TokenCache::Entry CommTask::checkAuthHeader(GeneralRequest& req,
     // envoy should never let a request with an invalid JWT through, so a
     // failed JWT verification here is an anomaly worth a security log.
     // DB-servers and agents only see cluster-internal traffic.
-    LOG_SECURITY_IF("77749", DEBUG, Logger::AUTHENTICATION,
+    LOG_SECURITY_IF("77749", WARN, Logger::AUTHENTICATION,
                     LogSecurity::Authentication | LogSecurity::Violations,
                     authMethod == AuthenticationMethod::JWT &&
                         ServerState::instance()->isSingleServerOrCoordinator())
