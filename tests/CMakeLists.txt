@@ -353,6 +353,7 @@ endif()
 
 target_link_libraries(arangodbtests
   arango
+  arango_icu
   arango_tests_activities
   arango_tests_basics
   arango_tests_forest
