@@ -1,6 +1,13 @@
 4.0.0-devel (2026-XX-XX)
 ------------------------
 
+* Updated minimatch to 11.0.10 to resolve CVE-2026-140006, CVE-2026-140007 and
+  CVE-2026-140008.
+
+* COR-1296: Prevent encryption at rest when --server.fips-enable is turned on.
+
+* Upgrade jemalloc 5.3.0 -> 5.3.1
+
 * BTS-2505: Fixed an issue where UPDATE, REPLACE, or REMOVE operations on a
   SmartGraph edge, found through a join condition such as e._from == x._id or
   e._to == x._id, could fail with error 1202 (document not found) when the
