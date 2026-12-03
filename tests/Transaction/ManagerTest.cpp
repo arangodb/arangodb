@@ -27,6 +27,7 @@
 #include "Basics/debugging.h"
 #include "Cluster/ServerState.h"
 #include "Rest/GeneralResponse.h"
+#include "Scheduler/SchedulerFeature.h"
 #include "StorageEngine/TransactionState.h"
 #include "Transaction/Manager.h"
 #include "Transaction/SmartContext.h"
@@ -36,6 +37,7 @@
 #include "Utils/SingleCollectionTransaction.h"
 #include "Mocks/CollectionDescriptors.h"
 #include "Mocks/ExecContextFactory.h"
+#include "Mocks/FakeScheduler.h"
 #include "VocBase/LogicalCollection.h"
 
 #include <absl/strings/str_cat.h>
@@ -1171,6 +1173,62 @@ TEST_F(TransactionManagerTest, commit_of_expired_transaction_fails) {
   EXPECT_EQ(mgr->getManagedTrxStatus(tid), transaction::Status::ABORTED);
 }
 #endif
+
+// Runs due work inline on the cron thread of the Scheduler base class.
+struct InlineScheduler final : arangodb::tests::FakeScheduler {
+  using FakeScheduler::FakeScheduler;
+  std::atomic<bool> stopping{false};
+
+  bool queueItem(RequestLane, std::unique_ptr<WorkItemBase> item,
+                 bool) override {
+    item->invoke();
+    return true;
+  }
+  bool isStopping() override { return stopping.load(); }
+  void trackQueueItemSize(std::int64_t) noexcept override {}
+};
+
+// Without a scheduler, the manager's retry loops sleep synchronously, so its
+// coroutines never suspend. Tests about what survives a suspension need one.
+class TransactionManagerWithSchedulerTest : public TransactionManagerTest {
+ protected:
+  InlineScheduler scheduler{setup.server.server()};
+  Scheduler* previousScheduler{SchedulerFeature::SCHEDULER};
+
+  TransactionManagerWithSchedulerTest() {
+    scheduler.start();
+    SchedulerFeature::SCHEDULER = &scheduler;
+  }
+
+  ~TransactionManagerWithSchedulerTest() {
+    SchedulerFeature::SCHEDULER = previousScheduler;
+    scheduler.stopping = true;
+    scheduler.shutdown();
+  }
+};
+
+TEST_F(TransactionManagerWithSchedulerTest,
+       abort_keeps_database_name_across_suspension) {
+  arangodb::ExecContextSuperuserScope exeScope;
+  beginWriteTransaction(vocbase, *mgr, tid);
+  auto ctx =
+      mgr->leaseManagedTrx(tid, AccessMode::Type::WRITE, false).waitAndGet();
+  ASSERT_NE(ctx, nullptr);
+
+  std::string database = vocbase.name();
+  // the transaction is in use, so the abort suspends to retry later
+  auto aborted = mgr->abortManagedTrx(tid, database);
+  ASSERT_FALSE(aborted.isReady());
+
+  // the caller's string may change or vanish while the abort is suspended;
+  // the abort must still address the database it was called with
+  database = "otherDatabase";
+  ctx.reset();
+
+  auto res = std::move(aborted).waitAndGet();
+  EXPECT_TRUE(res.ok()) << res.errorMessage();
+  EXPECT_EQ(mgr->getManagedTrxStatus(tid), transaction::Status::ABORTED);
+}
 
 // -----------------------------------------------------------------------------
 // --SECTION--                          aborting follower transactions on shard
