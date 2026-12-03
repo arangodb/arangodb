@@ -135,6 +135,8 @@ auto ConnectionManager::connect(bool bypassCache, bool forceJson)
     LOG_TOPIC("9daab", DEBUG, Logger::HTTPCLIENT)
         << "Connection attempt to endpoint '" << endpoint
         << "' failed: " << message << " from: " << connection.localEndpoint();
+    // neither active nor kept: close it now, as pending I/O may keep it alive
+    connection.cancel();
     return ConnectOutcome{.httpCode = httpCode,
                           .errorMessage = std::move(message)};
   };

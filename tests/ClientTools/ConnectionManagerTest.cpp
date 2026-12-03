@@ -408,6 +408,8 @@ TEST_F(ConnectionManagerTest, reportsTheErrorMessageOfARefusedProbe) {
   EXPECT_EQ(401u, outcome.httpCode);
   EXPECT_EQ("not authorized", outcome.errorMessage);
   EXPECT_EQ(nullptr, manager.activeConnection());
+  ASSERT_EQ(1u, opened.size());
+  EXPECT_EQ(1, opened.front()->cancelled);
 }
 
 TEST_F(ConnectionManagerTest, reportsAnUnreachableServerAsUnavailable) {
@@ -420,6 +422,8 @@ TEST_F(ConnectionManagerTest, reportsAnUnreachableServerAsUnavailable) {
   EXPECT_EQ(nullptr, outcome.connection);
   EXPECT_EQ(503u, outcome.httpCode);
   EXPECT_EQ(fu::to_string(fu::Error::CouldNotConnect), outcome.errorMessage);
+  ASSERT_EQ(1u, opened.size());
+  EXPECT_EQ(1, opened.front()->cancelled);
 }
 
 TEST_F(ConnectionManagerTest, reportsAnInvalidProbeReplyAsUnavailable) {
@@ -432,6 +436,8 @@ TEST_F(ConnectionManagerTest, reportsAnInvalidProbeReplyAsUnavailable) {
   EXPECT_EQ(nullptr, outcome.connection);
   EXPECT_EQ(503u, outcome.httpCode);
   EXPECT_EQ("invalid response: '[]'", outcome.errorMessage);
+  ASSERT_EQ(1u, opened.size());
+  EXPECT_EQ(1, opened.front()->cancelled);
 }
 
 TEST_F(ConnectionManagerTest, rejectsServersBeforeVersion3) {
@@ -604,6 +610,7 @@ TEST_F(ConnectionManagerTest, dropsInactiveAndActiveHandles) {
   connectTo(settingsAt("tcp://a:1"));
   auto const handleA = manager.activeHandle();
   connectTo(settingsAt("tcp://b:1"));
+  ASSERT_EQ(2u, opened.size());
 
   EXPECT_FALSE(manager.drop("unknown"));
   EXPECT_TRUE(manager.drop(handleA));
@@ -612,6 +619,8 @@ TEST_F(ConnectionManagerTest, dropsInactiveAndActiveHandles) {
   EXPECT_TRUE(manager.handleTable().empty());
   EXPECT_EQ(nullptr, manager.activeConnection());
   EXPECT_EQ("tcp://b:1", manager.settings().endpoint);
+  EXPECT_EQ(1, opened[0]->cancelled);
+  EXPECT_EQ(1, opened[1]->cancelled);
 }
 
 TEST_F(ConnectionManagerTest, listsTheActiveHandleLast) {
