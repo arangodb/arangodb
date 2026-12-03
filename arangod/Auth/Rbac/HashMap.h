@@ -61,6 +61,7 @@ namespace arangodb::rbac {
 struct HashMap {
   using Clock = std::chrono::steady_clock;
   using TimePoint = Clock::time_point;
+  using Duration = Clock::duration;
   struct ValueSnapshot {
     bool value;
     TimePoint created;

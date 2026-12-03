@@ -23,6 +23,7 @@
 #pragma once
 
 #include "ApplicationFeatures/ApplicationFeature.h"
+#include "Auth/Rbac/Clock.h"
 
 #include <atomic>
 #include <memory>
@@ -53,6 +54,7 @@ class RbacFeature final : public application_features::ApplicationFeature {
  private:
   AuthenticationFeature& _authenticationFeature;
   std::unique_ptr<rbac::Service> _service;
+  rbac::SteadyClock _clock = rbac::SteadyClock{};
 };
 
 }  // namespace arangodb

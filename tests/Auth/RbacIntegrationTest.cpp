@@ -171,7 +171,7 @@ struct RbacIntegrationTest : ::testing::Test {
 
   auto makeCache() -> std::unique_ptr<rbac::CacheImpl> {
     return std::make_unique<rbac::CacheImpl>(
-        makeBackend(), std::make_unique<rbac::ShardedHashMap<10>>());
+        makeBackend(), std::make_unique<rbac::ShardedHashMap<10>>(), _clock);
     ;
   }
 
@@ -180,6 +180,7 @@ struct RbacIntegrationTest : ::testing::Test {
   }
 
   std::unique_ptr<network::ConnectionPool> _pool;
+  rbac::SteadyClock _clock = rbac::SteadyClock{};
 };
 
 // =============================================================================

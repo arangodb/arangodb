@@ -24,18 +24,26 @@
 #include "Auth/Rbac/Backend.h"
 #include "Auth/Rbac/Cache.h"
 #include "Auth/Rbac/HashMap.h"
+#include "Auth/Rbac/Clock.h"
+
+using namespace std::chrono_literals;
 
 namespace arangodb::rbac {
+
 struct CacheImpl : Cache {
  public:
-  CacheImpl(std::unique_ptr<Backend> backend, std::unique_ptr<HashMap> map)
-      : _backend{std::move(backend)}, _map{std::move(map)} {}
+  static constexpr HashMap::Duration kItemLifetime = 60s;
+
+  CacheImpl(std::unique_ptr<Backend> backend, std::unique_ptr<HashMap> map,
+            IClock& clock)
+      : _backend{std::move(backend)}, _map{std::move(map)}, _clock{clock} {}
   auto lookup(JwtToken const& token, RequestItems const& items)
       -> ResultT<std::unordered_map<RequestItem, bool>> override;
 
  private:
   std::unique_ptr<Backend> _backend;
   std::unique_ptr<HashMap> _map;
+  IClock& _clock;
 };
 
 }  // namespace arangodb::rbac
