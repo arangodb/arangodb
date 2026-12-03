@@ -23,6 +23,7 @@
 #pragma once
 
 #include "Basics/Result.h"
+#include "Basics/ResultT.h"
 #include "Indexes/IndexType.h"
 
 #include <velocypack/Slice.h>
@@ -30,6 +31,7 @@
 namespace arangodb {
 
 struct Database;
+struct IndexDescriptor;
 
 namespace velocypack {
 
@@ -58,6 +60,9 @@ struct IndexDefinition {
   virtual Result normalize(velocypack::Builder& normalized,
                            velocypack::Slice definition, bool isCreation,
                            Database const& vocbase) const = 0;
+
+  // reading checks only, restore and startup skip normalize()
+  virtual ResultT<IndexDescriptor> parse(velocypack::Slice definition) const;
 
  protected:
   IndexType const _type;

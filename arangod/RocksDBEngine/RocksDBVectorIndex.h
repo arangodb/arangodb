@@ -46,6 +46,8 @@ class DB;
 
 namespace arangodb {
 
+struct VectorIndexDescriptor;
+
 enum class VectorIndexTrainingState : std::uint8_t {
   kUnusable,
   kTraining,
@@ -57,8 +59,7 @@ std::string_view trainingStateToString(VectorIndexTrainingState state) noexcept;
 
 class RocksDBVectorIndex final : public RocksDBIndex {
  public:
-  RocksDBVectorIndex(IndexId iid, LogicalCollection& coll,
-                     arangodb::velocypack::Slice info);
+  RocksDBVectorIndex(LogicalCollection& coll, VectorIndexDescriptor descriptor);
   ~RocksDBVectorIndex();
 
   IndexType type() const override { return IndexType::Vector; }
@@ -188,7 +189,7 @@ class RocksDBVectorIndex final : public RocksDBIndex {
       faiss::SearchParametersIVF const& params, float* distances,
       faiss::idx_t* labels) const;
 
-  vector::Metadata loadVectorIndexMetadata(velocypack::Slice info) const;
+  vector::Metadata loadVectorIndexMetadata(velocypack::Slice trainedData) const;
 
   vector::UserDefinition _definition;
   std::shared_ptr<faiss::IndexIVF> _faissIndex;
