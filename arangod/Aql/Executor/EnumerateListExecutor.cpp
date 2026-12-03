@@ -566,9 +566,7 @@ EnumerateListObjectExecutor::skipRowsRange(AqlItemBlockInputRange& inputRange,
           return call.getOffset();
         } else {
           TRI_ASSERT(call.needsFullCount());
-          // Skip the remaining entries in this object. For a new object,
-          // index()
-          // is 0, so using it would not skip any entries.
+          // Skip the remaining entries in this object.
           return _objIterator.size() - _objIterator.index();
         }
       });
