@@ -345,8 +345,8 @@ _Enterprise Edition only_
 ### jemalloc
 
 * Name: jemalloc
-* Version: 5.3.0, commit e4817c8d89a2a413e835c4adeab5c5c4412f9235
-* Date: 2023-10-24 13:51:14 -0700
+* Version: 5.3.1, commit 81034ce1f1373e37dc865038e1bc8eeecf559ce8
+* Date: 2026-04-13 17:12:37 -0700
 * Project Home: https://github.com/jemalloc/jemalloc
 * License: https://raw.githubusercontent.com/jemalloc/jemalloc/dev/COPYING
 * License Comment: free as-is license
@@ -404,8 +404,8 @@ _Enterprise Edition only_
 ### OpenSSL
 
 * Name: OpenSSL
-* Version: 3.5.9
-* Date: 2026-09-29
+* Version: 3.5.10
+* Date: 2026-12-01
 * Project Home: https://www.openssl.org/
 * License: https://github.com/openssl/openssl/blob/master/LICENSE.txt
 * License Name: Apache License 2.0
@@ -1240,7 +1240,7 @@ License Id: -
 #### minimatch
 
 * Name: minimatch
-* Version: 11.0.5
+* Version: 11.0.10
 * Project Home: <https://github.com/isaacs/minimatch>
 * License: <https://raw.githubusercontent.com/isaacs/minimatch/main/LICENSE.md>
 * License Name: BlueOak-1.0.0

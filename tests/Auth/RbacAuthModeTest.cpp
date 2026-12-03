@@ -473,6 +473,11 @@ TEST_F(RbacAuthModeTest, AdminBackup) {
   expectSingle(rbac::Action::AdminBackup, "<none>");
 }
 
+TEST_F(RbacAuthModeTest, AdminReadOnlyMode) {
+  check(p::AdminReadOnlyMode{});
+  expectSingle(rbac::Action::AdminReadOnlyMode, "<none>");
+}
+
 TEST_F(RbacAuthModeTest, AdminQueryCache) {
   check(p::AdminQueryCache{});
   expectSingle(rbac::Action::AdminQueryCache, "<none>");
@@ -516,6 +521,11 @@ TEST_F(RbacAuthModeTest, UseApiVersionDenialIsPropagated) {
   svc.answer = {TRI_ERROR_FORBIDDEN, "nope"};
   EXPECT_EQ(check(p::UseApiVersion{.version = ApiVersion::V1}).errorNumber(),
             TRI_ERROR_FORBIDDEN);
+}
+
+TEST_F(RbacAuthModeTest, FullCompactionIsForbiddenWithoutAskingTheService) {
+  EXPECT_EQ(check(p::FullCompaction{}).errorNumber(), TRI_ERROR_FORBIDDEN);
+  EXPECT_EQ(svc.checkCalls, 0);
 }
 
 // ---------------------------------------------------------------------------

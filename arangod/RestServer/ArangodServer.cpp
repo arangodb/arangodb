@@ -29,6 +29,7 @@
 #include "Basics/application-exit.h"
 #include "Logger/LogMacros.h"
 #include "Logger/Logger.h"
+#include "RestServer/FedRAMPHigh.h"
 #include "RocksDBEngine/ISortingPolicy.h"
 
 // The list of includes for the features is defined in the following file -
@@ -73,15 +74,48 @@ void applyAgencyRocksDBMemoryLimits(
 
 void assertNoTLSWithFips(
     [[maybe_unused]] FipsFeatureOptions const& fipsOptions,
-    [[maybe_unused]] SslServerOptions const& sslServerOptions) {
-#ifdef USE_ENTERPRISE
+    [[maybe_unused]] EndpointFeatureOptions const& endpointOptions,
+    [[maybe_unused]] SslServerOptions& sslServerOptions) {
   if (fipsOptions.enableFips) {
-    bool const tlsRequested = sslServerOptions.cafile.has_value() ||
-                              sslServerOptions.keyfile.has_value();
-    if (tlsRequested) {
+    bool const hasSslEndpoint =
+        std::ranges::any_of(endpointOptions.endpoints, Endpoint::hasSslPrefix);
+    if (hasSslEndpoint) {
       LOG_TOPIC("dfe35", FATAL, Logger::STARTUP)
           << "--server.fips-enable was provided. "
-          << "Please remove everything related to TLS/SSL.";
+          << "Please remove TLS/SSL endpoints.";
+      FATAL_ERROR_EXIT();
+    }
+    // No endpoints have ssl enabled, remove the tls options.
+    sslServerOptions.cafile.reset();
+    sslServerOptions.keyfile.reset();
+  }
+}
+
+void assertNoEncryptionAtRestWithFips(
+    [[maybe_unused]] FipsFeatureOptions const& fipsOptions,
+    [[maybe_unused]] RocksDBEngineOptions const& rocksDBEngineOptions,
+    [[maybe_unused]] EncryptionOptions const& encryptionOptions,
+    [[maybe_unused]] TemporaryStorageFeatureOptions const& tempStorageOptions) {
+#ifdef USE_ENTERPRISE
+  if (fipsOptions.enableFips) {
+    auto const& eeRocksDBOptions = rocksDBEngineOptions.eeOptions;
+    // Whatever combination we have here, the moment this is true it means that
+    // the customer provided some argument regarding encryption-at-rest.
+    // We do not allow that with FIPS enabled.
+    bool const rocksDBEncryptionAtRestRequested =
+        eeRocksDBOptions.optionKeyFile.has_value() ||
+        eeRocksDBOptions.optionKeyGenerator.has_value() ||
+        eeRocksDBOptions.optionKeyFolder.has_value() ||
+        eeRocksDBOptions.optionGenerateRandomKey ||
+        eeRocksDBOptions.encryptionKeyRotationEnabled;
+    bool const encryptionFeatureRequested =
+        encryptionOptions.keyFile.has_value() ||
+        encryptionOptions.keyGenerator.has_value();
+    if (rocksDBEncryptionAtRestRequested || encryptionFeatureRequested ||
+        tempStorageOptions.useEncryption) {
+      LOG_TOPIC("dbf29", FATAL, Logger::STARTUP)
+          << "--server.fips-enable was provided. "
+          << "Please remove everything related to encryption at rest.";
       FATAL_ERROR_EXIT();
     }
   }
@@ -90,8 +124,56 @@ void assertNoTLSWithFips(
 
 }  // namespace
 
+ArangodServer::ArangodServer(
+    std::shared_ptr<options::ProgramOptions> options, char const* binaryPath,
+    std::string binaryName, int* ret,
+    std::shared_ptr<crash_handler::DumpManager> dumpManager,
+    std::shared_ptr<crash_handler::DataSourceRegistry> dataSourceRegistry,
+    bool fedRAMPHigh)
+    : OptionProvidingServer<ArangodOptionProviders>(options, binaryPath,
+                                                    std::move(binaryName), ret),
+      _fedRAMPHigh(fedRAMPHigh),
+      _dumpManager(dumpManager),
+      _dataSourceRegistry(dataSourceRegistry) {
+  if (_fedRAMPHigh) {
+    // options are declared after construction, so this is the place to change
+    // their defaults. they are checked in
+    // processFedRAMPHighOptions()/processOptions().
+    applyFedRAMPHighLoggerDefaults(mutableOptions<LoggerOptionsProvider>());
+    applyFedRAMPHighFipsDefaults(mutableOptions<FipsFeatureOptionsProvider>());
+  }
+}
+
+void ArangodServer::processFedRAMPHighOptions() {
+  if (!_fedRAMPHigh) {
+    return;
+  }
+
+  LOG_SECURITY("7eed3", INFO, Logger::STARTUP,
+               LogSecurity::ConfigurationChanges)
+      << "FedRAMP High mode is enabled (environment variable '"
+      << kFedRAMPHighEnvVar << "' is set to 'on')";
+
+  if (auto const result =
+          checkFedRAMPHighLoggerOptions(getOptions<LoggerOptionsProvider>());
+      result.fail()) {
+    LOG_TOPIC("74d25", FATAL, Logger::STARTUP) << result.errorMessage();
+    FATAL_ERROR_EXIT();
+  }
+  if (auto const result =
+          checkFedRAMPHighFipsOptions(getOptions<FipsFeatureOptionsProvider>());
+      result.fail()) {
+    LOG_TOPIC("74d26", FATAL, Logger::STARTUP) << result.errorMessage();
+    FATAL_ERROR_EXIT();
+  }
+}
+
 void ArangodServer::processOptions() {
   OptionProvidingServer<ArangodOptionProviders>::processOptions();
+
+  // must run after the OptionProvidingServer::processOptions() call above,
+  // so that the final values of the options are checked.
+  processFedRAMPHighOptions();
 
 #ifdef ARANGODB_HAVE_FORK
   if (getOptions<SupervisorOptionsProvider>().supervisor) {
@@ -148,8 +230,15 @@ void ArangodServer::processOptions() {
   }
 
   auto const& fipsOptions = getOptions<FipsFeatureOptionsProvider>();
-  auto const& sslServerOption = getOptions<SslServerOptionsProvider>();
-  assertNoTLSWithFips(fipsOptions, sslServerOption);
+  auto const& endpointOptions = getOptions<EndpointOptionsProvider>();
+  auto& sslServerOption = mutableOptions<SslServerOptionsProvider>();
+  assertNoTLSWithFips(fipsOptions, endpointOptions, sslServerOption);
+  auto const& rocksDBEngineOptions = getOptions<RocksDBEngineOptionsProvider>();
+  auto const& encryptionOptions = getOptions<EncryptionOptionsProvider>();
+  auto const& tempStorageOptions =
+      getOptions<TemporaryStorageOptionsProvider>();
+  assertNoEncryptionAtRestWithFips(fipsOptions, rocksDBEngineOptions,
+                                   encryptionOptions, tempStorageOptions);
 }
 
 void ArangodServer::validateOptions() {
