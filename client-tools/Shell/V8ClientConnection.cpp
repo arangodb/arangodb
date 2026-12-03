@@ -521,12 +521,10 @@ ResultT<std::string> V8ClientConnection::renewJwtToken() {
     std::string newJwtToken = res.get();
     if (!newJwtToken.empty() && newJwtToken != "invalid") {
       // Force reconnection with the new token. the old connection is not
-      // kept: it is closed, and its token is outdated
-      shutdownConnection();
+      // kept: its token is outdated
       _handles.dropActive();
       _handles.config().builder.jwtToken(newJwtToken);
-      _handles.config().builder.authenticationType(
-          fu::AuthenticationType::Jwt);
+      _handles.config().builder.authenticationType(fu::AuthenticationType::Jwt);
 
       // Store the new token and extract its expiration time
       _currentJwtToken = newJwtToken;
@@ -549,8 +547,7 @@ void V8ClientConnection::adoptRenewedJwtToken() {
   if (token.empty() || token == _handles.config().builder.jwtToken()) {
     return;
   }
-  // the old connection is not kept: it is closed, and its token is outdated
-  shutdownConnection();
+  // the old connection is not kept: its token is outdated
   _handles.dropActive();
   _handles.config().builder.jwtToken(token);
   createConnection();
@@ -751,8 +748,9 @@ void V8ClientConnection::disconnectHandle(
     std::string const& handle) {
   std::lock_guard<std::recursive_mutex> guard(_lock);
   // check if we have a connection for that endpoint in our cache
-  if (_handles.take(handle).has_value()) {
+  if (auto cached = _handles.take(handle); cached.has_value()) {
     // cache hit. it is now removed from the cache
+    cached->connection->cancel();
     TRI_V8_RETURN_TRUE();
   } else if (!_handles.activeHandle().empty() &&
              _handles.activeHandle() == handle) {

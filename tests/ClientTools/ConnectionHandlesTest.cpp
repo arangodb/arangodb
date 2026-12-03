@@ -27,6 +27,8 @@
 #include <cstddef>
 #include <memory>
 #include <string>
+#include <type_traits>
+#include <utility>
 
 using namespace arangodb;
 
@@ -191,6 +193,32 @@ TEST(ConnectionHandlesTest, activateSupersedesTheActiveConnectionOfTheHandle) {
   EXPECT_EQ(1, earlier->cancelled);
 }
 
+TEST(ConnectionHandlesTest, activateSupersedesTheKeptConnectionOfTheHandle) {
+  Handles handles;
+  auto const kept = connected();
+  handles.keep("a", {kept, "kept"});
+  auto const later = connected();
+
+  handles.activate("a", {later, "later"});
+
+  EXPECT_EQ(later, handles.connection());
+  EXPECT_TRUE(handles.inactive().empty());
+  EXPECT_EQ(1, kept->cancelled);
+  EXPECT_EQ(0, later->cancelled);
+}
+
+TEST(ConnectionHandlesTest, activatingTheKeptConnectionOfTheHandleKeepsIt) {
+  Handles handles;
+  auto const kept = connected();
+  handles.keep("a", {kept, "kept"});
+
+  handles.activate("a", {kept, "kept"});
+
+  EXPECT_EQ(kept, handles.connection());
+  EXPECT_TRUE(handles.inactive().empty());
+  EXPECT_EQ(0, kept->cancelled);
+}
+
 TEST(ConnectionHandlesTest, activatingTheActiveConnectionAgainKeepsIt) {
   Handles handles;
   auto const connection = connected();
@@ -254,7 +282,7 @@ TEST(ConnectionHandlesTest, deactivateWithoutActiveConnectionChangesNothing) {
   EXPECT_EQ("next", handles.config());
 }
 
-TEST(ConnectionHandlesTest, dropActiveForgetsTheConnectionWithoutKeepingIt) {
+TEST(ConnectionHandlesTest, dropActiveCancelsTheConnectionWithoutKeepingIt) {
   Handles handles;
   auto const connection = connected();
   handles.activate("a", {connection, "config a"});
@@ -265,12 +293,25 @@ TEST(ConnectionHandlesTest, dropActiveForgetsTheConnectionWithoutKeepingIt) {
   EXPECT_EQ("", handles.activeHandle());
   EXPECT_TRUE(handles.inactive().empty());
   EXPECT_EQ("config a", handles.config());
+  EXPECT_EQ(1, connection->cancelled);
 }
 
-TEST(ConnectionHandlesTest, clearForgetsAllConnectionsButKeepsTheConfig) {
+TEST(ConnectionHandlesTest, dropActiveWithoutActiveConnectionChangesNothing) {
   Handles handles;
-  handles.activate("a", {connected(), "config a"});
-  handles.activate("b", {connected(), "config b"});
+  handles.config() = "next";
+
+  handles.dropActive();
+
+  EXPECT_EQ(nullptr, handles.connection());
+  EXPECT_EQ("next", handles.config());
+}
+
+TEST(ConnectionHandlesTest, clearCancelsAllConnectionsButKeepsTheConfig) {
+  Handles handles;
+  auto const a = connected();
+  auto const b = connected();
+  handles.activate("a", {a, "config a"});
+  handles.activate("b", {b, "config b"});
 
   handles.clear();
 
@@ -278,4 +319,11 @@ TEST(ConnectionHandlesTest, clearForgetsAllConnectionsButKeepsTheConfig) {
   EXPECT_EQ("", handles.activeHandle());
   EXPECT_TRUE(handles.inactive().empty());
   EXPECT_EQ("config b", handles.config());
+  EXPECT_EQ(1, a->cancelled);
+  EXPECT_EQ(1, b->cancelled);
 }
+
+// the active connection is replaced only via activate, deactivate, dropActive
+// and clear, which uphold at most one connection per handle
+static_assert(std::is_same_v<decltype(std::declval<Handles&>().connection()),
+                             std::shared_ptr<fuerte::Connection> const&>);

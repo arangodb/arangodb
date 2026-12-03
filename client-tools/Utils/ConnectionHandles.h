@@ -38,7 +38,9 @@ namespace arangodb {
  * A handle identifies a connection configuration, such as endpoint and user.
  * One connection is active; the others are kept for reuse when the client
  * switches back to their handle. A later connection for a handle replaces an
- * earlier one, which is cancelled. Closed connections are not kept.
+ * earlier one. Closed connections are not kept. Every connection that is
+ * replaced or forgotten is cancelled, rather than left open until its last
+ * user releases it.
  *
  * Config describes how a connection was configured. The Config of the active
  * entry also serves as the configuration to connect with next while no
@@ -61,9 +63,6 @@ class ConnectionHandles {
   };
 
   /// the active connection; null if none, and possibly closed
-  auto connection() -> std::shared_ptr<fuerte::Connection>& {
-    return _active.connection;
-  }
   auto connection() const -> std::shared_ptr<fuerte::Connection> const& {
     return _active.connection;
   }
@@ -124,10 +123,15 @@ class ConnectionHandles {
   /**
    * Makes entry the active connection
    *
-   * The previously active connection is kept, unless it has the same handle:
-   * then entry supersedes it, and it is cancelled.
+   * entry supersedes a kept connection of the same handle. The previously
+   * active connection is kept, unless it has the same handle: then entry
+   * supersedes it too.
    */
   void activate(std::string const& handle, Entry entry) {
+    if (auto kept = take(handle);
+        kept.has_value() && kept->connection != entry.connection) {
+      kept->connection->cancel();
+    }
     if (_active.connection != nullptr &&
         _active.connection != entry.connection) {
       if (_activeHandle == handle) {
@@ -152,17 +156,23 @@ class ConnectionHandles {
   }
 
   /**
-   * Forgets the active connection without keeping it
+   * Cancels the active connection without keeping it
    */
   void dropActive() {
+    if (_active.connection != nullptr) {
+      _active.connection->cancel();
+    }
     _active.connection.reset();
     _activeHandle.clear();
   }
 
   /**
-   * Forgets all connections; config() is unchanged
+   * Cancels all connections; config() is unchanged
    */
   void clear() {
+    for (auto const& [handle, entry] : _inactive) {
+      entry.connection->cancel();
+    }
     _inactive.clear();
     dropActive();
   }
