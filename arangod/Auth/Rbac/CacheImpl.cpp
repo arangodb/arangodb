@@ -33,12 +33,11 @@ auto CacheImpl::lookup(JwtToken const& token, RequestItems const& items)
                    .action = item.action,
                    .resource = item.resource};
     auto cached = _map->get(key);
-    if (not cached.has_value()) {
-      backendRequests.items.emplace_back(item);
+    if (cached.has_value() &&
+        cached.value().created + kItemLifetime > _clock.now()) {
+      results.emplace(item, cached.value().value);
     } else {
-      auto snapshot = cached.value();
-      // TODO make sure that item is still valid with snapshot.created
-      results.emplace(item, snapshot.value);
+      backendRequests.items.emplace_back(item);
     }
   }
   if (backendRequests.items.size() == 0) {
