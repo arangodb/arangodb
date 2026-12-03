@@ -43,7 +43,7 @@
 #include "Assertions/Assert.h"
 #include "Containers/SmallVector.h"
 #include "Indexes/Index.h"
-#include "VectorIndex/VectorSearchStrategy.h"
+#include "VectorIndex/Search/VectorSearchStrategy.h"
 #include "Inspection/VPack.h"
 #include "Logger/LogMacros.h"
 #include "Basics/ResourceUsage.h"

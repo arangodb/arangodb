@@ -30,7 +30,7 @@
 #include "Aql/Stats.h"
 #include "Aql/types.h"
 #include "Containers/NodeHashMap.h"
-#include "VectorIndex/VectorSearchStrategy.h"
+#include "VectorIndex/Search/VectorSearchStrategy.h"
 #include "VocBase/Identifiers/LocalDocumentId.h"
 
 #include <velocypack/SharedSlice.h>

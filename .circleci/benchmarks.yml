@@ -23,7 +23,7 @@ parameters:
     description: "Use compiled local arangod instead of arango-image. The 'nightly-package-x64' CMake preset is used."
   build-docker-image:
     type: string
-    default: "public.ecr.aws/b0b8h2r4/arangodb/ubuntubuildarangodb-40:26.04-a8978021"
+    default: "public.ecr.aws/b0b8h2r4/arangodb/ubuntubuildarangodb-40:26.04-135612ee"
     description: "Only with build-arango: Ubuntu build image the compile job runs in."
   run-origin:
     type: enum
@@ -176,6 +176,12 @@ jobs:
             git submodule init
             git submodule update --recursive --depth 1 --jobs 8
       - github-auth-clear
+      - run:
+          name: Check the Docker images against their VERSIONS digests
+          command: |
+            # Each tag must resolve to the digest the infrastructure pipeline
+            # recorded in VERSIONS (see scripts/ci/image-pins.sh).
+            bash scripts/ci/image-pins.sh check "<< pipeline.parameters.build-docker-image >>"
       - add_ssh_keys:
           fingerprints:
             - "f9:49:75:1a:ad:44:89:10:4b:3c:70:70:ba:d3:c3:ce"
