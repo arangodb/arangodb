@@ -1240,7 +1240,7 @@ License Id: -
 #### minimatch
 
 * Name: minimatch
-* Version: 11.0.5
+* Version: 11.0.10
 * Project Home: <https://github.com/isaacs/minimatch>
 * License: <https://raw.githubusercontent.com/isaacs/minimatch/main/LICENSE.md>
 * License Name: BlueOak-1.0.0
