@@ -1,6 +1,11 @@
 4.0.0-devel (2026-XX-XX)
 ------------------------
 
+* COR-1325: Updated the OpenSSL FIPS provider to 3.5.9 and enabled its strict
+  checks (`openssl fipsinstall -pedantic`). With `--server.fips-enable`, JWT
+  secrets (`--server.jwt-secret-keyfile`, `--server.jwt-secret-folder`) must
+  now be at least 14 bytes (112 bits) long, as shorter HMAC keys are refused.
+
 * Upgrade jemalloc 5.3.0 -> 5.3.1
 
 * BTS-2505: Fixed an issue where UPDATE, REPLACE, or REMOVE operations on a
