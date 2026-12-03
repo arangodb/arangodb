@@ -298,6 +298,7 @@ set(ARANGODB_TESTS_SOURCES
   Utils/NameValidatorTest.cpp
   Utils/QuickGen.cpp
   VectorIndex/Build/TrainingSamplerTest.cpp
+  VectorIndex/Ivf/ListAssignmentTest.cpp
   VocBase/ComputedValuesTest.cpp
   VocBase/CreateShardTest.cpp
   VocBase/KeyGeneratorTest.cpp
