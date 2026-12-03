@@ -150,6 +150,8 @@ auto describe(auth::perms::AnyAdmin auto const& admin) -> std::string {
     return "access the write-ahead log (as admin)";
   } else if constexpr (std::is_same_v<T, p::AdminReadAgency>) {
     return "read the agency (as admin)";
+  } else if constexpr (std::is_same_v<T, p::AdminReadOnlyMode>) {
+    return "manage read-only mode (as admin)";
   } else if constexpr (std::is_same_v<T, p::AdminQueryCache>) {
     return "manage the query cache (as admin)";
   } else {
@@ -255,6 +257,9 @@ auto describe(auth::perms::GrantUserPermissions const& perm) -> std::string {
 }
 auto describe(auth::perms::UseApiVersion const& perm) -> std::string {
   return std::format("use API version '{}'", to_string(perm.version));
+}
+auto describe(auth::perms::FullCompaction const&) -> std::string {
+  return "trigger a full compaction";
 }
 auto failureMessage(auto const& request, std::string_view reason)
     -> std::string {
@@ -865,6 +870,10 @@ auto AuthMode::Classic::check(auth::Permission permission) const -> Result {
             // The classic system does not restrict API versions
             return {};
           },
+          [&](p::FullCompaction const& compaction) -> Result {
+            return {TRI_ERROR_FORBIDDEN,
+                    failureMessage(compaction, "Only allowed for superusers.")};
+          },
       },
       permission);
 }
@@ -995,6 +1004,8 @@ auto AuthMode::Rbac::check(auth::Permission permission) const -> Result {
       return rbac::Action::AdminWalAccess;
     } else if constexpr (std::is_same_v<T, p::AdminReadAgency>) {
       return rbac::Action::AdminReadAgency;
+    } else if constexpr (std::is_same_v<T, p::AdminReadOnlyMode>) {
+      return rbac::Action::AdminReadOnlyMode;
     } else if constexpr (std::is_same_v<T, p::AdminQueryCache>) {
       return rbac::Action::AdminQueryCache;
     } else {
@@ -1352,6 +1363,10 @@ auto AuthMode::Rbac::check(auth::Permission permission) const -> Result {
           [&](p::UseApiVersion const& apiVersion) -> Result {
             return checkOne(rbac::Action::UseApiVersion,
                             rbac::resources::ApiVersion{apiVersion.version});
+          },
+          [&](p::FullCompaction const& compaction) -> Result {
+            return {TRI_ERROR_FORBIDDEN,
+                    failureMessage(compaction, "Only allowed for superusers.")};
           },
       },
       permission);

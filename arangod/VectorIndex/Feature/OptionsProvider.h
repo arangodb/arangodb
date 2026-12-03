@@ -23,7 +23,7 @@
 #pragma once
 
 #include "ApplicationFeatures/OptionsProvider.h"
-#include "FeatureOptions.h"
+#include "VectorIndex/Feature/FeatureOptions.h"
 #include <memory>
 
 namespace arangodb::options {
