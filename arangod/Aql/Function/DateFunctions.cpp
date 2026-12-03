@@ -1013,8 +1013,9 @@ AqlValue functions::DateTrunc(ExpressionContext* expressionContext,
       return AqlValue(AqlValueHintNull());
     }
 
+    // 3rd paramter to DATE_NOW(...) function
     inputTimezone = timezoneParam.slice().copyString();
-
+    // localized time point
     inputZoneInfo = localizeTimePoint(inputTimezone, tp);
   }
 
@@ -1049,7 +1050,7 @@ AqlValue functions::DateTrunc(ExpressionContext* expressionContext,
   tp = tp_sys_clock_ms{date::sys_days(ymd) + ms};
 
   if (inputZoneInfo.has_value()) {
-    // Like PostgreSQL: units below a day keep the input's UTC offset.
+    // units below a day keep the input's UTC offset.
     tp = belowDay ? tp - inputZoneInfo->offset
                   : localToSysPreferLater(inputTimezone, tp);
   }
