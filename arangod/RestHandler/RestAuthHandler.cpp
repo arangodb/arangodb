@@ -57,7 +57,7 @@ bool shouldLogSecurityEvents() noexcept {
 /// and security violations, so they are tagged with both categories.
 void logLoginSuccess(GeneralRequest const& req, std::string_view username,
                      double expirySeconds) {
-  LOG_SECURITY_IF("a220f", INFO, Logger::AUTHENTICATION,
+  LOG_SECURITY_IF("a221f", INFO, Logger::AUTHENTICATION,
                   LogSecurity::Authentication, shouldLogSecurityEvents())
       << "login succeeded for user '" << username
       << "', JWT issued with expiry time " << expirySeconds
@@ -68,7 +68,7 @@ void logLoginSuccess(GeneralRequest const& req, std::string_view username,
 
 void logLoginFailure(GeneralRequest const& req, std::string_view username,
                      std::string_view reason) {
-  LOG_SECURITY_IF("a210f", INFO, Logger::AUTHENTICATION,
+  LOG_SECURITY_IF("a211f", INFO, Logger::AUTHENTICATION,
                   LogSecurity::Authentication | LogSecurity::Violations,
                   shouldLogSecurityEvents())
       << "login failed for user '" << username << "': reason='" << reason
