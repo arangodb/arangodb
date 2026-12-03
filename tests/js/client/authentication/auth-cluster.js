@@ -42,7 +42,7 @@ function AuthSuite() {
   };
 
   // hardcoded in testsuite
-  const jwtSecret = 'haxxmann';
+  const jwtSecret = 'ThisIsAThirtyTwoByteJwtSecret123';
   //const user = 'hackers@arango.ai';
 
   // supply "PRMR" or "AGNT" or "CRDN"
@@ -204,7 +204,7 @@ function AuthSuite() {
 function JwtAllowedPathsClusterSuite() {
   'use strict';
 
-  const jwtSecret = 'haxxmann';
+  const jwtSecret = 'ThisIsAThirtyTwoByteJwtSecret123';
 
   var baseUrl = function (endpoint) {
     return endpoint.replace(/^tcp:/, 'http:').replace(/^ssl:/, 'https:');
