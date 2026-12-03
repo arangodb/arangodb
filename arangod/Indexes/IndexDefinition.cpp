@@ -25,6 +25,8 @@
 #include "Basics/FloatingPoint.h"
 #include "Basics/StaticStrings.h"
 #include "Basics/VelocyPackHelper.h"
+#include "Basics/voc-errors.h"
+#include "Indexes/Properties/IndexDescriptor.h"
 #include "Inspection/VPack.h"
 #include "VectorIndex/Definition.h"
 
@@ -116,6 +118,12 @@ bool indexDefinitionsEqual(IndexType type, velocypack::Slice lhs,
   }
 
   return true;
+}
+
+ResultT<IndexDescriptor> IndexDefinition::parse(
+    velocypack::Slice /*definition*/) const {
+  // NOT_IMPLEMENTED would make restore skip the index silently
+  return Result{TRI_ERROR_INTERNAL};
 }
 
 }  // namespace arangodb
