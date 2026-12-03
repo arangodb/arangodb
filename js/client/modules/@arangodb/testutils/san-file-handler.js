@@ -72,6 +72,7 @@ class sanHandler {
     this.extremeVerbosity = options.extremeVerbosity;
     this.sanitizerLogPaths = {};
     this.reportLogPrefix = null;
+    this.linesRead = {};
     this.backup = {};
   }
   detectLogfiles(rootDir, tmpDir) {
@@ -136,7 +137,7 @@ class sanHandler {
     let suffix = `.${this.binaryName}.${pid}`;
     for (const [key, value] of Object.entries(this.sanitizerLogPaths)) {
       const { upstream, local } = value;
-      let fn = `${local}${suffix}`;
+      let fn = this.sanLogName(local, pid);
       if (foundReportFiles.has(fn)) {
         // we don't want to process the same file twice
         continue;
@@ -185,7 +186,7 @@ class sanHandler {
     if (this.reportLogPrefix === null) {
       return '';
     }
-    const fn = `${this.reportLogPrefix}.${pid}`;
+    const fn = this.reportLogName(pid);
     if (!fs.exists(fn)) {
       // only arangod links the hook; other binaries never write this file
       return '';
@@ -198,6 +199,45 @@ class sanHandler {
       content.split('\n').map(formatReportTimestampLine).join('\n');
   }
 
+  // Returns the complete lines appended to the sanitizer logs and the report
+  // timestamp sidecar of process `pid` since the previous call, keyed by
+  // file name, or null if there are none. A trailing line without newline is
+  // left for the next call, as the sanitizer may still be writing it.
+  readNewReportLines(pid) {
+    if (!this.enabled) {
+      return null;
+    }
+    let files = Object.values(this.sanitizerLogPaths).map(({local}) => this.sanLogName(local, pid));
+    if (this.reportLogPrefix !== null) {
+      files.push(this.reportLogName(pid));
+    }
+    let result = {};
+    files.forEach(fn => {
+      const lines = this.readNewLines(fn);
+      if (lines.length > 0) {
+        result[fn] = lines;
+      }
+    });
+    return _.isEmpty(result) ? null : result;
+  }
+
+  readNewLines(fn) {
+    if (!fs.exists(fn)) {
+      return [];
+    }
+    const complete = fs.read(fn).split('\n').slice(0, -1);
+    const alreadyRead = this.linesRead[fn] || 0;
+    this.linesRead[fn] = complete.length;
+    return complete.slice(alreadyRead);
+  }
+
+  sanLogName(local, pid) {
+    return `${local}.${this.binaryName}.${pid}`;
+  }
+
+  reportLogName(pid) {
+    return `${this.reportLogPrefix}.${pid}`;
+  }
 }
 
 exports.sanHandler = sanHandler;
