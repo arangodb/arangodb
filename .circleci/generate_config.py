@@ -215,7 +215,6 @@ def create_generator_config(
         circleci=circleci_config,
         validate_only=validate_only,
         build_variants=build_variants,
-        fips=fips,
         build_only=build_only,
     )
 

@@ -173,7 +173,7 @@ function _recovery (options, recoveryTests) {
     arango.timeout(arango.timeout() * 4);
   }
   const timeout = arango.timeout();
-  const useEncryption = isEnterprise();
+  const useEncryption = isEnterprise() && !tu.isFipsEnabled(options);;
   let tmpMgr = new tmpDirMmgr('recovery', options);
 
   const results = cr.runCrashRecoveryTests(options, recoveryTests, (localOptions, test, count) => {

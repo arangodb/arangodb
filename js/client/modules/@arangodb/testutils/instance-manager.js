@@ -172,7 +172,7 @@ class instanceManager {
       this.addArgs['server.jwt-secret-keyfile'] = writeJwtSecretToFile(this.rootDir, this.jwt_secret);
     }
 
-    if (this.options.encryptionAtRest) {
+    if (this.options.encryptionAtRest && !tu.isFipsEnabled(this.options)) {
       if (this.addArgs.hasOwnProperty('rocksdb.encryption-keyfile')) {
         this.restKeyFile = this.addArgs['rocksdb.encryption-keyfile'];
       } else if (this.addArgs.hasOwnProperty('rocksdb.encryption-keyfolder')) {

@@ -104,6 +104,17 @@ function makePathGeneric (path) {
 }
 
 // //////////////////////////////////////////////////////////////////////////////
+// / @brief whether the servers under test run in FIPS mode
+// //////////////////////////////////////////////////////////////////////////////
+
+// FIPS mode is a runtime switch, not a build trait, so versionHas() cannot
+// tell; the CI passes it as --extraArgs:server.fips-enable true.
+function isFipsEnabled (options) {
+  const extraArgs = options.extraArgs || {};
+  return String(extraArgs['server.fips-enable']) === 'true';
+}
+
+// //////////////////////////////////////////////////////////////////////////////
 // / @brief filter test-cases according to options
 // //////////////////////////////////////////////////////////////////////////////
 
@@ -214,6 +225,11 @@ function filterTestcaseByOptions (testname, options, whichFilter) {
 
   if ((testname.indexOf('-noinstr_or_noncluster') !== -1) && (options.isInstrumented && options.cluster)) {
     whichFilter.filter = 'skip when built with an instrumented build and running in cluster mode';
+    return false;
+  }
+
+  if ((testname.indexOf('-nofips') !== -1) && isFipsEnabled(options)) {
+    whichFilter.filter = 'skip when running in FIPS mode';
     return false;
   }
 
@@ -355,6 +371,7 @@ exports.testClientJwtAuthInfo = testClientJwtAuthInfo;
 
 exports.makePathUnix = makePathUnix;
 exports.makePathGeneric = makePathGeneric;
+exports.isFipsEnabled = isFipsEnabled;
 exports.filterTestcaseByOptions = filterTestcaseByOptions;
 exports.splitBuckets = splitBuckets;
 exports.doOnePathInner = doOnePathInner;
