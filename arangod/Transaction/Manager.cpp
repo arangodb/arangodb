@@ -1597,11 +1597,14 @@ futures::Future<bool> Manager::abortFollowerTrxOnShard(DataSourceId cid) {
     co_return false;
   }
 
+  // the aborts are coroutines that keep a reference to the database name
+  // across suspensions, so it must outlive them: a temporary would not
+  std::string const anyDatabase;
   std::vector<futures::Future<Result>> aborts;
   aborts.reserve(selected.size());
   for (auto tid : selected) {
     // waits for transactions in use, soft-aborts them if they stay in use
-    aborts.emplace_back(abortOrSoftAbortManagedTrx(tid, "" /*any database*/));
+    aborts.emplace_back(abortOrSoftAbortManagedTrx(tid, anyDatabase));
   }
   auto results = co_await futures::collectAll(aborts.begin(), aborts.end());
 
