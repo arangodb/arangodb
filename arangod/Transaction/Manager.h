@@ -72,10 +72,8 @@ struct Options;
 
 struct IManager {
   virtual ~IManager() = default;
-  // database is taken by value: implementations are coroutines, which keep
-  // reference parameters as references across suspension points
-  virtual futures::Future<Result> abortManagedTrx(TransactionId,
-                                                  std::string database) = 0;
+  virtual futures::Future<Result> abortManagedTrx(
+      TransactionId, std::string const& database) = 0;
 };
 
 /// @brief Tracks TransactionState instances
@@ -219,9 +217,10 @@ class Manager final : public IManager {
   /// @brief get the meta transaction state
   transaction::Status getManagedTrxStatus(TransactionId) const;
 
-  futures::Future<Result> commitManagedTrx(TransactionId, std::string database);
+  futures::Future<Result> commitManagedTrx(TransactionId,
+                                           std::string const& database);
   futures::Future<Result> abortManagedTrx(TransactionId,
-                                          std::string database) override;
+                                          std::string const& database) override;
 
   /// @brief collect forgotten transactions
   bool garbageCollect(bool abortAll);
@@ -341,14 +340,14 @@ class Manager final : public IManager {
 
   /// @brief performs a status change on a transaction using a timeout
   futures::Future<Result> statusChangeWithTimeout(TransactionId tid,
-                                                  std::string database,
+                                                  std::string const& database,
                                                   transaction::Status status);
 
   /// @brief Aborts a managed transaction. Should it be still in
   /// use, soft-abort instead, so it is aborted when its current
   /// user returns it, or by the next garbage collection run
-  futures::Future<Result> abortOrSoftAbortManagedTrx(TransactionId tid,
-                                                     std::string database);
+  futures::Future<Result> abortOrSoftAbortManagedTrx(
+      TransactionId tid, std::string const& database);
 
   /// @brief Mark a managed transaction expired, it is aborted
   /// when it is returned by its current user or by the next garbage
