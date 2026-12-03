@@ -24,7 +24,7 @@
 
 #include "Auth/TokenCache.h"
 #include "Auth/UserManager.h"
-#include "Basics/ScopeGuard.h"
+#include "Basics/Exceptions.h"
 #include "Basics/system-functions.h"
 #include "Cluster/ServerState.h"
 #include "GeneralServer/AuthenticationFeature.h"
@@ -43,40 +43,6 @@
 using namespace arangodb;
 using namespace arangodb::basics;
 using namespace arangodb::rest;
-
-namespace {
-/// @brief whether security logging of login events is done on this server.
-/// this is only the case on single servers and coordinators, but not on
-/// DB-servers and agents.
-bool shouldLogSecurityEvents() noexcept {
-  return ServerState::instance()->isSingleServerOrCoordinator();
-}
-
-/// @brief security log for the outcome of a login attempt (issuing a JWT
-/// from user credentials). failed attempts are both authentication events
-/// and security violations, so they are tagged with both categories.
-void logLoginSuccess(GeneralRequest const& req, std::string_view username,
-                     double expirySeconds) {
-  LOG_SECURITY_IF("a220f", INFO, Logger::AUTHENTICATION,
-                  LogSecurity::Authentication, shouldLogSecurityEvents())
-      << "login succeeded for user '" << username
-      << "', JWT issued with expiry time " << expirySeconds
-      << "s, client=" << req.connectionInfo().fullClient()
-      << ", request=" << GeneralRequest::translateMethod(req.requestType())
-      << " " << req.fullUrl();
-}
-
-void logLoginFailure(GeneralRequest const& req, std::string_view username,
-                     std::string_view reason) {
-  LOG_SECURITY_IF("a210f", INFO, Logger::AUTHENTICATION,
-                  LogSecurity::Authentication | LogSecurity::Violations,
-                  shouldLogSecurityEvents())
-      << "login failed for user '" << username << "': reason='" << reason
-      << "', client=" << req.connectionInfo().fullClient()
-      << ", request=" << GeneralRequest::translateMethod(req.requestType())
-      << " " << req.fullUrl();
-}
-}  // namespace
 
 RestAuthHandler::RestAuthHandler(
     application_features::ApplicationServer& server, GeneralRequest* request,
@@ -149,121 +115,114 @@ RestStatus RestAuthHandler::execute() {
     return RestStatus::DONE;
   }
 
-  // security logging of the login attempt. every exit path below either
-  // issues a JWT (success) or rejects the attempt (failure). the reason is
-  // updated as we go, so that the scope guard can log it.
-  std::string username;
-  // user name as resolved by the user manager (e.g. for access tokens, the
-  // given user name may be empty)
-  std::string resolvedUsername;
-  bool loginSucceeded = false;
-  double expiryTimeSeconds = 0.0;
-  std::string_view failureReason = "invalid request body";
-  auto securityLogGuard = scopeGuard([&]() noexcept {
-    try {
-      if (loginSucceeded) {
-        logLoginSuccess(*_request, resolvedUsername, expiryTimeSeconds);
-      } else {
-        logLoginFailure(*_request, username, failureReason);
-      }
-    } catch (...) {
-      // nothing we can do
-    }
-  });
-
   bool parseSuccess = false;
-  VPackSlice slice = this->parseVPackBody(parseSuccess);
+  VPackSlice body = this->parseVPackBody(parseSuccess);
   if (!parseSuccess) {  // error already set
     return RestStatus::DONE;
   }
 
-  if (!slice.isObject()) {
-    return badRequest();
+  VPackSlice usernameSlice =
+      body.isObject() ? body.get("username") : VPackSlice::noneSlice();
+  std::string username =
+      usernameSlice.isString() ? usernameSlice.copyString() : std::string{};
+
+  // an exception must still be logged as a failed login attempt. T is given
+  // explicitly because issueJwt already returns a ResultT.
+  auto issue = [&]() { return issueJwt(*um, body, username); };
+  auto result = basics::catchToResultT<decltype(issue)&, IssuedJwt>(issue);
+
+  // DB-servers and agents only see internal traffic, so login attempts are
+  // security-relevant only on single servers and coordinators
+  bool const logSecurity =
+      ServerState::instance()->isSingleServerOrCoordinator();
+  auto const& client = _request->connectionInfo().fullClient();
+  auto const request = std::format(
+      "{} {}", GeneralRequest::translateMethod(_request->requestType()),
+      _request->fullUrl());
+
+  if (result.ok()) {
+    auto const& issued = result.get();
+    events::LoggedIn(*_request, username);
+    LOG_SECURITY_IF("a220f", INFO, Logger::AUTHENTICATION,
+                    LogSecurity::Authentication, logSecurity)
+        << "login succeeded for user '" << issued.user
+        << "', JWT issued with expiry time " << issued.expirySeconds
+        << "s, client=" << client << ", request=" << request;
+
+    VPackBuilder builder;
+    {
+      VPackObjectBuilder b(&builder);
+      builder.add("jwt", VPackValue(issued.jwt));
+    }
+    generateResult(rest::ResponseCode::OK, builder.slice());
+  } else {
+    events::CredentialsBad(*_request, username);
+    LOG_SECURITY_IF("a210f", INFO, Logger::AUTHENTICATION,
+                    LogSecurity::Authentication | LogSecurity::Violations,
+                    logSecurity)
+        << "login failed for user '" << username << "': reason='"
+        << result.errorMessage() << "', client=" << client
+        << ", request=" << request;
+
+    // TRI_ERROR_HTTP_BAD_PARAMETER has no generic mapping to 400
+    auto const code = result.is(TRI_ERROR_HTTP_BAD_PARAMETER)
+                          ? rest::ResponseCode::BAD
+                          : GeneralResponse::responseCode(result.errorNumber());
+    generateError(code, result.errorNumber(), result.errorMessage());
   }
+  return RestStatus::DONE;
+}
+
+ResultT<RestAuthHandler::IssuedJwt> RestAuthHandler::issueJwt(
+    auth::UserManager& um, VPackSlice body, std::string const& username) const {
+  if (!body.isObject()) {
+    return ResultT<IssuedJwt>::error(TRI_ERROR_HTTP_BAD_PARAMETER,
+                                     "invalid JSON");
+  }
+
+  VPackSlice passwordSlice = body.get("password");
+  if (!passwordSlice.isString()) {
+    return ResultT<IssuedJwt>::error(TRI_ERROR_HTTP_BAD_PARAMETER,
+                                     "invalid JSON");
+  }
+  std::string password = passwordSlice.copyString();
 
   AuthenticationFeature* af = AuthenticationFeature::instance();
-  VPackSlice usernameSlice = slice.get("username");
-  VPackSlice passwordSlice = slice.get("password");
-  VPackSlice expiryTimeSlice = slice.get("expiryTime");
-
-  std::string password;
-  expiryTimeSeconds = af->sessionTimeout();  // default value
-
-  if (usernameSlice.isString() && passwordSlice.isString()) {
-    username = usernameSlice.copyString();
-    password = passwordSlice.copyString();
-  } else if (passwordSlice.isString()) {
-    password = passwordSlice.copyString();
-  } else {
-    return badRequest();
-  }
-
-  // Handle optional expiryTime parameter
+  double expiryTimeSeconds = af->sessionTimeout();  // default value
+  VPackSlice expiryTimeSlice = body.get("expiryTime");
   if (expiryTimeSlice.isNumber()) {
     expiryTimeSeconds = expiryTimeSlice.getNumber<double>();
-
-    // Validate against min/max bounds
-    failureReason = "invalid expiryTime";
     if (expiryTimeSeconds < af->minimalJwtExpiryTime()) {
-      generateError(
-          rest::ResponseCode::BAD, TRI_ERROR_HTTP_BAD_PARAMETER,
+      return ResultT<IssuedJwt>::error(
+          TRI_ERROR_HTTP_BAD_PARAMETER,
           std::format(
               "expiryTime is below the minimal allowed value of {} seconds",
               af->minimalJwtExpiryTime()));
-      return RestStatus::DONE;
     }
-
     if (expiryTimeSeconds > af->maximalJwtExpiryTime()) {
-      generateError(
-          rest::ResponseCode::BAD, TRI_ERROR_HTTP_BAD_PARAMETER,
+      return ResultT<IssuedJwt>::error(
+          TRI_ERROR_HTTP_BAD_PARAMETER,
           std::format(
               "expiryTime exceeds the maximal allowed value of {} seconds",
               af->maximalJwtExpiryTime()));
-      return RestStatus::DONE;
     }
   } else if (!expiryTimeSlice.isNone()) {
-    // expiryTime was provided but is not a number
-    failureReason = "invalid expiryTime";
-    generateError(rest::ResponseCode::BAD, TRI_ERROR_HTTP_BAD_PARAMETER,
-                  "expiryTime must be a number");
-    return RestStatus::DONE;
+    return ResultT<IssuedJwt>::error(TRI_ERROR_HTTP_BAD_PARAMETER,
+                                     "expiryTime must be a number");
   }
 
-  bool isValid = false;
-
-  auto guard = scopeGuard([&]() noexcept {
-    try {
-      if (isValid) {
-        events::LoggedIn(*_request, username);
-      } else {
-        events::CredentialsBad(*_request, username);
-      }
-    } catch (...) {
-      // nothing we can do
-    }
-  });
-
-  failureReason = "wrong credentials";
-  std::string un;
-  if (um->checkCredentials(username, password, un)) {
-    failureReason = "internal error while generating JWT";
-    VPackBuilder resultBuilder;
-    {
-      VPackObjectBuilder b(&resultBuilder);
-      std::chrono::seconds expiry(static_cast<uint64_t>(expiryTimeSeconds));
-      resultBuilder.add("jwt", VPackValue(generateJwt(un, expiry)));
-    }
-
-    isValid = true;
-    loginSucceeded = true;
-    resolvedUsername = un;
-    generateResult(rest::ResponseCode::OK, resultBuilder.slice());
-  } else {
+  std::string resolvedUser;
+  if (!um.checkCredentials(username, password, resolvedUser)) {
     // mop: rfc 2616 10.4.2 (if credentials wrong 401)
-    generateError(rest::ResponseCode::UNAUTHORIZED, TRI_ERROR_HTTP_UNAUTHORIZED,
-                  "Wrong credentials");
+    return ResultT<IssuedJwt>::error(TRI_ERROR_HTTP_UNAUTHORIZED,
+                                     "Wrong credentials");
   }
-  return RestStatus::DONE;
+
+  std::chrono::seconds expiry(static_cast<uint64_t>(expiryTimeSeconds));
+  std::string jwt = generateJwt(resolvedUser, expiry);
+  return IssuedJwt{.user = std::move(resolvedUser),
+                   .jwt = std::move(jwt),
+                   .expirySeconds = expiryTimeSeconds};
 }
 
 async<RestHandler::AuthenticationGrant>
@@ -277,10 +236,4 @@ std::string RestAuthHandler::generateJwt(
   TRI_ASSERT(af != nullptr);
   return auth::generateUserToken(af->tokenCache().jwtSecret(), username,
                                  expiryTime);
-}
-
-RestStatus RestAuthHandler::badRequest() {
-  generateError(rest::ResponseCode::BAD, TRI_ERROR_HTTP_BAD_PARAMETER,
-                "invalid JSON");
-  return RestStatus::DONE;
 }
