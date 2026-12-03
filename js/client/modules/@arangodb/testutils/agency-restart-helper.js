@@ -54,9 +54,13 @@ function syncToDisk () {
   db._create('UnitTestsRecovery').insert({ _key: 'sync' }, { waitForSync: true });
 }
 
-function waitForCompactionsToSettle () {
+function waitForCompactionsToSettle (timeout = 300) {
   const compactionCount = () => db.compact.count();
+  const deadline = internal.time() + timeout;
   while (true) {
+    if (internal.time() > deadline) {
+      throw new Error('compactions did not settle within ' + timeout + 's');
+    }
     let numCompactions = compactionCount();
     let start = internal.time();
     do {

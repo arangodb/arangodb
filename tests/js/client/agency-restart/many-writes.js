@@ -24,7 +24,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 
 const jsunity = require('jsunity');
-const { assertEqual, assertNotEqual, assertTrue } = jsunity.jsUnity.assertions;
+const { assertNotEqual, assertTrue } = jsunity.jsUnity.assertions;
 const helper = require('@arangodb/testutils/agency-restart-helper');
 const agencyMgr = global.instanceManager.agencyMgr;
 
