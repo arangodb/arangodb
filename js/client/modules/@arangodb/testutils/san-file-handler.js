@@ -191,15 +191,16 @@ class sanHandler {
     if (!this.enabled) {
       return null;
     }
-    let files = Object.values(this.sanitizerLogPaths).map(({local}) => this.sanLogName(local, pid));
+    let files = Object.values(this.sanitizerLogPaths)
+        .map(({local}) => [this.sanLogName(local, pid), _.identity]);
     if (this.reportLogPrefix !== null) {
-      files.push(this.reportLogName(pid));
+      files.push([this.reportLogName(pid), formatReportTimestampLine]);
     }
     let result = {};
-    files.forEach(fn => {
+    files.forEach(([fn, formatLine]) => {
       const lines = this.readNewLines(fn);
       if (lines.length > 0) {
-        result[fn] = lines;
+        result[fn] = lines.map(formatLine);
       }
     });
     return _.isEmpty(result) ? null : result;
