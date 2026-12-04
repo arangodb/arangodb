@@ -28,9 +28,10 @@
 #include <velocypack/Builder.h>
 #include <velocypack/Slice.h>
 
-using namespace arangodb::tests;
-using namespace arangodb::velocypack;
+namespace arangodb::tests {
+
 using ::testing::HasSubstr;
+using velocypack::operator""_vpack;
 
 TEST(VelocyPackAssertionsTest, EqualValuesMatchWhateverTheKeyOrder) {
   EXPECT_TRUE(EqualsVPack(R"({"a":1,"b":{"c":[1,"x"]}})"_vpack,
@@ -49,25 +50,27 @@ TEST(VelocyPackAssertionsTest, EveryDivergenceIsReportedAtItsPath) {
 }
 
 TEST(VelocyPackAssertionsTest, IntegerAndDoubleDiffer) {
-  Builder asDouble;
+  velocypack::Builder asDouble;
   asDouble.openObject();
-  asDouble.add("a", Value(2.0));
+  asDouble.add("a", velocypack::Value(2.0));
   asDouble.close();
   EXPECT_FALSE(EqualsVPack(R"({"a":2})"_vpack, asDouble.slice()));
 }
 
 TEST(VelocyPackAssertionsTest, IntegerEncodingsMatch) {
-  Builder asUInt;
-  asUInt.add(Value(uint64_t{300}));
-  Builder asInt;
-  asInt.add(Value(int64_t{300}));
+  velocypack::Builder asUInt;
+  asUInt.add(velocypack::Value(uint64_t{300}));
+  velocypack::Builder asInt;
+  asInt.add(velocypack::Value(int64_t{300}));
   EXPECT_TRUE(EqualsVPack(asUInt.slice(), asInt.slice()));
 }
 
 TEST(VelocyPackAssertionsTest, MissingValueIsNotNull) {
-  EXPECT_FALSE(EqualsVPack(Slice::nullSlice(), Slice::noneSlice()));
+  EXPECT_FALSE(EqualsVPack(velocypack::Slice::nullSlice(),
+                           velocypack::Slice::noneSlice()));
   EXPECT_FALSE(EqualsVPack(R"({"a":null})"_vpack, R"({})"_vpack));
-  EXPECT_TRUE(EqualsVPack(Slice::noneSlice(), Slice::noneSlice()));
+  EXPECT_TRUE(EqualsVPack(velocypack::Slice::noneSlice(),
+                          velocypack::Slice::noneSlice()));
 }
 
 TEST(VelocyPackAssertionsTest, StringsCompareByBytes) {
@@ -76,13 +79,15 @@ TEST(VelocyPackAssertionsTest, StringsCompareByBytes) {
 }
 
 TEST(VelocyPackAssertionsTest, DuplicateKeyIsReported) {
-  Builder duplicated;
+  velocypack::Builder duplicated;
   duplicated.openObject();
-  duplicated.add("a", Value(1));
-  duplicated.add("a", Value(1));
+  duplicated.add("a", velocypack::Value(1));
+  duplicated.add("a", velocypack::Value(1));
   duplicated.close();
 
   auto const result = EqualsVPack(R"({"a":1})"_vpack, duplicated.slice());
   ASSERT_FALSE(result);
   EXPECT_THAT(result.message(), HasSubstr("a: duplicate"));
 }
+
+}  // namespace arangodb::tests
