@@ -36,6 +36,7 @@
 #include <span>
 #include <vector>
 #include <string>
+#include <string_view>
 
 namespace arangodb {
 struct Database;
@@ -99,6 +100,13 @@ class ExecContext {
   [[nodiscard]] bool isSuperuser() const noexcept {
     return _authMode.isSuperuser();
   }
+  // Like isSuperuserOrDisabled() and isSuperuser(), but for gating a
+  // privileged operation: the answer is logged as a privileged operation
+  // security event. The plain predicates are used on hot paths and as
+  // filters, so they must not log.
+  [[nodiscard]] bool isSuperuserOrDisabledForPrivilegedOperation() const;
+  [[nodiscard]] bool isSuperuserForPrivilegedOperation() const;
+
   [[nodiscard]] bool isClassic() const noexcept {
     return _authMode.isClassic();
   }
@@ -151,22 +159,30 @@ class ExecContext {
 
   // Check an admin-class action. This is a thin wrapper around can(); it is
   // likely to be removed in favor of calling can() directly.
+  // Every call is logged as a privileged operation security event.
   Result canUseAdminAction(auth::perms::AnyAdmin auto action) const {
-    return can(std::move(action));
+    auth::Permission permission{std::move(action)};
+    Result r = can(permission);
+    logPrivilegedOperation("'admin action'", &permission, r.ok());
+    return r;
   }
 
   // Like canUseAdminAction, but the check is only performed when the REST API
   // is hardened; otherwise the action is allowed. RBAC always implies a
-  // hardened REST API.
+  // hardened REST API. Every call is logged as a privileged operation
+  // security event, including the ones which need no check.
   Result canUseHardenedAction(auth::perms::AnyAdmin auto action) const {
     ADB_PROD_ASSERT(!_authMode.isRbac() || _isRestApiHardened)
         << "RBAC is enabled, but REST API is not hardened: "
            "RBAC implies --server.harden=true ("
            "ServerSecurityFeatureOptions::hardenedRestApi = true).";
+    auth::Permission permission{std::move(action)};
     if (!_isRestApiHardened) {
+      logPrivilegedOperation("'hardened action'", &permission, true);
       return {};
     }
-    Result r = can(std::move(action));
+    Result r = can(permission);
+    logPrivilegedOperation("'hardened action'", &permission, r.ok());
     if (r.ok()) {
       return r;
     }
@@ -303,6 +319,13 @@ class ExecContext {
 #endif
 
  private:
+  // Logs a FedRAMP "privileged operation" security event, but only for
+  // contexts created from a request: the others do nothing on behalf of
+  // anybody. `permission` is null if the check is not about a permission.
+  void logPrivilegedOperation(std::string_view check,
+                              auth::Permission const* permission,
+                              bool granted) const;
+
   AuthMode _authMode;
   bool const _isRestApiHardened;
   VocbasePtr _vocbase;

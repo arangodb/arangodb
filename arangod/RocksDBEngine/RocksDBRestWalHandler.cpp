@@ -60,7 +60,7 @@ RestStatus RocksDBRestWalHandler::execute() {
     }
   } else if (operation == "wait_for_estimator_sync") {
 #ifndef ARANGODB_ENABLE_MAINTAINER_MODE
-    if (!ExecContext::current().isSuperuser()) {
+    if (!ExecContext::current().isSuperuserForPrivilegedOperation()) {
       generateError(rest::ResponseCode::FORBIDDEN, TRI_ERROR_HTTP_FORBIDDEN,
                     "system level access is needed for this API");
       return RestStatus::DONE;
@@ -80,7 +80,7 @@ RestStatus RocksDBRestWalHandler::execute() {
 #ifdef ARANGODB_USE_GOOGLE_TESTS
   } else if (operation == "recovery_start_sequence") {
 #ifndef ARANGODB_ENABLE_MAINTAINER_MODE
-    if (!ExecContext::current().isSuperuser()) {
+    if (!ExecContext::current().isSuperuserForPrivilegedOperation()) {
       generateError(rest::ResponseCode::FORBIDDEN, TRI_ERROR_HTTP_FORBIDDEN,
                     "system level access is needed for this API");
       return RestStatus::DONE;
