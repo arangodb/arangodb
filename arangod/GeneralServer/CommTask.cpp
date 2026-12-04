@@ -60,6 +60,20 @@ using namespace arangodb::basics;
 using namespace arangodb::rest;
 
 namespace {
+/// @brief basic auth is not accepted for regular endpoints when RBAC is
+/// enabled, so any attempt to use it is suspicious. logged regardless of
+/// whether the credentials are valid.
+void logBasicAuthWithRbac(GeneralRequest const& req, bool credentialsValid) {
+  LOG_SECURITY_IF("cb025", DEBUG, Logger::AUTHENTICATION,
+                  LogSecurity::Authentication | LogSecurity::Violations,
+                  ServerState::instance()->isSingleServerOrCoordinator())
+      << "basic authentication used although RBAC is enabled: credentials "
+      << (credentialsValid ? "valid" : "invalid") << ", user='" << req.user()
+      << "', client=" << req.connectionInfo().fullClient()
+      << ", request=" << GeneralRequest::translateMethod(req.requestType())
+      << " " << req.fullUrl();
+}
+
 VocbasePtr lookupDatabaseFromRequest(DatabaseFeature& databaseFeature,
                                      GeneralRequest& req) {
   // get database name from request
@@ -916,6 +930,17 @@ auth::TokenCache::Entry CommTask::checkAuthHeader(GeneralRequest& req,
     // a JWT.
     // do not audit-log anything in this case, because there is
     // nothing we can do to verify the credentials.
+    if (authMethod == AuthenticationMethod::BASIC && _auth->rbacEnabled()) {
+      LOG_SECURITY_IF("cb026", DEBUG, Logger::AUTHENTICATION,
+                      LogSecurity::Authentication | LogSecurity::Violations,
+                      ServerState::instance()->isSingleServerOrCoordinator())
+          << "basic authentication used although RBAC is enabled: early "
+          << "startup, so we do not know if credentials are valid"
+          << ", user='" << req.user()
+          << "', client=" << req.connectionInfo().fullClient()
+          << ", request=" << GeneralRequest::translateMethod(req.requestType())
+          << " " << req.fullUrl();
+    }
     return auth::TokenCache::Entry::Unauthenticated();
   }
 
@@ -927,10 +952,24 @@ auth::TokenCache::Entry CommTask::checkAuthHeader(GeneralRequest& req,
   // invalidate the member
   req.setRoles(authToken.roles());
   req.setJwtToken(authToken.jwtToken());
+  if (authMethod == AuthenticationMethod::BASIC && _auth->rbacEnabled()) {
+    logBasicAuthWithRbac(req, authToken.authenticated());
+  }
   if (authToken.authenticated()) {
     events::Authenticated(req, authMethod);
   } else {
     events::CredentialsBad(req, authMethod);
+    // envoy should never let a request with an invalid JWT through, so a
+    // failed JWT verification here is an anomaly worth a security log.
+    // DB-servers and agents only see cluster-internal traffic.
+    LOG_SECURITY_IF("77749", WARN, Logger::AUTHENTICATION,
+                    LogSecurity::Authentication | LogSecurity::Violations,
+                    authMethod == AuthenticationMethod::JWT &&
+                        ServerState::instance()->isSingleServerOrCoordinator())
+        << "JWT verification failed: client="
+        << req.connectionInfo().fullClient()
+        << ", request=" << GeneralRequest::translateMethod(req.requestType())
+        << " " << req.fullUrl();
   }
   return authToken;
 }

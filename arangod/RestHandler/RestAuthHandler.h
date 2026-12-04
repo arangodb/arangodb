@@ -22,11 +22,17 @@
 
 #pragma once
 
+#include "Basics/ResultT.h"
 #include "RestHandler/RestVocbaseBaseHandler.h"
+
+#include <velocypack/Slice.h>
 
 #include <chrono>
 
 namespace arangodb {
+namespace auth {
+class UserManager;
+}
 class RestAuthHandler : public RestVocbaseBaseHandler {
  public:
   RestAuthHandler(application_features::ApplicationServer&, GeneralRequest*,
@@ -44,8 +50,17 @@ class RestAuthHandler : public RestVocbaseBaseHandler {
   async<Result> checkDatabaseAccess() const override { co_return Result{}; }
 
  private:
+  struct IssuedJwt {
+    // as resolved by the user manager, which can differ from the given user
+    // name, e.g. when logging in with an access token
+    std::string user;
+    std::string jwt;
+    double expirySeconds;
+  };
+
+  ResultT<IssuedJwt> issueJwt(auth::UserManager& um, velocypack::Slice body,
+                              std::string const& username) const;
   std::string generateJwt(std::string const& username,
                           std::chrono::seconds expiryTime) const;
-  RestStatus badRequest();
 };
 }  // namespace arangodb
