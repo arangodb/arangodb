@@ -26,6 +26,7 @@
 #include "Mocks/Servers.h"
 #include "gtest/gtest.h"
 
+#include "Aql/ExecutionBlock.h"
 #include "Aql/Query.h"
 #include "Aql/VelocyPackHelper.h"
 #include "RestServer/QueryRegistryFeature.h"
@@ -437,6 +438,90 @@ TEST_P(InsertExecutorTestCount, aggregate_insert_inside_subquery) {
   builder.add(VPackValue(nDocs * (nDocs + 1) / 2));
   builder.close();
   AssertQueryHasResult(vocbase, query, builder.slice());
+}
+
+// A LIMIT above INSERT must allow the ModificationExecutor to
+// process all buffered input rows, even after the client hard limit is
+// reached. With a batch size of 3 and 5 input rows, LIMIT values 1 through
+// 4 cover different PRODUCE/FASTFORWARD transitions across input ranges.
+//
+// Previously, LIMIT 1 triggered an assertion in UPSTREAM because
+// FASTFORWARD interpreted HASMORE as a request to fetch more input, even
+// though unread rows were still buffered and the upstream state was already
+// DONE.
+class InsertLimitAboveModificationTest
+    : public InsertExecutorTest,
+      public ::testing::WithParamInterface<size_t> {
+ protected:
+  static constexpr size_t kBatchSize = 3;
+  static constexpr size_t kInputRows = 5;
+
+  void SetUp() override {
+    InsertExecutorTest::SetUp();
+    ASSERT_EQ(ExecutionBlock::ProductionDefaultBatchSize,
+              ExecutionBlock::DefaultBatchSize);
+    ExecutionBlock::setDefaultBatchSize(kBatchSize);
+  }
+
+  void TearDown() override {
+    ExecutionBlock::setDefaultBatchSize(
+        ExecutionBlock::ProductionDefaultBatchSize);
+  }
+};
+
+TEST_P(InsertLimitAboveModificationTest,
+       insert_then_limit_returns_limited_rows_and_inserts_all) {
+  size_t const limit = GetParam();
+  std::string query = "FOR i IN 1.." + std::to_string(kInputRows) +
+                      " INSERT { value: i } INTO " + collectionName +
+                      " LIMIT " + std::to_string(limit) + " RETURN i";
+
+  VPackBuilder expectedReturn;
+  {
+    VPackArrayBuilder a{&expectedReturn};
+    for (size_t i = 1; i <= limit; ++i) {
+      expectedReturn.add(VPackValue(i));
+    }
+  }
+  AssertQueryHasResult(vocbase, query, expectedReturn.slice());
+
+  VPackBuilder expectedStored;
+  {
+    VPackArrayBuilder a{&expectedStored};
+    for (size_t i = 1; i <= kInputRows; ++i) {
+      expectedStored.add(VPackValue(i));
+    }
+  }
+  AssertQueryHasResult(vocbase, checkQuery, expectedStored.slice());
+}
+
+INSTANTIATE_TEST_CASE_P(LimitValues, InsertLimitAboveModificationTest,
+                        ::testing::Values(1, 2, 3, 4));
+
+TEST_F(InsertExecutorTest,
+       limit1_with_production_batch_leaves_buffered_final_row) {
+  // Same structural split as LIMIT 1 / batch 3 / 5 rows, scaled to the
+  // production default batch size.
+  size_t const batchSize = ExecutionBlock::ProductionDefaultBatchSize;
+  size_t const inputRows = batchSize + 2;
+  ASSERT_EQ(ExecutionBlock::ProductionDefaultBatchSize,
+            ExecutionBlock::DefaultBatchSize);
+
+  std::string query = "FOR i IN 1.." + std::to_string(inputRows) +
+                      " INSERT { value: i } INTO " + collectionName +
+                      " LIMIT 1 RETURN i";
+
+  auto expectedReturn = VPackParser::fromJson(R"([1])");
+  AssertQueryHasResult(vocbase, query, expectedReturn->slice());
+
+  VPackBuilder expectedStored;
+  {
+    VPackArrayBuilder a{&expectedStored};
+    for (size_t i = 1; i <= inputRows; ++i) {
+      expectedStored.add(VPackValue(i));
+    }
+  }
+  AssertQueryHasResult(vocbase, checkQuery, expectedStored.slice());
 }
 
 }  // namespace aql

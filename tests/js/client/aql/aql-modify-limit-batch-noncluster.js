@@ -89,6 +89,43 @@ function modificationLimitBatchSuite() {
       }
     },
 
+  
+    // Exercise the batch-boundary scenario with LIMIT 2.
+    // With a batch size of 1000 and 1002 input rows, PRODUCE processes the
+    // first 2 rows, while the remaining rows must be handled through
+    // FASTFORWARD across the input ranges. The final range arrives with
+    // upstream state DONE, and execution must complete without attempting
+    // an unnecessary upstream fetch or losing buffered modification input.
+    testInsertLimit2AtBatchBoundary: function () {
+      db._drop(cn);
+      const c = db._create(cn);
+      const result = db._query(
+        `FOR i IN 1..1002 INSERT { i } INTO ${cn} LIMIT 2 RETURN i`
+      ).toArray();
+      assertEqual([1, 2], result);
+      assertEqual(1002, c.count());
+    },
+
+    testInsertLimit3AtBatchBoundary: function () {
+      db._drop(cn);
+      const c = db._create(cn);
+      const result = db._query(
+        `FOR i IN 1..1002 INSERT { i } INTO ${cn} LIMIT 3 RETURN i`
+      ).toArray();
+      assertEqual([1, 2, 3], result);
+      assertEqual(1002, c.count());
+    },
+
+    testInsertLimit4AtBatchBoundary: function () {
+      db._drop(cn);
+      const c = db._create(cn);
+      const result = db._query(
+        `FOR i IN 1..1002 INSERT { i } INTO ${cn} LIMIT 4 RETURN i`
+      ).toArray();
+      assertEqual([1, 2, 3, 4], result);
+      assertEqual(1002, c.count());
+    },
+
     // No LIMIT, and small input
     testInsertNoLimitAboveBatch: function () {
       db._drop(cn);
