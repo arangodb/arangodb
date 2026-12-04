@@ -180,7 +180,7 @@ struct RbacIntegrationTest : ::testing::Test {
   }
 
   std::unique_ptr<network::ConnectionPool> _pool;
-  rbac::SteadyClock _clock = rbac::SteadyClock{};
+  rbac::clock::SteadyClock _clock = rbac::clock::SteadyClock{};
 };
 
 // =============================================================================
