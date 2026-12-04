@@ -162,8 +162,8 @@ TEST(ApplicationServerTest, test_startsBeforeCyclic) {
 }
 
 TEST(ApplicationServerTest, soft_shutdown_is_requested_once) {
-  auto options = std::make_shared<options::ProgramOptions>(
-      "arangod", "cologne", "tokyo", "path");
+  auto options = std::make_shared<options::ProgramOptions>("arangod", "cologne",
+                                                           "tokyo", "path");
   TestApplicationServer server(options, "path");
   auto token = server.softShutdownToken();
 
