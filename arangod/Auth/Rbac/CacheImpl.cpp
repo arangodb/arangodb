@@ -53,6 +53,7 @@ auto CacheImpl::lookup(JwtToken const& token, RequestItems const& items)
   }
   auto count = 0;
   if (backendResponse.get().items.size() != backendRequests.items.size()) {
+    // TODO is it correct to assume that inputsize == outputsize?
     return Result{TRI_ERROR_INTERNAL,
                   std::format("Failed to get all permission responses for {}",
                               inspection::json(backendRequests.items))};
@@ -102,10 +103,12 @@ auto CacheImpl::refresh() -> size_t {
         _backend->evaluateTokenManySync(JwtToken{token}, RequestItems{items});
     if (!backendResponse.ok()) {
       // TODO ignore for now, not sure what is the best thing to do
+      continue;
       // THROW_ARANGO_EXCEPTION(std::move(backendResponse).result());
     }
     auto responseCount = 0;
     if (backendResponse.get().items.size() != items.size()) {
+      continue;
       // TODO ignore for now, not sure what is the best thing to do
       // THROW_ARANGO_EXCEPTION(
       //     TRI_ERROR_INTERNAL,
