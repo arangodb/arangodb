@@ -160,3 +160,15 @@ TEST(ApplicationServerTest, test_startsBeforeCyclic) {
   }
   EXPECT_TRUE(failed);
 }
+
+TEST(ApplicationServerTest, soft_shutdown_is_requested_once) {
+  auto options = std::make_shared<options::ProgramOptions>(
+      "arangod", "cologne", "tokyo", "path");
+  TestApplicationServer server(options, "path");
+  auto token = server.softShutdownToken();
+
+  EXPECT_FALSE(token.stop_requested());
+  EXPECT_TRUE(server.initiateSoftShutdown());
+  EXPECT_TRUE(token.stop_requested());
+  EXPECT_FALSE(server.initiateSoftShutdown());
+}
