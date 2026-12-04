@@ -1,0 +1,96 @@
+/* jshint globalstrict:false, strict:false */
+/* global assertEqual, assertTrue, assertFalse */
+
+// //////////////////////////////////////////////////////////////////////////////
+// / DISCLAIMER
+// /
+// / Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+// / Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
+// /
+// / Licensed under the Business Source License 1.1 (the "License");
+// / you may not use this file except in compliance with the License.
+// / You may obtain a copy of the License at
+// /
+// /     https://github.com/arangodb/arangodb/blob/devel/LICENSE
+// /
+// / Unless required by applicable law or agreed to in writing, software
+// / distributed under the License is distributed on an "AS IS" BASIS,
+// / WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// / See the License for the specific language governing permissions and
+// / limitations under the License.
+// /
+// / Copyright holder is ArangoDB GmbH, Cologne, Germany
+// /
+// //////////////////////////////////////////////////////////////////////////////
+
+const jsunity = require('jsunity');
+const fs = require('fs');
+const crashUtils = require('@arangodb/testutils/crash-utils');
+const {formatReportTimestampLine, sanHandler} = require('@arangodb/testutils/san-file-handler');
+
+function sanitizerReportTimestampSuite() {
+  const summary = 'SUMMARY: ThreadSanitizer: data race /root/project/arangod/Transaction/Manager.cpp:1120 in operator()';
+
+  return {
+    testConvertsEpochMicrosecondsToUtcWithMicrosecondPrecision: function () {
+      assertEqual(`2026-12-04T08:00:39.885392Z\t${summary}`,
+                  formatReportTimestampLine(`1796371239885392\t${summary}`));
+    },
+
+    testKeepsLeadingZerosOfSubMillisecondPart: function () {
+      assertEqual(`2026-12-04T08:00:39.000007Z\t${summary}`,
+                  formatReportTimestampLine(`1796371239000007\t${summary}`));
+    },
+
+    testLeavesLineWithoutTimestampUnchanged: function () {
+      assertEqual(summary, formatReportTimestampLine(summary));
+    },
+
+    testLeavesLineWithNonNumericTimestampUnchanged: function () {
+      const line = `17963712x9885392\t${summary}`;
+      assertEqual(line, formatReportTimestampLine(line));
+    },
+  };
+}
+
+function sanHandlerTimestampSuite() {
+  const pid = 4711;
+  const summary = 'SUMMARY: ThreadSanitizer: data race';
+  const rawLine = `1796371239885392\t${summary}`;
+  const dateLine = `2026-12-04T08:00:39.885392Z\t${summary}`;
+  let rootDir;
+  let handler;
+  // the test runner shares crashUtils with this test and reports anything
+  // left in GDB_OUTPUT as a crash
+  let savedGdbOutput;
+
+  return {
+    setUp: function () {
+      rootDir = fs.getTempFile('sanHandler', false);
+      fs.makeDirectoryRecursive(rootDir);
+      handler = new sanHandler('arangod', {isSan: true, sanOptions: {TSAN_OPTIONS: {}}});
+      handler.detectLogfiles(rootDir, rootDir);
+      fs.write(fs.join(rootDir, `sanitizer_reports.log.${pid}`), `${rawLine}\n`);
+      savedGdbOutput = crashUtils.GDB_OUTPUT;
+      crashUtils.GDB_OUTPUT = '';
+    },
+
+    tearDown: function () {
+      crashUtils.GDB_OUTPUT = savedGdbOutput;
+      fs.removeDirectoryRecursive(rootDir, true);
+    },
+
+    // fetchReportTimestamps rather than fetchSanFileAfterExit: the latter
+    // registers the report in the module-global count the runner fails on
+    testReportAfterExitShowsDatesAndKeepsRawSidecar: function () {
+      handler.fetchReportTimestamps(pid, null);
+      assertTrue(crashUtils.GDB_OUTPUT.includes(dateLine), crashUtils.GDB_OUTPUT);
+      assertFalse(crashUtils.GDB_OUTPUT.includes(rawLine), crashUtils.GDB_OUTPUT);
+      assertEqual(`${rawLine}\n`, fs.read(fs.join(rootDir, `sanitizer_reports.log.${pid}`)));
+    },
+  };
+}
+
+jsunity.run(sanitizerReportTimestampSuite);
+jsunity.run(sanHandlerTimestampSuite);
+return jsunity.done();

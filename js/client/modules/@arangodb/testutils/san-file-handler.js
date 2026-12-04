@@ -26,6 +26,7 @@
 
 const _ = require('lodash');
 const fs = require('fs');
+const path = require('path');
 const crypto = require('@arangodb/crypto');
 const crashUtils = require('@arangodb/testutils/crash-utils');
 const tu = require('@arangodb/testutils/test-utils');
@@ -37,6 +38,20 @@ function containsDoubleByte(str) {
   if (!str.length) return false;
   if (str.charCodeAt(0) > 255) return true;
   return regex.test(str);
+}
+
+// Renders "<epoch µs>\t<summary>" as "<UTC ISO-8601 with µs>\t<summary>", the
+// timestamp format of arangod's own log, so reports can be matched against it.
+// Lines in any other format are returned unchanged.
+function formatReportTimestampLine(line) {
+  const match = /^(\d+)\t/.exec(line);
+  if (match === null) {
+    return line;
+  }
+  const micros = Number(match[1]);
+  const millisIso = new Date(Math.floor(micros / 1000)).toISOString();
+  const subMillis = String(micros % 1000).padStart(3, '0');
+  return `${millisIso.slice(0, -1)}${subMillis}Z${line.slice(match[1].length)}`;
 }
 
 let foundReportFiles = new Set();
@@ -51,6 +66,7 @@ class sanHandler {
     this.enabled = options.isSan;
     this.extremeVerbosity = options.extremeVerbosity;
     this.sanitizerLogPaths = {};
+    this.reportLogPrefix = null;
     this.backup = {};
   }
   detectLogfiles(rootDir, tmpDir) {
@@ -69,6 +85,10 @@ class sanHandler {
         this.sanOptions[key]['log_path'] = oneLogFile;
         this.sanitizerLogPaths[key] = { upstream: origPath, local: oneLogFile };
       }
+      // arangod's __sanitizer_report_error_summary override appends one
+      // timestamped line per report to "<prefix>.<pid>", so reports can be
+      // correlated with test cases. See arangod/RestServer/SanitizerReportHook.cpp.
+      this.reportLogPrefix = fs.join(rootDir, 'sanitizer_reports.log');
     }
   }
   getSanOptions() {
@@ -84,6 +104,9 @@ class sanHandler {
           oneSet += `${keyOne}=${val}`;
         }
         subProcesEnv.push(`${key}=${oneSet}`);
+      }
+      if (this.reportLogPrefix !== null) {
+        subProcesEnv.push(`ARANGODB_SANITIZER_REPORT_LOG=${this.reportLogPrefix}`);
       }
     }
 
@@ -103,6 +126,8 @@ class sanHandler {
       return false;
     }
     let ret = false;
+    let foundNewReport = false;
+    let upstreamDir = null;
     let suffix = `.${this.binaryName}.${pid}`;
     for (const [key, value] of Object.entries(this.sanitizerLogPaths)) {
       const { upstream, local } = value;
@@ -116,8 +141,10 @@ class sanHandler {
       }
       if (fs.exists(fn)) {
         foundReportFiles.add(fn);
+        foundNewReport = true;
         let content = fs.read(fn);
         if (upstream) {
+          upstreamDir = path.dirname(upstream);
           let outFn = `${upstream}${suffix}`;
           print("found file ", fn, " - writing file ", outFn);
           fs.write(outFn, content);
@@ -129,12 +156,36 @@ class sanHandler {
         }
       }
     }
+    // Only fetched alongside a newly found report: guards against
+    // processing it twice, and keeps getNumSanitizerReports() counting
+    // reports rather than sidecars.
+    if (foundNewReport) {
+      this.fetchReportTimestamps(pid, upstreamDir);
+    }
     return ret;
+  }
+
+  fetchReportTimestamps(pid, upstreamDir) {
+    if (this.reportLogPrefix === null) {
+      return;
+    }
+    const fn = `${this.reportLogPrefix}.${pid}`;
+    if (!fs.exists(fn)) {
+      // only arangod links the hook; other binaries never write this file
+      return;
+    }
+    const content = fs.read(fn);
+    if (upstreamDir !== null) {
+      fs.write(fs.join(upstreamDir, path.basename(fn)), content);
+    }
+    crashUtils.GDB_OUTPUT += `Sanitizer report timestamps (UTC) of '${this.binaryName}' in ${fn}: \n`;
+    crashUtils.GDB_OUTPUT += content.split('\n').map(formatReportTimestampLine).join('\n');
   }
 
 }
 
 exports.sanHandler = sanHandler;
+exports.formatReportTimestampLine = formatReportTimestampLine;
 exports.getNumSanitizerReports = () => foundReportFiles.size;
 exports.registerOptions = function(optionsDefaults, optionsDocumentation, optionHandlers) {
   const isCoverage = versionHas('coverage');
