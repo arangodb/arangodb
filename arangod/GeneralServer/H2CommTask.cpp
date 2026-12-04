@@ -36,6 +36,7 @@
 #include "GeneralServer/RequestTimingData.h"
 #include "Logger/LogContext.h"
 #include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "Rest/HttpRequest.h"
 #include "Rest/HttpResponse.h"
 
@@ -135,6 +136,10 @@ template<SocketType T>
   // prevent stream headers from becoming too large
   strm->headerBuffSize += namelen + valuelen;
   if (strm->headerBuffSize > 64 * 1024 * 1024) {
+    LOG_SECURITY("0fa97", DEBUG, Logger::REQUESTS, LogSecurity::Violations)
+        << "<http2> request headers on stream " << sid
+        << " exceed the allowed size, resetting the stream: client="
+        << me->_connectionInfo.fullClient();
     return nghttp2_submit_rst_stream(me->_session, NGHTTP2_FLAG_NONE, sid,
                                      NGHTTP2_INTERNAL_ERROR);
   }
@@ -212,9 +217,10 @@ template<SocketType T>
     bool const overLimit = strm->bodySize + len > maxBodySize ||
                            me->_bufferedBodyBytes + len > maxBodySize;
     if (overLimit) {
-      LOG_TOPIC("2823d", WARN, Logger::REQUESTS)
+      LOG_SECURITY("2823d", WARN, Logger::REQUESTS, LogSecurity::Violations)
           << "<http2> request body on stream " << stream_id
-          << " exceeds the allowed size, resetting the stream";
+          << " exceeds the allowed size, resetting the stream: client="
+          << me->_connectionInfo.fullClient();
       strm->bodyLimitExceeded = true;
       return nghttp2_submit_rst_stream(me->_session, NGHTTP2_FLAG_NONE,
                                        stream_id, NGHTTP2_ENHANCE_YOUR_CALM);
@@ -337,13 +343,16 @@ H2CommTask<T>::~H2CommTask() noexcept {
       << "<http2> closing connection \"" << (void*)this << "\"";
 }
 
-namespace {
-int on_error_callback(nghttp2_session* session, int lib_error_code,
-                      const char* msg, size_t len, void*) try {
+template<SocketType T>
+/*static*/ int H2CommTask<T>::on_error_callback(nghttp2_session* session,
+                                                int lib_error_code,
+                                                const char* msg, size_t len,
+                                                void* user_data) try {
+  H2CommTask<T>* me = static_cast<H2CommTask<T>*>(user_data);
   // use INFO log level, its still hidden by default
-  LOG_TOPIC("bfcd0", INFO, Logger::REQUESTS)
+  LOG_SECURITY("bfcd0", INFO, Logger::REQUESTS, LogSecurity::Violations)
       << "http2 connection error: \"" << std::string_view(msg, len) << "\" ("
-      << lib_error_code << ")";
+      << lib_error_code << "): client=" << me->_connectionInfo.fullClient();
   return HPE_OK;
 } catch (...) {
   // the caller of this function is a C function, which doesn't know
@@ -351,12 +360,16 @@ int on_error_callback(nghttp2_session* session, int lib_error_code,
   return HPE_INTERNAL;
 }
 
-int on_invalid_frame_recv(nghttp2_session* session, const nghttp2_frame* frame,
-                          int lib_error_code, void* user_data) try {
-  LOG_TOPIC("b5de2", INFO, Logger::REQUESTS)
+template<SocketType T>
+/*static*/ int H2CommTask<T>::on_invalid_frame_recv(nghttp2_session* session,
+                                                    const nghttp2_frame* frame,
+                                                    int lib_error_code,
+                                                    void* user_data) try {
+  H2CommTask<T>* me = static_cast<H2CommTask<T>*>(user_data);
+  LOG_SECURITY("b5de2", INFO, Logger::REQUESTS, LogSecurity::Violations)
       << "received illegal data frame on stream " << frame->hd.stream_id
       << ": '" << nghttp2_strerror(lib_error_code) << "' (" << lib_error_code
-      << ")";
+      << "): client=" << me->_connectionInfo.fullClient();
   return HPE_OK;
 } catch (...) {
   // the caller of this function is a C function, which doesn't know
@@ -364,6 +377,7 @@ int on_invalid_frame_recv(nghttp2_session* session, const nghttp2_frame* frame,
   return HPE_INTERNAL;
 }
 
+namespace {
 constexpr uint32_t window_size = (1 << 30) - 1;  // 1 GiB
 void submitConnectionPreface(nghttp2_session* session) {
   std::array<nghttp2_settings_entry, 4> iv;
@@ -423,8 +437,9 @@ void H2CommTask<T>::initNgHttp2Session() {
   nghttp2_session_callbacks_set_on_frame_not_send_callback(
       callbacks, H2CommTask<T>::on_frame_not_send);
   nghttp2_session_callbacks_set_on_invalid_frame_recv_callback(
-      callbacks, on_invalid_frame_recv);
-  nghttp2_session_callbacks_set_error_callback2(callbacks, on_error_callback);
+      callbacks, H2CommTask<T>::on_invalid_frame_recv);
+  nghttp2_session_callbacks_set_error_callback2(
+      callbacks, H2CommTask<T>::on_error_callback);
   nghttp2_session_callbacks_set_data_source_read_length_callback(
       callbacks, data_source_read_length_callback);
 
@@ -448,9 +463,9 @@ void H2CommTask<T>::upgradeHttp1(std::unique_ptr<HttpRequest> req) {
 
   if (rv != 0) {
     // The settings_payload is badly formed.
-    LOG_TOPIC("0103c", INFO, Logger::REQUESTS)
+    LOG_SECURITY("0103c", INFO, Logger::REQUESTS, LogSecurity::Violations)
         << "error during HTTP2 upgrade: \"" << nghttp2_strerror((int)rv)
-        << "\" (" << rv << ")";
+        << "\" (" << rv << "): client=" << this->_connectionInfo.fullClient();
     this->close();
     return;
   }
@@ -519,9 +534,9 @@ bool H2CommTask<T>::readCallback(asio_ns::error_code ec) {
 
   auto rv = nghttp2_session_mem_recv(_session, data, buffer.size());
   if (rv < 0 || static_cast<size_t>(rv) != buffer.size()) {
-    LOG_TOPIC("43942", INFO, Logger::REQUESTS)
+    LOG_SECURITY("43942", INFO, Logger::REQUESTS, LogSecurity::Violations)
         << "HTTP2 parsing error: \"" << nghttp2_strerror((int)rv) << "\" ("
-        << rv << ")";
+        << rv << "): client=" << this->_connectionInfo.fullClient();
     this->close(ec);
     return false;  // stop read loop
   }
