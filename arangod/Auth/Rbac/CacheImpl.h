@@ -43,6 +43,10 @@ struct CacheImpl : Cache {
   auto lookup(JwtToken const& token, RequestItems const& items)
       -> ResultT<std::unordered_map<RequestItem, bool>> override;
   auto refresh() -> size_t override;
+  auto gc() -> size_t override {
+    return _map->deleteItemsAliveFor(kItemLifetime);
+  }
+  auto size() -> size_t override { return _map->size(); }
 
  private:
   std::unique_ptr<Backend> _backend;

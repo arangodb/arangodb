@@ -52,6 +52,8 @@ struct ShardedHashMap : HashMap {
     return std::nullopt;
   }
   auto allTimings() -> std::unordered_map<Key, Timings> override { return {}; };
+  auto size() -> size_t override { return 0; }
+  auto deleteItemsAliveFor(clock::Duration) -> size_t override { return 0; }
 
  private:
   struct Entry {
