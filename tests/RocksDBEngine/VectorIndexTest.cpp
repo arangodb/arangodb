@@ -31,6 +31,7 @@
 #include "Basics/VelocyPackAssertions.h"
 #include "Basics/VelocyPackHelper.h"
 #include "Basics/voc-errors.h"
+#include "RocksDBEngine/RocksDBColumnFamilyManager.h"
 #include "RocksDBEngine/RocksDBIndex.h"
 #include "RocksDBEngine/RocksDBVectorIndex.h"
 #include "StorageEngine/PhysicalCollection.h"
@@ -56,9 +57,9 @@
 #include <tuple>
 #include <vector>
 
-using namespace arangodb;
-using namespace arangodb::tests;
-using namespace arangodb::velocypack;
+namespace arangodb::tests {
+
+using velocypack::operator""_vpack;
 
 namespace {
 
@@ -120,6 +121,16 @@ std::vector<std::string> storedValuePaths(Index const& index) {
 
 vector::FormatVersion formatVersionOf(Index const& index) {
   return static_cast<RocksDBVectorIndex const&>(index).formatVersion();
+}
+
+std::size_t trainingThresholdOf(Index const& index) {
+  return static_cast<RocksDBVectorIndex const&>(index).trainingThreshold();
+}
+
+bool usesVectorColumnFamily(Index const& index) {
+  return static_cast<RocksDBIndex const&>(index).columnFamily() ==
+         RocksDBColumnFamilyManager::get(
+             RocksDBColumnFamilyManager::Family::VectorIndex);
 }
 
 VPackBuilder withId(VPackSlice definition, VPackValue id) {
@@ -226,6 +237,8 @@ TEST_F(StorageEngineVectorIndexTest, MinimalDefinitionSerializesWithDefaults) {
   auto index = makeIndex(minimalVectorDefinition());
   ASSERT_NE(index, nullptr);
   EXPECT_EQ(index->type(), IndexType::Vector);
+  EXPECT_EQ(trainingThresholdOf(*index), 2U);
+  EXPECT_TRUE(usesVectorColumnFamily(*index));
 
   auto out = toVPack(*index, Index::Serialize::Basics);
   EXPECT_EQ(basics::VelocyPackHelper::getStringView(out.slice(),
@@ -254,6 +267,7 @@ TEST_F(StorageEngineVectorIndexTest,
        DefinitionWithEveryOptionSerializesAllOfThem) {
   auto index = makeIndex(fullVectorDefinition());
   ASSERT_NE(index, nullptr);
+  EXPECT_EQ(trainingThresholdOf(*index), 3U);
 
   auto out = toVPack(*index, Index::Serialize::Basics);
   EXPECT_TRUE(EqualsVPack(
@@ -274,6 +288,7 @@ TEST_F(StorageEngineVectorIndexTest, ScalingNListsSerializesWithDefaultTiers) {
       R"("nLists":{"strategy":"autoSqrt","multiplier":2,"minNLists":5},)"
       R"("factory":"IVF{},Flat"}})"_vpack);
   ASSERT_NE(index, nullptr);
+  EXPECT_EQ(trainingThresholdOf(*index), 5U);
 
   auto out = toVPack(*index, Index::Serialize::Basics);
   EXPECT_TRUE(EqualsVPack(
@@ -322,6 +337,8 @@ TEST_F(StorageEngineVectorIndexTest, OldMarkerReloadsWithTodaysDefaults) {
       R"("trainingState":"unusable",)"
       R"("errorMessage":"not enough training data for vector index"})"_vpack);
   ASSERT_NE(index, nullptr);
+  EXPECT_EQ(trainingThresholdOf(*index), 1U);
+  EXPECT_TRUE(usesVectorColumnFamily(*index));
 
   EXPECT_TRUE(EqualsVPack(
       R"({"id":"4711","type":"vector","name":"vec","fields":["embedding"],)"
@@ -532,7 +549,6 @@ TEST_F(StorageEngineVectorIndexTest, DumpRestoresToTheSameDefinition) {
 }
 
 TEST_F(StorageEngineVectorIndexTest, FrozenDumpRestores) {
-  // fix the reader rather than this literal
   auto const dump =
       R"({"id":"4714","type":"vector","name":"vec","fields":["embedding"],)"
       R"("unique":false,"sparse":true,)"
@@ -544,6 +560,8 @@ TEST_F(StorageEngineVectorIndexTest, FrozenDumpRestores) {
 
   auto restored = restore(dump);
   ASSERT_NE(restored, nullptr);
+  EXPECT_EQ(trainingThresholdOf(*restored), 3U);
+  EXPECT_TRUE(usesVectorColumnFamily(*restored));
   EXPECT_TRUE(EqualsVPack(
       dump, toVPack(*restored, Index::Serialize::Inventory).slice()));
 }
@@ -589,7 +607,6 @@ TEST_F(StorageEngineVectorIndexTest, ConflictingFactoryStringLoadsAndRestores) {
   EXPECT_TRUE(EqualsVPack(
       marker, toVPack(*loaded, Index::Serialize::Internals).slice()));
 
-  // dumps carry no objectId
   auto const dump = withoutKeys(marker, {StaticStrings::ObjectId});
   auto restored = restore(dump.slice());
   ASSERT_NE(restored, nullptr);
@@ -712,3 +729,5 @@ TEST_F(StorageEngineVectorIndexTest, StartupSkipsAndRestoreRejectsUnparseable) {
     }
   }
 }
+
+}  // namespace arangodb::tests
