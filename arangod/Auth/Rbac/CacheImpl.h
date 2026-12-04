@@ -33,10 +33,10 @@ namespace arangodb::rbac {
 struct CacheImpl : Cache {
  public:
   static constexpr HashMap::Duration kItemLifetime = 60s;
-  static constexpr HashMap::Clock::duration kItemEarliestRefreshBeforeExpiry =
-      10s;  // should not be larger than kItemLifetime
-  static constexpr HashMap::Duration kItemRefreshWhenUsedAtLeastAfterCreation =
-      30s;
+  static constexpr HashMap::Duration kItemEarliestRefresh =
+      kItemLifetime * 5 / 6;
+  static constexpr HashMap::Duration kItemRefreshWhenUsedAfter =
+      kItemLifetime / 2;
 
   CacheImpl(std::unique_ptr<Backend> backend, std::unique_ptr<HashMap> map,
             IClock& clock)

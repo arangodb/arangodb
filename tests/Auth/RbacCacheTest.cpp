@@ -110,8 +110,7 @@ struct FixedClock : IClock {
 
 auto usedEntry(HashMap::TimePoint creationTime) -> SimpleHashMap::Entry {
   return SimpleHashMap::Entry{
-      false, creationTime,
-      creationTime + CacheImpl::kItemRefreshWhenUsedAtLeastAfterCreation};
+      false, creationTime, creationTime + CacheImpl::kItemRefreshWhenUsedAfter};
 }
 
 TEST(RbacCacheTest, lookup_returns_existing_allowed_cache_item) {
@@ -387,8 +386,7 @@ TEST(RbacCacheTest, refreshes_item_after_its_refresh_threshold) {
   auto cache = CacheImpl(std::move(backend), std::move(hashMap), clock);
 
   // just refreshable
-  auto refreshTime = origin + CacheImpl::kItemLifetime -
-                     CacheImpl::kItemEarliestRefreshBeforeExpiry;
+  auto refreshTime = origin + CacheImpl::kItemEarliestRefresh;
   clock.set(refreshTime);
   backendPtr->setNextResponse(
       Backend::EvaluateResponseMany{{Backend::Effect::Allow, ""},  // irrelevant
@@ -425,8 +423,7 @@ TEST(RbacCacheTest, does_not_refresh_item_before_its_refresh_threshold) {
   EXPECT_EQ(backendPtr->calls, 0);  // is not queried
 
   // not refreshable just before refreshable threshold
-  clock.set(origin + CacheImpl::kItemLifetime -
-            CacheImpl::kItemEarliestRefreshBeforeExpiry - 1s);
+  clock.set(origin + CacheImpl::kItemEarliestRefresh - 1s);
   EXPECT_EQ(cache.refresh(), 0);
   EXPECT_EQ(backendPtr->calls, 0);  // is not queried
 
@@ -455,8 +452,7 @@ TEST(RbacCacheTest, refreshes_all_refreshable_items_before_they_expire) {
   auto cache = CacheImpl(std::move(backend), std::move(hashMap), clock);
 
   // set time such that A and C are refreshable
-  clock.set(origin + CacheImpl::kItemLifetime -
-            CacheImpl::kItemEarliestRefreshBeforeExpiry);
+  clock.set(origin + CacheImpl::kItemEarliestRefresh);
   backendPtr->setNextResponse(Backend::EvaluateResponseMany{
       {Backend::Effect::Allow, ""},  // irrelevant
       {{.effect = Backend::Effect::Allow}, {.effect = Backend::Effect::Deny}}});
@@ -509,8 +505,7 @@ TEST(RbacCacheTest, does_not_refresh_not_recently_used_item) {
       clock);
   auto cache = CacheImpl(std::move(backend), std::move(hashMap), clock);
 
-  auto refreshTime = origin + CacheImpl::kItemLifetime -
-                     CacheImpl::kItemEarliestRefreshBeforeExpiry;
+  auto refreshTime = origin + CacheImpl::kItemEarliestRefresh;
   // just refreshable
   clock.set(refreshTime);
   EXPECT_EQ(cache.refresh(), 0);
@@ -518,7 +513,7 @@ TEST(RbacCacheTest, does_not_refresh_not_recently_used_item) {
 
   // set time just before threshold for last used and do lookup: update last
   // used time
-  clock.set(origin + CacheImpl::kItemRefreshWhenUsedAtLeastAfterCreation - 1s);
+  clock.set(origin + CacheImpl::kItemRefreshWhenUsedAfter - 1s);
   cache.lookup(
       JwtToken{"token"},
       RequestItems{.items = {RequestItem{.action = "db:read",
@@ -547,13 +542,13 @@ TEST(RbacCacheTest, refreshes_recently_used_item) {
   auto cache = CacheImpl(std::move(backend), std::move(hashMap), clock);
 
   // set time to threshold for last used
-  clock.set(origin + CacheImpl::kItemRefreshWhenUsedAtLeastAfterCreation);
+  clock.set(origin + CacheImpl::kItemRefreshWhenUsedAfter);
   cache.lookup(
       JwtToken{"token"},
       RequestItems{.items = {RequestItem{.action = "db:read",
                                          .resource = "db:collection"}}});
-  auto refreshTime = origin + CacheImpl::kItemLifetime -
-                     CacheImpl::kItemEarliestRefreshBeforeExpiry;
+  // set time to refreshable time for item
+  auto refreshTime = origin + CacheImpl::kItemEarliestRefresh;
   clock.set(refreshTime);
   EXPECT_EQ(cache.refresh(), 1);
   EXPECT_EQ(backendPtr->calls, 1);  // is queried
