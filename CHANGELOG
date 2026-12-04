@@ -1,12 +1,9 @@
 3.12.15 (XXXX-XX-XX)
 --------------------
 
-<<<<<<< HEAD
 * Upgraded OpenSSL to 3.5.10.
-=======
 * COR-1112: Count the single row of a COLLECT AGGREGATE without group keys
   when that row is skipped. `fullCount` was 0 for `LIMIT 1, 1` and `LIMIT 0, 0`.
->>>>>>> origin/3.12
 
 * When a full node is lost we must not leave behind stale transactions.
 
@@ -39,6 +36,9 @@
 * BTS-2543: Fix memory and file handle leaks in the zip file functions when a
   path access check failed or threw an exception.
 
+* COR-1108: Fixed an issue where AQL modification queries (such as INSERT) 
+  combined with    LIMIT 1 could cause the server to abort during query 
+  execution when processing multiple batches of documents
 
 3.12.14 (2026-11-19)
 --------------------
