@@ -148,8 +148,8 @@ class testRunner {
     }
     return true;
   }
-  // Attributes sanitizer reports written during the test to its result.
-  // Doesn't fail the test: reports already fail the run once the server exits.
+  // Attributes sanitizer reports written during the test to its result and
+  // fails the test, counting the reports as one more failure of it.
   attachNewSanitizerReports(te) {
     const reports = this.instanceManager.getNewSanitizerReports();
     if (reports !== null) {
@@ -160,6 +160,8 @@ class testRunner {
         message = JSON.stringify(message);
       }
       result.message = message + formatSanitizerReports(reports);
+      result.status = false;
+      result.failed = (result.failed || 0) + 1;
     }
   }
   setResult(te, serverDead, res, which) {
