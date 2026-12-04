@@ -64,8 +64,8 @@ AsyncJobResult::AsyncJobResult(IdType jobId, Status status,
 
 AsyncJobResult::~AsyncJobResult() = default;
 
-AsyncJobManager::AsyncJobManager()
-    : _lock(), _jobs(), _softShutdownOngoing(false) {}
+AsyncJobManager::AsyncJobManager(std::stop_token softShutdownToken)
+    : _lock(), _jobs(), _softShutdownToken(softShutdownToken) {}
 
 AsyncJobManager::~AsyncJobManager() {
   // remove all results that haven't been fetched
@@ -296,7 +296,7 @@ void AsyncJobManager::initAsyncJob(std::shared_ptr<RestHandler> handler) {
 
   WRITE_LOCKER(writeLocker, _lock);
 
-  if (_softShutdownOngoing.load(std::memory_order_relaxed)) {
+  if (_softShutdownToken.stop_requested()) {
     THROW_ARANGO_EXCEPTION_MESSAGE(TRI_ERROR_SHUTTING_DOWN,
                                    "Soft shutdown ongoing.");
   }

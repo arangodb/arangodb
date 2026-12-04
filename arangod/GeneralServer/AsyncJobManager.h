@@ -74,7 +74,7 @@ class AsyncJobManager {
       JobList;
 
  public:
-  AsyncJobManager();
+  AsyncJobManager(std::stop_token softShutdownToken);
   ~AsyncJobManager();
 
  public:
@@ -98,10 +98,6 @@ class AsyncJobManager {
   void finishAsyncJob(RestHandler*);
   std::pair<uint64_t, uint64_t> getNrPendingAndDone();
 
-  void initiateSoftShutdown() {
-    _softShutdownOngoing.store(true, std::memory_order_relaxed);
-  }
-
  private:
   basics::ReadWriteLock _lock;
   JobList _jobs;
@@ -112,7 +108,7 @@ class AsyncJobManager {
   /// to true once a soft shutdown has begun.
   ////////////////////////////////////////////////////////////////////////////
 
-  std::atomic<bool> _softShutdownOngoing;
+  std::stop_token _softShutdownToken;
 };
 }  // namespace rest
 }  // namespace arangodb
