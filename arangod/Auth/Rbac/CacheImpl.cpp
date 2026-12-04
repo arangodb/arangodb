@@ -78,11 +78,9 @@ auto CacheImpl::refresh() -> size_t {
   for (auto const& [key, timings] : _map->allTimings()) {
     if (
         // make sure that item is old enough to be refreshable
-        _clock.now() >= timings.created + kItemLifetime -
-                            kItemEarliestRefreshBeforeExpiry &&
+        _clock.now() >= timings.created + kItemEarliestRefresh &&
         // make sure that item was used after threshold
-        timings.lastUsed >=
-            timings.created + kItemRefreshWhenUsedAtLeastAfterCreation) {
+        timings.lastUsed >= timings.created + kItemRefreshWhenUsedAfter) {
       auto existingRequests = backendRequests.find(key.token);
       if (existingRequests == backendRequests.end()) {
         backendRequests.emplace(
