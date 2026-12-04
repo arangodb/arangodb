@@ -72,4 +72,63 @@ auto CacheImpl::lookup(JwtToken const& token, RequestItems const& items)
   return results;
 }
 
+auto CacheImpl::refresh() -> size_t {
+  auto backendRequests =
+      std::unordered_map<std::string, std::vector<RequestItem>>{};
+  for (auto const& [key, timings] : _map->allTimings()) {
+    if (
+        // make sure that item is old enough to be refreshable
+        _clock.now() >= timings.created + kItemLifetime -
+                            kItemEarliestRefreshBeforeExpiry &&
+        // make sure that item was used after threshold
+        timings.lastUsed >=
+            timings.created + kItemRefreshWhenUsedAtLeastAfterCreation) {
+      auto existingRequests = backendRequests.find(key.token);
+      if (existingRequests == backendRequests.end()) {
+        backendRequests.emplace(
+            key.token, std::vector<RequestItem>{RequestItem{
+                           .action = key.action, .resource = key.resource}});
+      } else {
+        existingRequests->second.emplace_back(
+            RequestItem{.action = key.action, .resource = key.resource});
+      }
+    }
+  }
+  if (backendRequests.size() == 0) {
+    return 0;
+  }
+
+  [[maybe_unused]] auto updateCount = 0;
+  for (auto const& [token, items] : backendRequests) {
+    auto backendResponse =
+        _backend->evaluateTokenManySync(JwtToken{token}, RequestItems{items});
+    if (!backendResponse.ok()) {
+      // TODO ignore for now, not sure what is the best thing to do
+      // THROW_ARANGO_EXCEPTION(std::move(backendResponse).result());
+    }
+    auto responseCount = 0;
+    if (backendResponse.get().items.size() != items.size()) {
+      // TODO ignore for now, not sure what is the best thing to do
+      // THROW_ARANGO_EXCEPTION(
+      //     TRI_ERROR_INTERNAL,
+      //     std::format("Failed to get all permission responses for
+      //                 {} ",
+      //                 inspection::json(backendRequests)));
+    }
+    for (auto const& item : backendResponse.get().items) {
+      // TODO is it correct that responses are sorted the same way as requests?
+      auto request = items[responseCount];
+      auto allowed = item.effect == Backend::Effect::Allow ? true : false;
+      auto key = Key{.token = token,
+                     .action = request.action,
+                     .resource = request.resource};
+      _map->put(key, allowed);
+      responseCount++;
+    }
+    updateCount += responseCount;
+  }
+
+  return updateCount;
+}
+
 }  // namespace arangodb::rbac

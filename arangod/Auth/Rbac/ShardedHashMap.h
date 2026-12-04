@@ -47,10 +47,11 @@ struct ShardedHashMap : HashMap {
   }
   // TODO put(Key, futures::Future<ValueSnapshot>)
   auto put(Key& key, bool value) -> void override {}
-  auto erase(Key& key) -> void override{};
+  auto erase(Key& key) -> void override {};
   auto lastUsed(Key& key) -> std::optional<TimePoint> override {
     return std::nullopt;
   }
+  auto allTimings() -> std::unordered_map<Key, Timings> override { return {}; };
 
  private:
   struct Entry {

@@ -23,6 +23,7 @@
 
 #include <chrono>
 #include <optional>
+#include <unordered_map>
 #include <boost/container_hash/hash.hpp>
 
 namespace arangodb::rbac {
@@ -62,6 +63,10 @@ struct HashMap {
   using Clock = std::chrono::steady_clock;
   using TimePoint = Clock::time_point;
   using Duration = Clock::duration;
+  struct Timings {
+    TimePoint created;
+    TimePoint lastUsed;
+  };
   struct ValueSnapshot {
     bool value;
     TimePoint created;
@@ -77,6 +82,7 @@ struct HashMap {
   virtual auto put(Key& key, bool value) -> void = 0;
   virtual auto erase(Key& key) -> void = 0;
   virtual auto lastUsed(Key& key) -> std::optional<TimePoint> = 0;
+  virtual auto allTimings() -> std::unordered_map<Key, Timings> = 0;
 };
 
 }  // namespace arangodb::rbac
