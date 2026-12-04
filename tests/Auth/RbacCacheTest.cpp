@@ -113,6 +113,20 @@ auto usedEntry(clock::TimePoint creationTime) -> SimpleHashMap::Entry {
       false, creationTime, creationTime + CacheImpl::kItemRefreshWhenUsedAfter};
 }
 
+auto respondWith(std::vector<bool> responds) -> Backend::EvaluateResponseMany {
+  auto out = std::vector<Backend::ResponseItem>{};
+  for (auto const& isAllowed : responds) {
+    out.emplace_back(
+        isAllowed ? Backend::ResponseItem{.effect = Backend::Effect::Allow}
+                  : Backend::ResponseItem{.effect = Backend::Effect::Deny});
+  }
+  return Backend::EvaluateResponseMany{
+      {Backend::Effect::Allow, ""},  // irrelevant
+      out};
+}
+
+// lookup
+
 TEST(RbacCacheTest, lookup_returns_existing_allowed_cache_item) {
   auto clock = FixedClock{clock::Clock::now()};
   auto backend = std::make_unique<MockBackend>();
@@ -194,9 +208,7 @@ TEST(RbacCacheTest, key_components_are_distinctly_cached) {
 
 TEST(RbacCacheTest, queries_backend_for_non_existing_allowed_cache_item) {
   auto clock = FixedClock{clock::Clock::now()};
-  auto backend = std::make_unique<MockBackend>(
-      Backend::EvaluateResponseMany{{Backend::Effect::Allow, ""},  // irrelevant
-                                    {{.effect = Backend::Effect::Allow}}});
+  auto backend = std::make_unique<MockBackend>(respondWith({true}));
   auto backendPtr = backend.get();
   auto hashMap = std::make_unique<SimpleHashMap>(clock);
   auto cache = CacheImpl(std::move(backend), std::move(hashMap), clock);
@@ -219,9 +231,7 @@ TEST(RbacCacheTest, queries_backend_for_non_existing_allowed_cache_item) {
 
 TEST(RbacCacheTest, queries_backend_for_non_existing_denied_cache_item) {
   auto clock = FixedClock{clock::Clock::now()};
-  auto backend = std::make_unique<MockBackend>(
-      Backend::EvaluateResponseMany{{Backend::Effect::Allow, ""},  // irrelevant
-                                    {{.effect = Backend::Effect::Deny}}});
+  auto backend = std::make_unique<MockBackend>(respondWith({false}));
   auto backendPtr = backend.get();
   auto hashMap = std::make_unique<SimpleHashMap>(clock);
   auto cache = CacheImpl(std::move(backend), std::move(hashMap), clock);
@@ -244,8 +254,7 @@ TEST(RbacCacheTest, queries_backend_for_non_existing_denied_cache_item) {
 
 TEST(RbacCacheTest, errors_when_item_non_existent_in_cache_nor_in_backend) {
   auto clock = FixedClock{clock::Clock::now()};
-  auto backend = std::make_unique<MockBackend>(
-      Backend::EvaluateResponseMany{{Backend::Effect::Allow, ""}, {}});
+  auto backend = std::make_unique<MockBackend>(respondWith({}));
   auto hashMap = std::make_unique<SimpleHashMap>(clock);
   auto cache = CacheImpl(std::move(backend), std::move(hashMap), clock);
   EXPECT_FALSE(cache
@@ -258,9 +267,7 @@ TEST(RbacCacheTest, errors_when_item_non_existent_in_cache_nor_in_backend) {
 
 TEST(RbacCacheTest, caches_backend_response_for_next_lookup) {
   auto clock = FixedClock{clock::Clock::now()};
-  auto backend = std::make_unique<MockBackend>(
-      Backend::EvaluateResponseMany{{Backend::Effect::Allow, ""},  // irrelevant
-                                    {{.effect = Backend::Effect::Deny}}});
+  auto backend = std::make_unique<MockBackend>(respondWith({false}));
   auto backendPtr = backend.get();
   auto hashMap = std::make_unique<SimpleHashMap>(clock);
   auto cache = CacheImpl(std::move(backend), std::move(hashMap), clock);
@@ -297,9 +304,7 @@ TEST(RbacCacheTest, caches_backend_response_for_next_lookup) {
 
 TEST(RbacCacheTest, queries_backend_only_for_items_not_found_in_cache) {
   auto clock = FixedClock{clock::Clock::now()};
-  auto backend = std::make_unique<MockBackend>(Backend::EvaluateResponseMany{
-      {Backend::Effect::Allow, ""},  // irrelevant
-      {{.effect = Backend::Effect::Deny}, {.effect = Backend::Effect::Allow}}});
+  auto backend = std::make_unique<MockBackend>(respondWith({false, true}));
   auto backendPtr = backend.get();
   auto hashMap = std::make_unique<SimpleHashMap>(
       std::unordered_map<Key, SimpleHashMap::Entry>{
@@ -334,6 +339,8 @@ TEST(RbacCacheTest, queries_backend_only_for_items_not_found_in_cache) {
                               RequestItem{.action = "db:read",
                                           .resource = "db:collection2"}}}));
 }
+
+// expiry
 
 TEST(RbacCacheTest, queries_backend_if_cache_item_is_expired) {
   auto clock = FixedClock(clock::Clock::now());
@@ -377,7 +384,7 @@ TEST(RbacCacheTest, queries_backend_if_cache_item_is_expired) {
 TEST(RbacCacheTest, refreshes_item_after_its_refresh_threshold) {
   auto clock = FixedClock(clock::Clock::now());
   auto origin = clock.now();
-  auto backend = std::make_unique<MockBackend>();
+  auto backend = std::make_unique<MockBackend>(respondWith({true}));
   auto backendPtr = backend.get();
   auto hashMap = std::make_unique<SimpleHashMap>(
       std::unordered_map<Key, SimpleHashMap::Entry>{
@@ -388,9 +395,6 @@ TEST(RbacCacheTest, refreshes_item_after_its_refresh_threshold) {
   // just refreshable
   auto refreshTime = origin + CacheImpl::kItemEarliestRefresh;
   clock.set(refreshTime);
-  backendPtr->setNextResponse(
-      Backend::EvaluateResponseMany{{Backend::Effect::Allow, ""},  // irrelevant
-                                    {{.effect = Backend::Effect::Allow}}});
   EXPECT_EQ(cache.refresh(), 1);
   EXPECT_EQ(backendPtr->calls, 1);  // is queried
   // should not ask backend after old lifetime because it is not yet expired
@@ -439,7 +443,7 @@ TEST(RbacCacheTest, does_not_refresh_item_before_its_refresh_threshold) {
 TEST(RbacCacheTest, refreshes_all_refreshable_items_before_they_expire) {
   auto clock = FixedClock(clock::Clock::now());
   auto origin = clock.now();
-  auto backend = std::make_unique<MockBackend>();
+  auto backend = std::make_unique<MockBackend>(respondWith({true, false}));
   auto backendPtr = backend.get();
   auto hashMap = std::make_unique<SimpleHashMap>(
       std::unordered_map<Key, SimpleHashMap::Entry>{
@@ -453,9 +457,6 @@ TEST(RbacCacheTest, refreshes_all_refreshable_items_before_they_expire) {
 
   // set time such that A and C are refreshable
   clock.set(origin + CacheImpl::kItemEarliestRefresh);
-  backendPtr->setNextResponse(Backend::EvaluateResponseMany{
-      {Backend::Effect::Allow, ""},  // irrelevant
-      {{.effect = Backend::Effect::Allow}, {.effect = Backend::Effect::Deny}}});
   EXPECT_EQ(cache.refresh(), 2);    // items A and C are refreshed
   EXPECT_EQ(backendPtr->calls, 1);  // backend is queried
   EXPECT_EQ(backendPtr->lastToken, JwtToken{"token"});
@@ -493,9 +494,7 @@ TEST(RbacCacheTest, refreshes_all_refreshable_items_before_they_expire) {
 TEST(RbacCacheTest, does_not_refresh_not_recently_used_item) {
   auto clock = FixedClock(clock::Clock::now());
   auto origin = clock.now();
-  auto backend = std::make_unique<MockBackend>(
-      Backend::EvaluateResponseMany{{Backend::Effect::Allow, ""},  // irrelevant
-                                    {{.effect = Backend::Effect::Allow}}});
+  auto backend = std::make_unique<MockBackend>(respondWith({true}));
   auto backendPtr = backend.get();
   auto hashMap = std::make_unique<SimpleHashMap>(
       std::unordered_map<Key, SimpleHashMap::Entry>{
@@ -529,9 +528,7 @@ TEST(RbacCacheTest, does_not_refresh_not_recently_used_item) {
 TEST(RbacCacheTest, refreshes_recently_used_item) {
   auto clock = FixedClock(clock::Clock::now());
   auto origin = clock.now();
-  auto backend = std::make_unique<MockBackend>(
-      Backend::EvaluateResponseMany{{Backend::Effect::Allow, ""},  // irrelevant
-                                    {{.effect = Backend::Effect::Allow}}});
+  auto backend = std::make_unique<MockBackend>(respondWith({true}));
   auto backendPtr = backend.get();
   auto hashMap = std::make_unique<SimpleHashMap>(
       std::unordered_map<Key, SimpleHashMap::Entry>{
@@ -551,6 +548,45 @@ TEST(RbacCacheTest, refreshes_recently_used_item) {
   auto refreshTime = origin + CacheImpl::kItemEarliestRefresh;
   clock.set(refreshTime);
   EXPECT_EQ(cache.refresh(), 1);
+  EXPECT_EQ(backendPtr->calls, 1);  // is queried
+}
+
+TEST(RbacCacheTest,
+     refresh_ignores_backend_responses_with_not_correct_amount_of_items) {
+  auto clock = FixedClock(clock::Clock::now());
+  auto origin = clock.now();
+  auto backend = std::make_unique<MockBackend>();
+  auto backendPtr = backend.get();
+  auto hashMap = std::make_unique<SimpleHashMap>(
+      std::unordered_map<Key, SimpleHashMap::Entry>{
+          {Key{"token", "db:read", "db:collection"}, usedEntry(origin)}},
+      clock);
+  auto cache = CacheImpl(std::move(backend), std::move(hashMap), clock);
+  clock.set(origin + CacheImpl::kItemEarliestRefresh);
+
+  backendPtr->setNextResponse(respondWith({true, true}));  // too many items
+  EXPECT_EQ(cache.refresh(), 0);
+  EXPECT_EQ(backendPtr->calls, 1);  // is queried
+
+  backendPtr->setNextResponse(respondWith({}));  // too few items
+  EXPECT_EQ(cache.refresh(), 0);
+  EXPECT_EQ(backendPtr->calls, 2);  // is queried
+}
+
+TEST(RbacCacheTest, refresh_ignores_faulty_backend_responses) {
+  auto clock = FixedClock(clock::Clock::now());
+  auto origin = clock.now();
+  auto backend = std::make_unique<MockBackend>();
+  auto backendPtr = backend.get();
+  auto hashMap = std::make_unique<SimpleHashMap>(
+      std::unordered_map<Key, SimpleHashMap::Entry>{
+          {Key{"token", "db:read", "db:collection"}, usedEntry(origin)}},
+      clock);
+  auto cache = CacheImpl(std::move(backend), std::move(hashMap), clock);
+  clock.set(origin + CacheImpl::kItemEarliestRefresh);
+
+  backendPtr->setNextResponse(Result{TRI_ERROR_INTERNAL});
+  EXPECT_EQ(cache.refresh(), 0);
   EXPECT_EQ(backendPtr->calls, 1);  // is queried
 }
 
