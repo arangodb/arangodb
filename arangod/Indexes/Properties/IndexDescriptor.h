@@ -31,7 +31,6 @@
 
 namespace arangodb {
 
-// one alternative per index type
 struct IndexDescriptor : std::variant<VectorIndexDescriptor> {
   using std::variant<VectorIndexDescriptor>::variant;
 

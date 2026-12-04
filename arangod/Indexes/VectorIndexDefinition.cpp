@@ -83,7 +83,6 @@ ResultT<IndexDescriptor> VectorIndexDefinition::parse(
       !res.ok()) {
     return deserializeError(res);
   }
-  // keys no field claims, like trainingState, are dropped
   if (auto res = velocypack::deserializeWithStatus(
           definition, descriptor, {.ignoreUnknownFields = true},
           InspectInternalContext{});
@@ -98,7 +97,6 @@ ResultT<IndexDescriptor> VectorIndexDefinition::parse(
   }
 
   if (!definition.get(StaticStrings::IndexName).isString()) {
-    // the default every index type gets
     auto const id = definition.get(StaticStrings::IndexId);
     descriptor.common.name = absl::StrCat(
         "idx_",

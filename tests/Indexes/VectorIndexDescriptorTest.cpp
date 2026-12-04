@@ -41,9 +41,9 @@
 #include <string_view>
 #include <vector>
 
-using namespace arangodb;
-using namespace arangodb::tests;
-using namespace arangodb::velocypack;
+namespace arangodb::tests {
+
+using velocypack::operator""_vpack;
 
 namespace {
 
@@ -105,7 +105,7 @@ TEST(VectorIndexDescriptorTest, MarkerParsesIntoEverythingItStores) {
 }
 
 TEST(VectorIndexDescriptorTest, IdIsReadFromAStringOrANumber) {
-  for (auto const definition :
+  for (auto const& definition :
        {R"({"id":"4711","type":"vector","fields":["embedding"],)"
         R"("params":{"dimension":2,"metric":"l2"}})"_vpack,
         R"({"id":4711,"type":"vector","fields":["embedding"],)"
@@ -163,7 +163,7 @@ TEST(VectorIndexDescriptorTest, UnknownKeysAreDroppedExceptInsideParams) {
 }
 
 TEST(VectorIndexDescriptorTest, ExpansionIsRejected) {
-  for (auto const definition :
+  for (auto const& definition :
        {R"({"type":"vector","fields":["embedding[*]"],)"
         R"("params":{"dimension":2,"metric":"l2"}})"_vpack,
         R"({"type":"vector","fields":["embedding"],"storedValues":["a[*]"],)"
@@ -178,7 +178,7 @@ TEST(VectorIndexDescriptorTest, ExpansionIsRejected) {
 TEST(VectorIndexDescriptorTest, ChecksNoMoreThanTheConstructor) {
   // each one is rejected by normalize() on create
   for (
-      auto const definition :
+      auto const& definition :
       {R"({"type":"vector","fields":["embedding"],"unique":true,)"
        R"("params":{"dimension":2,"metric":"l2"}})"_vpack,
        R"({"type":"vector","fields":[],)"
@@ -190,3 +190,5 @@ TEST(VectorIndexDescriptorTest, ChecksNoMoreThanTheConstructor) {
     EXPECT_TRUE(parse(definition.slice()).ok()) << definition.slice().toJson();
   }
 }
+
+}  // namespace arangodb::tests
