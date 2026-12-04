@@ -39,6 +39,7 @@
 #include "VocBase/vocbase.h"
 
 #include <velocypack/Builder.h>
+
 namespace {
 bool authorized(std::pair<arangodb::Cursor*, std::string> const& cursor) {
   auto const& exec = arangodb::ExecContext::current();
@@ -60,7 +61,7 @@ CursorRepository::CursorRepository(
     metrics::Gauge<uint64_t>* memoryUsageMetric,
     std::stop_token softShutdownToken)
     : _vocbase(vocbase),
-      _softShutdownToken(softShutdownToken),
+      _softShutdownToken(std::move(softShutdownToken)),
       _numberOfCursorsMetric(numberOfCursorsMetric),
       _memoryUsageMetric(memoryUsageMetric) {}
 

@@ -181,7 +181,7 @@ Manager::Manager(application_features::ApplicationServer& server,
       _disallowInserts(false),
       _hotbackupCommitLockHeld(false),
       _streamingLockTimeout(_options.streamingLockTimeout),
-      _softShutdownToken(softShutdownToken) {
+      _softShutdownToken(std::move(softShutdownToken)) {
 #ifdef ARANGODB_ENABLE_MAINTAINER_MODE
   _history = std::make_unique<transaction::History>(/*maxSize*/ 256);
 #endif

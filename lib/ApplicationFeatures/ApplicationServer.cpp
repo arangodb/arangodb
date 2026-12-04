@@ -281,12 +281,11 @@ void ApplicationServer::maybeDumpDependencies() {
   }
 }
 
-// signal the server to initiate a soft shutdown
+// shares that softShutDown stareted to those who have stop_token
 bool ApplicationServer::initiateSoftShutdown() {
   LOG_TOPIC("aa452", TRACE, Logger::STARTUP)
       << "ApplicationServer::initiateSoftShutdown";
-  // shares that softShutDown stareted to those who have stop_token
-  return _softShutdownToken.request_stop();
+  return _softShutdownSource.request_stop();
 }
 
 // signal the server to shut down

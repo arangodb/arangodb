@@ -99,8 +99,6 @@ class SoftShutdownTracker
 
   void cancelChecker();
 
-  bool softShutdownOngoing() const;
-
   Status getStatus() const;
 
   void toVelocyPack(VPackBuilder& builder) {

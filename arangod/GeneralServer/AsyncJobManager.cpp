@@ -65,7 +65,7 @@ AsyncJobResult::AsyncJobResult(IdType jobId, Status status,
 AsyncJobResult::~AsyncJobResult() = default;
 
 AsyncJobManager::AsyncJobManager(std::stop_token softShutdownToken)
-    : _lock(), _jobs(), _softShutdownToken(softShutdownToken) {}
+    : _lock(), _jobs(), _softShutdownToken(std::move(softShutdownToken)) {}
 
 AsyncJobManager::~AsyncJobManager() {
   // remove all results that haven't been fetched

@@ -22,7 +22,6 @@
 
 #pragma once
 
-#include <atomic>
 #include <mutex>
 #include <stop_token>
 #include <unordered_map>
@@ -122,8 +121,8 @@ class CursorRepository {
   /// @brief list of current cursors
   std::unordered_map<CursorId, std::pair<Cursor*, std::string>> _cursors;
 
-  /// @brief flag, set by ApplicationServer when soft shutdown starts
-  /// this flag is coordinator only
+  /// @brief token, shared by ApplicationServer when soft shutdown starts
+  /// this is coordinator only
   std::stop_token _softShutdownToken;
 
   /// @brief metric to increase/decrease for the number of cursors.

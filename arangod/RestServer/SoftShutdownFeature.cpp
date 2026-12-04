@@ -78,10 +78,6 @@ void SoftShutdownTracker::cancelChecker() {
   }
 }
 
-bool SoftShutdownTracker::softShutdownOngoing() const {
-  return _server.softShutdownToken().stop_requested();
-}
-
 using application_features::ApplicationServer;
 
 SoftShutdownTracker::SoftShutdownTracker(ApplicationServer& server)
@@ -100,8 +96,6 @@ SoftShutdownTracker::SoftShutdownTracker(ApplicationServer& server)
 }
 
 void SoftShutdownTracker::initiateSoftShutdown() {
-  // Tell GeneralServerFeature, which will forward to all features which
-  // overload the initiateSoftShutdown method:
   if (!_server.initiateSoftShutdown()) {
     // Make behaviour idempotent!
     LOG_TOPIC("cce32", INFO, Logger::STARTUP)
