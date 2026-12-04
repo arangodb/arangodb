@@ -69,7 +69,7 @@ void SoftShutdownFeature::beginShutdown() {
 }
 
 void SoftShutdownTracker::cancelChecker() {
-  if (_softShutdownOngoing.load(std::memory_order_relaxed)) {
+  if (_server.softShutdownToken().stop_requested()) {
     // This is called when an actual shutdown happens. We then want to
     // delete the WorkItem of the soft shutdown checker, such that the
     // Scheduler does not have any cron jobs any more:
@@ -81,7 +81,7 @@ void SoftShutdownTracker::cancelChecker() {
 using application_features::ApplicationServer;
 
 SoftShutdownTracker::SoftShutdownTracker(ApplicationServer& server)
-    : _server(server), _softShutdownOngoing(false) {
+    : _server(server) {
   _checkFunc = [this](bool /*cancelled*/) {
     if (_server.isStopping()) {
       return;  // already stopping, do nothing, and in particular
@@ -96,8 +96,7 @@ SoftShutdownTracker::SoftShutdownTracker(ApplicationServer& server)
 }
 
 void SoftShutdownTracker::initiateSoftShutdown() {
-  bool prev = _softShutdownOngoing.exchange(true, std::memory_order_relaxed);
-  if (prev) {
+  if (!_server.initiateSoftShutdown()) {
     // Make behaviour idempotent!
     LOG_TOPIC("cce32", INFO, Logger::STARTUP)
         << "Received second soft shutdown request, ignoring it...";
@@ -105,12 +104,6 @@ void SoftShutdownTracker::initiateSoftShutdown() {
   }
 
   LOG_TOPIC("fedd2", INFO, Logger::STARTUP) << "Initiating soft shutdown...";
-
-  // Tell GeneralServerFeature, which will forward to all features which
-  // overload the initiateSoftShutdown method:
-  _server.initiateSoftShutdown();
-  // Currently, these are:
-  //   - the GeneralServerFeature for its JobManager
 
   // And initiate our checker to watch numbers:
   queueShutdownChecker(_workItemMutex, _workItem, _checkFunc);
@@ -160,7 +153,7 @@ void SoftShutdownTracker::toVelocyPack(
 }
 
 SoftShutdownTracker::Status SoftShutdownTracker::getStatus() const {
-  Status status(_softShutdownOngoing.load(std::memory_order_relaxed));
+  Status status(_server.softShutdownToken().stop_requested());
 
   // Get number of active AQL cursors from each database:
   auto& databaseFeature = _server.getFeature<DatabaseFeature>();

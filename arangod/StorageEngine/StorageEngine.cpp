@@ -197,7 +197,8 @@ std::shared_ptr<transaction::Manager> StorageEngine::createTransactionManager(
     metrics::Counter& expiredTransactions) {
   ADB_PROD_ASSERT(_transactionManager.expired());
   auto manager = std::make_shared<transaction::Manager>(
-      server(), std::move(options), expiredTransactions);
+      server(), std::move(options), expiredTransactions,
+      server().softShutdownToken());
   _transactionManager = manager;
   return manager;
 }
