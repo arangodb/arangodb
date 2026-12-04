@@ -30,6 +30,7 @@ const pu = require('@arangodb/testutils/process-utils');
 const tu = require('@arangodb/testutils/test-utils');
 const rbac = require('@arangodb/testutils/rbac');
 const im = require('@arangodb/testutils/instance-manager');
+const {formatSanitizerReports} = require('@arangodb/testutils/san-file-handler');
 const time = require('internal').time;
 const sleep = require('internal').sleep;
 const GREEN = require('internal').COLORS.COLOR_GREEN;
@@ -146,6 +147,22 @@ class testRunner {
       return false;
     }
     return true;
+  }
+  // Attributes sanitizer reports written during the test to its result and
+  // fails the test, counting the reports as one more failure of it.
+  attachNewSanitizerReports(te) {
+    const reports = this.instanceManager.getNewSanitizerReports();
+    if (reports !== null) {
+      let result = this.results[this.translateResult(te)];
+      let message = result.message || '';
+      if (typeof message !== 'string') {
+        // a reply without status is stored as message verbatim
+        message = JSON.stringify(message);
+      }
+      result.message = message + formatSanitizerReports(reports);
+      result.status = false;
+      result.failed = (result.failed || 0) + 1;
+    }
   }
   setResult(te, serverDead, res, which) {
     let orgRes = JSON.stringify(this.results[this.translateResult(te)]);
@@ -390,6 +407,7 @@ class testRunner {
 
           if (reply.hasOwnProperty('status')) {
             this.results[this.translateResult(te)] = reply;
+            this.attachNewSanitizerReports(te);
 
             if (this.results[this.translateResult(te)].status === false) {
               this.results.failed ++;
@@ -404,6 +422,7 @@ class testRunner {
               status: false,
               message: reply
             };
+            this.attachNewSanitizerReports(te);
 
             if (!this.options.force) {
               break;
