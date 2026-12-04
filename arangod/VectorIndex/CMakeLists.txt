@@ -14,3 +14,4 @@ target_include_directories(arango_vector_index PRIVATE
 
 add_subdirectory(Build)
 add_subdirectory(Feature)
+add_subdirectory(Ivf)
