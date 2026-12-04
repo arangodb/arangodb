@@ -2005,6 +2005,12 @@ jobs:
             # commit phase promotes with fast server-side copies) but outside
             # of it, so it is neither indexed nor linked from anywhere.
             STAGE_GCS="${DST}-staging/${CIRCLE_WORKFLOW_ID}"
+            PR_RUN="<< pipeline.parameters.pr-run >>"
+            PUBLISHED_TO="Packages published to"
+            if [ "${PR_RUN}" = "true" ]; then
+              echo "pr-run: DRY RUN, staging only to ${STAGE_GCS} (not visible, deleted again by the commit step); nothing goes to ${DST}"
+              PUBLISHED_TO="Packages that would be published to (dry run, NOT published)"
+            fi
 
             # Stage with the historical layout (uname -m arch dirs):
             # nightly/<major.minor>/Linux/{x86_64,aarch64}/ — plus
@@ -2050,7 +2056,7 @@ jobs:
             VERSION="$(cat /tmp/nightly/nightly-version.txt)"
             SECTION=/tmp/package-publish-section.txt
             {
-              printf 'Packages published to %s/%s/Linux/:\n' "${DST}" "${PACKAGES}"
+              printf '%s %s/%s/Linux/:\n' "${PUBLISHED_TO}" "${DST}" "${PACKAGES}"
               for arch in amd64 arm64; do
                 printf '\n%s:\n' "${GCS_ARCH[$arch]}"
                 printf '  %-84s %9s  %s\n' "FILE" "SIZE (MB)" "SHA256"
@@ -2071,6 +2077,9 @@ jobs:
               echo "Version:   ${VERSION}"
               echo "Published: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
               echo "Workflow:  ${CIRCLE_WORKFLOW_ID}"
+              if [ "${PR_RUN}" = "true" ]; then
+                echo "Mode:      PR TEST RUN - dry run, NOTHING was actually published"
+              fi
               cat /tmp/gate-status-line.txt
               echo
               cat "${SECTION}"
@@ -2427,7 +2436,11 @@ jobs:
               echo "ArangoDB nightly publish report"
               echo "==============================="
               echo "Version:   ${VERSION}"
-              echo "Published: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+              if [ "${PR_RUN}" = "true" ]; then
+                echo "Dry run:   $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+              else
+                echo "Published: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+              fi
               echo "Workflow:  ${CIRCLE_WORKFLOW_ID}"
               if [ "${PR_RUN}" = "true" ]; then
                 echo "Mode:      PR TEST RUN - dry run, NOTHING was actually published"
@@ -2512,6 +2525,9 @@ jobs:
             DRY=""
             if [ "<< pipeline.parameters.pr-run >>" = "true" ]; then
               DRY="--dry-run"
+              echo "pr-run: DRY RUN, the download hub feed is NOT updated; the feed it would"
+              echo "write is in the reports/download-hub artifact. It is computed from the live"
+              echo "${DST}/${PACKAGES} tree, i.e. from the last real nightly, since this run published nothing."
             fi
             if python3 /home/circleci/project/scripts/packaging/download-hub.py nightly \
                  --from "${DST}/${PACKAGES}" ${DRY} > /tmp/download-hub/download-hub.log 2>&1; then
