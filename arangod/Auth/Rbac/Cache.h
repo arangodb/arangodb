@@ -33,6 +33,7 @@ struct Cache {
   // TODO should to be async
   virtual auto lookup(JwtToken const&, RequestItems const&)
       -> ResultT<std::unordered_map<RequestItem, bool>> = 0;
+  virtual auto refresh() -> size_t = 0;
 };
 
 }  // namespace arangodb::rbac

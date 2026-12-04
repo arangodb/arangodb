@@ -33,12 +33,17 @@ namespace arangodb::rbac {
 struct CacheImpl : Cache {
  public:
   static constexpr HashMap::Duration kItemLifetime = 60s;
+  static constexpr HashMap::Clock::duration kItemEarliestRefreshBeforeExpiry =
+      10s;  // should not be larger than kItemLifetime
+  static constexpr HashMap::Duration kItemRefreshWhenUsedAtLeastAfterCreation =
+      30s;
 
   CacheImpl(std::unique_ptr<Backend> backend, std::unique_ptr<HashMap> map,
             IClock& clock)
       : _backend{std::move(backend)}, _map{std::move(map)}, _clock{clock} {}
   auto lookup(JwtToken const& token, RequestItems const& items)
       -> ResultT<std::unordered_map<RequestItem, bool>> override;
+  auto refresh() -> size_t override;
 
  private:
   std::unique_ptr<Backend> _backend;
