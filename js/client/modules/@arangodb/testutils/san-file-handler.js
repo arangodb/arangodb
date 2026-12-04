@@ -40,6 +40,20 @@ function containsDoubleByte(str) {
   return regex.test(str);
 }
 
+// Renders "<epoch µs>\t<summary>" as "<UTC ISO-8601 with µs>\t<summary>", the
+// timestamp format of arangod's own log, so reports can be matched against it.
+// Lines in any other format are returned unchanged.
+function formatReportTimestampLine(line) {
+  const match = /^(\d+)\t/.exec(line);
+  if (match === null) {
+    return line;
+  }
+  const micros = Number(match[1]);
+  const millisIso = new Date(Math.floor(micros / 1000)).toISOString();
+  const subMillis = String(micros % 1000).padStart(3, '0');
+  return `${millisIso.slice(0, -1)}${subMillis}Z${line.slice(match[1].length)}`;
+}
+
 let foundReportFiles = new Set();
 const coverage_name = 'LLVM_PROFILE_FILE';
 
@@ -164,13 +178,14 @@ class sanHandler {
     if (upstreamDir !== null) {
       fs.write(fs.join(upstreamDir, path.basename(fn)), content);
     }
-    crashUtils.GDB_OUTPUT += `Sanitizer report timestamps (epoch µs) of '${this.binaryName}' in ${fn}: \n`;
-    crashUtils.GDB_OUTPUT += content;
+    crashUtils.GDB_OUTPUT += `Sanitizer report timestamps (UTC) of '${this.binaryName}' in ${fn}: \n`;
+    crashUtils.GDB_OUTPUT += content.split('\n').map(formatReportTimestampLine).join('\n');
   }
 
 }
 
 exports.sanHandler = sanHandler;
+exports.formatReportTimestampLine = formatReportTimestampLine;
 exports.getNumSanitizerReports = () => foundReportFiles.size;
 exports.registerOptions = function(optionsDefaults, optionsDocumentation, optionHandlers) {
   const isCoverage = versionHas('coverage');
