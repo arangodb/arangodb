@@ -22,6 +22,7 @@
 
 #pragma once
 
+#include <atomic>
 #include <mutex>
 #include <unordered_map>
 
@@ -58,7 +59,8 @@ class CursorRepository {
  public:
   explicit CursorRepository(Database& vocbase,
                             metrics::Gauge<uint64_t>* numberOfCursorsMetric,
-                            metrics::Gauge<uint64_t>* memoryUsageMetric);
+                            metrics::Gauge<uint64_t>* memoryUsageMetric,
+                            std::atomic<bool> const& softShutdownOngoing);
 
   ~CursorRepository();
 
@@ -119,9 +121,8 @@ class CursorRepository {
   /// @brief list of current cursors
   std::unordered_map<CursorId, std::pair<Cursor*, std::string>> _cursors;
 
-  /// @brief flag, if a soft shutdown is ongoing, this is used for the soft
-  /// shutdown feature in coordinators, in all other instance types
-  /// this pointer is a nullptr and not used.
+  /// @brief flag, set by ApplicationServer when soft shutdown starts
+  /// this flag is coordinator only
   std::atomic<bool> const* _softShutdownOngoing;
 
   /// @brief metric to increase/decrease for the number of cursors.
