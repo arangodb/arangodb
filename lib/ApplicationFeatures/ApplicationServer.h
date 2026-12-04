@@ -152,6 +152,10 @@ class ApplicationServer {
   /// IN_SHUTDOWN state
   bool isStopping() const;
 
+  std::atomic<bool> const& softShutdownOngoing() const noexcept {
+    return _softShutdownOngoing;
+  }
+
   /// @brief whether or not state is the shutting down state or further (i.e.
   /// stopped, aborted etc.)
   bool isStoppingState(State state) const;
@@ -162,7 +166,8 @@ class ApplicationServer {
   void run(int argc, char* argv[]);
 
   // signal a soft shutdown (only used for coordinators so far)
-  void initiateSoftShutdown();
+  // returns false if soft shutdown was already ongoing
+  bool initiateSoftShutdown();
 
   // signal the server to shut down
   void beginShutdown();
@@ -387,6 +392,8 @@ class ApplicationServer {
 
   // the current state
   std::atomic<State> _state;
+
+  std::atomic<bool> _softShutdownOngoing{false};
 
   // the shared program options
   std::shared_ptr<options::ProgramOptions> _options;

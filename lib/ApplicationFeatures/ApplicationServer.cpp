@@ -282,9 +282,12 @@ void ApplicationServer::maybeDumpDependencies() {
 }
 
 // signal the server to initiate a soft shutdown
-void ApplicationServer::initiateSoftShutdown() {
+bool ApplicationServer::initiateSoftShutdown() {
   LOG_TOPIC("aa452", TRACE, Logger::STARTUP)
       << "ApplicationServer::initiateSoftShutdown";
+  if (_softShutdownOngoing.exchange(true, std::memory_order_relaxed)) {
+    return false;
+  }
 
   // fowards the begin shutdown signal to all features
   for (auto it = _orderedFeatures.rbegin(); it != _orderedFeatures.rend();
@@ -307,6 +310,7 @@ void ApplicationServer::initiateSoftShutdown() {
       }
     }
   }
+  return true;
 }
 
 // signal the server to shut down
