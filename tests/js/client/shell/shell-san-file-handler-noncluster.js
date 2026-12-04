@@ -90,6 +90,11 @@ function sanHandlerTimestampSuite() {
       assertEqual(upstreamDir, handler.upstreamDir());
     },
 
+    testNewReportLinesShowDates: function () {
+      const reports = handler.readNewReportLines(pid);
+      assertEqual([dateLine], reports[fs.join(rootDir, `sanitizer_reports.log.${pid}`)]);
+    },
+
     // fetchReportTimestamps rather than fetchSanFileAfterExit: the latter
     // registers the report in the module-global count the runner fails on
     testReportAfterExitShowsDatesAndKeepsRawSidecar: function () {
