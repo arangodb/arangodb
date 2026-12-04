@@ -53,6 +53,8 @@ struct MockCache : rbac::Cache {
     return {response};
   }
   auto refresh() -> size_t override { return 0; }
+  auto gc() -> size_t override { return 0; }
+  auto size() -> size_t override { return 0; }
 };
 
 auto constexpr testToken = "eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCJ9.test";

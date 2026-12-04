@@ -96,6 +96,13 @@ struct SimpleHashMap : HashMap {
     }
     return timings;
   };
+  auto deleteItemsAliveFor(clock::Duration lifetime) -> size_t override {
+    return std::erase_if(_map, [&](const auto& item) {
+      auto const& [key, entry] = item;
+      return entry.created + lifetime <= _clock.now();
+    });
+  }
+  auto size() -> size_t override { return _map.size(); }
   std::unordered_map<Key, Entry> _map;
   clock::IClock& _clock;
 };
@@ -590,7 +597,51 @@ TEST(RbacCacheTest, refresh_ignores_faulty_backend_responses) {
   EXPECT_EQ(backendPtr->calls, 1);  // is queried
 }
 
-// TEST(RbacCacheTest, deletes_expired_items) {}
+TEST(RbacCacheTest, deletes_expired_item) {
+  auto clock = FixedClock(clock::Clock::now());
+  auto origin = clock.now();
+  auto backend = std::make_unique<MockBackend>();
+  auto hashMap = std::make_unique<SimpleHashMap>(
+      std::unordered_map<Key, SimpleHashMap::Entry>{
+          {Key{"token", "db:read", "db:collection"},
+           SimpleHashMap::Entry{true, origin}}},
+      clock);
+  auto cache = CacheImpl(std::move(backend), std::move(hashMap), clock);
+  EXPECT_EQ(cache.size(), 1);
+
+  // does not delete before lifetime ends
+  clock.set(origin + CacheImpl::kItemLifetime - 1s);
+  EXPECT_EQ(cache.gc(), 0);
+  EXPECT_EQ(cache.size(), 1);
+
+  // deletes at lifetime end
+  clock.set(origin + CacheImpl::kItemLifetime);
+  EXPECT_EQ(cache.gc(), 1);
+  EXPECT_EQ(cache.size(), 0);
+}
+
+TEST(RbacCacheTest, deletes_all_expired_items) {
+  auto clock = FixedClock(clock::Clock::now());
+  auto origin = clock.now();
+  auto backend = std::make_unique<MockBackend>();
+  auto hashMap = std::make_unique<SimpleHashMap>(
+      std::unordered_map<Key, SimpleHashMap::Entry>{
+          {Key{"token", "A", "db:collection"},
+           SimpleHashMap::Entry{true, origin - 5s}},
+          {Key{"token", "B", "db:collection"},
+           SimpleHashMap::Entry{true, origin + 5s}},  // youngest
+          {Key{"token", "C", "db:collection"},
+           SimpleHashMap::Entry{true, origin}},
+      },
+      clock);
+  auto cache = CacheImpl(std::move(backend), std::move(hashMap), clock);
+  EXPECT_EQ(cache.size(), 3);
+
+  // set time such that A and C are expired
+  clock.set(origin + CacheImpl::kItemLifetime);
+  EXPECT_EQ(cache.gc(), 2);
+  EXPECT_EQ(cache.size(), 1);
+}
 
 // parallel
 // parallel queries only request backend once

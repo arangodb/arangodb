@@ -81,6 +81,8 @@ struct HashMap {
   virtual auto erase(Key& key) -> void = 0;
   virtual auto lastUsed(Key& key) -> std::optional<clock::TimePoint> = 0;
   virtual auto allTimings() -> std::unordered_map<Key, Timings> = 0;
+  virtual auto size() -> size_t = 0;
+  virtual auto deleteItemsAliveFor(clock::Duration) -> size_t = 0;
 };
 
 }  // namespace arangodb::rbac
