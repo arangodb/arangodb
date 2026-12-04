@@ -245,6 +245,10 @@ void RestAdminServerHandler::handleMode() {
           << "Couldn't set requested mode: " << res.errorMessage();
       return;
     }
+    LOG_SECURITY("d2222", INFO, Logger::CONFIG,
+                 LogSecurity::ConfigurationChanges)
+        << "server mode set to '" << modeSlice.stringView() << "' by user '"
+        << ExecContext::current().user() << "'";
     writeModeResult(ServerState::readOnly());
   } else {
     generateError(rest::ResponseCode::METHOD_NOT_ALLOWED,
@@ -291,6 +295,10 @@ void RestAdminServerHandler::handleTLS() {
                     res.errorMessage());
       return;
     }
+    LOG_SECURITY("d984b", INFO, Logger::CONFIG,
+                 LogSecurity::ConfigurationChanges)
+        << "TLS keyfile, CA and SNI data reloaded by user '"
+        << ExecContext::current().user() << "'";
     sslServerFeature.dumpTLSData(builder);
     generateOk(rest::ResponseCode::OK, builder.slice());
   } else {

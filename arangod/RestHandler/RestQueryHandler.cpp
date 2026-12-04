@@ -35,6 +35,8 @@
 #include "Cluster/ClusterMethods.h"
 #include "Cluster/ServerState.h"
 #include "GeneralServer/AuthenticationFeature.h"
+#include "Logger/LogMacros.h"
+#include "Logger/Logger.h"
 #include "Network/Methods.h"
 #include "Network/NetworkFeature.h"
 #include "Network/Utils.h"
@@ -42,6 +44,7 @@
 #include "Transaction/Helpers.h"
 #include "Transaction/OperationOrigin.h"
 #include "Transaction/StandaloneContext.h"
+#include "Utils/ExecContext.h"
 #include "VocBase/Methods/Queries.h"
 #include "VocBase/vocbase.h"
 #include "Ssl/jwt.h"
@@ -403,6 +406,11 @@ void RestQueryHandler::replaceProperties() {
   queryList->slowQueryThreshold(slowQueryThreshold);
   queryList->slowStreamingQueryThreshold(slowStreamingQueryThreshold);
   queryList->maxQueryStringLength(maxQueryStringLength);
+
+  LOG_SECURITY("b20a7", INFO, Logger::CONFIG, LogSecurity::ConfigurationChanges)
+      << "query tracking properties of database '" << _vocbase.name()
+      << "' changed by user '" << ExecContext::current().user()
+      << "': " << body.toJson();
 
   readQueryProperties();
 }

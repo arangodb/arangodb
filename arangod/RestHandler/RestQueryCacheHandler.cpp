@@ -22,6 +22,9 @@
 
 #include "RestQueryCacheHandler.h"
 #include "Aql/QueryCache.h"
+#include "Logger/LogMacros.h"
+#include "Logger/Logger.h"
+#include "Utils/ExecContext.h"
 #include "VocBase/vocbase.h"
 
 using namespace arangodb;
@@ -146,5 +149,8 @@ void RestQueryCacheHandler::replaceProperties() {
   }
 
   arangodb::aql::QueryCache::instance()->properties(body);
+  LOG_SECURITY("d6729", INFO, Logger::CONFIG, LogSecurity::ConfigurationChanges)
+      << "AQL query results cache properties changed by user '"
+      << ExecContext::current().user() << "': " << body.toJson();
   readProperties();
 }

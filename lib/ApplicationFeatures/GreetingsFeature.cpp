@@ -28,6 +28,7 @@
 #include "Logger/LogMacros.h"
 #include "Logger/Logger.h"
 #include "Logger/LoggerStream.h"
+#include "ProgramOptions/ProgramOptions.h"
 #include "Rest/Version.h"
 
 namespace arangodb {
@@ -43,6 +44,18 @@ void GreetingsFeature::prepare() {
   LOG_TOPIC("e52b0", INFO, arangodb::Logger::FIXME)
       << rest::Version::getVerboseVersionString();
   logLGPLNotice();
+
+  // startup options cannot be changed at runtime, so logging the effective
+  // configuration once per start serves as the configuration change record.
+  // DEBUG level, because the line is large and only needed as a security
+  // event (which is logged regardless of level if required).
+  LOG_SECURITY("1a12a", DEBUG, Logger::CONFIG,
+               LogSecurity::ConfigurationChanges)
+      << "effective startup configuration: "
+      << server()
+             .options(options::ProgramOptions::defaultOptionsFilter)
+             .slice()
+             .toJson();
 
   // building in maintainer mode or enabling unit test code will incur runtime
   // overhead, so warn users about this

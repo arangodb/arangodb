@@ -25,7 +25,10 @@
 #include "ApplicationFeatures/ApplicationServer.h"
 #include "Cluster/ClusterInfo.h"
 #include "Cluster/ServerState.h"
+#include "Logger/LogMacros.h"
+#include "Logger/Logger.h"
 #include "RestServer/TtlFeature.h"
+#include "Utils/ExecContext.h"
 #include "VocBase/Methods/Ttl.h"
 #include "VocBase/vocbase.h"
 
@@ -92,6 +95,11 @@ RestStatus RestTtlHandler::handleProperties() {
     if (result.fail()) {
       generateError(result);
     } else {
+      LOG_SECURITY("a301d", INFO, Logger::CONFIG,
+                   LogSecurity::ConfigurationChanges)
+          << "TTL index background thread properties changed by user '"
+          << ExecContext::current().user()
+          << "', new properties: " << builder.slice().toJson();
       generateOk(rest::ResponseCode::OK, builder.slice());
     }
 
