@@ -27,6 +27,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <stop_token>
 #include <span>
 #include <string>
 #include <string_view>
@@ -152,8 +153,8 @@ class ApplicationServer {
   /// IN_SHUTDOWN state
   bool isStopping() const;
 
-  std::atomic<bool> const& softShutdownOngoing() const noexcept {
-    return _softShutdownOngoing;
+  std::stop_token softShutdownToken() const noexcept {
+    return _softShutdownToken.get_token();
   }
 
   /// @brief whether or not state is the shutting down state or further (i.e.
@@ -393,7 +394,7 @@ class ApplicationServer {
   // the current state
   std::atomic<State> _state;
 
-  std::atomic<bool> _softShutdownOngoing{false};
+  std::stop_source _softShutdownToken;
 
   // the shared program options
   std::shared_ptr<options::ProgramOptions> _options;

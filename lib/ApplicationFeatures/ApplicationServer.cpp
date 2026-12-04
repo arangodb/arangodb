@@ -285,9 +285,7 @@ void ApplicationServer::maybeDumpDependencies() {
 bool ApplicationServer::initiateSoftShutdown() {
   LOG_TOPIC("aa452", TRACE, Logger::STARTUP)
       << "ApplicationServer::initiateSoftShutdown";
-  if (_softShutdownOngoing.exchange(true, std::memory_order_relaxed)) {
-    return false;
-  }
+  return _softShutdownToken.request_stop();
 
   // fowards the begin shutdown signal to all features
   for (auto it = _orderedFeatures.rbegin(); it != _orderedFeatures.rend();

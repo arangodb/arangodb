@@ -1308,7 +1308,7 @@ Database::Database(CreateDatabaseInfo&& info, StorageEngine& engine,
   }
   _cursorRepository = std::make_unique<CursorRepository>(
       *this, numberOfCursorsMetric, memoryUsageMetric,
-      _server.softShutdownOngoing());
+      _server.softShutdownToken());
 
   if (_info.server().hasFeature<ReplicationFeature>()) {
     auto& rf = _info.server().getFeature<ReplicationFeature>();

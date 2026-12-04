@@ -58,9 +58,9 @@ using namespace arangodb;
 CursorRepository::CursorRepository(
     TRI_vocbase_t& vocbase, metrics::Gauge<uint64_t>* numberOfCursorsMetric,
     metrics::Gauge<uint64_t>* memoryUsageMetric,
-    std::atomic<bool> const& softShutdownOngoing)
+    std::stop_token softShutdownToken)
     : _vocbase(vocbase),
-      _softShutdownOngoing(&softShutdownOngoing),
+      _softShutdownToken(softShutdownToken),
       _numberOfCursorsMetric(numberOfCursorsMetric),
       _memoryUsageMetric(memoryUsageMetric) {}
 
@@ -154,7 +154,7 @@ Cursor* CursorRepository::createFromQueryResult(aql::QueryResult&& result,
                                                 bool isRetriable) {
   TRI_ASSERT(result.data != nullptr);
 
-  if (_softShutdownOngoing->load(std::memory_order_relaxed)) {
+  if (_softShutdownToken.stop_requested()) {
     // Refuse to create the cursor:
     THROW_ARANGO_EXCEPTION_MESSAGE(TRI_ERROR_SHUTTING_DOWN,
                                    "Coordinator soft shutdown ongoing.");
@@ -179,7 +179,7 @@ futures::Future<Cursor*> CursorRepository::createQueryStream(
     bool isRetriable) {
   TRI_ASSERT(q->queryOptions().stream);
 
-  if (_softShutdownOngoing->load(std::memory_order_relaxed)) {
+  if (_softShutdownToken.stop_requested()) {
     // Refuse to create the cursor:
     THROW_ARANGO_EXCEPTION_MESSAGE(TRI_ERROR_SHUTTING_DOWN,
                                    "Coordinator soft shutdown ongoing.");

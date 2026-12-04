@@ -69,7 +69,7 @@ void SoftShutdownFeature::beginShutdown() {
 }
 
 void SoftShutdownTracker::cancelChecker() {
-  if (_server.softShutdownOngoing()) {
+  if (_server.softShutdownToken().stop_requested()) {
     // This is called when an actual shutdown happens. We then want to
     // delete the WorkItem of the soft shutdown checker, such that the
     // Scheduler does not have any cron jobs any more:
@@ -79,7 +79,7 @@ void SoftShutdownTracker::cancelChecker() {
 }
 
 bool SoftShutdownTracker::softShutdownOngoing() const {
-  return _server.softShutdownOngoing();
+  return _server.softShutdownToken().stop_requested();
 }
 
 using application_features::ApplicationServer;
@@ -159,7 +159,7 @@ void SoftShutdownTracker::toVelocyPack(
 }
 
 SoftShutdownTracker::Status SoftShutdownTracker::getStatus() const {
-  Status status(_server.softShutdownOngoing());
+  Status status(_server.softShutdownToken().stop_requested());
 
   // Get number of active AQL cursors from each database:
   auto& databaseFeature = _server.getFeature<DatabaseFeature>();
