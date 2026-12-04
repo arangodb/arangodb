@@ -32,14 +32,13 @@ namespace arangodb::rbac {
 
 struct CacheImpl : Cache {
  public:
-  static constexpr HashMap::Duration kItemLifetime = 60s;
-  static constexpr HashMap::Duration kItemEarliestRefresh =
-      kItemLifetime * 5 / 6;
-  static constexpr HashMap::Duration kItemRefreshWhenUsedAfter =
+  static constexpr clock::Duration kItemLifetime = 60s;
+  static constexpr clock::Duration kItemEarliestRefresh = kItemLifetime * 5 / 6;
+  static constexpr clock::Duration kItemRefreshWhenUsedAfter =
       kItemLifetime / 2;
 
   CacheImpl(std::unique_ptr<Backend> backend, std::unique_ptr<HashMap> map,
-            IClock& clock)
+            clock::IClock& clock)
       : _backend{std::move(backend)}, _map{std::move(map)}, _clock{clock} {}
   auto lookup(JwtToken const& token, RequestItems const& items)
       -> ResultT<std::unordered_map<RequestItem, bool>> override;
@@ -48,7 +47,7 @@ struct CacheImpl : Cache {
  private:
   std::unique_ptr<Backend> _backend;
   std::unique_ptr<HashMap> _map;
-  IClock& _clock;
+  clock::IClock& _clock;
 };
 
 }  // namespace arangodb::rbac

@@ -48,7 +48,7 @@ struct ShardedHashMap : HashMap {
   // TODO put(Key, futures::Future<ValueSnapshot>)
   auto put(Key& key, bool value) -> void override {}
   auto erase(Key& key) -> void override {};
-  auto lastUsed(Key& key) -> std::optional<TimePoint> override {
+  auto lastUsed(Key& key) -> std::optional<clock::TimePoint> override {
     return std::nullopt;
   }
   auto allTimings() -> std::unordered_map<Key, Timings> override { return {}; };
@@ -56,7 +56,7 @@ struct ShardedHashMap : HashMap {
  private:
   struct Entry {
     std::atomic<std::int64_t> payload;  // combines value and created time-point
-    std::atomic<TimePoint> last_used;
+    std::atomic<clock::TimePoint> last_used;
   };
   struct Shard {
     std::shared_mutex mutex;

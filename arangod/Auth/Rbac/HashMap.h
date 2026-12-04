@@ -21,6 +21,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 #pragma once
 
+#include "Auth/Rbac/Clock.h"
 #include <chrono>
 #include <optional>
 #include <unordered_map>
@@ -60,16 +61,13 @@ struct equal_to<arangodb::rbac::Key> {
 namespace arangodb::rbac {
 
 struct HashMap {
-  using Clock = std::chrono::steady_clock;
-  using TimePoint = Clock::time_point;
-  using Duration = Clock::duration;
   struct Timings {
-    TimePoint created;
-    TimePoint lastUsed;
+    clock::TimePoint created;
+    clock::TimePoint lastUsed;
   };
   struct ValueSnapshot {
     bool value;
-    TimePoint created;
+    clock::TimePoint created;
   };
   // TODO returns std::optional<futures::Future<ValueSnapshot>>
   //      - start of future: get timepoint for created
@@ -81,7 +79,7 @@ struct HashMap {
   // TODO put(Key, futures::Future<ValueSnapshot>)
   virtual auto put(Key& key, bool value) -> void = 0;
   virtual auto erase(Key& key) -> void = 0;
-  virtual auto lastUsed(Key& key) -> std::optional<TimePoint> = 0;
+  virtual auto lastUsed(Key& key) -> std::optional<clock::TimePoint> = 0;
   virtual auto allTimings() -> std::unordered_map<Key, Timings> = 0;
 };
 

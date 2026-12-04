@@ -56,16 +56,16 @@ struct MockBackend : Backend {
 
 struct SimpleHashMap : HashMap {
   struct Entry {
-    Entry(bool v, HashMap::TimePoint now = HashMap::Clock::now())
+    Entry(bool v, clock::TimePoint now = clock::Clock::now())
         : value{v}, created{now}, lastUsed{now} {}
-    Entry(bool v, HashMap::TimePoint created, HashMap::TimePoint lastUsed)
+    Entry(bool v, clock::TimePoint created, clock::TimePoint lastUsed)
         : value{v}, created{created}, lastUsed{lastUsed} {}
     bool value;
-    HashMap::TimePoint created;
-    HashMap::TimePoint lastUsed;
+    clock::TimePoint created;
+    clock::TimePoint lastUsed;
   };
-  SimpleHashMap(IClock& clock) : _clock{clock} {}
-  SimpleHashMap(std::unordered_map<Key, Entry> map, IClock& clock)
+  SimpleHashMap(clock::IClock& clock) : _clock{clock} {}
+  SimpleHashMap(std::unordered_map<Key, Entry> map, clock::IClock& clock)
       : _map{std::move(map)}, _clock{clock} {}
   auto get(Key& key) -> std::optional<ValueSnapshot> override {
     auto iter = _map.find(key);
@@ -80,7 +80,7 @@ struct SimpleHashMap : HashMap {
     _map.insert_or_assign(key, Entry{value, _clock.now()});
   }
   auto erase(Key& key) -> void override { _map.erase(key); };
-  auto lastUsed(Key& key) -> std::optional<TimePoint> override {
+  auto lastUsed(Key& key) -> std::optional<clock::TimePoint> override {
     auto iter = _map.find(key);
     if (iter == _map.end()) {
       return std::nullopt;
@@ -97,24 +97,24 @@ struct SimpleHashMap : HashMap {
     return timings;
   };
   std::unordered_map<Key, Entry> _map;
-  IClock& _clock;
+  clock::IClock& _clock;
 };
 
-struct FixedClock : IClock {
-  FixedClock(HashMap::TimePoint now) : _now{now} {}
-  auto now() const -> HashMap::TimePoint override { return _now; }
-  auto set(HashMap::TimePoint now) -> void { _now = now; }
+struct FixedClock : clock::IClock {
+  FixedClock(clock::TimePoint now) : _now{now} {}
+  auto now() const -> clock::TimePoint override { return _now; }
+  auto set(clock::TimePoint now) -> void { _now = now; }
 
-  HashMap::TimePoint _now;
+  clock::TimePoint _now;
 };
 
-auto usedEntry(HashMap::TimePoint creationTime) -> SimpleHashMap::Entry {
+auto usedEntry(clock::TimePoint creationTime) -> SimpleHashMap::Entry {
   return SimpleHashMap::Entry{
       false, creationTime, creationTime + CacheImpl::kItemRefreshWhenUsedAfter};
 }
 
 TEST(RbacCacheTest, lookup_returns_existing_allowed_cache_item) {
-  auto clock = FixedClock{HashMap::Clock::now()};
+  auto clock = FixedClock{clock::Clock::now()};
   auto backend = std::make_unique<MockBackend>();
   auto backendPtr = backend.get();
   auto hashMap = std::make_unique<SimpleHashMap>(
@@ -136,7 +136,7 @@ TEST(RbacCacheTest, lookup_returns_existing_allowed_cache_item) {
 }
 
 TEST(RbacCacheTest, lookup_returns_existing_denied_cache_item) {
-  auto clock = FixedClock{HashMap::Clock::now()};
+  auto clock = FixedClock{clock::Clock::now()};
   auto backend = std::make_unique<MockBackend>();
   auto backendPtr = backend.get();
   auto hashMap = std::make_unique<SimpleHashMap>(
@@ -158,7 +158,7 @@ TEST(RbacCacheTest, lookup_returns_existing_denied_cache_item) {
 }
 
 TEST(RbacCacheTest, key_components_are_distinctly_cached) {
-  auto clock = FixedClock{HashMap::Clock::now()};
+  auto clock = FixedClock{clock::Clock::now()};
   auto backend = std::make_unique<MockBackend>();
   auto hashMap = std::make_unique<SimpleHashMap>(
       std::unordered_map<Key, SimpleHashMap::Entry>{
@@ -193,7 +193,7 @@ TEST(RbacCacheTest, key_components_are_distinctly_cached) {
 }
 
 TEST(RbacCacheTest, queries_backend_for_non_existing_allowed_cache_item) {
-  auto clock = FixedClock{HashMap::Clock::now()};
+  auto clock = FixedClock{clock::Clock::now()};
   auto backend = std::make_unique<MockBackend>(
       Backend::EvaluateResponseMany{{Backend::Effect::Allow, ""},  // irrelevant
                                     {{.effect = Backend::Effect::Allow}}});
@@ -218,7 +218,7 @@ TEST(RbacCacheTest, queries_backend_for_non_existing_allowed_cache_item) {
 }
 
 TEST(RbacCacheTest, queries_backend_for_non_existing_denied_cache_item) {
-  auto clock = FixedClock{HashMap::Clock::now()};
+  auto clock = FixedClock{clock::Clock::now()};
   auto backend = std::make_unique<MockBackend>(
       Backend::EvaluateResponseMany{{Backend::Effect::Allow, ""},  // irrelevant
                                     {{.effect = Backend::Effect::Deny}}});
@@ -243,7 +243,7 @@ TEST(RbacCacheTest, queries_backend_for_non_existing_denied_cache_item) {
 }
 
 TEST(RbacCacheTest, errors_when_item_non_existent_in_cache_nor_in_backend) {
-  auto clock = FixedClock{HashMap::Clock::now()};
+  auto clock = FixedClock{clock::Clock::now()};
   auto backend = std::make_unique<MockBackend>(
       Backend::EvaluateResponseMany{{Backend::Effect::Allow, ""}, {}});
   auto hashMap = std::make_unique<SimpleHashMap>(clock);
@@ -257,7 +257,7 @@ TEST(RbacCacheTest, errors_when_item_non_existent_in_cache_nor_in_backend) {
 }
 
 TEST(RbacCacheTest, caches_backend_response_for_next_lookup) {
-  auto clock = FixedClock{HashMap::Clock::now()};
+  auto clock = FixedClock{clock::Clock::now()};
   auto backend = std::make_unique<MockBackend>(
       Backend::EvaluateResponseMany{{Backend::Effect::Allow, ""},  // irrelevant
                                     {{.effect = Backend::Effect::Deny}}});
@@ -296,7 +296,7 @@ TEST(RbacCacheTest, caches_backend_response_for_next_lookup) {
 }
 
 TEST(RbacCacheTest, queries_backend_only_for_items_not_found_in_cache) {
-  auto clock = FixedClock{HashMap::Clock::now()};
+  auto clock = FixedClock{clock::Clock::now()};
   auto backend = std::make_unique<MockBackend>(Backend::EvaluateResponseMany{
       {Backend::Effect::Allow, ""},  // irrelevant
       {{.effect = Backend::Effect::Deny}, {.effect = Backend::Effect::Allow}}});
@@ -336,7 +336,7 @@ TEST(RbacCacheTest, queries_backend_only_for_items_not_found_in_cache) {
 }
 
 TEST(RbacCacheTest, queries_backend_if_cache_item_is_expired) {
-  auto clock = FixedClock(HashMap::Clock::now());
+  auto clock = FixedClock(clock::Clock::now());
   auto origin = clock.now();
   auto backend = std::make_unique<MockBackend>();
   auto backendPtr = backend.get();
@@ -375,7 +375,7 @@ TEST(RbacCacheTest, queries_backend_if_cache_item_is_expired) {
 // refresh
 
 TEST(RbacCacheTest, refreshes_item_after_its_refresh_threshold) {
-  auto clock = FixedClock(HashMap::Clock::now());
+  auto clock = FixedClock(clock::Clock::now());
   auto origin = clock.now();
   auto backend = std::make_unique<MockBackend>();
   auto backendPtr = backend.get();
@@ -408,7 +408,7 @@ TEST(RbacCacheTest, refreshes_item_after_its_refresh_threshold) {
 }
 
 TEST(RbacCacheTest, does_not_refresh_item_before_its_refresh_threshold) {
-  auto clock = FixedClock(HashMap::Clock::now());
+  auto clock = FixedClock(clock::Clock::now());
   auto origin = clock.now();
   auto backend = std::make_unique<MockBackend>();
   auto backendPtr = backend.get();
@@ -437,7 +437,7 @@ TEST(RbacCacheTest, does_not_refresh_item_before_its_refresh_threshold) {
 }
 
 TEST(RbacCacheTest, refreshes_all_refreshable_items_before_they_expire) {
-  auto clock = FixedClock(HashMap::Clock::now());
+  auto clock = FixedClock(clock::Clock::now());
   auto origin = clock.now();
   auto backend = std::make_unique<MockBackend>();
   auto backendPtr = backend.get();
@@ -491,7 +491,7 @@ TEST(RbacCacheTest, refreshes_all_refreshable_items_before_they_expire) {
 }
 
 TEST(RbacCacheTest, does_not_refresh_not_recently_used_item) {
-  auto clock = FixedClock(HashMap::Clock::now());
+  auto clock = FixedClock(clock::Clock::now());
   auto origin = clock.now();
   auto backend = std::make_unique<MockBackend>(
       Backend::EvaluateResponseMany{{Backend::Effect::Allow, ""},  // irrelevant
@@ -527,7 +527,7 @@ TEST(RbacCacheTest, does_not_refresh_not_recently_used_item) {
 }
 
 TEST(RbacCacheTest, refreshes_recently_used_item) {
-  auto clock = FixedClock(HashMap::Clock::now());
+  auto clock = FixedClock(clock::Clock::now());
   auto origin = clock.now();
   auto backend = std::make_unique<MockBackend>(
       Backend::EvaluateResponseMany{{Backend::Effect::Allow, ""},  // irrelevant
