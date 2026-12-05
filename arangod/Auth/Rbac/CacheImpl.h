@@ -26,32 +26,25 @@
 #include "Auth/Rbac/HashMap.h"
 #include "Auth/Rbac/Clock.h"
 
-using namespace std::chrono_literals;
-
 namespace arangodb::rbac {
 
 struct CacheImpl : Cache {
  public:
-  static constexpr clock::Duration kItemLifetime = 60s;
-  static constexpr clock::Duration kItemEarliestRefresh = kItemLifetime * 5 / 6;
-  static constexpr clock::Duration kItemRefreshWhenUsedAfter =
-      kItemLifetime / 2;
-
   CacheImpl(std::unique_ptr<Backend> backend, std::unique_ptr<HashMap> map,
             clock::IClock& clock)
-      : _backend{std::move(backend)}, _map{std::move(map)}, _clock{clock} {}
+      : _backend{std::move(backend)}, _map{std::move(map)} {}
   auto lookup(JwtToken const& token, RequestItems const& items)
       -> ResultT<std::unordered_map<RequestItem, bool>> override;
   auto refresh() -> size_t override;
-  auto gc() -> size_t override {
-    return _map->deleteItemsAliveFor(kItemLifetime);
-  }
+  auto gc() -> size_t override { return _map->gc(); }
   auto size() -> size_t override { return _map->size(); }
 
  private:
+  auto requestBackendAndFillCache(JwtToken const& token,
+                                  std::vector<RequestItem> const& requests)
+      -> ResultT<std::unordered_map<RequestItem, bool>>;
   std::unique_ptr<Backend> _backend;
   std::unique_ptr<HashMap> _map;
-  clock::IClock& _clock;
 };
 
 }  // namespace arangodb::rbac

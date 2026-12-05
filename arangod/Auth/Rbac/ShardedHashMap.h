@@ -42,18 +42,12 @@ struct ShardedHashMap : HashMap {
   //      - we always request several values, have to create a future for each
   //        value
   //      - probably have to use std::shared_ptr for payload
-  auto get(Key& key) -> std::optional<ValueSnapshot> override {
-    return std::nullopt;
-  }
+  auto get(Key& key) -> std::optional<bool> override { return std::nullopt; }
   // TODO put(Key, futures::Future<ValueSnapshot>)
   auto put(Key& key, bool value) -> void override {}
-  auto erase(Key& key) -> void override {};
-  auto lastUsed(Key& key) -> std::optional<clock::TimePoint> override {
-    return std::nullopt;
-  }
-  auto allTimings() -> std::unordered_map<Key, Timings> override { return {}; };
+  auto allRefreshableKeys() -> std::vector<Key> override { return {}; }
   auto size() -> size_t override { return 0; }
-  auto deleteItemsAliveFor(clock::Duration) -> size_t override { return 0; }
+  auto gc() -> size_t override { return 0; }
 
  private:
   struct Entry {

@@ -60,11 +60,29 @@ struct equal_to<arangodb::rbac::Key> {
 
 namespace arangodb::rbac {
 
+using namespace std::chrono_literals;
 struct HashMap {
-  struct Timings {
+  static constexpr clock::Duration kItemLifetime = 60s;
+  static constexpr clock::Duration kItemEarliestRefresh = kItemLifetime * 5 / 6;
+  static constexpr clock::Duration kItemRefreshWhenUsedAfter =
+      kItemLifetime / 2;
+
+  struct Entry {
+    bool value;
     clock::TimePoint created;
     clock::TimePoint lastUsed;
+    auto isAlive(clock::IClock& clock) const -> bool {
+      return created + kItemLifetime > clock.now();
+    }
+    auto isRefreshable(clock::IClock& clock) const -> bool {
+      return
+          // make sure that item is old enough to be refreshable
+          clock.now() >= created + kItemEarliestRefresh &&
+          // make sure that item was used after threshold
+          lastUsed >= created + kItemRefreshWhenUsedAfter;
+    }
   };
+
   struct ValueSnapshot {
     bool value;
     clock::TimePoint created;
@@ -75,14 +93,12 @@ struct HashMap {
   //        value
   //      - probably have to use std::shared_ptr for payload
   virtual ~HashMap() = default;
-  virtual auto get(Key& key) -> std::optional<ValueSnapshot> = 0;
+  virtual auto get(Key& key) -> std::optional<bool> = 0;  // get alive item
   // TODO put(Key, futures::Future<ValueSnapshot>)
   virtual auto put(Key& key, bool value) -> void = 0;
-  virtual auto erase(Key& key) -> void = 0;
-  virtual auto lastUsed(Key& key) -> std::optional<clock::TimePoint> = 0;
-  virtual auto allTimings() -> std::unordered_map<Key, Timings> = 0;
+  virtual auto allRefreshableKeys() -> std::vector<Key> = 0;
   virtual auto size() -> size_t = 0;
-  virtual auto deleteItemsAliveFor(clock::Duration) -> size_t = 0;
+  virtual auto gc() -> size_t = 0;
 };
 
 }  // namespace arangodb::rbac

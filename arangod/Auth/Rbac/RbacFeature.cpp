@@ -65,6 +65,7 @@ void RbacFeature::prepare() {
       *pool, std::string{endpoint}, &requestDuration);
   auto cache = std::make_unique<rbac::CacheImpl>(
       std::move(backend), std::make_unique<rbac::ShardedHashMap<10>>(), _clock);
+  // TODO start refresh-cycle and gc-cycle
   _service = std::make_unique<rbac::ServiceImpl>(std::move(cache));
 
   LOG_TOPIC("66f4a", INFO, Logger::AUTHORIZATION)
