@@ -71,18 +71,6 @@ struct HashMap {
     bool value;
     clock::TimePoint created;
     clock::TimePoint lastUsed;
-    auto isAlive(clock::IClock& clock) const -> bool {
-      return created + kItemLifetime > clock.now();
-    }
-    auto isRefreshable(clock::IClock& clock) const -> bool {
-      return
-          // expired items are not refreshed, they only wait for gc
-          isAlive(clock) &&
-          // make sure that item is old enough to be refreshable
-          clock.now() >= created + kItemEarliestRefresh &&
-          // make sure that item was used after threshold
-          lastUsed >= created + kItemRefreshWhenUsedAfter;
-    }
   };
 
   struct ValueSnapshot {
@@ -95,12 +83,38 @@ struct HashMap {
   //        value
   //      - probably have to use std::shared_ptr for payload
   virtual ~HashMap() = default;
-  virtual auto get(Key& key) -> std::optional<bool> = 0;  // get alive item
+  virtual auto get(Key const& key)
+      -> std::optional<bool> = 0;  // get alive item
   // TODO put(Key, futures::Future<ValueSnapshot>)
-  virtual auto put(Key& key, bool value) -> void = 0;
+  virtual auto put(Key const& key, bool value) -> void = 0;
   virtual auto allRefreshableKeys() -> std::vector<Key> = 0;
   virtual auto size() -> size_t = 0;
   virtual auto gc() -> size_t = 0;
 };
+
+/**
+ * Tells if an item created at the given time is not yet expired
+ */
+inline auto isAlive(clock::TimePoint created, clock::TimePoint now) noexcept
+    -> bool {
+  return created + HashMap::kItemLifetime > now;
+}
+
+/**
+ * Tells if an item should be refreshed
+ *
+ * An item is refreshable if it is not yet expired, old enough and was used
+ * late enough in its lifetime.
+ */
+inline auto isRefreshable(clock::TimePoint created, clock::TimePoint lastUsed,
+                          clock::TimePoint now) noexcept -> bool {
+  return
+      // expired items are not refreshed, they only wait for gc
+      isAlive(created, now) &&
+      // make sure that item is old enough to be refreshable
+      now >= created + HashMap::kItemEarliestRefresh &&
+      // make sure that item was used after threshold
+      lastUsed >= created + HashMap::kItemRefreshWhenUsedAfter;
+}
 
 }  // namespace arangodb::rbac

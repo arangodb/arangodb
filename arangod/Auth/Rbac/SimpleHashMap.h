@@ -31,7 +31,7 @@ struct SimpleHashMap : HashMap {
   SimpleHashMap(std::unordered_map<Key, HashMap::Entry> map,
                 clock::IClock& clock)
       : _map{std::move(map)}, _clock{clock} {}
-  auto get(Key& key) -> std::optional<bool> override {
+  auto get(Key const& key) -> std::optional<bool> override {
     return _map.doUnderLock(
         [&](std::unordered_map<Key, Entry>& map) -> std::optional<bool> {
           auto iter = map.find(key);
@@ -39,23 +39,25 @@ struct SimpleHashMap : HashMap {
             return std::nullopt;
           }
           auto& entry = iter->second;
-          if (not entry.isAlive(_clock)) {
+          auto const now = _clock.now();
+          if (not isAlive(entry.created, now)) {
             return std::nullopt;
           }
-          entry.lastUsed = _clock.now();
+          entry.lastUsed = now;
           return entry.value;
         });
   }
-  auto put(Key& key, bool value) -> void override {
+  auto put(Key const& key, bool value) -> void override {
     _map.doUnderLock([&](std::unordered_map<Key, Entry>& map) {
-      map.insert_or_assign(key,
-                           HashMap::Entry{value, _clock.now(), _clock.now()});
+      auto const now = _clock.now();
+      map.insert_or_assign(key, HashMap::Entry{value, now, now});
     });
   }
   auto allRefreshableKeys() -> std::vector<Key> override {
     auto result = std::vector<Key>{};
+    auto const now = _clock.now();
     for (auto const& [key, entry] : _map.copy()) {
-      if (entry.isRefreshable(_clock)) {
+      if (isRefreshable(entry.created, entry.lastUsed, now)) {
         result.emplace_back(key);
       }
     }
@@ -63,9 +65,9 @@ struct SimpleHashMap : HashMap {
   }
   auto gc() -> size_t override {
     return _map.doUnderLock([&](std::unordered_map<Key, Entry>& map) {
+      auto const now = _clock.now();
       return std::erase_if(map, [&](const auto& item) {
-        auto const& [key, entry] = item;
-        return not entry.isAlive(_clock);
+        return not isAlive(item.second.created, now);
       });
     });
   }

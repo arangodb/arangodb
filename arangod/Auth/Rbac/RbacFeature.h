@@ -23,6 +23,7 @@
 #pragma once
 
 #include "ApplicationFeatures/ApplicationFeature.h"
+#include "Auth/Rbac/Clock.h"
 
 #include <atomic>
 #include <memory>
@@ -52,6 +53,7 @@ class RbacFeature final : public application_features::ApplicationFeature {
 
  private:
   AuthenticationFeature& _authenticationFeature;
+  rbac::clock::SteadyClock _clock;  // has to outlive _service
   std::unique_ptr<rbac::Service> _service;
 };
 

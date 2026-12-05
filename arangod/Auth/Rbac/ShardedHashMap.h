@@ -23,41 +23,185 @@
 
 #include "Auth/Rbac/HashMap.h"
 
+#include <array>
 #include <atomic>
-#include <chrono>
-#include <concepts>
+#include <bit>
+#include <cstdint>
+#include <mutex>
+#include <optional>
 #include <shared_mutex>
 #include <unordered_map>
+#include <vector>
 
 namespace arangodb::rbac {
 
 /**
-   Shards the cache into NShards shards, each having its own shared mutex
+ * Packs value and creation time of an item into one integer
+ *
+ * The lowest bit holds the value, the other bits the creation time. Both can
+ * therefore be exchanged together with one atomic store.
+ */
+inline auto encodePayload(HashMap::ValueSnapshot const& snapshot) noexcept
+    -> std::int64_t {
+  return (static_cast<std::int64_t>(snapshot.created.time_since_epoch().count())
+          << 1) |
+         (snapshot.value ? 1 : 0);
+}
+
+/**
+ * Unpacks value and creation time of an item from a payload
+ *
+ * Inverse of encodePayload.
+ */
+inline auto decodePayload(std::int64_t payload) noexcept
+    -> HashMap::ValueSnapshot {
+  return HashMap::ValueSnapshot{
+      .value = (payload & 1) == 1,
+      .created = clock::TimePoint{clock::Duration{payload >> 1}}};
+}
+
+/**
+ * Hash map that is split into NShards shards, each with its own shared mutex
+ *
+ * Requesting an item and updating an existing item only need a shared lock on
+ * one shard, because item fields are atomic. Adding a new item and garbage
+ * collection need an exclusive lock on one shard at a time.
+ *
+ *   auto clock = clock::SteadyClock{};
+ *   auto hashMap = ShardedHashMap<16>{clock};
+ *   hashMap.put(Key{"token", "db:read", "db:collection"}, true);
+ *   hashMap.get(Key{"token", "db:read", "db:collection"});  // true
+ *
+ * NShards has to be a power of two. The clock has to outlive the hash map.
  */
 template<std::size_t NShards>
 struct ShardedHashMap : HashMap {
- public:
-  // TODO returns std::optional<futures::Future<ValueSnapshot>>
-  //      - start of future: get timepoint for created
-  //      - we always request several values, have to create a future for each
-  //        value
-  //      - probably have to use std::shared_ptr for payload
-  auto get(Key& key) -> std::optional<bool> override { return std::nullopt; }
-  // TODO put(Key, futures::Future<ValueSnapshot>)
-  auto put(Key& key, bool value) -> void override {}
-  auto allRefreshableKeys() -> std::vector<Key> override { return {}; }
-  auto size() -> size_t override { return 0; }
-  auto gc() -> size_t override { return 0; }
+  static_assert(std::has_single_bit(NShards),
+                "number of shards has to be a power of two");
+
+  explicit ShardedHashMap(clock::IClock& clock) : _clock{clock} {}
+  ShardedHashMap(std::unordered_map<Key, HashMap::Entry> const& entries,
+                 clock::IClock& clock)
+      : _clock{clock} {
+    for (auto const& [key, entry] : entries) {
+      shardFor(key).map.try_emplace(
+          key,
+          encodePayload(HashMap::ValueSnapshot{.value = entry.value,
+                                               .created = entry.created}),
+          entry.lastUsed);
+    }
+  }
+
+  auto get(Key const& key) -> std::optional<bool> override {
+    auto& shard = shardFor(key);
+    auto const lock = std::shared_lock{shard.mutex};
+    auto const iter = shard.map.find(key);
+    if (iter == shard.map.end()) {
+      return std::nullopt;
+    }
+    auto const now = _clock.now();
+    auto const snapshot = decodePayload(iter->second.payload.load());
+    if (not isAlive(snapshot.created, now)) {
+      return std::nullopt;
+    }
+    iter->second.lastUsed.store(now);
+    return snapshot.value;
+  }
+
+  auto put(Key const& key, bool value) -> void override {
+    auto& shard = shardFor(key);
+    auto const now = _clock.now();
+    auto const payload =
+        encodePayload(HashMap::ValueSnapshot{.value = value, .created = now});
+    {
+      // an existing item is updated atomically, a shared lock is sufficient
+      auto const lock = std::shared_lock{shard.mutex};
+      auto const iter = shard.map.find(key);
+      if (iter != shard.map.end()) {
+        iter->second.payload.store(payload);
+        iter->second.lastUsed.store(now);
+        return;
+      }
+    }
+    auto const lock = std::unique_lock{shard.mutex};
+    auto const [iter, inserted] = shard.map.try_emplace(key, payload, now);
+    if (not inserted) {
+      // another thread added the item in the meantime
+      iter->second.payload.store(payload);
+      iter->second.lastUsed.store(now);
+    }
+  }
+
+  auto allRefreshableKeys() -> std::vector<Key> override {
+    auto result = std::vector<Key>{};
+    auto const now = _clock.now();
+    for (auto& shard : _shards) {
+      auto const lock = std::shared_lock{shard.mutex};
+      for (auto const& [key, entry] : shard.map) {
+        if (isRefreshable(decodePayload(entry.payload.load()).created,
+                          entry.lastUsed.load(), now)) {
+          result.emplace_back(key);
+        }
+      }
+    }
+    return result;
+  }
+
+  auto size() -> size_t override {
+    auto result = size_t{0};
+    for (auto& shard : _shards) {
+      auto const lock = std::shared_lock{shard.mutex};
+      result += shard.map.size();
+    }
+    return result;
+  }
+
+  auto gc() -> size_t override {
+    auto result = size_t{0};
+    auto const now = _clock.now();
+    for (auto& shard : _shards) {
+      auto const lock = std::unique_lock{shard.mutex};
+      result += std::erase_if(shard.map, [&](auto const& item) {
+        return not isAlive(decodePayload(item.second.payload.load()).created,
+                           now);
+      });
+    }
+    return result;
+  }
 
  private:
-  struct Entry {
-    std::atomic<std::int64_t> payload;  // combines value and created time-point
-    std::atomic<clock::TimePoint> last_used;
+  /**
+   * Item whose fields can be changed while holding only a shared lock
+   */
+  struct AtomicEntry {
+    AtomicEntry(std::int64_t payload, clock::TimePoint lastUsed)
+        : payload{payload}, lastUsed{lastUsed} {}
+    std::atomic<std::int64_t> payload;  // see encodePayload
+    std::atomic<clock::TimePoint> lastUsed;
   };
-  struct Shard {
+  /**
+   * Part of the hash map with its own lock
+   *
+   * Aligned to a cache line such that locking one shard does not slow down
+   * its neighbours.
+   */
+  struct alignas(64) Shard {
     std::shared_mutex mutex;
-    std::unordered_map<Key, Entry> map;
+    std::unordered_map<Key, AtomicEntry> map;
   };
+
+  /**
+   * Gives the shard that is responsible for the given key
+   */
+  auto shardFor(Key const& key) noexcept -> Shard& {
+    // multiply to mix the hash and use its upper bits, the lower bits are
+    // already used by the map inside the shard
+    return _shards[((std::hash<Key>{}(key) * 0x9E3779B97F4A7C15ull) >> 32) &
+                   (NShards - 1)];
+  }
+
   std::array<Shard, NShards> _shards;
+  clock::IClock& _clock;
 };
+
 }  // namespace arangodb::rbac
