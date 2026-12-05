@@ -73,7 +73,7 @@ auto CacheImpl::refresh() -> size_t {
     return 0;
   }
 
-  [[maybe_unused]] auto updateCount = 0;
+  auto updateCount = 0;
   for (auto const& [token, items] : backendRequests) {
     auto backendResults = requestBackendAndFillCache(JwtToken{token}, items);
     if (not backendResults.ok()) {

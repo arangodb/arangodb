@@ -30,8 +30,7 @@ namespace arangodb::rbac {
 
 struct CacheImpl : Cache {
  public:
-  CacheImpl(std::unique_ptr<Backend> backend, std::unique_ptr<HashMap> map,
-            clock::IClock& clock)
+  CacheImpl(std::unique_ptr<Backend> backend, std::unique_ptr<HashMap> map)
       : _backend{std::move(backend)}, _map{std::move(map)} {}
   auto lookup(JwtToken const& token, RequestItems const& items)
       -> ResultT<std::unordered_map<RequestItem, bool>> override;

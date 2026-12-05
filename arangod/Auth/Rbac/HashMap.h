@@ -76,6 +76,8 @@ struct HashMap {
     }
     auto isRefreshable(clock::IClock& clock) const -> bool {
       return
+          // expired items are not refreshed, they only wait for gc
+          isAlive(clock) &&
           // make sure that item is old enough to be refreshable
           clock.now() >= created + kItemEarliestRefresh &&
           // make sure that item was used after threshold

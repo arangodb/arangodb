@@ -193,6 +193,7 @@ set(ARANGODB_TESTS_SOURCES
   Auth/ClassicAuthModeTest.cpp
   Auth/RbacAuthModeTest.cpp
   Auth/RbacCacheTest.cpp
+  Auth/RbacHashMapTest.cpp
   Auth/RbacBackendTest.cpp
   # Disabled for now, since this needs docker and does not work in CI:
   Auth/RbacIntegrationTest.cpp

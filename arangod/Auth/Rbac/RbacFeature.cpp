@@ -64,7 +64,7 @@ void RbacFeature::prepare() {
   auto backend = std::make_unique<rbac::BackendImpl>(
       *pool, std::string{endpoint}, &requestDuration);
   auto cache = std::make_unique<rbac::CacheImpl>(
-      std::move(backend), std::make_unique<rbac::ShardedHashMap<10>>(), _clock);
+      std::move(backend), std::make_unique<rbac::ShardedHashMap<10>>());
   // TODO start refresh-cycle and gc-cycle
   _service = std::make_unique<rbac::ServiceImpl>(std::move(cache));
 
