@@ -1,5 +1,5 @@
 /*jshint globalstrict:false, strict:false */
-/*global arango, VPACK_TO_V8, V8_TO_VPACK */
+/*global arango, VPACK_TO_V8, V8_TO_VPACK, assertEqual, assertTrue, assertFalse, assertNull */
 
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
@@ -35,6 +35,10 @@ function RequestSuite() {
     testVersionVpackJson: versionVpackJson,
     testVersionJsonVpack: versionJsonVpack,
     testVersionVpackVpack: versionVpackVpack,
+    testEchoVpackVpack: echoVpackVpack,
+    testAdminExecuteWithHeaderVpack: adminExecuteWithHeaderVpack,
+    testAdminExecuteWithHeaderVpack2: adminExecuteWithHeaderVpack2,
+    testAdminExecuteNoHeaderVpack: adminExecuteNoHeaderVpack,
   };
 };
 
@@ -168,6 +172,80 @@ function versionVpackVpack() {
   expect(obj.version).to.match(/[0-9]+\.[0-9]+\.([0-9]+|(milestone|alpha|beta|devel|rc)[0-9]*)/);
   expect(obj.license).to.match(/enterprise|community/g);
 };
+
+function echoVpackVpack() {
+  const path = '/_admin/echo';
+  const headers = {
+    'content-type': 'application/x-velocypack',
+    'accept': 'application/x-velocypack',
+    'accept-encoding': 'identity',
+  };
+
+  const obj = {"server": "arango", "version": "3.0.devel"};
+  const body = V8_TO_VPACK(obj);
+
+  const res = arango.POST_RAW(path, body, headers);
+
+  expect(String(res.headers['content-type'])).to.have.string("application/x-velocypack");
+  const replyBody = VPACK_TO_V8(res.body);
+  expect(replyBody.requestBody).to.be.a('string');
+};
+
+
+/*
+The following tests are for requests to _admin/execute in which the body is in velocypack format.
+It's only interpreted as velocypack if the header has the content type for velocypack in the request.
+Otherwise, as it happens when there's no content-type in the header, it's interpreted as JSON and will return an error
+ */
+
+function adminExecuteWithHeaderVpack() {
+  const path = '/_admin/execute';
+  const headers = {
+    'content-type': 'application/x-velocypack',
+    'accept-encoding': 'identity',
+  };
+
+  const obj = "require(\"console\").log(\"abc\");";
+  const body = V8_TO_VPACK(obj);
+
+  // correct header set, so everything should work well
+  const res = arango.POST_RAW(path, body, headers);
+  assertEqual(res.code, 200);
+  assertFalse(res.error);
+  assertNull(res.parsedBody);
+}
+
+function adminExecuteWithHeaderVpack2() {
+  const path = '/_admin/execute';
+  const headers = {
+    'content-type': 'application/x-velocypack',
+    'accept-encoding': 'identity',
+  };
+
+  const obj = "return \"abc\"";
+  const body = V8_TO_VPACK(obj);
+
+  // correct header set, so everything should work well
+  const res = arango.POST_RAW(path, body, headers);
+  assertEqual(res.code, 200);
+  assertFalse(res.error);
+  assertEqual(res.parsedBody, "abc");
+}
+
+function adminExecuteNoHeaderVpack() {
+  const path = '/_admin/execute';
+  const obj = "return \"abc\"";
+  const body = V8_TO_VPACK(obj);
+
+  // the request we are making contains binary data,
+  // but we are intentionally not setting the correct
+  // Content-Type header. the server has no chance of
+  // interpreting this properly, so we are expecting a
+  // 500 error back.
+  const res = arango.POST_RAW(path, body);
+  assertEqual(res.code, 500);
+  assertTrue(res.error);
+}
 
 jsunity.run(RequestSuite);
 
