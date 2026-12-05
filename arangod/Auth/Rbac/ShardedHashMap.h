@@ -68,7 +68,8 @@ inline auto decodePayload(std::int64_t payload) noexcept
  * collection need an exclusive lock on one shard at a time.
  *
  *   auto clock = clock::SteadyClock{};
- *   auto hashMap = ShardedHashMap<16>{clock};
+ *   auto hashMap =
+ *       ShardedHashMap<16>{clock, HashMap::Timings::fromLifetime(60s)};
  *   hashMap.put(Key{"token", "db:read", "db:collection"}, true);
  *   hashMap.get(Key{"token", "db:read", "db:collection"});  // true
  *
@@ -79,10 +80,11 @@ struct ShardedHashMap : HashMap {
   static_assert(std::has_single_bit(NShards),
                 "number of shards has to be a power of two");
 
-  explicit ShardedHashMap(clock::IClock& clock) : _clock{clock} {}
+  ShardedHashMap(clock::IClock& clock, HashMap::Timings timings)
+      : _clock{clock}, _timings{timings} {}
   ShardedHashMap(std::unordered_map<Key, HashMap::Entry> const& entries,
-                 clock::IClock& clock)
-      : _clock{clock} {
+                 clock::IClock& clock, HashMap::Timings timings)
+      : _clock{clock}, _timings{timings} {
     for (auto const& [key, entry] : entries) {
       shardFor(key).map.try_emplace(
           key,
@@ -101,7 +103,7 @@ struct ShardedHashMap : HashMap {
     }
     auto const now = _clock.now();
     auto const snapshot = decodePayload(iter->second.payload.load());
-    if (not isAlive(snapshot.created, now)) {
+    if (not _timings.isAlive(snapshot.created, now)) {
       return std::nullopt;
     }
     iter->second.lastUsed.store(now);
@@ -138,8 +140,8 @@ struct ShardedHashMap : HashMap {
     for (auto& shard : _shards) {
       auto const lock = std::shared_lock{shard.mutex};
       for (auto const& [key, entry] : shard.map) {
-        if (isRefreshable(decodePayload(entry.payload.load()).created,
-                          entry.lastUsed.load(), now)) {
+        if (_timings.isRefreshable(decodePayload(entry.payload.load()).created,
+                                   entry.lastUsed.load(), now)) {
           result.emplace_back(key);
         }
       }
@@ -162,8 +164,8 @@ struct ShardedHashMap : HashMap {
     for (auto& shard : _shards) {
       auto const lock = std::unique_lock{shard.mutex};
       result += std::erase_if(shard.map, [&](auto const& item) {
-        return not isAlive(decodePayload(item.second.payload.load()).created,
-                           now);
+        return not _timings.isAlive(
+            decodePayload(item.second.payload.load()).created, now);
       });
     }
     return result;
@@ -202,6 +204,7 @@ struct ShardedHashMap : HashMap {
 
   std::array<Shard, NShards> _shards;
   clock::IClock& _clock;
+  HashMap::Timings _timings;
 };
 
 }  // namespace arangodb::rbac

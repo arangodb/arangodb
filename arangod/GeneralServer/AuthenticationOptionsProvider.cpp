@@ -145,6 +145,35 @@ use RBAC if you run ArangoDB standalone.
 - When set to an empty string, RBAC is disabled and instead the classic
   permission system is used.)");
 
+  opts->addOption(
+          "--server.rbac-cache-item-lifetime",
+          "The time (in seconds) for which a permission received from the "
+          "external RBAC service is cached (0 = no caching).",
+          new DoubleParameter(&options.rbacCacheItemLifetime, /*base*/ 1.0,
+                              /*minValue*/ 0.0,
+                              /*maxValue*/ std::numeric_limits<double>::max(),
+                              /*minInclusive*/ true),
+          arangodb::options::makeFlags(
+              arangodb::options::Flags::DefaultNoComponents,
+              arangodb::options::Flags::OnCoordinator,
+              arangodb::options::Flags::OnSingle,
+              arangodb::options::Flags::Uncommon,
+              arangodb::options::Flags::Experimental))
+      .setIntroducedIn(40000)
+      .setLongDescription(R"(If role-based access control (RBAC) is enabled via
+`--server.external-rbac-service`, the server caches the permissions it receives
+from the external RBAC service. A cached permission is used for this amount of
+time. Afterwards, the server asks the external RBAC service again.
+
+Cached permissions that are still in use late in their lifetime are refreshed
+in the background before they expire.
+
+Set this option to `0` to switch the cache off. The server then asks the
+external RBAC service for every permission check.
+
+A higher value reduces the number of requests to the external RBAC service, but
+it takes longer until changed permissions become effective.)");
+
   opts->addObsoleteOption(
       "--server.local-authentication",
       "Whether to use ArangoDB's built-in authentication system.", false);

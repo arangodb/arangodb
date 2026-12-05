@@ -27,10 +27,11 @@
 namespace arangodb::rbac {
 
 struct SimpleHashMap : HashMap {
-  SimpleHashMap(clock::IClock& clock) : _clock{clock} {}
+  SimpleHashMap(clock::IClock& clock, HashMap::Timings timings)
+      : _clock{clock}, _timings{timings} {}
   SimpleHashMap(std::unordered_map<Key, HashMap::Entry> map,
-                clock::IClock& clock)
-      : _map{std::move(map)}, _clock{clock} {}
+                clock::IClock& clock, HashMap::Timings timings)
+      : _map{std::move(map)}, _clock{clock}, _timings{timings} {}
   auto get(Key const& key) -> std::optional<bool> override {
     return _map.doUnderLock(
         [&](std::unordered_map<Key, Entry>& map) -> std::optional<bool> {
@@ -40,7 +41,7 @@ struct SimpleHashMap : HashMap {
           }
           auto& entry = iter->second;
           auto const now = _clock.now();
-          if (not isAlive(entry.created, now)) {
+          if (not _timings.isAlive(entry.created, now)) {
             return std::nullopt;
           }
           entry.lastUsed = now;
@@ -57,7 +58,7 @@ struct SimpleHashMap : HashMap {
     auto result = std::vector<Key>{};
     auto const now = _clock.now();
     for (auto const& [key, entry] : _map.copy()) {
-      if (isRefreshable(entry.created, entry.lastUsed, now)) {
+      if (_timings.isRefreshable(entry.created, entry.lastUsed, now)) {
         result.emplace_back(key);
       }
     }
@@ -67,7 +68,7 @@ struct SimpleHashMap : HashMap {
     return _map.doUnderLock([&](std::unordered_map<Key, Entry>& map) {
       auto const now = _clock.now();
       return std::erase_if(map, [&](const auto& item) {
-        return not isAlive(item.second.created, now);
+        return not _timings.isAlive(item.second.created, now);
       });
     });
   }
@@ -77,6 +78,7 @@ struct SimpleHashMap : HashMap {
   }
   Guarded<std::unordered_map<Key, Entry>> _map;
   clock::IClock& _clock;
+  HashMap::Timings _timings;
 };
 
 }  // namespace arangodb::rbac

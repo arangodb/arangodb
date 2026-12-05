@@ -24,6 +24,7 @@
 
 #include "Auth/Rbac/BackendImpl.h"
 #include "Auth/Rbac/CacheImpl.h"
+#include "Auth/Rbac/NoHashMap.h"
 #include "Auth/Rbac/ServiceImpl.h"
 #include "Auth/Rbac/ShardedHashMap.h"
 #include "GeneralServer/AuthenticationFeature.h"
@@ -33,7 +34,32 @@
 #include "Metrics/MetricsFeature.h"
 #include "Network/NetworkFeature.h"
 
+#include <chrono>
+
 namespace arangodb {
+
+namespace {
+/**
+ * Converts a startup option given in seconds to a duration of the rbac clock
+ */
+auto secondsToDuration(double seconds) -> rbac::clock::Duration {
+  return std::chrono::duration_cast<rbac::clock::Duration>(
+      std::chrono::duration<double>{seconds});
+}
+
+/**
+ * Creates the hash map for the cache, a lifetime of zero switches caching off
+ */
+auto makeHashMap(rbac::clock::IClock& clock, double itemLifetimeInSeconds)
+    -> std::unique_ptr<rbac::HashMap> {
+  if (itemLifetimeInSeconds == 0.0) {
+    return std::make_unique<rbac::NoHashMap>();
+  }
+  return std::make_unique<rbac::ShardedHashMap<16>>(
+      clock, rbac::HashMap::Timings::fromLifetime(
+                 secondsToDuration(itemLifetimeInSeconds)));
+}
+}  // namespace
 
 RbacFeature::RbacFeature(application_features::ApplicationServer& server,
                          AuthenticationFeature& authenticationFeature)
@@ -64,12 +90,16 @@ void RbacFeature::prepare() {
   auto backend = std::make_unique<rbac::BackendImpl>(
       *pool, std::string{endpoint}, &requestDuration);
   auto cache = std::make_unique<rbac::CacheImpl>(
-      std::move(backend), std::make_unique<rbac::ShardedHashMap<16>>(_clock));
+      std::move(backend),
+      makeHashMap(_clock, _authenticationFeature.rbacCacheItemLifetime()));
   // TODO start refresh-cycle and gc-cycle
   _service = std::make_unique<rbac::ServiceImpl>(std::move(cache));
 
   LOG_TOPIC("66f4a", INFO, Logger::AUTHORIZATION)
-      << "External RBAC service enabled, endpoint: " << endpoint;
+      << "External RBAC service enabled, endpoint: " << endpoint
+      << ", permissions are cached for "
+      << _authenticationFeature.rbacCacheItemLifetime()
+      << " seconds (0 = not cached)";
 }
 
 void RbacFeature::unprepare() { _service.reset(); }

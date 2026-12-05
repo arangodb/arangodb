@@ -61,11 +61,56 @@ struct equal_to<arangodb::rbac::Key> {
 namespace arangodb::rbac {
 
 using namespace std::chrono_literals;
+
 struct HashMap {
-  static constexpr clock::Duration kItemLifetime = 60s;
-  static constexpr clock::Duration kItemEarliestRefresh = kItemLifetime * 5 / 6;
-  static constexpr clock::Duration kItemRefreshWhenUsedAfter =
-      kItemLifetime / 2;
+  /**
+   * Durations that define when an item expires and when it is refreshed
+   *
+   *   auto timings = HashMap::Timings::fromLifetime(60s);
+   */
+  struct Timings {
+    // item cannot be used any more when it is older than this
+    clock::Duration itemLifetime;
+    // item can be refreshed when it is at least this old
+    clock::Duration itemEarliestRefresh;
+    // item is only refreshed if it was used when it was at least this old
+    clock::Duration itemRefreshWhenUsedAfter;
+
+    /**
+     * Creates timings where the refresh thresholds are derived from the
+     * given lifetime
+     */
+    static auto fromLifetime(clock::Duration itemLifetime) noexcept -> Timings {
+      return Timings{.itemLifetime = itemLifetime,
+                     .itemEarliestRefresh = itemLifetime * 5 / 6,
+                     .itemRefreshWhenUsedAfter = itemLifetime / 2};
+    }
+
+    /**
+     * Tells if an item created at the given time is not yet expired
+     */
+    auto isAlive(clock::TimePoint created, clock::TimePoint now) const noexcept
+        -> bool {
+      return created + itemLifetime > now;
+    }
+
+    /**
+     * Tells if an item should be refreshed
+     *
+     * An item is refreshable if it is not yet expired, old enough and was
+     * used late enough in its lifetime.
+     */
+    auto isRefreshable(clock::TimePoint created, clock::TimePoint lastUsed,
+                       clock::TimePoint now) const noexcept -> bool {
+      return
+          // expired items are not refreshed, they only wait for gc
+          isAlive(created, now) &&
+          // make sure that item is old enough to be refreshable
+          now >= created + itemEarliestRefresh &&
+          // make sure that item was used after threshold
+          lastUsed >= created + itemRefreshWhenUsedAfter;
+    }
+  };
 
   struct Entry {
     bool value;
@@ -91,30 +136,5 @@ struct HashMap {
   virtual auto size() -> size_t = 0;
   virtual auto gc() -> size_t = 0;
 };
-
-/**
- * Tells if an item created at the given time is not yet expired
- */
-inline auto isAlive(clock::TimePoint created, clock::TimePoint now) noexcept
-    -> bool {
-  return created + HashMap::kItemLifetime > now;
-}
-
-/**
- * Tells if an item should be refreshed
- *
- * An item is refreshable if it is not yet expired, old enough and was used
- * late enough in its lifetime.
- */
-inline auto isRefreshable(clock::TimePoint created, clock::TimePoint lastUsed,
-                          clock::TimePoint now) noexcept -> bool {
-  return
-      // expired items are not refreshed, they only wait for gc
-      isAlive(created, now) &&
-      // make sure that item is old enough to be refreshable
-      now >= created + HashMap::kItemEarliestRefresh &&
-      // make sure that item was used after threshold
-      lastUsed >= created + HashMap::kItemRefreshWhenUsedAfter;
-}
 
 }  // namespace arangodb::rbac
