@@ -36,6 +36,7 @@ const crypto = require('@arangodb/crypto');
 const request = require('@arangodb/request');
 const internal = require('internal');
 const fs = require("fs");
+const db = require('@arangodb').db;
 let IM = global.instanceManager;
 
 const jwtRoot = () => {
@@ -112,29 +113,36 @@ function HandleContentEncodingSuite() {
     },
 
     testPrivateAPISendGzipData: function() {
-      let compressedFile = fs.makeAbsolute(fs.join(internal.pathForTesting('common'), 'test-data', 'import', 'import-1.json.gz'));
-      let compressedBuffer = fs.readFileSync(compressedFile);
-      let uncompressedBuffer = fs.readGzip(compressedFile);
-
-      let res = request.post({
-        url: IM.url + "/_admin/echo",
-        body: compressedBuffer,
-        headers: {"Content-Encoding": "gzip"},
-        auth: { bearer: jwtRoot() },
-      });
-      if (res.status === 200) {
-        assertEqual(res.json.requestBody, uncompressedBuffer.toString());
-      } else {
-        assertEqual(400, res.status);
-        let count = 0;
-        ['support for handling Content-Encoding headers is turned off for unauthenticated requests', 
-         'decoding error occurred while handling Content-Encoding'].forEach(msg => {
-           if (res.json.errorMessage.search(msg) >= 0) {
-             count += 1;
-           }
-         });
-        assertTrue(count > 0, `error message not one of the wanted: ${JSON.stringify(res)}`);
-      }        
+      const cn = "UnitTestsContentEncoding";
+      const compressedFile = fs.makeAbsolute(fs.join(internal.pathForTesting('common'), 'test-data', 'import', 'import-4.json.gz'));
+      const expected = JSON.parse(fs.readGzip(compressedFile).toString());
+      db._drop(cn);
+      db._create(cn);
+      try {
+        const res = request.post({
+          url: IM.url + "/_api/document/" + cn,
+          body: fs.readFileSync(compressedFile),
+          headers: {"Content-Encoding": "gzip", "Content-Type": "application/json"},
+          auth: { bearer: jwtRoot() },
+        });
+        if (res.status === 202) {
+          const stored = db._query(
+            "FOR d IN @@c SORT d.id RETURN UNSET(d, '_key', '_id', '_rev')", {"@c": cn}).toArray();
+          assertEqual(expected, stored);
+        } else {
+          assertEqual(400, res.status);
+          let count = 0;
+          ['support for handling Content-Encoding headers is turned off for unauthenticated requests',
+           'decoding error occurred while handling Content-Encoding'].forEach(msg => {
+             if (res.json.errorMessage.search(msg) >= 0) {
+               count += 1;
+             }
+           });
+          assertTrue(count > 0, `error message not one of the wanted: ${JSON.stringify(res)}`);
+        }
+      } finally {
+        db._drop(cn);
+      }
     },
 
   };
