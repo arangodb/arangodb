@@ -22,6 +22,7 @@
 #pragma once
 
 #include "Auth/Rbac/Clock.h"
+#include <algorithm>
 #include <chrono>
 #include <optional>
 #include <unordered_map>
@@ -84,6 +85,18 @@ struct HashMap {
       return Timings{.itemLifetime = itemLifetime,
                      .itemEarliestRefresh = itemLifetime * 5 / 6,
                      .itemRefreshWhenUsedAfter = itemLifetime / 2};
+    }
+
+    /**
+     * Gives how often refresh has to run to not miss a refreshable item
+     *
+     * Refresh runs twice in the time span in which an item is refreshable. It
+     * never runs more often than every 100ms, with a very short lifetime
+     * items can therefore expire without being refreshed.
+     */
+    auto maintenanceInterval() const noexcept -> clock::Duration {
+      return std::max((itemLifetime - itemEarliestRefresh) / 2,
+                      clock::Duration{100ms});
     }
 
     /**

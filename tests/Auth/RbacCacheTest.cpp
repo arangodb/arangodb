@@ -24,6 +24,7 @@
 #include "Auth/Rbac/Backend.h"
 #include "Auth/Rbac/HashMap.h"
 #include "Auth/Rbac/RequestItem.h"
+#include "Futures/Promise.h"
 
 #include <gtest/gtest.h>
 
@@ -58,6 +59,30 @@ struct MockBackend : Backend {
 
  private:
   ResultT<EvaluateResponseMany> _nextResponse;
+};
+
+/**
+ * Converts an async to a future, such that a test can wait for its result
+ */
+template<typename T>
+auto asFuture(async<T> awaited) -> futures::Future<T> {
+  co_return co_await std::move(awaited);
+}
+
+/**
+ * Backend that only answers a request when the test tells it to
+ *
+ * Requests are answered in the test via the promises, in the order in which
+ * the requests arrived.
+ */
+struct DeferredBackend : Backend {
+  auto evaluateTokenManyImpl(JwtToken const& token, RequestItems const& items,
+                             transaction::MethodsApi api)
+      -> futures::Future<ResultT<EvaluateResponseMany>> override {
+    return promises.emplace_back().getFuture();
+  }
+
+  std::vector<futures::Promise<ResultT<EvaluateResponseMany>>> promises;
 };
 
 /**
@@ -380,7 +405,7 @@ TEST(RbacCacheTest, refresh_does_not_query_backend_without_refreshable_keys) {
   auto hashMapPtr = hashMap.get();
   auto cache = CacheImpl(std::move(backend), std::move(hashMap));
 
-  EXPECT_EQ(cache.refresh(), 0);
+  EXPECT_EQ(asFuture(cache.refresh()).waitAndGet(), 0);
   EXPECT_EQ(backendPtr->calls, 0);
   EXPECT_EQ(hashMapPtr->items,
             (std::unordered_map<Key, bool>{
@@ -397,7 +422,7 @@ TEST(RbacCacheTest, refresh_updates_refreshable_item_with_backend_response) {
   auto hashMapPtr = hashMap.get();
   auto cache = CacheImpl(std::move(backend), std::move(hashMap));
 
-  EXPECT_EQ(cache.refresh(), 1);
+  EXPECT_EQ(asFuture(cache.refresh()).waitAndGet(), 1);
   EXPECT_EQ(backendPtr->calls, 1);
   EXPECT_EQ(backendPtr->lastToken, JwtToken{"token"});
   EXPECT_EQ(
@@ -422,7 +447,8 @@ TEST(RbacCacheTest, refresh_queries_backend_only_for_refreshable_items) {
   auto hashMapPtr = hashMap.get();
   auto cache = CacheImpl(std::move(backend), std::move(hashMap));
 
-  EXPECT_EQ(cache.refresh(), 2);    // items A and C are refreshed
+  EXPECT_EQ(asFuture(cache.refresh()).waitAndGet(),
+            2);                     // items A and C are refreshed
   EXPECT_EQ(backendPtr->calls, 1);  // one query for both items
   EXPECT_EQ(backendPtr->lastToken, JwtToken{"token"});
   EXPECT_EQ(
@@ -449,7 +475,7 @@ TEST(RbacCacheTest, refresh_queries_backend_once_per_token) {
   auto hashMapPtr = hashMap.get();
   auto cache = CacheImpl(std::move(backend), std::move(hashMap));
 
-  EXPECT_EQ(cache.refresh(), 2);
+  EXPECT_EQ(asFuture(cache.refresh()).waitAndGet(), 2);
   EXPECT_EQ(backendPtr->calls, 2);
   EXPECT_EQ(hashMapPtr->items,
             (std::unordered_map<Key, bool>{
@@ -469,11 +495,11 @@ TEST(RbacCacheTest,
   auto cache = CacheImpl(std::move(backend), std::move(hashMap));
 
   backendPtr->setNextResponse(respondWith({true, true}));  // too many items
-  EXPECT_EQ(cache.refresh(), 0);
+  EXPECT_EQ(asFuture(cache.refresh()).waitAndGet(), 0);
   EXPECT_EQ(backendPtr->calls, 1);  // is queried
 
   backendPtr->setNextResponse(respondWith({}));  // too few items
-  EXPECT_EQ(cache.refresh(), 0);
+  EXPECT_EQ(asFuture(cache.refresh()).waitAndGet(), 0);
   EXPECT_EQ(backendPtr->calls, 2);  // is queried
 
   EXPECT_EQ(hashMapPtr->items,
@@ -491,7 +517,7 @@ TEST(RbacCacheTest, refresh_ignores_faulty_backend_responses) {
   auto hashMapPtr = hashMap.get();
   auto cache = CacheImpl(std::move(backend), std::move(hashMap));
 
-  EXPECT_EQ(cache.refresh(), 0);
+  EXPECT_EQ(asFuture(cache.refresh()).waitAndGet(), 0);
   EXPECT_EQ(backendPtr->calls, 1);  // is queried
   EXPECT_EQ(hashMapPtr->items,
             (std::unordered_map<Key, bool>{
@@ -514,8 +540,46 @@ TEST(
                        Key{"other_token", "B", "db:collection"}});
   auto cache = CacheImpl(std::move(backend), std::move(hashMap));
 
-  EXPECT_EQ(cache.refresh(), 1);    // only item of token is refreshed
+  EXPECT_EQ(asFuture(cache.refresh()).waitAndGet(),
+            1);                     // only item of token is refreshed
   EXPECT_EQ(backendPtr->calls, 2);  // is queried for both tokens
+}
+
+TEST(RbacCacheTest, refresh_does_not_wait_for_backend_responses) {
+  auto backend = std::make_unique<DeferredBackend>();
+  auto backendPtr = backend.get();
+  auto hashMap = std::make_unique<MockHashMap>(
+      std::unordered_map<Key, bool>{
+          {Key{"token", "db:read", "db:collection"}, false},
+          {Key{"other_token", "db:read", "db:collection"}, false}},
+      std::vector<Key>{Key{"token", "db:read", "db:collection"},
+                       Key{"other_token", "db:read", "db:collection"}});
+  auto hashMapPtr = hashMap.get();
+  auto cache = CacheImpl(std::move(backend), std::move(hashMap));
+
+  // returns although the backend did not respond yet, requests for both
+  // tokens are already sent
+  auto refreshed = asFuture(cache.refresh());
+  EXPECT_FALSE(refreshed.isReady());
+  EXPECT_EQ(backendPtr->promises.size(), 2);
+  EXPECT_EQ(hashMapPtr->items,
+            (std::unordered_map<Key, bool>{
+                {Key{"token", "db:read", "db:collection"}, false},
+                {Key{"other_token", "db:read", "db:collection"}, false}}));
+
+  // backend responds, starting with the request that was sent last
+  backendPtr->promises[1].setValue(
+      ResultT<Backend::EvaluateResponseMany>::success(respondWith({true})));
+  EXPECT_FALSE(refreshed.isReady());
+  backendPtr->promises[0].setValue(
+      ResultT<Backend::EvaluateResponseMany>::success(respondWith({true})));
+
+  EXPECT_TRUE(refreshed.isReady());
+  EXPECT_EQ(std::move(refreshed).waitAndGet(), 2);
+  EXPECT_EQ(hashMapPtr->items,
+            (std::unordered_map<Key, bool>{
+                {Key{"token", "db:read", "db:collection"}, true},
+                {Key{"other_token", "db:read", "db:collection"}, true}}));
 }
 
 // gc and size

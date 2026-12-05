@@ -61,6 +61,14 @@ struct MockBackend : Backend {
   ResultT<EvaluateResponseMany> _nextResponse;
 };
 
+/**
+ * Converts an async to a future, such that a test can wait for its result
+ */
+template<typename T>
+auto asFuture(async<T> awaited) -> futures::Future<T> {
+  co_return co_await std::move(awaited);
+}
+
 struct FixedClock : clock::IClock {
   FixedClock(clock::TimePoint now) : _now{now} {}
   auto now() const -> clock::TimePoint override { return _now; }
@@ -396,7 +404,7 @@ TYPED_TEST(RbacCacheWithHashMapTest,
   // just refreshable
   auto refreshTime = origin + timings.itemEarliestRefresh;
   clock.set(refreshTime);
-  EXPECT_EQ(cache.refresh(), 1);
+  EXPECT_EQ(asFuture(cache.refresh()).waitAndGet(), 1);
   EXPECT_EQ(backendPtr->calls, 1);  // is queried
   // should not ask backend after old lifetime because it is not yet expired
   // (because of the refresh)
@@ -408,7 +416,7 @@ TYPED_TEST(RbacCacheWithHashMapTest,
   EXPECT_EQ(backendPtr->calls, 1);  // is not queried now
 
   // refresh does not do anything because item not old enough
-  EXPECT_EQ(cache.refresh(), 0);
+  EXPECT_EQ(asFuture(cache.refresh()).waitAndGet(), 0);
   EXPECT_EQ(backendPtr->calls, 1);  // is not queried
 }
 
@@ -425,12 +433,12 @@ TYPED_TEST(RbacCacheWithHashMapTest,
   auto cache = CacheImpl(std::move(backend), std::move(hashMap));
 
   // not refreshable directly at creation time
-  EXPECT_EQ(cache.refresh(), 0);
+  EXPECT_EQ(asFuture(cache.refresh()).waitAndGet(), 0);
   EXPECT_EQ(backendPtr->calls, 0);  // is not queried
 
   // not refreshable just before refreshable threshold
   clock.set(origin + timings.itemEarliestRefresh - 1s);
-  EXPECT_EQ(cache.refresh(), 0);
+  EXPECT_EQ(asFuture(cache.refresh()).waitAndGet(), 0);
   EXPECT_EQ(backendPtr->calls, 0);  // is not queried
 
   // queries backend after original lifetime
@@ -460,7 +468,8 @@ TYPED_TEST(RbacCacheWithHashMapTest,
 
   // set time such that A and C are refreshable
   clock.set(origin + timings.itemEarliestRefresh);
-  EXPECT_EQ(cache.refresh(), 2);    // items A and C are refreshed
+  EXPECT_EQ(asFuture(cache.refresh()).waitAndGet(),
+            2);                     // items A and C are refreshed
   EXPECT_EQ(backendPtr->calls, 1);  // backend is queried
   EXPECT_EQ(backendPtr->lastToken, JwtToken{"token"});
   // order of items depends on the hash map
@@ -511,7 +520,7 @@ TYPED_TEST(RbacCacheWithHashMapTest, does_not_refresh_not_recently_used_item) {
   auto refreshTime = origin + timings.itemEarliestRefresh;
   // just refreshable
   clock.set(refreshTime);
-  EXPECT_EQ(cache.refresh(), 0);
+  EXPECT_EQ(asFuture(cache.refresh()).waitAndGet(), 0);
   EXPECT_EQ(backendPtr->calls, 0);  // is not queried
 
   // set time just before threshold for last used and do lookup: update last
@@ -525,7 +534,7 @@ TYPED_TEST(RbacCacheWithHashMapTest, does_not_refresh_not_recently_used_item) {
 
   // try again to refresh, still not working
   clock.set(refreshTime);
-  EXPECT_EQ(cache.refresh(), 0);
+  EXPECT_EQ(asFuture(cache.refresh()).waitAndGet(), 0);
   EXPECT_EQ(backendPtr->calls, 0);  // is not queried
 }
 
@@ -550,7 +559,7 @@ TYPED_TEST(RbacCacheWithHashMapTest, refreshes_recently_used_item) {
   // set time to refreshable time for item
   auto refreshTime = origin + timings.itemEarliestRefresh;
   clock.set(refreshTime);
-  EXPECT_EQ(cache.refresh(), 1);
+  EXPECT_EQ(asFuture(cache.refresh()).waitAndGet(), 1);
   EXPECT_EQ(backendPtr->calls, 1);  // is queried
 }
 
@@ -568,11 +577,11 @@ TYPED_TEST(RbacCacheWithHashMapTest,
   clock.set(origin + timings.itemEarliestRefresh);
 
   backendPtr->setNextResponse(respondWith({true, true}));  // too many items
-  EXPECT_EQ(cache.refresh(), 0);
+  EXPECT_EQ(asFuture(cache.refresh()).waitAndGet(), 0);
   EXPECT_EQ(backendPtr->calls, 1);  // is queried
 
   backendPtr->setNextResponse(respondWith({}));  // too few items
-  EXPECT_EQ(cache.refresh(), 0);
+  EXPECT_EQ(asFuture(cache.refresh()).waitAndGet(), 0);
   EXPECT_EQ(backendPtr->calls, 2);  // is queried
 }
 
@@ -589,7 +598,7 @@ TYPED_TEST(RbacCacheWithHashMapTest, refresh_ignores_faulty_backend_responses) {
   clock.set(origin + timings.itemEarliestRefresh);
 
   backendPtr->setNextResponse(Result{TRI_ERROR_INTERNAL});
-  EXPECT_EQ(cache.refresh(), 0);
+  EXPECT_EQ(asFuture(cache.refresh()).waitAndGet(), 0);
   EXPECT_EQ(backendPtr->calls, 1);  // is queried
 }
 
@@ -676,7 +685,7 @@ TEST(RbacCacheWithNoHashMapTest, has_nothing_to_refresh_or_delete) {
       RequestItems{.items = {RequestItem{.action = "db:read",
                                          .resource = "db:collection"}}});
 
-  EXPECT_EQ(cache.refresh(), 0);
+  EXPECT_EQ(asFuture(cache.refresh()).waitAndGet(), 0);
   EXPECT_EQ(cache.gc(), 0);
   EXPECT_EQ(backendPtr->calls, 1);  // only the lookup
 }

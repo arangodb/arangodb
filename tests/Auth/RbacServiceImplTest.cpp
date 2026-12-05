@@ -52,7 +52,7 @@ struct MockCache : rbac::Cache {
     }
     return {response};
   }
-  auto refresh() -> size_t override { return 0; }
+  auto refresh() -> async<size_t> override { co_return size_t{0}; }
   auto gc() -> size_t override { return 0; }
   auto size() -> size_t override { return 0; }
 };

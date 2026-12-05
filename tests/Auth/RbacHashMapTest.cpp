@@ -657,6 +657,25 @@ TEST(RbacHashMapTimingsTest, derives_refresh_thresholds_from_lifetime) {
   EXPECT_EQ(derived.itemRefreshWhenUsedAfter, clock::Duration{60s});
 }
 
+TEST(RbacHashMapTimingsTest,
+     maintenance_runs_twice_while_an_item_is_refreshable) {
+  EXPECT_EQ((HashMap::Timings{.itemLifetime = 100s,
+                              .itemEarliestRefresh = 60s,
+                              .itemRefreshWhenUsedAfter = 50s})
+                .maintenanceInterval(),
+            clock::Duration{20s});
+  EXPECT_EQ(HashMap::Timings::fromLifetime(120s).maintenanceInterval(),
+            clock::Duration{10s});
+}
+
+TEST(RbacHashMapTimingsTest, maintenance_runs_at_most_every_100ms) {
+  EXPECT_EQ((HashMap::Timings{.itemLifetime = 100ms,
+                              .itemEarliestRefresh = 60ms,
+                              .itemRefreshWhenUsedAfter = 50ms})
+                .maintenanceInterval(),
+            clock::Duration{100ms});
+}
+
 // sharded hash map
 //
 // These tests use many more items than shards, such that every shard holds

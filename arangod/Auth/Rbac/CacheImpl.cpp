@@ -54,45 +54,58 @@ auto CacheImpl::lookup(JwtToken const& token, RequestItems const& items)
   return results;
 }
 
-auto CacheImpl::refresh() -> size_t {
-  auto backendRequests =
-      std::unordered_map<std::string, std::vector<RequestItem>>{};
+auto CacheImpl::refresh() -> async<size_t> {
   // group by token
+  auto itemsPerToken =
+      std::unordered_map<std::string, std::vector<RequestItem>>{};
   for (auto const& key : _map->allRefreshableKeys()) {
-    auto existingRequests = backendRequests.find(key.token);
-    if (existingRequests == backendRequests.end()) {
-      backendRequests.emplace(
-          key.token, std::vector<RequestItem>{RequestItem{
-                         .action = key.action, .resource = key.resource}});
-    } else {
-      existingRequests->second.emplace_back(
-          RequestItem{.action = key.action, .resource = key.resource});
-    }
-  }
-  if (backendRequests.size() == 0) {
-    return 0;
+    itemsPerToken[key.token].emplace_back(
+        RequestItem{.action = key.action, .resource = key.resource});
   }
 
-  auto updateCount = 0;
-  for (auto const& [token, items] : backendRequests) {
-    auto backendResults = requestBackendAndFillCache(JwtToken{token}, items);
-    if (not backendResults.ok()) {
+  // requests stay alive in this coroutine until all responses arrived
+  auto requests = std::vector<std::pair<JwtToken, RequestItems>>{};
+  requests.reserve(itemsPerToken.size());
+  for (auto& [token, items] : itemsPerToken) {
+    requests.emplace_back(JwtToken{token}, RequestItems{std::move(items)});
+  }
+
+  // send all requests before waiting for the first response
+  auto responses =
+      std::vector<futures::Future<ResultT<Backend::EvaluateResponseMany>>>{};
+  responses.reserve(requests.size());
+  for (auto const& [token, items] : requests) {
+    responses.emplace_back(_backend->evaluateTokenMany(token, items));
+  }
+
+  auto updateCount = size_t{0};
+  for (auto index = size_t{0}; index < requests.size(); index++) {
+    auto const response = co_await std::move(responses[index]);
+    auto const results = fillCache(requests[index].first,
+                                   requests[index].second.items, response);
+    if (not results.ok()) {
       // TODO ignore for now, not sure what is the best thing to do
       continue;
     }
-    updateCount += backendResults->size();
+    updateCount += results.get().size();
   }
-
-  return updateCount;
+  co_return updateCount;
 }
 
 auto CacheImpl::requestBackendAndFillCache(
     JwtToken const& token, std::vector<RequestItem> const& requests)
     -> ResultT<std::unordered_map<RequestItem, bool>> {
-  auto response =
-      _backend->evaluateTokenManySync(token, RequestItems{requests});
+  return fillCache(
+      token, requests,
+      _backend->evaluateTokenManySync(token, RequestItems{requests}));
+}
+
+auto CacheImpl::fillCache(
+    JwtToken const& token, std::vector<RequestItem> const& requests,
+    ResultT<Backend::EvaluateResponseMany> const& response)
+    -> ResultT<std::unordered_map<RequestItem, bool>> {
   if (!response.ok()) {
-    return std::move(response).result();
+    return response.result();
   }
   if (response.get().items.size() != requests.size()) {
     // TODO is it correct to assume that inputsize == outputsize?
@@ -108,10 +121,10 @@ auto CacheImpl::requestBackendAndFillCache(
     auto request = requests[count];
     auto allowed = item.effect == Backend::Effect::Allow ? true : false;
 
-    auto key = Key{.token = token.jwtToken,
-                   .action = request.action,
-                   .resource = request.resource};
-    _map->put(key, allowed);
+    _map->put(Key{.token = token.jwtToken,
+                  .action = request.action,
+                  .resource = request.resource},
+              allowed);
     results.emplace(request, allowed);
     count++;
   }

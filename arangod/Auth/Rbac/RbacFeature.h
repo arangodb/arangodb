@@ -23,14 +23,19 @@
 #pragma once
 
 #include "ApplicationFeatures/ApplicationFeature.h"
+#include "Async/async.h"
 #include "Auth/Rbac/Clock.h"
+#include "Scheduler/Scheduler.h"
 
 #include <atomic>
+#include <condition_variable>
 #include <memory>
+#include <mutex>
 
 namespace arangodb::rbac {
+struct Cache;
 struct Service;
-}
+}  // namespace arangodb::rbac
 
 namespace arangodb {
 class AuthenticationFeature;
@@ -44,6 +49,9 @@ class RbacFeature final : public application_features::ApplicationFeature {
   ~RbacFeature() override;
 
   void prepare() override;
+  void start() override;
+  void beginShutdown() override;
+  void stop() override;
   void unprepare() override;
 
   /// @brief returns the rbac::Service, or nullptr if RBAC is not enabled
@@ -55,6 +63,23 @@ class RbacFeature final : public application_features::ApplicationFeature {
   AuthenticationFeature& _authenticationFeature;
   rbac::clock::SteadyClock _clock;  // has to outlive _service
   std::unique_ptr<rbac::Service> _service;
+
+  /// @brief queues the next refresh and garbage collection of the cache on
+  /// the scheduler, does nothing when cache maintenance is stopped
+  void queueCacheMaintenance();
+  /// @brief refreshes and garbage collects the cache once without blocking,
+  /// queues the next cache maintenance when it is finished
+  auto maintainCache() -> async<void>;
+
+  // cache inside of _service, nullptr if RBAC or its cache is switched off
+  rbac::Cache* _cache = nullptr;
+  rbac::clock::Duration _cacheMaintenanceInterval{};
+  // protects the cache maintenance members below
+  std::mutex _cacheMaintenanceMutex;
+  std::condition_variable _cacheMaintenanceFinished;
+  Scheduler::WorkHandle _cacheMaintenanceItem;
+  bool _cacheMaintenanceRunning = false;
+  bool _cacheMaintenanceStopped = false;
 };
 
 }  // namespace arangodb

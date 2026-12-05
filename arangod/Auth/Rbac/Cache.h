@@ -23,6 +23,7 @@
 
 #include <vector>
 
+#include "Async/async.h"
 #include "Auth/Rbac/Backend.h"
 #include "Auth/Rbac/RequestItem.h"
 
@@ -33,7 +34,9 @@ struct Cache {
   // TODO should to be async
   virtual auto lookup(JwtToken const&, RequestItems const&)
       -> ResultT<std::unordered_map<RequestItem, bool>> = 0;
-  virtual auto refresh() -> size_t = 0;
+  // asks the backend again for all refreshable items without blocking the
+  // calling thread, resolves to the number of refreshed items
+  virtual auto refresh() -> async<size_t> = 0;
   virtual auto gc() -> size_t = 0;
   virtual auto size() -> size_t = 0;
 };
