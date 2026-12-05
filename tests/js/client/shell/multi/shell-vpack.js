@@ -31,10 +31,8 @@ const expect = require('chai').expect;
 function RequestSuite() {
   return {
     testCursorAPI: cursorAPI,
-    testVersionJsonJson: versionJsonJson,
-    testVersionVpackJson: versionVpackJson,
-    testVersionJsonVpack: versionJsonVpack,
-    testVersionVpackVpack: versionVpackVpack,
+    testVersionJson: versionJson,
+    testVersionVpack: versionVpack,
   };
 };
 
@@ -75,99 +73,27 @@ function cursorAPI() {
   }
 };
 
-function versionJsonJson() {
-  const path = '/_api/version';
-  const headers = {
-    'content-type': 'application/json',
-    'accept': 'application/json',
-    'accept-encoding': 'identity',
-  };
-
-  const res = arango.POST_RAW(path, "", headers);
+function versionJson() {
+  const res = arango.GET_RAW('/_api/version',
+    { 'accept': 'application/json', 'accept-encoding': 'identity' });
 
   expect(String(res.headers['content-type'])).to.have.string("application/json");
-
   const obj = JSON.parse(res.body);
-
-  expect(obj).to.have.property('server');
-  expect(obj).to.have.property('version');
-  expect(obj).to.have.property('license');
-
-  expect(obj.server).to.be.equal('arango');
-  expect(obj.version).to.match(/[0-9]+\.[0-9]+\.([0-9]+|(milestone|alpha|beta|devel|rc)[0-9]*)/);
-
-  expect(obj.license).to.match(/enterprise|community/g);
-};
-
-function versionVpackJson() {
-  const path = '/_api/version';
-  const headers = {
-    'content-type': 'application/x-velocypack',
-    'accept': 'application/json',
-    'accept-encoding': 'identity',
-  };
-
-  const res = arango.POST_RAW(path, "", headers);
-
-  expect(res.body).to.be.a('string');
-  expect(String(res.headers['content-type'])).to.have.string("application/json");
-
-  const obj = JSON.parse(res.body);
-
-  expect(obj).to.have.property('server');
-  expect(obj).to.have.property('version');
-  expect(obj).to.have.property('license');
-
   expect(obj.server).to.be.equal('arango');
   expect(obj.version).to.match(/[0-9]+\.[0-9]+\.([0-9]+|(milestone|alpha|beta|devel|rc)[0-9]*)/);
   expect(obj.license).to.match(/enterprise|community/g);
-};
+}
 
-function versionJsonVpack() {
-  const path = '/_api/version';
-  const headers = {
-    'content-type': 'application/json',
-    'accept': 'application/x-velocypack',
-    'accept-encoding': 'identity',
-  };
-
-  const res = arango.POST_RAW(path, "", headers);
+function versionVpack() {
+  const res = arango.GET_RAW('/_api/version',
+    { 'accept': 'application/x-velocypack', 'accept-encoding': 'identity' });
 
   expect(String(res.headers['content-type'])).to.have.string("application/x-velocypack");
-
   const obj = VPACK_TO_V8(res.body);
-
-  expect(obj).to.have.property('server');
-  expect(obj).to.have.property('version');
-  expect(obj).to.have.property('license');
-
   expect(obj.server).to.be.equal('arango');
   expect(obj.version).to.match(/[0-9]+\.[0-9]+\.([0-9]+|(milestone|alpha|beta|devel|rc)[0-9]*)/);
   expect(obj.license).to.match(/enterprise|community/g);
-};
-
-function versionVpackVpack() {
-  const path = '/_api/version';
-  const headers = {
-    'content-type': 'application/x-velocypack',
-    'accept': 'application/x-velocypack',
-    'accept-encoding': 'identity',
-  };
-
-  const res = arango.POST_RAW(path, "", headers);
-
-  expect(String(res.headers['content-type'])).to.have.string("application/x-velocypack");
-
-  const obj = VPACK_TO_V8(res.body);
-
-  expect(obj).to.have.property('server');
-  expect(obj).to.have.property('version');
-  expect(obj).to.have.property('license');
-
-  expect(obj.server).to.be.equal('arango');
-  expect(obj.version).to.match(/[0-9]+\.[0-9]+\.([0-9]+|(milestone|alpha|beta|devel|rc)[0-9]*)/);
-  expect(obj.license).to.match(/enterprise|community/g);
-};
+}
 
 jsunity.run(RequestSuite);
 
