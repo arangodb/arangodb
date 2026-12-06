@@ -171,7 +171,7 @@ struct RbacIntegrationTest : ::testing::Test {
 
   auto makeCache() -> std::unique_ptr<rbac::CacheImpl> {
     return std::make_unique<rbac::CacheImpl>(
-        makeBackend(), std::make_unique<rbac::ShardedHashMap<16>>(
+        makeBackend(), std::make_unique<rbac::ShardedHashMap<64>>(
                            _clock, rbac::HashMap::Timings::fromLifetime(
                                        std::chrono::seconds{60})));
   }

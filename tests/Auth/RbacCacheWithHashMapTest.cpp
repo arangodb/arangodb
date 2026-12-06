@@ -128,7 +128,7 @@ struct CacheHashMapNames {
   }
 };
 
-using CacheHashMapTypes = ::testing::Types<SimpleHashMap, ShardedHashMap<16>>;
+using CacheHashMapTypes = ::testing::Types<SimpleHashMap, ShardedHashMap<64>>;
 TYPED_TEST_SUITE(RbacCacheWithHashMapTest, CacheHashMapTypes,
                  CacheHashMapNames);
 

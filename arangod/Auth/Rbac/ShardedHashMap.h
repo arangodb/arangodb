@@ -69,7 +69,7 @@ inline auto decodePayload(std::int64_t payload) noexcept
  *
  *   auto clock = clock::SteadyClock{};
  *   auto hashMap =
- *       ShardedHashMap<16>{clock, HashMap::Timings::fromLifetime(60s)};
+ *       ShardedHashMap<64>{clock, HashMap::Timings::fromLifetime(60s)};
  *   hashMap.put(Key{"token", "db:read", "db:collection"}, true);
  *   hashMap.get(Key{"token", "db:read", "db:collection"});  // true
  *
@@ -198,9 +198,15 @@ struct ShardedHashMap : HashMap {
    * Gives the shard that is responsible for a key with the given hash
    */
   auto shardFor(std::size_t hash) noexcept -> Shard& {
-    // multiply to mix the hash and use its upper bits, the lower bits are
-    // already used by the map inside the shard
-    return _shards[((hash * 0x9E3779B97F4A7C15ull) >> 32) & (NShards - 1)];
+    if constexpr (NShards == 1) {
+      return _shards[0];
+    } else {
+      // Fibonacci hashing: multiply to mix the hash and use as many of its
+      // highest bits as are needed to number the shards. The lower bits are
+      // already used by the map inside the shard.
+      return _shards[(std::uint64_t{hash} * 0x9E3779B97F4A7C15ull) >>
+                     (64 - std::countr_zero(NShards))];
+    }
   }
 
   std::array<Shard, NShards> _shards;

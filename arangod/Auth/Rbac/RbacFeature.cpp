@@ -56,7 +56,7 @@ auto makeHashMap(rbac::clock::IClock& clock, rbac::clock::Duration itemLifetime)
   if (itemLifetime == rbac::clock::Duration::zero()) {
     return std::make_unique<rbac::NoHashMap>();
   }
-  return std::make_unique<rbac::ShardedHashMap<16>>(
+  return std::make_unique<rbac::ShardedHashMap<64>>(
       clock, rbac::HashMap::Timings::fromLifetime(itemLifetime));
 }
 }  // namespace

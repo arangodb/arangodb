@@ -114,7 +114,7 @@ struct HashMapNames {
   }
 };
 
-using HashMapTypes = ::testing::Types<SimpleHashMap, ShardedHashMap<16>>;
+using HashMapTypes = ::testing::Types<SimpleHashMap, ShardedHashMap<64>>;
 TYPED_TEST_SUITE(RbacHashMapTest, HashMapTypes, HashMapNames);
 
 // get
