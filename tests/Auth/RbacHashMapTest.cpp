@@ -73,6 +73,11 @@ struct AdvancingClock : clock::IClock {
 auto const timings = HashMap::Timings::fromLifetime(60s);
 
 /**
+ * Maximal number of items of the hash maps in these tests
+ */
+auto const maxItems = size_t{100000};
+
+/**
  * Creates an entry that was used late enough in its lifetime to be refreshed
  */
 auto usedEntry(clock::TimePoint creationTime) -> HashMap::Entry {
@@ -132,7 +137,7 @@ TYPED_TEST(RbacHashMapTest, gives_existing_item) {
           {deniedKey,
            HashMap::Entry{
                .value = false, .created = origin, .lastUsed = origin}}},
-      clock, timings);
+      clock, timings, maxItems);
   EXPECT_EQ(hashMap.get(allowedKey), std::optional<bool>{true});
   EXPECT_EQ(hashMap.get(deniedKey), std::optional<bool>{false});
 }
@@ -145,7 +150,7 @@ TYPED_TEST(RbacHashMapTest, cannot_return_non_existing_item) {
           {Key{"token", "db:read", "db:collection"},
            HashMap::Entry{
                .value = true, .created = origin, .lastUsed = origin}}},
-      clock, timings);
+      clock, timings, maxItems);
   auto otherTokenKey = Key{"other_token", "db:read", "db:collection"};
   EXPECT_FALSE(hashMap.get(otherTokenKey).has_value());
   auto otherActionKey = Key{"token", "db:write", "db:collection"};
@@ -163,7 +168,7 @@ TYPED_TEST(RbacHashMapTest, gives_only_non_expired_item) {
           {key,
            HashMap::Entry{
                .value = true, .created = origin, .lastUsed = origin}}},
-      clock, timings);
+      clock, timings, maxItems);
 
   // not yet expired
   clock.set(origin + timings.itemLifetime - 1s);
@@ -187,7 +192,7 @@ TYPED_TEST(RbacHashMapTest, updates_last_used_when_requesting_item) {
           {key, HashMap::Entry{.value = true,
                                .created = origin,
                                .lastUsed = origin}}},  // last used when created
-      clock, timings);
+      clock, timings, maxItems);
 
   // old enough but not recently used: not refreshable
   clock.set(origin + timings.itemEarliestRefresh);
@@ -206,7 +211,7 @@ TYPED_TEST(RbacHashMapTest, updates_last_used_when_requesting_item) {
 
 TYPED_TEST(RbacHashMapTest, adds_new_item) {
   auto clock = FixedClock{clock::Clock::now()};
-  auto hashMap = TypeParam(clock, timings);
+  auto hashMap = TypeParam(clock, timings, maxItems);
   auto allowedKey = Key{"token", "db:read", "db:collection"};
   auto deniedKey = Key{"token", "db:write", "db:collection"};
 
@@ -227,7 +232,7 @@ TYPED_TEST(RbacHashMapTest, updates_existing_item) {
           {key,
            HashMap::Entry{
                .value = true, .created = origin, .lastUsed = origin}}},
-      clock, timings);
+      clock, timings, maxItems);
 
   hashMap.put(key, false);
 
@@ -244,7 +249,7 @@ TYPED_TEST(RbacHashMapTest, updates_creation_time_when_updating_an_item) {
           {key,
            HashMap::Entry{
                .value = true, .created = origin, .lastUsed = origin}}},
-      clock, timings);
+      clock, timings, maxItems);
 
   clock.set(origin + 30s);
   hashMap.put(key, true);
@@ -264,7 +269,7 @@ TYPED_TEST(RbacHashMapTest, resets_last_used_when_updating_an_item) {
   auto key = Key{"token", "db:read", "db:collection"};
   auto hashMap = TypeParam(
       std::unordered_map<Key, HashMap::Entry>{{key, usedEntry(origin)}}, clock,
-      timings);
+      timings, maxItems);
 
   // is refreshable before update
   auto const updateTime = origin + timings.itemEarliestRefresh;
@@ -288,7 +293,7 @@ TYPED_TEST(RbacHashMapTest,
           {key,
            HashMap::Entry{
                .value = true, .created = origin, .lastUsed = origin}}},
-      clock, timings);
+      clock, timings, maxItems);
 
   // expired
   clock.set(origin + timings.itemLifetime);
@@ -302,7 +307,7 @@ TYPED_TEST(RbacHashMapTest,
 
 TYPED_TEST(RbacHashMapTest, item_is_not_refreshable_directly_after_adding_it) {
   auto clock = FixedClock{clock::Clock::now()};
-  auto hashMap = TypeParam(clock, timings);
+  auto hashMap = TypeParam(clock, timings, maxItems);
   auto key = Key{"token", "db:read", "db:collection"};
 
   hashMap.put(key, true);
@@ -317,7 +322,7 @@ TYPED_TEST(RbacHashMapTest,
   auto key = Key{"token", "db:read", "db:collection"};
   auto hashMap = TypeParam(
       std::unordered_map<Key, HashMap::Entry>{{key, usedEntry(origin)}}, clock,
-      timings);
+      timings, maxItems);
 
   // is refreshable before update
   clock.set(origin + timings.itemEarliestRefresh);
@@ -336,7 +341,7 @@ TYPED_TEST(RbacHashMapTest, refreshable_keys_have_already_a_certain_lifetime) {
   auto hashMap = TypeParam(
       std::unordered_map<Key, HashMap::Entry>{
           {Key{"token", "db:read", "db:collection"}, usedEntry(origin)}},
-      clock, timings);
+      clock, timings, maxItems);
 
   // not refreshable directly at creation time
   EXPECT_EQ(hashMap.allRefreshableKeys(), (std::vector<Key>{}));
@@ -371,7 +376,7 @@ TYPED_TEST(RbacHashMapTest, refreshable_keys_are_items_recently_used) {
                .value = true,
                .created = origin,
                .lastUsed = origin + timings.itemRefreshWhenUsedAfter}}},
-      clock, timings);
+      clock, timings, maxItems);
 
   // all items are old enough, only C was used recently enough
   clock.set(origin + timings.itemEarliestRefresh);
@@ -385,7 +390,7 @@ TYPED_TEST(RbacHashMapTest, refreshable_keys_are_not_expired) {
   auto hashMap = TypeParam(
       std::unordered_map<Key, HashMap::Entry>{
           {Key{"token", "db:read", "db:collection"}, usedEntry(origin)}},
-      clock, timings);
+      clock, timings, maxItems);
 
   // still refreshable just before lifetime ends
   clock.set(origin + timings.itemLifetime - 1s);
@@ -407,7 +412,7 @@ TYPED_TEST(RbacHashMapTest, gives_all_refreshable_keys) {
           {Key{"token", "B", "db:collection"},
            usedEntry(origin + 5s)},  // youngest
           {Key{"other_token", "C", "db:collection"}, usedEntry(origin)}},
-      clock, timings);
+      clock, timings, maxItems);
 
   // set time such that A and C are refreshable
   clock.set(origin + timings.itemEarliestRefresh);
@@ -428,7 +433,7 @@ TYPED_TEST(RbacHashMapTest, garbage_collection_keeps_non_expired_item) {
           {key,
            HashMap::Entry{
                .value = true, .created = origin, .lastUsed = origin}}},
-      clock, timings);
+      clock, timings, maxItems);
 
   // does not delete before lifetime ends
   clock.set(origin + timings.itemLifetime - 1s);
@@ -457,7 +462,7 @@ TYPED_TEST(RbacHashMapTest, garbage_collection_deletes_all_expired_items) {
           {Key{"token", "C", "db:collection"},
            HashMap::Entry{
                .value = true, .created = origin, .lastUsed = origin}}},
-      clock, timings);
+      clock, timings, maxItems);
 
   // set time such that A and C are expired
   clock.set(origin + timings.itemLifetime);
@@ -481,11 +486,66 @@ TYPED_TEST(RbacHashMapTest,
           {Key{"token", "B", "db:collection"},
            HashMap::Entry{
                .value = false, .created = origin, .lastUsed = origin}}},
-      clock, timings);
+      clock, timings, maxItems);
   EXPECT_EQ(hashMap.size(), 2);
 
   clock.set(origin + timings.itemLifetime);
   EXPECT_EQ(hashMap.size(), 2);
+}
+
+// maximal number of items
+
+TYPED_TEST(RbacHashMapTest, does_not_store_new_items_when_full) {
+  auto clock = FixedClock{clock::Clock::now()};
+  auto hashMap = TypeParam(clock, timings, 2);
+  auto firstKey = Key{"token", "A", "db:collection"};
+  auto secondKey = Key{"token", "B", "db:collection"};
+  auto thirdKey = Key{"token", "C", "db:collection"};
+
+  hashMap.put(firstKey, true);
+  hashMap.put(secondKey, true);
+  hashMap.put(thirdKey, true);
+
+  EXPECT_EQ(hashMap.size(), 2);
+  EXPECT_EQ(hashMap.get(firstKey), std::optional<bool>{true});
+  EXPECT_EQ(hashMap.get(secondKey), std::optional<bool>{true});
+  EXPECT_FALSE(hashMap.get(thirdKey).has_value());
+}
+
+TYPED_TEST(RbacHashMapTest, updates_existing_items_when_full) {
+  auto clock = FixedClock{clock::Clock::now()};
+  auto hashMap = TypeParam(clock, timings, 2);
+  auto firstKey = Key{"token", "A", "db:collection"};
+  auto secondKey = Key{"token", "B", "db:collection"};
+  hashMap.put(firstKey, true);
+  hashMap.put(secondKey, true);
+
+  hashMap.put(firstKey, false);
+
+  EXPECT_EQ(hashMap.size(), 2);
+  EXPECT_EQ(hashMap.get(firstKey), std::optional<bool>{false});
+}
+
+TYPED_TEST(RbacHashMapTest, stores_new_items_again_after_garbage_collection) {
+  auto clock = FixedClock{clock::Clock::now()};
+  auto const origin = clock.now();
+  auto hashMap = TypeParam(clock, timings, 2);
+  auto firstKey = Key{"token", "A", "db:collection"};
+  auto secondKey = Key{"token", "B", "db:collection"};
+  auto thirdKey = Key{"token", "C", "db:collection"};
+  hashMap.put(firstKey, true);
+  hashMap.put(secondKey, true);
+
+  // expired items still take up space
+  clock.set(origin + timings.itemLifetime);
+  hashMap.put(thirdKey, true);
+  EXPECT_FALSE(hashMap.get(thirdKey).has_value());
+
+  // garbage collection makes room
+  EXPECT_EQ(hashMap.gc(), 2);
+  hashMap.put(thirdKey, true);
+  EXPECT_EQ(hashMap.size(), 1);
+  EXPECT_EQ(hashMap.get(thirdKey), std::optional<bool>{true});
 }
 
 // configured timings
@@ -502,7 +562,8 @@ TYPED_TEST(RbacHashMapTest, items_expire_after_configured_lifetime) {
       clock,
       HashMap::Timings{.itemLifetime = 10s,
                        .itemEarliestRefresh = 8s,
-                       .itemRefreshWhenUsedAfter = 5s});
+                       .itemRefreshWhenUsedAfter = 5s},
+      maxItems);
 
   // not yet expired
   clock.set(origin + 10s - 1s);
@@ -519,10 +580,11 @@ TYPED_TEST(RbacHashMapTest, new_items_expire_after_configured_lifetime) {
   auto clock = FixedClock{clock::Clock::now()};
   auto const origin = clock.now();
   auto key = Key{"token", "db:read", "db:collection"};
-  auto hashMap =
-      TypeParam(clock, HashMap::Timings{.itemLifetime = 10s,
-                                        .itemEarliestRefresh = 8s,
-                                        .itemRefreshWhenUsedAfter = 5s});
+  auto hashMap = TypeParam(clock,
+                           HashMap::Timings{.itemLifetime = 10s,
+                                            .itemEarliestRefresh = 8s,
+                                            .itemRefreshWhenUsedAfter = 5s},
+                           maxItems);
   hashMap.put(key, true);
 
   // not yet expired
@@ -550,7 +612,8 @@ TYPED_TEST(RbacHashMapTest, refreshable_keys_follow_configured_thresholds) {
       clock,
       HashMap::Timings{.itemLifetime = 100s,
                        .itemEarliestRefresh = 20s,
-                       .itemRefreshWhenUsedAfter = 10s});
+                       .itemRefreshWhenUsedAfter = 10s},
+      maxItems);
 
   // not refreshable just before configured refreshable threshold
   clock.set(origin + 20s - 1s);
@@ -573,7 +636,7 @@ TYPED_TEST(RbacHashMapTest, refreshable_keys_follow_configured_thresholds) {
 // during the run.
 TYPED_TEST(RbacHashMapTest, stays_consistent_when_used_by_several_threads) {
   auto clock = AdvancingClock{clock::Clock::now()};
-  auto hashMap = TypeParam(clock, timings);
+  auto hashMap = TypeParam(clock, timings, maxItems);
   // each key is always put with the same value
   auto const items = std::vector<std::pair<Key, bool>>{
       {Key{"token", "A", "db:collection"}, true},
@@ -785,7 +848,7 @@ TYPED_TEST_SUITE(RbacShardedHashMapTest, ShardedHashMapTypes, ShardCountNames);
 
 TYPED_TEST(RbacShardedHashMapTest, keeps_many_items) {
   auto clock = FixedClock{clock::Clock::now()};
-  auto hashMap = TypeParam(clock, timings);
+  auto hashMap = TypeParam(clock, timings, maxItems);
 
   for (auto index = size_t{0}; index < 1000; index++) {
     hashMap.put(keyFor(index), valueFor(index));
@@ -806,7 +869,7 @@ TYPED_TEST(RbacShardedHashMapTest, finds_many_items_it_was_created_with) {
                                                   .created = origin,
                                                   .lastUsed = origin});
   }
-  auto hashMap = TypeParam(entries, clock, timings);
+  auto hashMap = TypeParam(entries, clock, timings, maxItems);
 
   EXPECT_EQ(hashMap.size(), 1000);
   for (auto index = size_t{0}; index < 1000; index++) {
@@ -830,7 +893,7 @@ TYPED_TEST(RbacShardedHashMapTest, gives_refreshable_keys_of_all_shards) {
       refreshableKeys.emplace(keyFor(index));
     }
   }
-  auto hashMap = TypeParam(entries, clock, timings);
+  auto hashMap = TypeParam(entries, clock, timings, maxItems);
 
   clock.set(origin + timings.itemEarliestRefresh);
   EXPECT_EQ(asSet(hashMap.allRefreshableKeys()), refreshableKeys);
@@ -847,7 +910,7 @@ TYPED_TEST(RbacShardedHashMapTest, garbage_collects_all_shards) {
                                                   .created = created,
                                                   .lastUsed = created});
   }
-  auto hashMap = TypeParam(entries, clock, timings);
+  auto hashMap = TypeParam(entries, clock, timings, maxItems);
 
   // set time such that the older half of the items is expired
   clock.set(origin + timings.itemLifetime);
@@ -869,7 +932,7 @@ TYPED_TEST(RbacShardedHashMapTest, garbage_collects_all_shards) {
 TYPED_TEST(RbacShardedHashMapTest,
            adds_each_item_once_when_several_threads_put_it) {
   auto clock = FixedClock{clock::Clock::now()};
-  auto hashMap = TypeParam(clock, timings);
+  auto hashMap = TypeParam(clock, timings, maxItems);
 
   {
     auto threads = std::vector<std::jthread>{};
@@ -890,11 +953,41 @@ TYPED_TEST(RbacShardedHashMapTest,
   }
 }
 
+// Mainly a target for the thread sanitizer: the threads together try to add
+// more items than allowed, so they race for the last free places.
+TYPED_TEST(RbacShardedHashMapTest,
+           never_exceeds_maximal_number_of_items_with_several_threads) {
+  auto clock = FixedClock{clock::Clock::now()};
+  auto hashMap = TypeParam(clock, timings, 500);
+
+  {
+    auto threads = std::vector<std::jthread>{};
+    for (auto threadIndex = size_t{0}; threadIndex < 8; threadIndex++) {
+      threads.emplace_back([&, threadIndex] {
+        for (auto index = threadIndex * 1000; index < (threadIndex + 1) * 1000;
+             index++) {
+          hashMap.put(keyFor(index), valueFor(index));
+          EXPECT_LE(hashMap.size(), 500);
+        }
+      });
+    }
+  }  // joins all threads
+
+  EXPECT_EQ(hashMap.size(), 500);
+  auto storedItems = size_t{0};
+  for (auto index = size_t{0}; index < 8000; index++) {
+    if (hashMap.get(keyFor(index)).has_value()) {
+      storedItems++;
+    }
+  }
+  EXPECT_EQ(storedItems, 500);
+}
+
 // Mainly a target for the thread sanitizer: every thread adds its own items,
 // so different shards are locked exclusively at the same time.
 TYPED_TEST(RbacShardedHashMapTest, keeps_all_items_put_by_several_threads) {
   auto clock = FixedClock{clock::Clock::now()};
-  auto hashMap = TypeParam(clock, timings);
+  auto hashMap = TypeParam(clock, timings, maxItems);
 
   {
     auto threads = std::vector<std::jthread>{};

@@ -69,9 +69,13 @@ inline auto decodePayload(std::int64_t payload) noexcept
  *
  *   auto clock = clock::SteadyClock{};
  *   auto hashMap =
- *       ShardedHashMap<64>{clock, HashMap::Timings::fromLifetime(60s)};
+ *       ShardedHashMap<64>{clock, HashMap::Timings::fromLifetime(60s), 1000};
  *   hashMap.put(Key{"token", "db:read", "db:collection"}, true);
  *   hashMap.get(Key{"token", "db:read", "db:collection"});  // true
+ *
+ * The hash map stores at most the given maximal number of items. When it is
+ * full, new items are not stored until garbage collection has deleted expired
+ * items.
  *
  * NShards has to be a power of two. The clock has to outlive the hash map.
  */
@@ -80,11 +84,16 @@ struct ShardedHashMap : HashMap {
   static_assert(std::has_single_bit(NShards),
                 "number of shards has to be a power of two");
 
-  ShardedHashMap(clock::IClock& clock, HashMap::Timings timings)
-      : _clock{clock}, _timings{timings} {}
+  ShardedHashMap(clock::IClock& clock, HashMap::Timings timings,
+                 size_t maxItems)
+      : _clock{clock}, _timings{timings}, _maxItems{maxItems} {}
   ShardedHashMap(std::unordered_map<Key, HashMap::Entry> const& entries,
-                 clock::IClock& clock, HashMap::Timings timings)
-      : _clock{clock}, _timings{timings} {
+                 clock::IClock& clock, HashMap::Timings timings,
+                 size_t maxItems)
+      : _clock{clock},
+        _timings{timings},
+        _maxItems{maxItems},
+        _size{entries.size()} {
     for (auto const& [key, entry] : entries) {
       shardFor(std::hash<Key>{}(key))
           .map.try_emplace(key,
@@ -126,14 +135,19 @@ struct ShardedHashMap : HashMap {
       }
     }
     auto const lock = std::unique_lock{shard.mutex};
-    // only a new item needs a key that owns its strings
-    auto const [iter, inserted] =
-        shard.map.try_emplace(key.toKey(), payload, now);
-    if (not inserted) {
+    auto const iter = shard.map.find(key);
+    if (iter != shard.map.end()) {
       // another thread added the item in the meantime
       iter->second.payload.store(payload);
       iter->second.lastUsed.store(now);
+      return;
     }
+    if (not reserveItem()) {
+      // full: the item is not stored, garbage collection makes room
+      return;
+    }
+    // only a new item needs a key that owns its strings
+    shard.map.try_emplace(key.toKey(), payload, now);
   }
 
   auto allRefreshableKeys() -> std::vector<Key> override {
@@ -151,24 +165,21 @@ struct ShardedHashMap : HashMap {
     return result;
   }
 
-  auto size() -> size_t override {
-    auto result = size_t{0};
-    for (auto& shard : _shards) {
-      auto const lock = std::shared_lock{shard.mutex};
-      result += shard.map.size();
-    }
-    return result;
-  }
+  auto size() -> size_t override { return _size.load(); }
 
   auto gc() -> size_t override {
     auto result = size_t{0};
     auto const now = _clock.now();
     for (auto& shard : _shards) {
       auto const lock = std::unique_lock{shard.mutex};
-      result += std::erase_if(shard.map, [&](auto const& item) {
+      auto const deleted = std::erase_if(shard.map, [&](auto const& item) {
         return not _timings.isAlive(
             decodePayload(item.second.payload.load()).created, now);
       });
+      // Counted down while the shard is still locked: otherwise a deleted
+      // item that is added again in the meantime is counted twice.
+      _size.fetch_sub(deleted);
+      result += deleted;
     }
     return result;
   }
@@ -195,6 +206,22 @@ struct ShardedHashMap : HashMap {
   };
 
   /**
+   * Counts one more item if the hash map is not yet full
+   *
+   * Gives back false if the hash map is full, the item must then not be
+   * added.
+   */
+  auto reserveItem() noexcept -> bool {
+    auto size = _size.load();
+    while (size < _maxItems) {
+      if (_size.compare_exchange_weak(size, size + 1)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
    * Gives the shard that is responsible for a key with the given hash
    */
   auto shardFor(std::size_t hash) noexcept -> Shard& {
@@ -212,6 +239,8 @@ struct ShardedHashMap : HashMap {
   std::array<Shard, NShards> _shards;
   clock::IClock& _clock;
   HashMap::Timings _timings;
+  size_t _maxItems;
+  std::atomic<size_t> _size = 0;  // number of items in all shards
 };
 
 }  // namespace arangodb::rbac

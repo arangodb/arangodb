@@ -174,6 +174,28 @@ external RBAC service for every permission check.
 A higher value reduces the number of requests to the external RBAC service, but
 it takes longer until changed permissions become effective.)");
 
+  opts->addOption(
+          "--server.rbac-cache-max-items",
+          "The maximum number of permissions of the external RBAC service "
+          "that are cached at the same time.",
+          new UInt64Parameter(&options.rbacCacheMaxItems, /*base*/ 1,
+                              /*minValue*/ 1),
+          arangodb::options::makeFlags(
+              arangodb::options::Flags::DefaultNoComponents,
+              arangodb::options::Flags::OnCoordinator,
+              arangodb::options::Flags::OnSingle,
+              arangodb::options::Flags::Uncommon,
+              arangodb::options::Flags::Experimental))
+      .setIntroducedIn(40000)
+      .setLongDescription(R"(This option limits the memory usage of the cache
+for permissions of the external RBAC service. One cached permission belongs to
+one combination of access token, action, and resource, and it needs roughly the
+size of the access token in memory.
+
+When the cache is full, further permissions are not cached until cached
+permissions expire (see `--server.rbac-cache-item-lifetime`). The server asks
+the external RBAC service for every permission check that is not cached.)");
+
   opts->addObsoleteOption(
       "--server.local-authentication",
       "Whether to use ArangoDB's built-in authentication system.", false);

@@ -22,6 +22,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -35,6 +36,7 @@ struct AuthenticationOptions {
   bool active = true;
   std::string externalRbacService;      // empty string means deactivated RBAC
   double rbacCacheItemLifetime = 60.0;  // in seconds
+  uint64_t rbacCacheMaxItems = 100000;
   double authenticationTimeout = static_cast<double>(1 * 3600);  // 1 hour
   double sessionTimeout = static_cast<double>(1 * 3600);  // 1 hour in seconds
   double minimalJwtExpiryTime = 10.0;                     // 10 seconds

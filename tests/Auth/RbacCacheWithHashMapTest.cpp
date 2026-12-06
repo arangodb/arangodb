@@ -82,6 +82,11 @@ struct FixedClock : clock::IClock {
  */
 auto const timings = HashMap::Timings::fromLifetime(60s);
 
+/**
+ * Maximal number of items of the hash maps in these tests
+ */
+auto const maxItems = size_t{100000};
+
 auto entry(bool value) -> HashMap::Entry {
   return HashMap::Entry{value, clock::Clock::now(), clock::Clock::now()};
 }
@@ -142,7 +147,7 @@ TYPED_TEST(RbacCacheWithHashMapTest,
   auto hashMap = std::make_unique<TypeParam>(
       std::unordered_map<Key, HashMap::Entry>{
           {Key{"token", "db:read", "db:collection"}, entry(true)}},
-      clock, timings);
+      clock, timings, maxItems);
   auto cache = CacheImpl(std::move(backend), std::move(hashMap));
   EXPECT_EQ(
       cache.lookup(
@@ -164,7 +169,7 @@ TYPED_TEST(RbacCacheWithHashMapTest,
   auto hashMap = std::make_unique<TypeParam>(
       std::unordered_map<Key, HashMap::Entry>{
           {Key{"token", "db:read", "db:collection"}, entry(false)}},
-      clock, timings);
+      clock, timings, maxItems);
   auto cache = CacheImpl(std::move(backend), std::move(hashMap));
   EXPECT_EQ(
       cache.lookup(
@@ -184,7 +189,7 @@ TYPED_TEST(RbacCacheWithHashMapTest, key_components_are_distinctly_cached) {
   auto hashMap = std::make_unique<TypeParam>(
       std::unordered_map<Key, HashMap::Entry>{
           {Key{"token", "db:read", "db:collection"}, entry(false)}},
-      clock, timings);
+      clock, timings, maxItems);
   auto cache = CacheImpl(std::move(backend), std::move(hashMap));
   EXPECT_FALSE(cache
                    .lookup(JwtToken{"other_token"},
@@ -217,7 +222,7 @@ TYPED_TEST(RbacCacheWithHashMapTest,
   auto clock = FixedClock{clock::Clock::now()};
   auto backend = std::make_unique<MockBackend>(respondWith({true}));
   auto backendPtr = backend.get();
-  auto hashMap = std::make_unique<TypeParam>(clock, timings);
+  auto hashMap = std::make_unique<TypeParam>(clock, timings, maxItems);
   auto cache = CacheImpl(std::move(backend), std::move(hashMap));
   EXPECT_EQ(
       cache.lookup(
@@ -241,7 +246,7 @@ TYPED_TEST(RbacCacheWithHashMapTest,
   auto clock = FixedClock{clock::Clock::now()};
   auto backend = std::make_unique<MockBackend>(respondWith({false}));
   auto backendPtr = backend.get();
-  auto hashMap = std::make_unique<TypeParam>(clock, timings);
+  auto hashMap = std::make_unique<TypeParam>(clock, timings, maxItems);
   auto cache = CacheImpl(std::move(backend), std::move(hashMap));
   EXPECT_EQ(
       cache.lookup(
@@ -264,7 +269,7 @@ TYPED_TEST(RbacCacheWithHashMapTest,
            errors_when_item_non_existent_in_cache_nor_in_backend) {
   auto clock = FixedClock{clock::Clock::now()};
   auto backend = std::make_unique<MockBackend>(respondWith({}));
-  auto hashMap = std::make_unique<TypeParam>(clock, timings);
+  auto hashMap = std::make_unique<TypeParam>(clock, timings, maxItems);
   auto cache = CacheImpl(std::move(backend), std::move(hashMap));
   EXPECT_FALSE(cache
                    .lookup(JwtToken{"token"},
@@ -278,7 +283,7 @@ TYPED_TEST(RbacCacheWithHashMapTest, caches_backend_response_for_next_lookup) {
   auto clock = FixedClock{clock::Clock::now()};
   auto backend = std::make_unique<MockBackend>(respondWith({false}));
   auto backendPtr = backend.get();
-  auto hashMap = std::make_unique<TypeParam>(clock, timings);
+  auto hashMap = std::make_unique<TypeParam>(clock, timings, maxItems);
   auto cache = CacheImpl(std::move(backend), std::move(hashMap));
 
   // first lookup requests the backend and saves result in cache
@@ -319,7 +324,7 @@ TYPED_TEST(RbacCacheWithHashMapTest,
   auto hashMap = std::make_unique<TypeParam>(
       std::unordered_map<Key, HashMap::Entry>{
           {Key{"token", "db:read", "db:collection"}, entry(false)}},
-      clock, timings);
+      clock, timings, maxItems);
   auto cache = CacheImpl(std::move(backend), std::move(hashMap));
   EXPECT_EQ(
       cache.lookup(
@@ -359,7 +364,7 @@ TYPED_TEST(RbacCacheWithHashMapTest, queries_backend_if_cache_item_is_expired) {
   auto hashMap = std::make_unique<TypeParam>(
       std::unordered_map<Key, HashMap::Entry>{
           {Key{"token", "db:read", "db:collection"}, entry(origin)}},
-      clock, timings);
+      clock, timings, maxItems);
   auto cache = CacheImpl(std::move(backend), std::move(hashMap));
 
   // not yet expired
@@ -398,7 +403,7 @@ TYPED_TEST(RbacCacheWithHashMapTest,
   auto hashMap = std::make_unique<TypeParam>(
       std::unordered_map<Key, HashMap::Entry>{
           {Key{"token", "db:read", "db:collection"}, usedEntry(origin)}},
-      clock, timings);
+      clock, timings, maxItems);
   auto cache = CacheImpl(std::move(backend), std::move(hashMap));
 
   // just refreshable
@@ -429,7 +434,7 @@ TYPED_TEST(RbacCacheWithHashMapTest,
   auto hashMap = std::make_unique<TypeParam>(
       std::unordered_map<Key, HashMap::Entry>{
           {Key{"token", "db:read", "db:collection"}, usedEntry(origin)}},
-      clock, timings);
+      clock, timings, maxItems);
   auto cache = CacheImpl(std::move(backend), std::move(hashMap));
 
   // not refreshable directly at creation time
@@ -463,7 +468,7 @@ TYPED_TEST(RbacCacheWithHashMapTest,
            usedEntry(origin + 5s)},  // youngest
           {Key{"token", "C", "db:collection"}, usedEntry(origin)},
       },
-      clock, timings);
+      clock, timings, maxItems);
   auto cache = CacheImpl(std::move(backend), std::move(hashMap));
 
   // set time such that A and C are refreshable
@@ -514,7 +519,7 @@ TYPED_TEST(RbacCacheWithHashMapTest, does_not_refresh_not_recently_used_item) {
       std::unordered_map<Key, HashMap::Entry>{
           {Key{"token", "db:read", "db:collection"},
            HashMap::Entry{false, origin, origin}}},  // last used when created
-      clock, timings);
+      clock, timings, maxItems);
   auto cache = CacheImpl(std::move(backend), std::move(hashMap));
 
   auto refreshTime = origin + timings.itemEarliestRefresh;
@@ -547,7 +552,7 @@ TYPED_TEST(RbacCacheWithHashMapTest, refreshes_recently_used_item) {
       std::unordered_map<Key, HashMap::Entry>{
           {Key{"token", "db:read", "db:collection"},
            HashMap::Entry{false, origin, origin}}},  // last used when created
-      clock, timings);
+      clock, timings, maxItems);
   auto cache = CacheImpl(std::move(backend), std::move(hashMap));
 
   // set time to threshold for last used
@@ -572,7 +577,7 @@ TYPED_TEST(RbacCacheWithHashMapTest,
   auto hashMap = std::make_unique<TypeParam>(
       std::unordered_map<Key, HashMap::Entry>{
           {Key{"token", "db:read", "db:collection"}, usedEntry(origin)}},
-      clock, timings);
+      clock, timings, maxItems);
   auto cache = CacheImpl(std::move(backend), std::move(hashMap));
   clock.set(origin + timings.itemEarliestRefresh);
 
@@ -593,7 +598,7 @@ TYPED_TEST(RbacCacheWithHashMapTest, refresh_ignores_faulty_backend_responses) {
   auto hashMap = std::make_unique<TypeParam>(
       std::unordered_map<Key, HashMap::Entry>{
           {Key{"token", "db:read", "db:collection"}, usedEntry(origin)}},
-      clock, timings);
+      clock, timings, maxItems);
   auto cache = CacheImpl(std::move(backend), std::move(hashMap));
   clock.set(origin + timings.itemEarliestRefresh);
 
@@ -609,7 +614,7 @@ TYPED_TEST(RbacCacheWithHashMapTest, deletes_expired_item) {
   auto hashMap = std::make_unique<TypeParam>(
       std::unordered_map<Key, HashMap::Entry>{
           {Key{"token", "db:read", "db:collection"}, entry(origin)}},
-      clock, timings);
+      clock, timings, maxItems);
   auto cache = CacheImpl(std::move(backend), std::move(hashMap));
   EXPECT_EQ(cache.size(), 1);
 
@@ -633,7 +638,7 @@ TYPED_TEST(RbacCacheWithHashMapTest, deletes_all_expired_items) {
           {Key{"token", "A", "db:collection"}, entry(origin - 5s)},
           {Key{"token", "B", "db:collection"}, entry(origin + 5s)},  // youngest
           {Key{"token", "C", "db:collection"}, entry(origin)}},
-      clock, timings);
+      clock, timings, maxItems);
   auto cache = CacheImpl(std::move(backend), std::move(hashMap));
   EXPECT_EQ(cache.size(), 3);
 
@@ -641,6 +646,46 @@ TYPED_TEST(RbacCacheWithHashMapTest, deletes_all_expired_items) {
   clock.set(origin + timings.itemLifetime);
   EXPECT_EQ(cache.gc(), 2);
   EXPECT_EQ(cache.size(), 1);
+}
+
+// full cache
+
+TYPED_TEST(RbacCacheWithHashMapTest,
+           queries_backend_for_items_that_did_not_fit) {
+  auto clock = FixedClock{clock::Clock::now()};
+  auto backend = std::make_unique<MockBackend>(respondWith({true}));
+  auto backendPtr = backend.get();
+  auto hashMap = std::make_unique<TypeParam>(clock, timings, 1);
+  auto cache = CacheImpl(std::move(backend), std::move(hashMap));
+
+  // first item fills the cache
+  cache.lookup(JwtToken{"token"},
+               RequestItems{.items = {RequestItem{
+                                .action = "A", .resource = "db:collection"}}});
+  EXPECT_EQ(backendPtr->calls, 1);
+  EXPECT_EQ(cache.size(), 1);
+
+  // second item is answered correctly but not cached
+  EXPECT_EQ(cache.lookup(
+                JwtToken{"token"},
+                RequestItems{.items = {RequestItem{
+                                 .action = "B", .resource = "db:collection"}}}),
+            (ResultT<std::unordered_map<RequestItem, bool>>::success(
+                std::unordered_map<RequestItem, bool>{
+                    {RequestItem{.action = "B", .resource = "db:collection"},
+                     true}})));
+  EXPECT_EQ(backendPtr->calls, 2);
+  EXPECT_EQ(cache.size(), 1);
+  cache.lookup(JwtToken{"token"},
+               RequestItems{.items = {RequestItem{
+                                .action = "B", .resource = "db:collection"}}});
+  EXPECT_EQ(backendPtr->calls, 3);  // is queried again
+
+  // first item is still cached
+  cache.lookup(JwtToken{"token"},
+               RequestItems{.items = {RequestItem{
+                                .action = "A", .resource = "db:collection"}}});
+  EXPECT_EQ(backendPtr->calls, 3);  // no additional call
 }
 
 // switched off cache

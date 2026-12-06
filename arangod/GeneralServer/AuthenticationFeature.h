@@ -86,6 +86,8 @@ class AuthenticationFeature final
   double rbacCacheItemLifetime() const {
     return _options.rbacCacheItemLifetime;
   }
+  /// @brief maximal number of items in the RBAC cache
+  uint64_t rbacCacheMaxItems() const { return _options.rbacCacheMaxItems; }
 
   double sessionTimeout() const { return _options.sessionTimeout; }
   double minimalJwtExpiryTime() const { return _options.minimalJwtExpiryTime; }

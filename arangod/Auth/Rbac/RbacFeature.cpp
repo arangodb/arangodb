@@ -51,13 +51,13 @@ auto secondsToDuration(double seconds) -> rbac::clock::Duration {
 /**
  * Creates the hash map for the cache, a lifetime of zero switches caching off
  */
-auto makeHashMap(rbac::clock::IClock& clock, rbac::clock::Duration itemLifetime)
-    -> std::unique_ptr<rbac::HashMap> {
+auto makeHashMap(rbac::clock::IClock& clock, rbac::clock::Duration itemLifetime,
+                 size_t maxItems) -> std::unique_ptr<rbac::HashMap> {
   if (itemLifetime == rbac::clock::Duration::zero()) {
     return std::make_unique<rbac::NoHashMap>();
   }
   return std::make_unique<rbac::ShardedHashMap<64>>(
-      clock, rbac::HashMap::Timings::fromLifetime(itemLifetime));
+      clock, rbac::HashMap::Timings::fromLifetime(itemLifetime), maxItems);
 }
 }  // namespace
 
@@ -93,7 +93,9 @@ void RbacFeature::prepare() {
   auto const itemLifetime =
       secondsToDuration(_authenticationFeature.rbacCacheItemLifetime());
   auto cache = std::make_unique<rbac::CacheImpl>(
-      std::move(backend), makeHashMap(_clock, itemLifetime));
+      std::move(backend),
+      makeHashMap(_clock, itemLifetime,
+                  _authenticationFeature.rbacCacheMaxItems()));
   if (itemLifetime != rbac::clock::Duration::zero()) {
     // cache is maintained regularly, see start()
     _cache = cache.get();

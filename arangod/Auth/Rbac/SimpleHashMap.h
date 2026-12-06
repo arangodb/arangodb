@@ -29,11 +29,14 @@ namespace arangodb::rbac {
 struct SimpleHashMap : HashMap {
   using Map = std::unordered_map<Key, Entry>;
 
-  SimpleHashMap(clock::IClock& clock, HashMap::Timings timings)
-      : _clock{clock}, _timings{timings} {}
+  SimpleHashMap(clock::IClock& clock, HashMap::Timings timings, size_t maxItems)
+      : _clock{clock}, _timings{timings}, _maxItems{maxItems} {}
   SimpleHashMap(std::unordered_map<Key, HashMap::Entry> map,
-                clock::IClock& clock, HashMap::Timings timings)
-      : _map{std::move(map)}, _clock{clock}, _timings{timings} {}
+                clock::IClock& clock, HashMap::Timings timings, size_t maxItems)
+      : _map{std::move(map)},
+        _clock{clock},
+        _timings{timings},
+        _maxItems{maxItems} {}
   auto get(KeyView const& key) -> std::optional<bool> override {
     return _map.doUnderLock([&](Map& map) -> std::optional<bool> {
       auto iter = map.find(key);
@@ -54,6 +57,10 @@ struct SimpleHashMap : HashMap {
       auto const now = _clock.now();
       auto const iter = map.find(key);
       if (iter == map.end()) {
+        if (map.size() >= _maxItems) {
+          // full: the item is not stored, garbage collection makes room
+          return;
+        }
         // only a new item needs a key that owns its strings
         map.emplace(key.toKey(), HashMap::Entry{value, now, now});
       } else {
@@ -85,6 +92,7 @@ struct SimpleHashMap : HashMap {
   Guarded<Map> _map;
   clock::IClock& _clock;
   HashMap::Timings _timings;
+  size_t _maxItems;
 };
 
 }  // namespace arangodb::rbac
