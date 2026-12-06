@@ -39,8 +39,10 @@ namespace arangodb::rbac {
  *   hashMap.get(Key{"token", "db:read", "db:collection"});  // std::nullopt
  */
 struct NoHashMap : HashMap {
-  auto get(Key const&) -> std::optional<bool> override { return std::nullopt; }
-  auto put(Key const&, bool) -> void override {}
+  auto get(KeyView const&) -> std::optional<bool> override {
+    return std::nullopt;
+  }
+  auto put(KeyView const&, bool) -> void override {}
   auto allRefreshableKeys() -> std::vector<Key> override { return {}; }
   auto size() -> size_t override { return 0; }
   auto gc() -> size_t override { return 0; }

@@ -29,10 +29,8 @@ auto CacheImpl::lookup(JwtToken const& token, RequestItems const& items)
   auto backendRequests = RequestItems{};
   auto results = std::unordered_map<RequestItem, bool>{};
   for (auto const& item : items.items) {
-    auto key = Key{.token = token.jwtToken,
-                   .action = item.action,
-                   .resource = item.resource};
-    auto cached = _map->get(key);
+    auto const cached =
+        _map->get(KeyView{token.jwtToken, item.action, item.resource});
     if (cached.has_value()) {
       results.emplace(item, cached.value());
     } else {
@@ -121,9 +119,7 @@ auto CacheImpl::fillCache(
     auto request = requests[count];
     auto allowed = item.effect == Backend::Effect::Allow ? true : false;
 
-    _map->put(Key{.token = token.jwtToken,
-                  .action = request.action,
-                  .resource = request.resource},
+    _map->put(KeyView{token.jwtToken, request.action, request.resource},
               allowed);
     results.emplace(request, allowed);
     count++;

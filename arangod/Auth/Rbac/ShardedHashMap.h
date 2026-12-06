@@ -86,16 +86,16 @@ struct ShardedHashMap : HashMap {
                  clock::IClock& clock, HashMap::Timings timings)
       : _clock{clock}, _timings{timings} {
     for (auto const& [key, entry] : entries) {
-      shardFor(key).map.try_emplace(
-          key,
-          encodePayload(HashMap::ValueSnapshot{.value = entry.value,
-                                               .created = entry.created}),
-          entry.lastUsed);
+      shardFor(std::hash<Key>{}(key))
+          .map.try_emplace(key,
+                           encodePayload(HashMap::ValueSnapshot{
+                               .value = entry.value, .created = entry.created}),
+                           entry.lastUsed);
     }
   }
 
-  auto get(Key const& key) -> std::optional<bool> override {
-    auto& shard = shardFor(key);
+  auto get(KeyView const& key) -> std::optional<bool> override {
+    auto& shard = shardFor(key.hash);
     auto const lock = std::shared_lock{shard.mutex};
     auto const iter = shard.map.find(key);
     if (iter == shard.map.end()) {
@@ -110,8 +110,8 @@ struct ShardedHashMap : HashMap {
     return snapshot.value;
   }
 
-  auto put(Key const& key, bool value) -> void override {
-    auto& shard = shardFor(key);
+  auto put(KeyView const& key, bool value) -> void override {
+    auto& shard = shardFor(key.hash);
     auto const now = _clock.now();
     auto const payload =
         encodePayload(HashMap::ValueSnapshot{.value = value, .created = now});
@@ -126,7 +126,9 @@ struct ShardedHashMap : HashMap {
       }
     }
     auto const lock = std::unique_lock{shard.mutex};
-    auto const [iter, inserted] = shard.map.try_emplace(key, payload, now);
+    // only a new item needs a key that owns its strings
+    auto const [iter, inserted] =
+        shard.map.try_emplace(key.toKey(), payload, now);
     if (not inserted) {
       // another thread added the item in the meantime
       iter->second.payload.store(payload);
@@ -193,13 +195,12 @@ struct ShardedHashMap : HashMap {
   };
 
   /**
-   * Gives the shard that is responsible for the given key
+   * Gives the shard that is responsible for a key with the given hash
    */
-  auto shardFor(Key const& key) noexcept -> Shard& {
+  auto shardFor(std::size_t hash) noexcept -> Shard& {
     // multiply to mix the hash and use its upper bits, the lower bits are
     // already used by the map inside the shard
-    return _shards[((std::hash<Key>{}(key) * 0x9E3779B97F4A7C15ull) >> 32) &
-                   (NShards - 1)];
+    return _shards[((hash * 0x9E3779B97F4A7C15ull) >> 32) & (NShards - 1)];
   }
 
   std::array<Shard, NShards> _shards;

@@ -624,6 +624,64 @@ TYPED_TEST(RbacHashMapTest, stays_consistent_when_used_by_several_threads) {
   EXPECT_EQ(hashMap.size(), items.size());
 }
 
+// key view
+
+TEST(RbacKeyViewTest, has_same_hash_as_its_key) {
+  auto const key = Key{"token", "db:read", "db:collection"};
+  EXPECT_EQ(KeyView{key}.hash, std::hash<Key>{}(key));
+  EXPECT_EQ((KeyView{"token", "db:read", "db:collection"}).hash,
+            std::hash<Key>{}(key));
+  EXPECT_EQ(std::hash<Key>{}(KeyView{key}), std::hash<Key>{}(key));
+}
+
+TEST(RbacKeyViewTest, equals_key_with_same_components) {
+  auto const key = Key{"token", "db:read", "db:collection"};
+  EXPECT_TRUE(std::equal_to<Key>{}(KeyView{key}, key));
+  EXPECT_TRUE(std::equal_to<Key>{}(key, KeyView{key}));
+  EXPECT_TRUE(std::equal_to<Key>{}(
+      (KeyView{"token", "db:read", "db:collection"}), key));
+}
+
+TEST(RbacKeyViewTest, differs_from_key_with_another_component) {
+  auto const key = Key{"token", "db:read", "db:collection"};
+  EXPECT_FALSE(std::equal_to<Key>{}(
+      (KeyView{"other_token", "db:read", "db:collection"}), key));
+  EXPECT_FALSE(std::equal_to<Key>{}(
+      (KeyView{"token", "db:write", "db:collection"}), key));
+  EXPECT_FALSE(
+      std::equal_to<Key>{}((KeyView{"token", "db:read", "db:database"}), key));
+  EXPECT_FALSE(
+      std::equal_to<Key>{}(key, (KeyView{"token", "db:read", "db:database"})));
+}
+
+TEST(RbacKeyViewTest, does_not_mix_up_neighbouring_components) {
+  // same characters overall, but split differently into components
+  auto const key = Key{"token", "ab", "c"};
+  EXPECT_FALSE(std::equal_to<Key>{}((KeyView{"token", "a", "bc"}), key));
+}
+
+TEST(RbacKeyViewTest, finds_item_in_map_of_keys) {
+  auto const items = std::unordered_map<Key, bool>{
+      {Key{"token", "db:read", "db:collection"}, true}};
+  EXPECT_NE(items.find(KeyView{"token", "db:read", "db:collection"}),
+            items.end());
+  EXPECT_EQ(items.find(KeyView{"token", "db:write", "db:collection"}),
+            items.end());
+}
+
+TEST(RbacKeyViewTest, keys_differ_if_any_component_differs) {
+  auto const key = Key{"token", "db:read", "db:collection"};
+  EXPECT_EQ(key, (Key{"token", "db:read", "db:collection"}));
+  EXPECT_NE(key, (Key{"other_token", "db:read", "db:collection"}));
+  EXPECT_NE(key, (Key{"token", "db:write", "db:collection"}));
+  EXPECT_NE(key, (Key{"token", "db:read", "db:database"}));
+}
+
+TEST(RbacKeyViewTest, creates_key_that_owns_its_strings) {
+  EXPECT_EQ((KeyView{"token", "db:read", "db:collection"}).toKey(),
+            (Key{"token", "db:read", "db:collection"}));
+}
+
 // no hash map
 
 TEST(RbacNoHashMapTest, never_gives_an_item) {

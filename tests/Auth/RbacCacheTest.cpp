@@ -98,15 +98,15 @@ struct MockHashMap : HashMap {
   MockHashMap(std::unordered_map<Key, bool> items,
               std::vector<Key> refreshableKeys)
       : items{std::move(items)}, refreshableKeys{std::move(refreshableKeys)} {}
-  auto get(Key const& key) -> std::optional<bool> override {
+  auto get(KeyView const& key) -> std::optional<bool> override {
     auto const iter = items.find(key);
     if (iter == items.end()) {
       return std::nullopt;
     }
     return iter->second;
   }
-  auto put(Key const& key, bool value) -> void override {
-    items.insert_or_assign(key, value);
+  auto put(KeyView const& key, bool value) -> void override {
+    items.insert_or_assign(key.toKey(), value);
   }
   auto allRefreshableKeys() -> std::vector<Key> override {
     return refreshableKeys;

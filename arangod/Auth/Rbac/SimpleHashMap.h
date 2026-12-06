@@ -27,31 +27,38 @@
 namespace arangodb::rbac {
 
 struct SimpleHashMap : HashMap {
+  using Map = std::unordered_map<Key, Entry>;
+
   SimpleHashMap(clock::IClock& clock, HashMap::Timings timings)
       : _clock{clock}, _timings{timings} {}
   SimpleHashMap(std::unordered_map<Key, HashMap::Entry> map,
                 clock::IClock& clock, HashMap::Timings timings)
       : _map{std::move(map)}, _clock{clock}, _timings{timings} {}
-  auto get(Key const& key) -> std::optional<bool> override {
-    return _map.doUnderLock(
-        [&](std::unordered_map<Key, Entry>& map) -> std::optional<bool> {
-          auto iter = map.find(key);
-          if (iter == map.end()) {
-            return std::nullopt;
-          }
-          auto& entry = iter->second;
-          auto const now = _clock.now();
-          if (not _timings.isAlive(entry.created, now)) {
-            return std::nullopt;
-          }
-          entry.lastUsed = now;
-          return entry.value;
-        });
-  }
-  auto put(Key const& key, bool value) -> void override {
-    _map.doUnderLock([&](std::unordered_map<Key, Entry>& map) {
+  auto get(KeyView const& key) -> std::optional<bool> override {
+    return _map.doUnderLock([&](Map& map) -> std::optional<bool> {
+      auto iter = map.find(key);
+      if (iter == map.end()) {
+        return std::nullopt;
+      }
+      auto& entry = iter->second;
       auto const now = _clock.now();
-      map.insert_or_assign(key, HashMap::Entry{value, now, now});
+      if (not _timings.isAlive(entry.created, now)) {
+        return std::nullopt;
+      }
+      entry.lastUsed = now;
+      return entry.value;
+    });
+  }
+  auto put(KeyView const& key, bool value) -> void override {
+    _map.doUnderLock([&](Map& map) {
+      auto const now = _clock.now();
+      auto const iter = map.find(key);
+      if (iter == map.end()) {
+        // only a new item needs a key that owns its strings
+        map.emplace(key.toKey(), HashMap::Entry{value, now, now});
+      } else {
+        iter->second = HashMap::Entry{value, now, now};
+      }
     });
   }
   auto allRefreshableKeys() -> std::vector<Key> override {
@@ -65,7 +72,7 @@ struct SimpleHashMap : HashMap {
     return result;
   }
   auto gc() -> size_t override {
-    return _map.doUnderLock([&](std::unordered_map<Key, Entry>& map) {
+    return _map.doUnderLock([&](Map& map) {
       auto const now = _clock.now();
       return std::erase_if(map, [&](const auto& item) {
         return not _timings.isAlive(item.second.created, now);
@@ -73,10 +80,9 @@ struct SimpleHashMap : HashMap {
     });
   }
   auto size() -> size_t override {
-    return _map.doUnderLock(
-        [&](std::unordered_map<Key, Entry>& map) { return map.size(); });
+    return _map.doUnderLock([&](Map& map) { return map.size(); });
   }
-  Guarded<std::unordered_map<Key, Entry>> _map;
+  Guarded<Map> _map;
   clock::IClock& _clock;
   HashMap::Timings _timings;
 };
