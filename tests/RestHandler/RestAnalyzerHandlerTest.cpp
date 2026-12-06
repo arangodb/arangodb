@@ -1542,3 +1542,39 @@ TEST_F(RestAnalyzerHandlerTest, test_remove_success) {
                     arangodb::transaction::OperationOriginTestCase{});
   ASSERT_EQ(nullptr, analyzer);
 }
+
+TEST_F(RestAnalyzerHandlerTest, test_unsupported_method) {
+  grantOnDb(arangodb::StaticStrings::SystemDatabase, arangodb::auth::Level::RW);
+
+  for (auto method :
+       {arangodb::rest::RequestType::PUT, arangodb::rest::RequestType::PATCH}) {
+    auto requestPtr = std::make_unique<GeneralRequestMock>(_system_vocbase);
+    auto& request = *requestPtr;
+    auto responsePtr = std::make_unique<GeneralResponseMock>();
+    auto& response = *responsePtr;
+    arangodb::iresearch::RestAnalyzerHandler handler(
+        server.server(), requestPtr.release(), responsePtr.release());
+    request.setRequestType(method);
+
+    auto status = handler.execute();
+    EXPECT_EQ(arangodb::RestStatus::DONE, status);
+    EXPECT_EQ(arangodb::rest::ResponseCode::METHOD_NOT_ALLOWED,
+              response.responseCode());
+    auto slice = response._payload.slice();
+    EXPECT_TRUE(slice.isObject());
+    EXPECT_TRUE(
+        (slice.hasKey(arangodb::StaticStrings::Code) &&
+         slice.get(arangodb::StaticStrings::Code).isNumber<size_t>() &&
+         size_t(arangodb::rest::ResponseCode::METHOD_NOT_ALLOWED) ==
+             slice.get(arangodb::StaticStrings::Code).getNumber<size_t>()));
+    EXPECT_TRUE(
+        (slice.hasKey(arangodb::StaticStrings::Error) &&
+         slice.get(arangodb::StaticStrings::Error).isBoolean() &&
+         true == slice.get(arangodb::StaticStrings::Error).getBoolean()));
+    EXPECT_TRUE((slice.hasKey(arangodb::StaticStrings::ErrorNum) &&
+                 slice.get(arangodb::StaticStrings::ErrorNum).isNumber<int>() &&
+                 TRI_ERROR_HTTP_METHOD_NOT_ALLOWED ==
+                     ErrorCode{slice.get(arangodb::StaticStrings::ErrorNum)
+                                   .getNumber<int>()}));
+  }
+}
