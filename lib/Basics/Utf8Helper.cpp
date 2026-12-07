@@ -23,7 +23,6 @@
 #include "Utf8Helper.h"
 
 #include "ApplicationFeatures/LanguageFeature.h"
-#include "Basics/ICancellationToken.h"
 #include "Basics/Exceptions.h"
 #include "Basics/StaticStrings.h"
 #include "Basics/debugging.h"
@@ -57,14 +56,6 @@
 
 using namespace arangodb::basics;
 using namespace icu_64_64;
-
-namespace {
-UBool continueUnlessKilled(void const* context, int32_t /*steps*/) {
-  // This callback is called every 10,000 steps of the regex
-  // matching process.
-  return !static_cast<arangodb::ICancellationToken const*>(context)->killed();
-}
-}  // namespace
 
 Utf8Helper Utf8Helper::DefaultUtf8Helper(0);
 
@@ -498,98 +489,6 @@ bool Utf8Helper::tokenize(std::set<std::string>& words, std::string_view text,
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// @brief builds a regex matcher for the specified pattern
-////////////////////////////////////////////////////////////////////////////////
-
-std::unique_ptr<icu_64_64::RegexMatcher> Utf8Helper::buildMatcher(
-    std::string const& pattern) {
-  UErrorCode status = U_ZERO_ERROR;
-
-  auto matcher = std::make_unique<icu_64_64::RegexMatcher>(
-      icu_64_64::UnicodeString::fromUTF8(pattern), 0, status);
-  if (U_FAILURE(status)) {
-    matcher.reset();
-  }
-
-  return matcher;
-}
-
-////////////////////////////////////////////////////////////////////////////////
-/// @brief whether or not value matches a regex
-////////////////////////////////////////////////////////////////////////////////
-
-bool Utf8Helper::matches(icu_64_64::RegexMatcher* matcher, char const* value,
-                         size_t valueLength, bool partial, bool& error) {
-  TRI_ASSERT(value != nullptr);
-  icu_64_64::UnicodeString v = icu_64_64::UnicodeString::fromUTF8(
-      icu_64_64::StringPiece(value, static_cast<int32_t>(valueLength)));
-
-  matcher->reset(v);
-
-  UErrorCode status = U_ZERO_ERROR;
-  error = false;
-
-  TRI_ASSERT(matcher != nullptr);
-  UBool result;
-
-  if (partial) {
-    // partial match
-    result = matcher->find(status);
-  } else {
-    // full match
-    result = matcher->matches(status);
-  }
-  if (U_FAILURE(status)) {
-    error = true;
-  }
-
-  return (result ? true : false);
-}
-
-////////////////////////////////////////////////////////////////////////////////
-/// @brief replace value using a regex
-////////////////////////////////////////////////////////////////////////////////
-
-std::string Utf8Helper::replace(icu_64_64::RegexMatcher* matcher,
-                                char const* value, size_t valueLength,
-                                char const* replacement,
-                                size_t replacementLength, bool partial,
-                                bool& error) {
-  TRI_ASSERT(value != nullptr);
-  icu_64_64::UnicodeString v = icu_64_64::UnicodeString::fromUTF8(
-      icu_64_64::StringPiece(value, static_cast<int32_t>(valueLength)));
-
-  icu_64_64::UnicodeString r =
-      icu_64_64::UnicodeString::fromUTF8(icu_64_64::StringPiece(
-          replacement, static_cast<int32_t>(replacementLength)));
-
-  matcher->reset(v);
-
-  UErrorCode status = U_ZERO_ERROR;
-  error = false;
-
-  TRI_ASSERT(matcher != nullptr);
-  icu_64_64::UnicodeString result;
-
-  if (partial) {
-    // partial match
-    result = matcher->replaceFirst(r, status);
-  } else {
-    // full match
-    result = matcher->replaceAll(r, status);
-  }
-
-  if (U_FAILURE(status)) {
-    error = true;
-    return StaticStrings::Empty;
-  }
-
-  std::string utf8;
-  result.toUTF8String(utf8);
-  return utf8;
-}
-
-////////////////////////////////////////////////////////////////////////////////
 /// @brief Lowercase the characters in a UTF-8 string (implemented in
 /// Basic/Utf8Helper.cpp)
 ////////////////////////////////////////////////////////////////////////////////
@@ -908,11 +807,4 @@ char* TRI_normalize_utf16_to_NFC(uint16_t const* utf16, size_t inLength,
   }
 
   return utf8Dest;
-}
-
-void arangodb::basics::abortMatchWhenKilled(
-    icu_64_64::RegexMatcher& matcher,
-    arangodb::ICancellationToken const* token) {
-  UErrorCode status = U_ZERO_ERROR;
-  matcher.setMatchCallback(continueUnlessKilled, token, status);
 }
