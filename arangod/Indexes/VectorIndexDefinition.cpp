@@ -77,7 +77,7 @@ Result VectorIndexDefinition::normalize(velocypack::Builder& normalized,
 ResultT<IndexDescriptor> VectorIndexDefinition::parse(
     velocypack::Slice definition) const {
   VectorIndexDescriptor descriptor;
-  // unknown keys are rejected inside params only
+  // ignoreUnknownFields below would make params lenient too
   if (auto res = velocypack::deserializeWithStatus(definition.get("params"),
                                                    descriptor.params);
       !res.ok()) {

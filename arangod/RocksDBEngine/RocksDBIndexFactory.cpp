@@ -112,7 +112,7 @@ std::shared_ptr<Index> RocksDBIndexFactory::createIndex(
       }
       return std::make_shared<RocksDBMdiIndex>(id, collection, definition);
     case IndexType::Vector: {
-      auto const* rules = _catalog.definitionFor(VectorIndexDescriptor::name);
+      auto const* rules = _catalog.definitionFor(Index::oldtypeName(type));
       TRI_ASSERT(rules != nullptr);
       auto parsed = rules->parse(definition);
       if (parsed.fail()) {

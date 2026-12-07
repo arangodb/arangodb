@@ -31,19 +31,17 @@
 
 #include <velocypack/Builder.h>
 
-#include <string_view>
 #include <vector>
 
 namespace arangodb {
 
 struct VectorIndexDescriptor {
-  static constexpr std::string_view name = "vector";
   static constexpr IndexType type = IndexType::Vector;
 
   IndexCommonProperties common;
   vector::UserDefinition params;
   std::vector<std::vector<basics::AttributeName>> storedValues;
-  // markers before 3.12.9 have it, only read when the metadata slot is missing
+  // only markers before 3.12.9 have it
   velocypack::Builder trainedData;
 };
 

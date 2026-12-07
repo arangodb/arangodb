@@ -61,7 +61,7 @@ struct IndexDefinition {
                            velocypack::Slice definition, bool isCreation,
                            Database const& vocbase) const = 0;
 
-  // reading checks only, restore and startup skip normalize()
+  // also runs on startup and restore, which skip normalize()
   virtual ResultT<IndexDescriptor> parse(velocypack::Slice definition) const;
 
  protected:
