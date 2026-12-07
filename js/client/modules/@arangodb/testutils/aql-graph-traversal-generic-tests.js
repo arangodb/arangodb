@@ -6970,5 +6970,51 @@ const metaTests = {
   testMetaWsValid,
 };
 
+// Takes a subset of proto graphs so that one graph variant can be spread over
+// several test files, which the test runner then distributes across buckets.
+function makeGraphTraversalSuite(prepareGraphs, protoGraphNames) {
+  const testGraphsByProtoGraph = _.fromPairs(
+    protoGraphNames.map(name => [name, prepareGraphs(protoGraphs[name])]));
+  const allTestGraphs = _.flatten(_.values(testGraphsByProtoGraph));
+
+  const logAndRethrow = (e) => {
+    console.error(e);
+    console.error(e.stack);
+    throw e;
+  };
+
+  const suite = {
+    setUpAll: function () {
+      try {
+        console.info(`Creating ${allTestGraphs.length} graphs, this might take a few seconds.`);
+        allTestGraphs.forEach(graph => graph.create());
+      } catch (e) {
+        logAndRethrow(e);
+      }
+    },
+
+    tearDownAll: function () {
+      try {
+        allTestGraphs.forEach(graph => graph.drop());
+      } catch (e) {
+        logAndRethrow(e);
+      }
+    }
+  };
+
+  _.each(testGraphsByProtoGraph, function (graphs, protoGraphName) {
+    _.each(testsByGraph[protoGraphName], function (test, testName) {
+      graphs.forEach(graph => {
+        suite[testName + '_' + graph.name()] = function () {
+          test(graph);
+        };
+      });
+    });
+  });
+
+  return suite;
+}
+
 exports.testsByGraph = testsByGraph;
 exports.metaTests = metaTests;
+exports.makeGraphTraversalSuite = makeGraphTraversalSuite;
