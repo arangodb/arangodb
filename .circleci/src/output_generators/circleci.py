@@ -358,21 +358,40 @@ class CircleCIGenerator(OutputGenerator):
             workflow["jobs"].append(image_job)
             image_job_names.append(image_job["build-docker-image"]["name"])
 
-        manifest_job = self._create_docker_manifest_job(flavor, tag, image_job_names)
+        platform_tests = flavor == "test" and self.config.circleci.platform_tests
+        # Temporary workaround: the Platform IT test runner only runs its
+        # case if the server image reference contains "enterprise"
+        # (FilterEnterprise in kube-arangodb-test), which neither core-test
+        # nor the tag does:
+        # https://github.com/arangodb/kube-arangodb-test/blob/23ba3fc66daa84fa9c024d82da4450c49d1b2777/pkg/testing/fixtures/filter_enterprise.go#L18-L27
+        # So the platform tests get the server image under a second tag that
+        # does. According to the runner's maintainer the edition should be
+        # discovered from /_api/version instead of the image name; drop the
+        # second tag once that is the case.
+        server_alias_tag = f"{tag}-enterprise" if platform_tests else None
+        manifest_job = self._create_docker_manifest_job(
+            flavor, tag, image_job_names, server_alias_tag
+        )
         workflow["jobs"].append(manifest_job)
 
-        if flavor == "test" and self.config.circleci.platform_tests:
+        if platform_tests:
             workflow["jobs"].extend(
                 self._create_platform_test_jobs(
                     community,
                     enterprise,
                     tag,
+                    server_alias_tag,
                     manifest_job["push-docker-manifest"]["name"],
                 )
             )
 
     def _create_platform_test_jobs(
-        self, community: str, enterprise: str, tag: str, manifest_job_name: str
+        self,
+        community: str,
+        enterprise: str,
+        tag: str,
+        server_tag: str,
+        manifest_job_name: str,
     ) -> List[Dict[str, Any]]:
         """Create the jobs that run the platform tests (tests/platform)
         against the test images of this pipeline: one publishes the
@@ -403,7 +422,7 @@ class CircleCIGenerator(OutputGenerator):
                     "context": ["ArangoML-CI-Jenkins"],
                     "chart-version": chart_version,
                     "arangodb-image": (
-                        f"public.ecr.aws/b0b8h2r4/arangodb/{server_image}:{tag}"
+                        f"public.ecr.aws/b0b8h2r4/arangodb/{server_image}:{server_tag}"
                     ),
                     "requires": [publish_name],
                 }
@@ -485,10 +504,15 @@ class CircleCIGenerator(OutputGenerator):
         return {"build-docker-image": params}
 
     def _create_docker_manifest_job(
-        self, flavor: str, tag: str, requires: List[str]
+        self,
+        flavor: str,
+        tag: str,
+        requires: List[str],
+        server_alias_tag: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Create the job that pushes the multi-arch core-<flavor> (or
-        core-fips-<flavor>) and client-tools-<flavor> manifests to ECR."""
+        core-fips-<flavor>) and client-tools-<flavor> manifests to ECR,
+        the server image optionally under a second tag as well."""
         params: Dict[str, Any] = {
             "name": f"push-{flavor}-manifest",
             "resource-class": self.sizer.get_resource_class(
@@ -500,6 +524,8 @@ class CircleCIGenerator(OutputGenerator):
         }
         if self.config.fips:
             params["fips"] = True
+        if server_alias_tag:
+            params["server-alias-tag"] = server_alias_tag
         return {"push-docker-manifest": params}
 
     def _add_test_jobs(

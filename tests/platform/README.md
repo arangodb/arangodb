@@ -43,7 +43,17 @@ two more jobs after `push-test-manifest`:
 | Job | Does |
 |---|---|
 | `publish-platform-test-chart` | packages the chart as version `0.0.0-g<community sha7>-g<enterprise sha7>`, uploads it to `s3://arangodb-platform-dev-chart-registry/charts/coredb/arangodb-core-tests/` and regenerates the registry's `index.yaml` |
-| `platform-tests` | `framework-helper jenkins ci` with the features `rbac`, `rbac_enforced` and `rbac_coredb`, the `core-test` image, both charts as services and `--test arangodb-core-tests`; stores the Jenkins artifacts (`junit.xml`, debug packages) |
+| `platform-tests` | `framework-helper jenkins ci` with the features `rbac`, `rbac_enforced` and `rbac_coredb`, the `core-test` image under its tag `<community sha7>_<enterprise sha7>-enterprise`, both charts as services and `--test arangodb-core-tests`; stores the Jenkins artifacts (`junit.xml`, debug packages) |
+
+The `-enterprise` tag is a temporary workaround. It is a second tag of the
+same manifest, which `push-test-manifest` pushes only in this case. The
+Platform IT test runner runs its case only if the server image reference
+contains "enterprise"
+([`FilterEnterprise`](https://github.com/arangodb/kube-arangodb-test/blob/23ba3fc66daa84fa9c024d82da4450c49d1b2777/pkg/testing/fixtures/filter_enterprise.go#L18-L27)
+in kube-arangodb-test), and reports `Found 0 test case(s) to run` otherwise.
+According to the runner's maintainer the edition should be discovered from
+`/_api/version` instead of the image name; the tag can be dropped once that
+is the case.
 
 Both jobs run in the framework runner image on the self-hosted
 `arangodb/small-amd64` runner class. They depend on the following, none of

@@ -1116,6 +1116,18 @@ jobs:
       fips:
         type: boolean
         default: false
+      # Optional second tag for the server image's multi-arch manifest.
+      # Empty: no second tag.
+      # Temporary workaround for the platform tests: their test runner only
+      # runs its case if the server image reference contains "enterprise"
+      # (FilterEnterprise in kube-arangodb-test):
+      # https://github.com/arangodb/kube-arangodb-test/blob/23ba3fc66daa84fa9c024d82da4450c49d1b2777/pkg/testing/fixtures/filter_enterprise.go#L18-L27
+      # According to its maintainer the edition should be discovered from
+      # /_api/version instead of the image name. Remove this parameter once
+      # that is the case.
+      server-alias-tag:
+        type: string
+        default: ""
     docker:
       - image: cimg/base:current
     resource_class: << parameters.resource-class >>
@@ -1163,6 +1175,16 @@ jobs:
                 --amend "${IMAGE}:<< parameters.tag >>-arm64v8"
               retry docker manifest push --purge "${IMAGE}:<< parameters.tag >>"
             done
+
+            ALIAS_TAG="<< parameters.server-alias-tag >>"
+            if [ -n "${ALIAS_TAG}" ]; then
+              IMAGE="public.ecr.aws/b0b8h2r4/arangodb/${SERVER_IMAGE}-<< parameters.name-suffix >>"
+              docker manifest rm "${IMAGE}:${ALIAS_TAG}" 2>/dev/null || true
+              retry docker manifest create "${IMAGE}:${ALIAS_TAG}" \
+                --amend "${IMAGE}:<< parameters.tag >>-amd64" \
+                --amend "${IMAGE}:<< parameters.tag >>-arm64v8"
+              retry docker manifest push --purge "${IMAGE}:${ALIAS_TAG}"
+            fi
 
   # Platform tests, see tests/platform/README.md. The platform is not started
   # here: framework-helper triggers the Jenkins job OperatorTestInvokePlatformCI,
