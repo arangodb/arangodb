@@ -62,12 +62,21 @@ bool sameData(velocypack::Slice lhs, velocypack::Slice rhs) {
   return basics::VelocyPackHelper::equal(lhs, rhs, false);
 }
 
+// for userData even a change between a missing value, null and an empty
+// object must show up in the audit trail
+bool identicalData(velocypack::Slice lhs, velocypack::Slice rhs) {
+  if (lhs.isNone() || rhs.isNone()) {
+    return lhs.isNone() && rhs.isNone();
+  }
+  return basics::VelocyPackHelper::equal(lhs, rhs, false);
+}
+
 }  // namespace
 
 std::string describeNewUser(User const& user) {
   ItemList items;
   items.add(user.isActive() ? "active=true" : "active=false");
-  if (!isEmptyData(user.userData())) {
+  if (!user.userData().isNone()) {
     items.add("userData set");
   }
   return std::move(items).finish().value();
@@ -85,7 +94,7 @@ std::optional<std::string> describeUserChange(User const& before,
     items.add(after.isActive() ? "active: false -> true"
                                : "active: true -> false");
   }
-  if (!sameData(before.userData(), after.userData())) {
+  if (!identicalData(before.userData(), after.userData())) {
     items.add("userData changed");
   }
   if (!sameData(before.configData(), after.configData())) {

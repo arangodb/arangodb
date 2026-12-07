@@ -119,18 +119,34 @@ TEST(UserChangeDescriptionTest, user_data_removal) {
   EXPECT_EQ("userData changed", describeUserChange(before, after));
 }
 
-TEST(UserChangeDescriptionTest, empty_user_data_equals_missing_user_data) {
+TEST(UserChangeDescriptionTest, missing_to_empty_user_data_is_a_change) {
   User before = makeUser();
   User after = before;
   after.setUserData(json("{}"));
+  EXPECT_EQ("userData changed", describeUserChange(before, after));
+  EXPECT_EQ("userData changed", describeUserChange(after, before));
+}
+
+TEST(UserChangeDescriptionTest, null_to_empty_user_data_is_a_change) {
+  User before = makeUser();
+  before.setUserData(json("null"));
+  User after = before;
+  after.setUserData(json("{}"));
+  EXPECT_EQ("userData changed", describeUserChange(before, after));
+}
+
+TEST(UserChangeDescriptionTest, same_user_data_is_no_change) {
+  User before = makeUser();
+  before.setUserData(json(R"({"name":"Alice"})"));
+  User after = before;
+  after.setUserData(json(R"({"name":"Alice"})"));
   EXPECT_EQ(std::nullopt, describeUserChange(before, after));
-  EXPECT_EQ(std::nullopt, describeUserChange(after, before));
 }
 
 TEST(UserChangeDescriptionTest, new_user_with_empty_user_data) {
   User user = makeUser();
   user.setUserData(json("{}"));
-  EXPECT_EQ("active=true", describeNewUser(user));
+  EXPECT_EQ("active=true, userData set", describeNewUser(user));
 }
 
 TEST(UserChangeDescriptionTest, user_data_and_config_data) {
