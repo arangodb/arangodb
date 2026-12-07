@@ -108,6 +108,7 @@ add_dependencies(arango_iresearch
 
 target_link_libraries(arango_iresearch
   arango_cluster_engine
+  arango_icu
   arango_indexes
   arango_vocbase
   Boost::container
