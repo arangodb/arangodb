@@ -28,7 +28,7 @@
 #include "Aql/Functions.h"
 #include "Basics/Exceptions.h"
 #include "Basics/ThreadLocalLeaser.h"
-#include "Basics/Utf8Helper.h"
+#include "Icu/RegexMatcher.h"
 #include "Transaction/Helpers.h"
 #include "Transaction/Methods.h"
 
@@ -37,10 +37,6 @@
 #include <velocypack/Slice.h>
 
 #include <absl/strings/str_cat.h>
-
-#include <unicode/schriter.h>
-#include <unicode/stsearch.h>
-#include <unicode/uchar.h>
 #include <unicode/unistr.h>
 
 #include <string_view>
@@ -50,12 +46,25 @@ using namespace arangodb;
 namespace arangodb::aql {
 namespace {
 
-void registerICUWarning(ExpressionContext* expressionContext,
-                        std::string_view functionName, UErrorCode status) {
+icu_utils::RegexMatcher* regexMatcherOrWarn(ExpressionContext* ctx,
+                                            char const* AFN,
+                                            std::string_view pattern,
+                                            bool caseInsensitive) {
+  auto* matcher = ctx->buildRegexMatcher(pattern, caseInsensitive);
+  if (matcher == nullptr) {
+    functions::registerWarning(ctx, AFN, TRI_ERROR_QUERY_INVALID_REGEX);
+    return nullptr;
+  }
+  matcher->abortWhenKilled(ctx);
+  return matcher;
+}
+
+void registerICUWarning(ExpressionContext* ctx, std::string_view functionName,
+                        std::string_view icuErrorName) {
   std::string msg = absl::StrCat("in function '", functionName, "()': ");
-  msg.append(basics::Exception::FillExceptionString(TRI_ERROR_ARANGO_ICU_ERROR,
-                                                    u_errorName_64_64(status)));
-  expressionContext->registerWarning(TRI_ERROR_ARANGO_ICU_ERROR, msg);
+  msg.append(basics::Exception::FillExceptionString(
+      TRI_ERROR_ARANGO_ICU_ERROR, std::string(icuErrorName).c_str()));
+  ctx->registerWarning(TRI_ERROR_ARANGO_ICU_ERROR, msg);
 }
 
 }  // namespace
@@ -89,45 +98,37 @@ AqlValue functions::RegexMatches(ExpressionContext* expressionContext,
       aql::functions::extractFunctionParameterValue(parameters, 1);
   appendAsString(vopts, adapter, regex);
 
-  // the matcher is owned by the context!
-  icu_64_64::RegexMatcher* matcher =
-      expressionContext->buildRegexMatcher(*buffer, caseInsensitive);
-
+  icu_utils::RegexMatcher* matcher =
+      regexMatcherOrWarn(expressionContext, AFN, *buffer, caseInsensitive);
   if (matcher == nullptr) {
-    registerWarning(expressionContext, AFN, TRI_ERROR_QUERY_INVALID_REGEX);
     return AqlValue(AqlValueHintNull());
   }
-  basics::abortMatchWhenKilled(*matcher, expressionContext);
 
   buffer->clear();
   AqlValue const& value =
       aql::functions::extractFunctionParameterValue(parameters, 0);
   appendAsString(vopts, adapter, value);
-  icu_64_64::UnicodeString valueToMatch(
-      buffer->data(), static_cast<uint32_t>(buffer->length()));
 
-  auto result = ThreadLocalBuilderLeaser::lease();
-  result->openArray();
-
-  UErrorCode status = U_ZERO_ERROR;
-
-  matcher->reset(valueToMatch);
-  bool find = matcher->find();
-  if (!find) {
+  auto found = matcher->find(*buffer);
+  if (found.fail()) {
+    registerICUWarning(expressionContext, AFN, found.errorMessage());
+    return AqlValue(AqlValueHintNull());
+  }
+  if (!found.get()) {
     functions::throwIfKilled(expressionContext);
     return AqlValue(AqlValueHintNull());
   }
 
+  auto result = ThreadLocalBuilderLeaser::lease();
+  result->openArray();
+
   for (int i = 0; i <= matcher->groupCount(); i++) {
-    icu_64_64::UnicodeString match = matcher->group(i, status);
-    if (U_FAILURE(status)) {
-      registerICUWarning(expressionContext, AFN, status);
+    auto groupRes = matcher->group(i);
+    if (groupRes.fail()) {
+      registerICUWarning(expressionContext, AFN, groupRes.errorMessage());
       return AqlValue(AqlValueHintNull());
-    } else {
-      std::string s;
-      match.toUTF8String(s);
-      result->add(VPackValue(s));
     }
+    result->add(VPackValue(groupRes.get()));
   }
 
   result->close();
@@ -184,15 +185,11 @@ AqlValue functions::RegexSplit(ExpressionContext* expressionContext,
   appendAsString(vopts, adapter, regex);
   bool isEmptyExpression = (buffer->length() == 0);
 
-  // the matcher is owned by the context!
-  icu_64_64::RegexMatcher* matcher =
-      expressionContext->buildRegexMatcher(*buffer, caseInsensitive);
-
+  icu_utils::RegexMatcher* matcher =
+      regexMatcherOrWarn(expressionContext, AFN, *buffer, caseInsensitive);
   if (matcher == nullptr) {
-    registerWarning(expressionContext, AFN, TRI_ERROR_QUERY_INVALID_REGEX);
     return AqlValue(AqlValueHintNull());
   }
-  basics::abortMatchWhenKilled(*matcher, expressionContext);
 
   buffer->clear();
   AqlValue const& value =
@@ -216,15 +213,14 @@ AqlValue functions::RegexSplit(ExpressionContext* expressionContext,
   icu_64_64::UnicodeString uResults[nrResults];
   int64_t totalCount = 0;
   while (true) {
-    UErrorCode errorCode = U_ZERO_ERROR;
-    auto uCount = matcher->split(valueToSplit, uResults, nrResults, errorCode);
+    auto splitRes = matcher->split(valueToSplit, uResults, nrResults);
     functions::throwIfKilled(expressionContext);
-    uint16_t copyThisTime = uCount;
-
-    if (U_FAILURE(errorCode)) {
+    if (splitRes.fail()) {
       registerWarning(expressionContext, AFN, TRI_ERROR_QUERY_INVALID_REGEX);
       return AqlValue(AqlValueHintNull());
     }
+    int32_t const uCount = splitRes.get();
+    uint16_t copyThisTime = uCount;
 
     if (copyThisTime > nrResults) {
       // last hit is the remaining string to be fed into split in a subsequent
@@ -290,15 +286,11 @@ AqlValue functions::RegexTest(ExpressionContext* expressionContext,
   appendAsString(vopts, adapter, regex);
 
   // the matcher is owned by the context!
-  icu_64_64::RegexMatcher* matcher =
-      expressionContext->buildRegexMatcher(*buffer, caseInsensitive);
-
+  icu_utils::RegexMatcher* matcher =
+      regexMatcherOrWarn(expressionContext, AFN, *buffer, caseInsensitive);
   if (matcher == nullptr) {
-    // compiling regular expression failed
-    registerWarning(expressionContext, AFN, TRI_ERROR_QUERY_INVALID_REGEX);
     return AqlValue(AqlValueHintNull());
   }
-  basics::abortMatchWhenKilled(*matcher, expressionContext);
 
   // extract value
   buffer->clear();
@@ -306,18 +298,15 @@ AqlValue functions::RegexTest(ExpressionContext* expressionContext,
       aql::functions::extractFunctionParameterValue(parameters, 0);
   appendAsString(vopts, adapter, value);
 
-  bool error = false;
-  bool const result = basics::Utf8Helper::DefaultUtf8Helper.matches(
-      matcher, buffer->data(), buffer->length(), true, error);
-
-  if (error) {
+  auto res = matcher->find(*buffer);
+  if (res.fail()) {
     functions::throwIfKilled(expressionContext);
     // compiling regular expression failed
     registerWarning(expressionContext, AFN, TRI_ERROR_QUERY_INVALID_REGEX);
     return AqlValue(AqlValueHintNull());
   }
 
-  return AqlValue(AqlValueHintBool(result));
+  return AqlValue(AqlValueHintBool(res.get()));
 }
 
 /// @brief function REGEX_REPLACE
@@ -338,15 +327,11 @@ AqlValue functions::RegexReplace(ExpressionContext* expressionContext,
   appendAsString(vopts, adapter, regex);
 
   // the matcher is owned by the context!
-  icu_64_64::RegexMatcher* matcher =
-      expressionContext->buildRegexMatcher(*buffer, caseInsensitive);
-
+  icu_utils::RegexMatcher* matcher =
+      regexMatcherOrWarn(expressionContext, AFN, *buffer, caseInsensitive);
   if (matcher == nullptr) {
-    // compiling regular expression failed
-    registerWarning(expressionContext, AFN, TRI_ERROR_QUERY_INVALID_REGEX);
     return AqlValue(AqlValueHintNull());
   }
-  basics::abortMatchWhenKilled(*matcher, expressionContext);
 
   // extract value
   buffer->clear();
@@ -359,19 +344,20 @@ AqlValue functions::RegexReplace(ExpressionContext* expressionContext,
       aql::functions::extractFunctionParameterValue(parameters, 2);
   appendAsString(vopts, adapter, replace);
 
-  bool error = false;
-  std::string result = basics::Utf8Helper::DefaultUtf8Helper.replace(
-      matcher, buffer->data(), split, buffer->data() + split,
-      buffer->length() - split, false, error);
+  std::string_view const valueView(buffer->data(), split);
+  std::string_view const replacementView(buffer->data() + split,
+                                         buffer->length() - split);
+
+  auto res = matcher->replaceAll(valueView, replacementView);
   functions::throwIfKilled(expressionContext);
 
-  if (error) {
+  if (res.fail()) {
     // compiling regular expression failed
     registerWarning(expressionContext, AFN, TRI_ERROR_QUERY_INVALID_REGEX);
     return AqlValue(AqlValueHintNull());
   }
 
-  return AqlValue(result);
+  return AqlValue(res.get());
 }
 
 }  // namespace arangodb::aql
