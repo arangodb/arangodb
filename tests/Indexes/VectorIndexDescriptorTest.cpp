@@ -176,7 +176,7 @@ TEST(VectorIndexDescriptorTest, ExpansionIsRejected) {
 }
 
 TEST(VectorIndexDescriptorTest, ChecksNoMoreThanTheConstructor) {
-  // each one is rejected by normalize() on create
+  // rejected by normalize on create
   for (
       auto const& definition :
       {R"({"type":"vector","fields":["embedding"],"unique":true,)"

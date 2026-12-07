@@ -38,7 +38,7 @@
 namespace arangodb {
 
 struct IndexCommonProperties {
-  // persisted definitions must always load, wrong types become defaults
+  // persisted definitions must always load
   struct Transformers {
     // 0 is the primary index, so unreadable ids become none
     struct Id {
@@ -84,7 +84,7 @@ struct IndexCommonProperties {
                                                MemoryType& result);
     };
 
-    // [*] depends on the index type, parse() checks it
+    // [*] depends on the index type, checked by parse
     struct AttributePaths {
       using MemoryType = std::vector<std::vector<basics::AttributeName>>;
       using SerializedType = velocypack::Builder;
@@ -127,10 +127,10 @@ auto inspect(Inspector& f, IndexCommonProperties& props) {
           .fallback(f.keep()),
       f.field(StaticStrings::IndexUnique, props.unique)
           .transformWith(Transformers::Flag{})
-          .fallback(false),
+          .fallback(f.keep()),
       f.field(StaticStrings::IndexSparse, props.sparse)
           .transformWith(Transformers::Flag{})
-          .fallback(false));
+          .fallback(f.keep()));
 }
 
 }  // namespace arangodb
