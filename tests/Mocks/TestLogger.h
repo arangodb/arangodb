@@ -22,15 +22,12 @@
 
 #pragma once
 
-#include "Logger/LogAppender.h"
-
 #include <memory>
-#include <mutex>
-#include <string>
-#include <thread>
-#include <vector>
 
-namespace arangodb::tests {
+namespace arangodb {
+class LogAppender;
+
+namespace tests {
 
 /// @brief starts the logger the way the test binary uses it: unthreaded, and
 /// writing to stdout.
@@ -65,23 +62,5 @@ class ScopedTestLogger {
   ScopedAlwaysLogSecurityEvents _alwaysLogSecurityEvents;
 };
 
-/// @brief log appender which captures the messages logged by the thread that
-/// created it. only the part from the message offset onwards is kept, i.e.
-/// without timestamp, process and thread identifiers, so that tests can
-/// compare complete messages.
-class CapturingLogAppender final : public LogAppender {
- public:
-  std::vector<std::string> take();
-
-  std::string details() const override { return "capturing"; }
-
- protected:
-  void logMessage(LogMessage const& message) override;
-
- private:
-  std::thread::id const _owner = std::this_thread::get_id();
-  std::mutex _mutex;
-  std::vector<std::string> _messages;
-};
-
-}  // namespace arangodb::tests
+}  // namespace tests
+}  // namespace arangodb
