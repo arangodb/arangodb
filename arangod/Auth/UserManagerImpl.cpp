@@ -22,7 +22,6 @@
 
 #include "UserManagerImpl.h"
 
-#include "Auth/AccountManagementLog.h"
 #include "Auth/UserChangeDescription.h"
 #include "Auth/UserManagerBase.h"
 #include "Agency/AgencyComm.h"
@@ -81,6 +80,26 @@ SystemDatabaseFeature::ptr getSystemDatabase(
 }
 
 constexpr auto kVersionMax = std::numeric_limits<uint64_t>::max();
+
+// security log for an account management activity on `user`, successful or
+// not. the logger adds the acting user and the request URL. `details` must
+// never contain secrets.
+void logAccountManagement(std::string_view activity, std::string_view user,
+                          Result const& result, std::string_view details) {
+  std::string_view const separator = details.empty() ? "" : ", ";
+  if (result.ok()) {
+    LOG_SECURITY("b5bde", INFO, Logger::AUTHENTICATION,
+                 LogSecurity::AccountManagement)
+        << "account management: " << activity << " user '" << user
+        << "' succeeded" << separator << details;
+  } else {
+    LOG_SECURITY("ff4bc", INFO, Logger::AUTHENTICATION,
+                 LogSecurity::AccountManagement)
+        << "account management: " << activity << " user '" << user
+        << "' failed: error=" << result.errorNumber() << ", reason='"
+        << result.errorMessage() << "'" << separator << details;
+  }
+}
 }  // namespace
 
 UserManagerImpl::UserManagerImpl(

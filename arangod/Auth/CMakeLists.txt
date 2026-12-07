@@ -1,5 +1,4 @@
 add_library(arango_auth STATIC
-  AccountManagementLog.cpp
   AuthMode.cpp
   Common.cpp
   Permissions.cpp

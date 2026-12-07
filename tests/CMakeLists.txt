@@ -190,7 +190,6 @@ set(ARANGODB_TESTS_SOURCES
   Aql/SplicedSubqueryIntegrationTest.cpp
   Aql/WaitingExecutionBlockMock.cpp
   AsyncAgencyComm/AsyncAgencyCommTest.cpp
-  Auth/AccountManagementLogTest.cpp
   Auth/ClassicAuthModeTest.cpp
   Auth/RbacAuthModeTest.cpp
   Auth/RbacBackendTest.cpp

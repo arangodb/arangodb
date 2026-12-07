@@ -42,6 +42,5 @@ inline constexpr char logContextKeyCollectionId[] = "collection-id";
 inline constexpr char logContextKeyMyself[] = "myself";
 inline constexpr char logContextKeySnapshotId[] = "snapshot-id";
 inline constexpr char logContextKeyTrxId[] = "trx-id";
-inline constexpr char logContextKeyClientAddress[] = "client-address";
 
 }  // namespace arangodb
