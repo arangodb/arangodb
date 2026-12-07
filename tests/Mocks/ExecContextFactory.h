@@ -49,22 +49,6 @@ auto inline createSharedExecContext(AuthMode authMode, bool isRestApiHardened,
                                        isRestApiHardened, std::move(vocbase));
 }
 
-/// @brief Like createSharedExecContext(), but the context carries the
-/// information of the request it was created from, as ExecContext::create()
-/// does for real requests.
-auto inline createSharedExecContextForRequest(AuthMode authMode,
-                                              bool isRestApiHardened,
-                                              std::string clientAddress,
-                                              std::string requestUrl) {
-  struct EC : ExecContext {
-    auto static token() { return ConstructorToken{}; }
-  };
-  return std::make_shared<ExecContext>(
-      EC::token(), std::move(authMode), isRestApiHardened, VocbasePtr{nullptr},
-      std::move(clientAddress), std::move(requestUrl), "http jwt",
-      /*hasRequestInfo*/ true);
-}
-
 /// @brief Minimal GeneralRequest subclass for use in tests.
 ///
 /// It satisfies the four pure-virtual requirements of GeneralRequest and
