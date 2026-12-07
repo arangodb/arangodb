@@ -728,7 +728,7 @@ License Id: -
 #### @xmldom/xmldom
 
 * Name: @xmldom/xmldom
-* Version: 0.8.13
+* Version: 0.8.15
 * Project Home: <https://github.com/xmldom/xmldom>
 * License: <https://raw.githubusercontent.com/xmldom/xmldom/master/LICENSE>
 * License Name: MIT License
@@ -1240,7 +1240,7 @@ License Id: -
 #### minimatch
 
 * Name: minimatch
-* Version: 11.0.5
+* Version: 11.0.10
 * Project Home: <https://github.com/isaacs/minimatch>
 * License: <https://raw.githubusercontent.com/isaacs/minimatch/main/LICENSE.md>
 * License Name: BlueOak-1.0.0
