@@ -374,7 +374,7 @@ class CircleCIGenerator(OutputGenerator):
         )
         workflow["jobs"].append(manifest_job)
 
-        if platform_tests:
+        if server_alias_tag is not None:
             workflow["jobs"].extend(
                 self._create_platform_test_jobs(
                     community,
