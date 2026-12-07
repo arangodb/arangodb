@@ -68,6 +68,7 @@
 
 using namespace arangodb;
 using namespace arangodb::basics;
+using arangodb::tests::CapturingLogAppender;
 
 namespace {
 struct Synchronizer {
@@ -86,37 +87,6 @@ struct Synchronizer {
     }
     cv.notify_all();
   }
-};
-
-/// @brief log appender which captures the messages logged by the thread that
-/// created it. only the part from the message offset onwards is kept, i.e.
-/// without timestamp, process and thread identifiers, so that tests can
-/// compare complete messages.
-class CapturingLogAppender final : public LogAppender {
- public:
-  std::vector<std::string> take() {
-    std::lock_guard guard(_mutex);
-    return std::exchange(_messages, {});
-  }
-
-  std::string details() const override { return "capturing"; }
-
- protected:
-  void logMessage(LogMessage const& message) override {
-    // global appenders receive messages from all threads, and leftover
-    // threads of other tests must not influence the captured messages
-    if (std::this_thread::get_id() != _owner) {
-      return;
-    }
-    std::lock_guard guard(_mutex);
-    _messages.emplace_back(
-        std::string_view(message._message).substr(message._offset));
-  }
-
- private:
-  std::thread::id const _owner = std::this_thread::get_id();
-  std::mutex _mutex;
-  std::vector<std::string> _messages;
 };
 
 // the classifiers are an external contract (ADR LOG-001), on which

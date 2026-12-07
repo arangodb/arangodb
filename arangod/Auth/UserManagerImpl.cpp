@@ -565,8 +565,10 @@ Result UserManagerImpl::storeUser(bool const replace,
   UserMap::iterator const& it = _userCache.find(username);
 
   if (replace && it == _userCache.end()) {
+    readGuard.unlock();
     return fail(TRI_ERROR_USER_NOT_FOUND);
   } else if (!replace && it != _userCache.end()) {
+    readGuard.unlock();
     return fail(TRI_ERROR_USER_DUPLICATE);
   }
 
@@ -590,13 +592,14 @@ Result UserManagerImpl::storeUser(bool const replace,
     user._rev = oldRev;
   }
 
-  // replacing always sets a new password, so the change is never irrelevant
+  // the replacement has a fresh salt, so it always counts as a password
+  // change, and the description is never empty
   std::string const change =
       replace ? describeUserChange(it->second, user).value_or("")
               : describeNewUser(user);
   Result r = storeUserInternal(user, replace);
-  logAccountManagement(activity, username, r, change);
   readGuard.unlock();
+  logAccountManagement(activity, username, r, change);
   if (r.ok()) {
     triggerCacheRevalidation();
   }
@@ -784,15 +787,16 @@ Result UserManagerImpl::removeUser(std::string const& user) {
   if (it == _userCache.end()) {
     LOG_TOPIC("07aaf", TRACE, Logger::AUTHORIZATION)
         << "User not found: " << user;
+    readGuard.unlock();
     return fail(TRI_ERROR_USER_NOT_FOUND);
   }
 
   User const& oldEntry = it->second;
   Result res = RemoveUserInternal(_server, oldEntry);
-  logAccountManagement("remove", user, res, {});
 
   // cannot hold _userCacheLock while  invalidating token cache
   readGuard.unlock();
+  logAccountManagement("remove", user, res, {});
   triggerCacheRevalidation();
 
   return res;

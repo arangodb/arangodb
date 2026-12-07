@@ -86,6 +86,53 @@ TEST(UserChangeDescriptionTest, deactivation) {
   EXPECT_EQ("active: true -> false", describeUserChange(before, after));
 }
 
+TEST(UserChangeDescriptionTest, activation) {
+  User before = makeUser();
+  before.setActive(false);
+  User after = before;
+  after.setActive(true);
+  EXPECT_EQ("active: false -> true", describeUserChange(before, after));
+}
+
+// storeUser relies on this when replacing a user: the replacement is built
+// with a fresh salt, so it always counts as a password change, even if the
+// password is the same
+TEST(UserChangeDescriptionTest, replacing_with_the_same_password_is_a_change) {
+  User before = makeUser();
+  User after = User::newUser("alice", kPassword);
+  EXPECT_EQ("password changed", describeUserChange(before, after));
+}
+
+// an update keeps the salt, so setting the same password changes nothing
+TEST(UserChangeDescriptionTest, updating_to_the_same_password_is_no_change) {
+  User before = makeUser();
+  User after = before;
+  after.updatePassword(kPassword);
+  EXPECT_EQ(std::nullopt, describeUserChange(before, after));
+}
+
+TEST(UserChangeDescriptionTest, user_data_removal) {
+  User before = makeUser();
+  before.setUserData(json(R"({"name":"Alice"})"));
+  User after = before;
+  after.setUserData(velocypack::Builder());
+  EXPECT_EQ("userData changed", describeUserChange(before, after));
+}
+
+TEST(UserChangeDescriptionTest, empty_user_data_equals_missing_user_data) {
+  User before = makeUser();
+  User after = before;
+  after.setUserData(json("{}"));
+  EXPECT_EQ(std::nullopt, describeUserChange(before, after));
+  EXPECT_EQ(std::nullopt, describeUserChange(after, before));
+}
+
+TEST(UserChangeDescriptionTest, new_user_with_empty_user_data) {
+  User user = makeUser();
+  user.setUserData(json("{}"));
+  EXPECT_EQ("active=true", describeNewUser(user));
+}
+
 TEST(UserChangeDescriptionTest, user_data_and_config_data) {
   User before = makeUser();
   User after = before;

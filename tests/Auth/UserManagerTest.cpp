@@ -28,7 +28,10 @@
 #include "Auth/User.h"
 #include "Auth/UserManagerImpl.h"
 #include "Cluster/ServerState.h"
+#include "Logger/LogLevel.h"
+#include "Logger/Logger.h"
 #include "Mocks/Auth/UserManagerTester.h"
+#include "Mocks/TestLogger.h"
 #include "RestServer/DatabaseFeature.h"
 
 using namespace arangodb;
@@ -216,6 +219,49 @@ TEST_F(UserManagerImplTest, usermanager_should_throw_if_called_too_early) {
       [&] { um.collectionAuthLevel("username", "dbname", "collection", true); },
       Throws<basics::Exception>(
           Property(&basics::Exception::code, TRI_ERROR_STARTING_UP)));
+}
+
+// The user cache is never loaded here, so only the attempts which fail before
+// the cache is needed can be exercised. They pin the format of the account
+// management security log.
+class UserManagerImplLoggingTest : public UserManagerImplTest {
+ protected:
+  UserManagerImplLoggingTest() {
+    appender->setLogLevel(Logger::AUTHENTICATION, LogLevel::INFO);
+    _testLogger.restart(/*useJson*/ false, appender);
+    Logger::AUTHENTICATION.setLogLevel(LogLevel::INFO);
+  }
+  ~UserManagerImplLoggingTest() override {
+    Logger::AUTHENTICATION.setLogLevel(_oldLevel);
+  }
+
+  std::vector<std::string> collect() { return appender->take(); }
+
+  LogLevel const _oldLevel = Logger::AUTHENTICATION.level();
+  ScopedTestLogger _testLogger;
+  std::shared_ptr<CapturingLogAppender> appender =
+      std::make_shared<CapturingLogAppender>();
+};
+
+TEST_F(UserManagerImplLoggingTest, failed_creation_is_logged) {
+  auto res = um.storeUser(/*replace*/ false, "", "password", true,
+                          velocypack::Slice::noneSlice());
+  EXPECT_TRUE(res.is(TRI_ERROR_USER_INVALID_NAME));
+  EXPECT_EQ(collect(), std::vector<std::string>{
+                           "{authentication} "
+                           "[arango-security-event-account-management] "
+                           "account management: create user '' failed: "
+                           "error=1700, reason='invalid user name'\n"});
+}
+
+TEST_F(UserManagerImplLoggingTest, failed_removal_is_logged) {
+  auto res = um.removeUser("root");
+  EXPECT_TRUE(res.is(TRI_ERROR_FORBIDDEN));
+  EXPECT_EQ(collect(), std::vector<std::string>{
+                           "{authentication} "
+                           "[arango-security-event-account-management] "
+                           "account management: remove user 'root' failed: "
+                           "error=11, reason='forbidden'\n"});
 }
 
 }  // namespace arangodb::tests::auth_info_test
