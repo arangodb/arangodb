@@ -326,20 +326,24 @@ auto ServiceImpl::check(JwtToken const& token,
   auto result = _cache->lookup(token, items);
 
   if (!result.ok()) {
-    // transport or parse errors must be exceptions, the Result
-    // return value must reflect allow or deny.
+    // transport or parse errors must be exceptions
     THROW_ARANGO_EXCEPTION(std::move(result).result());
   }
   auto const& response = result.get();
-  // TODO what happens when response is empty vector?
-  if (std::ranges::all_of(response, [](std::tuple<RequestItem, bool> item) {
-        return std::get<1>(item);
-      })) {
-    return {};
+  auto deniedResponses = std::vector<RequestItem>{};
+  for (auto const& [item, isAllowed] : response) {
+    if (not isAllowed) {
+      deniedResponses.emplace_back(item);
+    }
   }
-  // TODO return the permissions that were not allowed
-  return {TRI_ERROR_FORBIDDEN,
-          failureMessage(queries, "insufficient permissions")};
+  if (not deniedResponses.empty()) {
+    // TODO return ActionResource error
+    return {TRI_ERROR_FORBIDDEN,
+            failureMessage(queries,
+                           std::format("insufficient permissions for {}",
+                                       inspection::json(deniedResponses)))};
+  }
+  return {};
 }
 
 }  // namespace arangodb::rbac

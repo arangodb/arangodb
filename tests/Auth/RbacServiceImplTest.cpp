@@ -244,8 +244,12 @@ TEST(RbacServiceImplCheckTest, denyReturnsForbiddenWithMessage) {
       rbac::Action::Read, rbac::resources::Database{.name = "mydb"}}};
   auto r = f.svc.check({testToken}, queries);
   EXPECT_EQ(r.errorNumber(), TRI_ERROR_FORBIDDEN);
-  EXPECT_EQ(r.errorMessage(),
-            "Failed to read database 'mydb'. insufficient permissions");
+  EXPECT_EQ(
+      r.errorMessage(),
+      std::format(
+          "Failed to read database 'mydb'. insufficient permissions for {}",
+          inspection::json(std::vector<rbac::RequestItem>{
+              {.action = "db:Read", .resource = "db:database:mydb"}})));
 }
 
 TEST(RbacServiceImplCheckTest, backendErrorIsThrown) {

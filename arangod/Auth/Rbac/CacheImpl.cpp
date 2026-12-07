@@ -26,8 +26,10 @@ namespace arangodb::rbac {
 
 auto CacheImpl::lookup(JwtToken const& token, RequestItems const& items)
     -> ResultT<std::unordered_map<RequestItem, bool>> {
-  auto backendRequests = RequestItems{};
   auto results = std::unordered_map<RequestItem, bool>{};
+
+  // ask cache
+  auto backendRequests = RequestItems{};
   for (auto const& item : items.items) {
     auto const cached =
         _map->get(KeyView{token.jwtToken, item.action, item.resource});
@@ -41,7 +43,7 @@ auto CacheImpl::lookup(JwtToken const& token, RequestItems const& items)
     return results;
   }
 
-  // TODO do this already silently
+  // request backend
   auto backendResults =
       requestBackendAndFillCache(token, backendRequests.items);
   if (not backendResults.ok()) {
@@ -49,38 +51,42 @@ auto CacheImpl::lookup(JwtToken const& token, RequestItems const& items)
   }
   auto value = backendResults.get();
   results.insert(value.begin(), value.end());
+
   return results;
 }
 
 auto CacheImpl::refresh() -> async<size_t> {
-  // group by token
-  auto itemsPerToken =
+  // group refreshable keys by token
+  auto requestsPerToken =
       std::unordered_map<std::string, std::vector<RequestItem>>{};
   for (auto const& key : _map->allRefreshableKeys()) {
-    itemsPerToken[key.token].emplace_back(
+    requestsPerToken[key.token].emplace_back(
         RequestItem{.action = key.action, .resource = key.resource});
   }
 
-  // requests stay alive in this coroutine until all responses arrived
-  auto requests = std::vector<std::pair<JwtToken, RequestItems>>{};
-  requests.reserve(itemsPerToken.size());
-  for (auto& [token, items] : itemsPerToken) {
-    requests.emplace_back(JwtToken{token}, RequestItems{std::move(items)});
-  }
+  // // requests stay alive in this coroutine until all responses arrived
+  // auto requests = std::vector<std::pair<JwtToken, RequestItems>>{};
+  // requests.reserve(itemsPerToken.size());
+  // for (auto& [token, items] : itemsPerToken) {
+  //   requests.emplace_back(JwtToken{token}, RequestItems{std::move(items)});
+  // }
 
   // send all requests before waiting for the first response
   auto responses =
       std::vector<futures::Future<ResultT<Backend::EvaluateResponseMany>>>{};
-  responses.reserve(requests.size());
-  for (auto const& [token, items] : requests) {
-    responses.emplace_back(_backend->evaluateTokenMany(token, items));
+  responses.reserve(requestsPerToken.size());
+  for (auto const& [token, items] : requestsPerToken) {
+    responses.emplace_back(
+        _backend->evaluateTokenMany(JwtToken{token}, RequestItems{items}));
   }
 
   auto updateCount = size_t{0};
-  for (auto index = size_t{0}; index < requests.size(); index++) {
-    auto const response = co_await std::move(responses[index]);
-    auto const results = fillCache(requests[index].first,
-                                   requests[index].second.items, response);
+  auto count = size_t{0};
+  for (auto const& [token, items] : requestsPerToken) {
+    auto const response = co_await std::move(responses[count]);
+    auto const results =
+        fillCache(JwtToken{token}, requestsPerToken[token], response);
+    count++;
     if (not results.ok()) {
       // TODO ignore for now, not sure what is the best thing to do
       continue;

@@ -89,7 +89,7 @@ struct DeferredBackend : Backend {
  * Hash map without any notion of time
  *
  * Items never expire, the refreshable keys and the gc count are whatever the
- * test defines.
+ * test defines. The test can also make it drop all items it is asked to put.
  */
 struct MockHashMap : HashMap {
   MockHashMap() = default;
@@ -106,7 +106,9 @@ struct MockHashMap : HashMap {
     return iter->second;
   }
   auto put(KeyView const& key, bool value) -> void override {
-    items.insert_or_assign(key.toKey(), value);
+    if (storesItems) {
+      items.insert_or_assign(key.toKey(), value);
+    }
   }
   auto allRefreshableKeys() -> std::vector<Key> override {
     return refreshableKeys;
@@ -117,6 +119,7 @@ struct MockHashMap : HashMap {
   std::unordered_map<Key, bool> items;
   std::vector<Key> refreshableKeys;
   size_t nextGcCount = 0;
+  bool storesItems = true;
 };
 
 /**
@@ -393,6 +396,41 @@ TEST(RbacCacheTest,
       backendPtr->lastRequest,
       (RequestItems{.items = {RequestItem{.action = "db:read",
                                           .resource = "db:collection2"}}}));
+}
+
+TEST(RbacCacheTest,
+     lookup_queries_backend_again_if_hash_map_did_not_store_item) {
+  auto backend = std::make_unique<MockBackend>();
+  auto backendPtr = backend.get();
+  auto hashMap = std::make_unique<MockHashMap>();
+  hashMap->storesItems = false;
+  auto cache = CacheImpl(std::move(backend), std::move(hashMap));
+
+  // answered correctly although the hash map does not store the item
+  backendPtr->setNextResponse(respondWith({true}));
+  EXPECT_EQ(
+      cache.lookup(
+          JwtToken{"token"},
+          RequestItems{.items = {RequestItem{.action = "db:read",
+                                             .resource = "db:collection"}}}),
+      (ResultT<std::unordered_map<RequestItem, bool>>::success(
+          std::unordered_map<RequestItem, bool>{
+              {RequestItem{.action = "db:read", .resource = "db:collection"},
+               true}})));
+  EXPECT_EQ(backendPtr->calls, 1);
+
+  // same lookup queries the backend again and gets its current response
+  backendPtr->setNextResponse(respondWith({false}));
+  EXPECT_EQ(
+      cache.lookup(
+          JwtToken{"token"},
+          RequestItems{.items = {RequestItem{.action = "db:read",
+                                             .resource = "db:collection"}}}),
+      (ResultT<std::unordered_map<RequestItem, bool>>::success(
+          std::unordered_map<RequestItem, bool>{
+              {RequestItem{.action = "db:read", .resource = "db:collection"},
+               false}})));
+  EXPECT_EQ(backendPtr->calls, 2);
 }
 
 // refresh

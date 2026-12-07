@@ -198,6 +198,12 @@ TYPED_TEST(RbacHashMapTest, updates_last_used_when_requesting_item) {
   clock.set(origin + timings.itemEarliestRefresh);
   EXPECT_EQ(hashMap.allRefreshableKeys(), (std::vector<Key>{}));
 
+  // use item just before threshold for last used: still not refreshable
+  clock.set(origin + timings.itemRefreshWhenUsedAfter - 1s);
+  hashMap.get(key);
+  clock.set(origin + timings.itemEarliestRefresh);
+  EXPECT_EQ(hashMap.allRefreshableKeys(), (std::vector<Key>{}));
+
   // use item at threshold for last used
   clock.set(origin + timings.itemRefreshWhenUsedAfter);
   hashMap.get(key);
