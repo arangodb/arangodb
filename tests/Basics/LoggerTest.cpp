@@ -85,37 +85,6 @@ struct Synchronizer {
   }
 };
 
-/// @brief log appender which captures the messages logged by the thread that
-/// created it. only the part from the message offset onwards is kept, i.e.
-/// without timestamp, process and thread identifiers, so that tests can
-/// compare complete messages.
-class CapturingLogAppender final : public LogAppender {
- public:
-  std::vector<std::string> take() {
-    std::lock_guard guard(_mutex);
-    return std::exchange(_messages, {});
-  }
-
-  std::string details() const override { return "capturing"; }
-
- protected:
-  void logMessage(LogMessage const& message) override {
-    // global appenders receive messages from all threads, and leftover
-    // threads of other tests must not influence the captured messages
-    if (std::this_thread::get_id() != _owner) {
-      return;
-    }
-    std::lock_guard guard(_mutex);
-    _messages.emplace_back(
-        std::string_view(message._message).substr(message._offset));
-  }
-
- private:
-  std::thread::id const _owner = std::this_thread::get_id();
-  std::mutex _mutex;
-  std::vector<std::string> _messages;
-};
-
 // the classifiers are an external contract (ADR LOG-001), on which
 // downstream log processing relies, so they are spelled out literally here.
 constexpr std::array<std::pair<LogSecurity, std::string_view>, 12>
@@ -628,8 +597,8 @@ class LoggerSecurityTest : public ::testing::Test {
 
   tests::ScopedTestLogger _testLogger;
   LogLevel const _oldTopicLevel = Logger::FIXME.level();
-  std::shared_ptr<CapturingLogAppender> appender =
-      std::make_shared<CapturingLogAppender>();
+  std::shared_ptr<tests::CapturingLogAppender> appender =
+      std::make_shared<tests::CapturingLogAppender>();
 };
 
 TEST_F(LoggerSecurityTest, security_message_carries_classifier_in_text) {

@@ -23,7 +23,11 @@
 #include "TestLogger.h"
 
 #include "Logger/LogAppender.h"
+#include "Logger/LogMessage.h"
 #include "Logger/Logger.h"
+
+#include <string_view>
+#include <utility>
 
 namespace arangodb::tests {
 
@@ -49,6 +53,22 @@ void ScopedTestLogger::restart(
   if (globalAppender != nullptr) {
     Logger::addGlobalAppender(Logger::defaultLogGroup(), globalAppender);
   }
+}
+
+std::vector<std::string> CapturingLogAppender::take() {
+  std::lock_guard guard(_mutex);
+  return std::exchange(_messages, {});
+}
+
+void CapturingLogAppender::logMessage(LogMessage const& message) {
+  // global appenders receive messages from all threads, and leftover
+  // threads of other tests must not influence the captured messages
+  if (std::this_thread::get_id() != _owner) {
+    return;
+  }
+  std::lock_guard guard(_mutex);
+  _messages.emplace_back(
+      std::string_view(message._message).substr(message._offset));
 }
 
 }  // namespace arangodb::tests
