@@ -429,6 +429,7 @@ auto RestVocbaseBaseHandler::makeSharedLogContextValue() const
   return LogContext::makeValue()
       .with<structuredParams::UrlName>(_request->fullUrl())
       .with<structuredParams::UserName>(_request->user())
+      .with<logContextKeyClientAddress>(_request->connectionInfo().fullClient())
       .with<structuredParams::DatabaseName>(_vocbase.name())
       .share();
 }

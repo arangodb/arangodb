@@ -30,6 +30,7 @@
 #include "GeneralServer/RequestLane.h"
 #include "GeneralServer/RequestTimingData.h"
 #include "Logger/LogContext.h"
+#include "Logger/LogContextKeys.h"
 #include "Logger/LogStructuredParamsAllowList.h"
 #include "Metrics/GaugeCounterGuard.h"
 #include "Rest/GeneralResponse.h"
@@ -215,6 +216,8 @@ class RestHandler : public std::enable_shared_from_this<RestHandler> {
     return LogContext::makeValue()
         .with<structuredParams::UrlName>(_request->fullUrl())
         .with<structuredParams::UserName>(_request->user())
+        .with<logContextKeyClientAddress>(
+            _request->connectionInfo().fullClient())
         .share();
   }
 

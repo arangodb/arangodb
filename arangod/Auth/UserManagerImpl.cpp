@@ -22,6 +22,8 @@
 
 #include "UserManagerImpl.h"
 
+#include "Auth/AccountManagementLog.h"
+#include "Auth/UserChangeDescription.h"
 #include "Auth/UserManagerBase.h"
 #include "Agency/AgencyComm.h"
 #include "ApplicationFeatures/ApplicationServer.h"
@@ -422,9 +424,7 @@ void UserManagerImpl::createRootUser() {
     return;
   }
   TRI_ASSERT(_userCache.empty());
-  LOG_SECURITY("857d7", DEBUG, Logger::AUTHENTICATION,
-               LogSecurity::AccountManagement)
-      << "Creating user \"root\"";
+  LOG_TOPIC("857d7", DEBUG, Logger::AUTHENTICATION) << "Creating user \"root\"";
 
   try {
     // Attention:
@@ -438,7 +438,8 @@ void UserManagerImpl::createRootUser() {
     user.grantCollection(StaticStrings::SystemDatabase, "*", Level::RW);
     user.grantDatabase("*", Level::RW);
     user.grantCollection("*", "*", Level::RW);
-    storeUserInternal(user, false);
+    Result res = storeUserInternal(user, false);
+    logAccountManagement("create", user.username(), res, describeNewUser(user));
   } catch (std::exception const& ex) {
     LOG_SECURITY("0511c", ERR, Logger::AUTHENTICATION,
                  LogSecurity::AccountManagement | LogSecurity::SystemErrors)
@@ -530,8 +531,14 @@ Result UserManagerImpl::storeUser(bool const replace,
                                   std::string const& username,
                                   std::string const& pass, bool const active,
                                   VPackSlice extras) {
+  std::string_view const activity = replace ? "replace" : "create";
+  auto fail = [&](Result r) {
+    logAccountManagement(activity, username, r, {});
+    return r;
+  };
+
   if (username.empty()) {
-    return TRI_ERROR_USER_INVALID_NAME;
+    return fail(TRI_ERROR_USER_INVALID_NAME);
   }
 
   checkIfUserDataIsAvailable();
@@ -539,9 +546,9 @@ Result UserManagerImpl::storeUser(bool const replace,
   UserMap::iterator const& it = _userCache.find(username);
 
   if (replace && it == _userCache.end()) {
-    return TRI_ERROR_USER_NOT_FOUND;
+    return fail(TRI_ERROR_USER_NOT_FOUND);
   } else if (!replace && it != _userCache.end()) {
-    return TRI_ERROR_USER_DUPLICATE;
+    return fail(TRI_ERROR_USER_DUPLICATE);
   }
 
   std::string oldKey;  // will only be populated during replace
@@ -564,7 +571,12 @@ Result UserManagerImpl::storeUser(bool const replace,
     user._rev = oldRev;
   }
 
+  // replacing always sets a new password, so the change is never irrelevant
+  std::string const change =
+      replace ? describeUserChange(it->second, user).value_or("")
+              : describeNewUser(user);
   Result r = storeUserInternal(user, replace);
+  logAccountManagement(activity, username, r, change);
   readGuard.unlock();
   if (r.ok()) {
     triggerCacheRevalidation();
@@ -578,14 +590,19 @@ Result UserManagerImpl::enumerateUsers(std::function<bool(User&)>&& func,
 
   auto const currentInternalVersion =
       _internalVersion.load(std::memory_order::relaxed);
-  std::vector<User> toUpdate;
+  struct PendingUpdate {
+    User user;
+    std::optional<std::string> change;
+  };
+  std::vector<PendingUpdate> toUpdate;
   {  // users are later updated with rev ID for consistency
     READ_LOCKER(readGuard, _userCacheLock);
     for (UserMap::value_type& it : _userCache) {
       User user = it.second;  // copy user object
       TRI_ASSERT(!user.key().empty() && user.rev().isSet());
       if (func(user)) {
-        toUpdate.emplace_back(std::move(user));
+        auto change = describeUserChange(it.second, user);
+        toUpdate.push_back({std::move(user), std::move(change)});
       }
     }
   }
@@ -596,7 +613,7 @@ Result UserManagerImpl::enumerateUsers(std::function<bool(User&)>&& func,
   do {
     auto it = toUpdate.begin();
     while (it != toUpdate.end()) {
-      res = storeUserInternal(*it, /*replace*/ true);
+      res = storeUserInternal(it->user, /*replace*/ true);
       if (res.is(TRI_ERROR_ARANGO_CONFLICT) &&
           retryOnConflict == RetryOnConflict::Yes) {
         res.reset();
@@ -604,15 +621,22 @@ Result UserManagerImpl::enumerateUsers(std::function<bool(User&)>&& func,
         // so we wait for the update thread to re-run/finish
         _internalVersion.wait(currentInternalVersion);
         READ_LOCKER(readGuard, _userCacheLock);
-        UserMap::iterator it2 = _userCache.find(it->username());
+        UserMap::iterator it2 = _userCache.find(it->user.username());
         if (it2 != _userCache.end()) {
           User user = it2->second;  // copy user object
           func(user);
-          *it = std::move(user);
+          it->change = describeUserChange(it2->second, user);
+          it->user = std::move(user);
           continue;
         }
-      } else if (res.fail()) {
-        break;  // do not return, still need to invalidate token cache
+        // the user was removed concurrently, so there is nothing to update
+      } else {
+        if (it->change.has_value()) {
+          logAccountManagement("update", it->user.username(), res, *it->change);
+        }
+        if (res.fail()) {
+          break;  // do not return, still need to invalidate token cache
+        }
       }
       it = toUpdate.erase(it);
     }
@@ -634,6 +658,9 @@ Result UserManagerImpl::updateUser(std::string_view name, UserCallback&& func,
   checkIfUserDataIsAvailable();
 
   Result r;
+  // only known once the callback has run; attempts which fail earlier, or
+  // which change nothing relevant, are not logged
+  std::optional<std::string> change;
   do {
     auto const currentInternalVersion =
         _internalVersion.load(std::memory_order::relaxed);
@@ -653,6 +680,7 @@ Result UserManagerImpl::updateUser(std::string_view name, UserCallback&& func,
     if (r.fail()) {
       return r;
     }
+    change = describeUserChange(it->second, user);
     r = storeUserInternal(user, /*replace*/ true);
 
     // cannot hold _userCacheLock while invalidating/reloading user cache
@@ -667,6 +695,9 @@ Result UserManagerImpl::updateUser(std::string_view name, UserCallback&& func,
     }
   } while (retryOnConflict == RetryOnConflict::Yes &&
            r.is(TRI_ERROR_ARANGO_CONFLICT));
+  if (change.has_value()) {
+    logAccountManagement("update", name, r, *change);
+  }
 
   if (r.ok() || r.is(TRI_ERROR_ARANGO_CONFLICT)) {
     // must also clear the basic cache here because the secret may be
@@ -714,12 +745,17 @@ static Result RemoveUserInternal(
 }
 
 Result UserManagerImpl::removeUser(std::string const& user) {
+  auto fail = [&](Result r) {
+    logAccountManagement("remove", user, r, {});
+    return r;
+  };
+
   if (user.empty()) {
-    return TRI_ERROR_USER_NOT_FOUND;
+    return fail(TRI_ERROR_USER_NOT_FOUND);
   }
 
   if (user == "root") {
-    return TRI_ERROR_FORBIDDEN;
+    return fail(TRI_ERROR_FORBIDDEN);
   }
 
   checkIfUserDataIsAvailable();
@@ -729,11 +765,12 @@ Result UserManagerImpl::removeUser(std::string const& user) {
   if (it == _userCache.end()) {
     LOG_TOPIC("07aaf", TRACE, Logger::AUTHORIZATION)
         << "User not found: " << user;
-    return TRI_ERROR_USER_NOT_FOUND;
+    return fail(TRI_ERROR_USER_NOT_FOUND);
   }
 
   User const& oldEntry = it->second;
   Result res = RemoveUserInternal(_server, oldEntry);
+  logAccountManagement("remove", user, res, {});
 
   // cannot hold _userCacheLock while  invalidating token cache
   readGuard.unlock();
@@ -760,6 +797,7 @@ Result UserManagerImpl::removeAllUsers() {
 #endif
       {
         res = RemoveUserInternal(_server, oldEntry);
+        logAccountManagement("remove", oldEntry.username(), res, {});
         if (!res.ok()) {
           break;  // don't return still need to invalidate token cache
         }

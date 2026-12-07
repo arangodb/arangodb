@@ -1,4 +1,5 @@
 add_library(arango_auth STATIC
+  AccountManagementLog.cpp
   AuthMode.cpp
   Common.cpp
   Permissions.cpp
@@ -9,6 +10,7 @@ add_library(arango_auth STATIC
   Rbac/BackendImpl.cpp
   TokenCache.cpp
   User.cpp
+  UserChangeDescription.cpp
   UserManagerBase.cpp
   UserManagerImpl.cpp)
 
