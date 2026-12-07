@@ -6972,7 +6972,7 @@ const metaTests = {
 
 // Takes a subset of proto graphs so that one graph variant can be spread over
 // several test files, which the test runner then distributes across buckets.
-function makeGraphTraversalSuite(prepareGraphs, protoGraphNames) {
+function makeGraphTraversalSuite(prepareGraphs, protoGraphNames = _.keys(protoGraphs)) {
   const testGraphsByProtoGraph = _.fromPairs(
     protoGraphNames.map(name => [name, prepareGraphs(protoGraphs[name])]));
   const allTestGraphs = _.flatten(_.values(testGraphsByProtoGraph));
