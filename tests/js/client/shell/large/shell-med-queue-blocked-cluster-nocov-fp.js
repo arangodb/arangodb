@@ -60,7 +60,7 @@ function medQueueBlockedSuite() {
 
       let savedTimeout = arango.timeout();
       try {
-        arango.PUT_RAW("/_admin/debug/failat/BlockSchedulerMediumQueue", {});
+        IM.debugSetFailAt("BlockSchedulerMediumQueue", instanceRole.coordinator);
         arango.timeout(20);
         let start = new Date();
         // x-arango-frontend puts the DELETE on the high prio queue
@@ -70,7 +70,7 @@ function medQueueBlockedSuite() {
         assertTrue(end - start < 10000);
       } finally {
         arango.timeout(savedTimeout);
-        arango.DELETE_RAW("/_admin/debug/failat");
+        IM.debugClearFailAt();
       }
     },
 
@@ -82,11 +82,7 @@ function medQueueBlockedSuite() {
         // creation can only succeed if this is the case. Note that we send
         // our collection creation request with the header "x-arango-frontend"
         // set to true, land it on the high prio queue:
-        arango.PUT_RAW("/_admin/debug/failat/BlockSchedulerMediumQueue", {});
-        // We are using the direct connection to set the failure point here,
-        // since for this particular failure point (block scheduler medium
-        // queue) a reconnect is not possible. Therefore we cannot use
-        // debugFailAt.
+        IM.debugSetFailAt("BlockSchedulerMediumQueue", instanceRole.coordinator);
 
         let start = new Date();
         let savedTimeout = arango.timeout();
@@ -96,11 +92,7 @@ function medQueueBlockedSuite() {
         arango.timeout(savedTimeout);
         assertTrue(end - start < 10000);   // Should be done in 10 seconds
       } finally {
-        // We are using the direct connection to set the failure point here,
-        // since for this particular failure point (block scheduler medium
-        // queue) a reconnect is not possible. Therefore we cannot use
-        // debugFailAt.
-        arango.DELETE_RAW("/_admin/debug/failat");
+        IM.debugClearFailAt();
         require("internal").wait(3);  // give the system time to finish the 
                                       // creation of the collection, in case
                                       // the test TestCreateColl fails.
