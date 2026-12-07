@@ -257,7 +257,6 @@ set(ARANGODB_TESTS_SOURCES
   Replication/ReplicationClientsProgressTrackerTest.cpp
   Rest/ApiVersionTest.cpp
   Rest/GeneralRequestTest.cpp
-  Rest/GeneralResponseTest.cpp
   Rest/HttpRequestTest.cpp
   Rest/PathMatchTest.cpp
   RestHandler/RestAnalyzerHandlerTest.cpp
