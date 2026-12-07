@@ -42,7 +42,7 @@ two more jobs after `push-test-manifest`:
 
 | Job | Does |
 |---|---|
-| `publish-platform-test-chart` | packages the chart as version `0.0.0-g<community sha7>-g<enterprise sha7>`, uploads it to `s3://arangodb-platform-dev-chart-registry/charts/arangodb/arangodb-core-tests/` and regenerates the registry's `index.yaml` |
+| `publish-platform-test-chart` | packages the chart as version `0.0.0-g<community sha7>-g<enterprise sha7>`, uploads it to `s3://arangodb-platform-dev-chart-registry/charts/coredb/arangodb-core-tests/` and regenerates the registry's `index.yaml` |
 | `platform-tests` | `framework-helper jenkins ci` with the features `rbac`, `rbac_enforced` and `rbac_coredb`, the `core-test` image, both charts as services and `--test arangodb-core-tests`; stores the Jenkins artifacts (`junit.xml`, debug packages) |
 
 Both jobs run in the framework runner image on the self-hosted
@@ -50,8 +50,8 @@ Both jobs run in the framework runner image on the self-hosted
 which is defined in this repository:
 
 * context `aws` and an IAM role (pipeline parameter `platform-chart-role`,
-  default `circleci-project-dev-arangodb`) that may write below
-  `charts/arangodb/arangodb-core-tests/` in the dev chart registry bucket and
+  default `circleci-project-dev-coredb`) that may write below
+  `charts/coredb/arangodb-core-tests/` in the dev chart registry bucket and
   start the `arangodb-platform-dev-lambda-s3` state machine,
 * context `ArangoML-CI-Jenkins` with a Jenkins account (`MY_CI_USERNAME`,
   `MY_CI_PASSWORD`) that may build `OperatorTestInvokePlatformCI`.

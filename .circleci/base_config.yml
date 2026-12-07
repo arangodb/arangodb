@@ -104,10 +104,11 @@ parameters:
     default: "public.ecr.aws/arangodb-ci/release/prd/framework/runner:v0.2.45@sha256:6f4f59e4084a249bf526acb369bb27ee267e9095374e74a0caaa21a431d09a21"
   platform-chart-role:
     type: string
-    # Needs write access to charts/arangodb/arangodb-core-tests/ in the dev
+    # Needs write access to charts/coredb/arangodb-core-tests/ in the dev
     # chart registry bucket and StartExecution/DescribeExecution on the dev
-    # index state machine. Provisioned with the devstack, not in this repo.
-    default: "arn:aws:iam::889010145541:role/circleci-project-dev-arangodb"
+    # index state machine. Defined in terraform-self-managed (platform project
+    # "coredb"), which also fixes the charts/coredb/ prefix.
+    default: "arn:aws:iam::889010145541:role/circleci-project-dev-coredb"
   # only used by the kafka driver tests
   kafkaHostList:
     type: string
@@ -1192,7 +1193,7 @@ jobs:
           command: |
             set -eu
             CHART="$(tests/platform/package-chart.sh dest "<< parameters.chart-version >>" "<< parameters.image-tag >>")"
-            aws s3 cp "$CHART" "s3://arangodb-platform-dev-chart-registry/charts/arangodb/arangodb-core-tests/<< parameters.chart-version >>/$(basename "$CHART")"
+            aws s3 cp "$CHART" "s3://arangodb-platform-dev-chart-registry/charts/coredb/arangodb-core-tests/<< parameters.chart-version >>/$(basename "$CHART")"
       - run:
           name: Regenerate the chart registry index
           command: |
