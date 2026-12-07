@@ -31,6 +31,10 @@
 * COR-1112: Count the single row of a COLLECT AGGREGATE without group keys
   when that row is skipped. `fullCount` was 0 for `LIMIT 1, 1` and `LIMIT 0, 0`.
 
+* COR-1108: Fixed an issue where AQL modification queries (such as INSERT) 
+  combined with    LIMIT 1 could cause the server to abort during query 
+  execution when processing multiple batches of documents.
+
 * Add infrastructure for the logging of security events.
 
 * Add a global FEDRAMP_HIGH switch via env variable to enforce security
