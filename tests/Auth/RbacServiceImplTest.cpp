@@ -39,16 +39,16 @@ struct MockCache : rbac::Cache {
   int calls = 0;
 
   auto lookup(rbac::JwtToken const& token, rbac::RequestItems const& items)
-      -> ResultT<std::unordered_map<rbac::RequestItem, bool>> override {
+      -> ResultT<std::vector<bool>> override {
     ++calls;
     lastJwtToken = token.jwtToken;
     lastItems = items.items;
     if (not result.ok()) {
       return result;
     }
-    auto response = std::unordered_map<rbac::RequestItem, bool>{};
-    for (auto const& item : items.items) {
-      response.emplace(item, nextLookup);
+    auto response = std::vector<bool>{};
+    for ([[maybe_unused]] auto const& item : items.items) {
+      response.emplace_back(nextLookup);
     }
     return {response};
   }
@@ -244,12 +244,9 @@ TEST(RbacServiceImplCheckTest, denyReturnsForbiddenWithMessage) {
       rbac::Action::Read, rbac::resources::Database{.name = "mydb"}}};
   auto r = f.svc.check({testToken}, queries);
   EXPECT_EQ(r.errorNumber(), TRI_ERROR_FORBIDDEN);
-  EXPECT_EQ(
-      r.errorMessage(),
-      std::format(
-          "Failed to read database 'mydb'. insufficient permissions for {}",
-          inspection::json(std::vector<rbac::RequestItem>{
-              {.action = "db:Read", .resource = "db:database:mydb"}})));
+  EXPECT_EQ(r.errorMessage(),
+            "Failed to read database 'mydb'. insufficient permissions: read "
+            "database 'mydb'");
 }
 
 TEST(RbacServiceImplCheckTest, backendErrorIsThrown) {

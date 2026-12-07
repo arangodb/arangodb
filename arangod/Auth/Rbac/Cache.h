@@ -32,8 +32,10 @@ namespace arangodb::rbac {
 struct Cache {
   virtual ~Cache() = default;
   // TODO should to be async
+  // returned vector are permissions for incoming requests, in the same order
+  // and with the same length
   virtual auto lookup(JwtToken const&, RequestItems const&)
-      -> ResultT<std::unordered_map<RequestItem, bool>> = 0;
+      -> ResultT<std::vector<bool>> = 0;
   // asks the backend again for all refreshable items without blocking the
   // calling thread, resolves to the number of refreshed items
   virtual auto refresh() -> async<size_t> = 0;

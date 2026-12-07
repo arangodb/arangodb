@@ -150,10 +150,7 @@ TEST(RbacCacheTest, lookup_returns_allowed_item_from_hash_map) {
           JwtToken{"token"},
           RequestItems{.items = {RequestItem{.action = "db:read",
                                              .resource = "db:collection"}}}),
-      (ResultT<std::unordered_map<RequestItem, bool>>::success(
-          std::unordered_map<RequestItem, bool>{
-              {RequestItem{.action = "db:read", .resource = "db:collection"},
-               true}})));
+      (ResultT<std::vector<bool>>::success({true})));
   EXPECT_EQ(backendPtr->calls, 0);
 }
 
@@ -168,10 +165,7 @@ TEST(RbacCacheTest, lookup_returns_denied_item_from_hash_map) {
           JwtToken{"token"},
           RequestItems{.items = {RequestItem{.action = "db:read",
                                              .resource = "db:collection"}}}),
-      (ResultT<std::unordered_map<RequestItem, bool>>::success(
-          std::unordered_map<RequestItem, bool>{
-              {RequestItem{.action = "db:read", .resource = "db:collection"},
-               false}})));
+      (ResultT<std::vector<bool>>::success({false})));
   EXPECT_EQ(backendPtr->calls, 0);
 }
 
@@ -220,10 +214,7 @@ TEST(RbacCacheTest, lookup_queries_backend_for_allowed_item_not_in_hash_map) {
           JwtToken{"token"},
           RequestItems{.items = {RequestItem{.action = "db:read",
                                              .resource = "db:collection"}}}),
-      (ResultT<std::unordered_map<RequestItem, bool>>::success(
-          std::unordered_map<RequestItem, bool>{
-              {RequestItem{.action = "db:read", .resource = "db:collection"},
-               true}})));
+      (ResultT<std::vector<bool>>::success({true})));
   EXPECT_EQ(backendPtr->calls, 1);
   EXPECT_EQ(backendPtr->lastToken, JwtToken{"token"});
   EXPECT_EQ(
@@ -241,10 +232,7 @@ TEST(RbacCacheTest, lookup_queries_backend_for_denied_item_not_in_hash_map) {
           JwtToken{"token"},
           RequestItems{.items = {RequestItem{.action = "db:read",
                                              .resource = "db:collection"}}}),
-      (ResultT<std::unordered_map<RequestItem, bool>>::success(
-          std::unordered_map<RequestItem, bool>{
-              {RequestItem{.action = "db:read", .resource = "db:collection"},
-               false}})));
+      (ResultT<std::vector<bool>>::success({false})));
   EXPECT_EQ(backendPtr->calls, 1);
   EXPECT_EQ(backendPtr->lastToken, JwtToken{"token"});
   EXPECT_EQ(
@@ -276,10 +264,7 @@ TEST(RbacCacheTest, lookup_puts_backend_response_into_hash_map) {
           JwtToken{"token"},
           RequestItems{.items = {RequestItem{.action = "db:read",
                                              .resource = "db:collection"}}}),
-      (ResultT<std::unordered_map<RequestItem, bool>>::success(
-          std::unordered_map<RequestItem, bool>{
-              {RequestItem{.action = "db:read", .resource = "db:collection"},
-               false}})));
+      (ResultT<std::vector<bool>>::success({false})));
   EXPECT_EQ(backendPtr->calls, 1);  // no additional call
 }
 
@@ -299,15 +284,7 @@ TEST(RbacCacheTest, lookup_queries_backend_only_for_items_not_in_hash_map) {
                                              .resource = "db:collection"},
                                  RequestItem{.action = "db:read",
                                              .resource = "db:collection2"}}}),
-      (ResultT<std::unordered_map<RequestItem, bool>>::success(
-          std::unordered_map<RequestItem, bool>{
-              {RequestItem{.action = "db:write", .resource = "db:database"},
-               false},
-              {RequestItem{.action = "db:read", .resource = "db:collection"},
-               false},
-              {RequestItem{.action = "db:read", .resource = "db:collection2"},
-               true},
-          })));
+      (ResultT<std::vector<bool>>::success({false, false, true})));
   EXPECT_EQ(backendPtr->calls, 1);
   EXPECT_EQ(backendPtr->lastToken, JwtToken{"token"});
   EXPECT_EQ(
@@ -370,8 +347,7 @@ TEST(RbacCacheTest, lookup_without_items_does_not_query_backend) {
   auto backendPtr = backend.get();
   auto cache = CacheImpl(std::move(backend), std::make_unique<MockHashMap>());
   EXPECT_EQ(cache.lookup(JwtToken{"token"}, RequestItems{}),
-            (ResultT<std::unordered_map<RequestItem, bool>>::success(
-                std::unordered_map<RequestItem, bool>{})));
+            (ResultT<std::vector<bool>>::success({})));
   EXPECT_EQ(backendPtr->calls, 0);
 }
 
@@ -413,10 +389,7 @@ TEST(RbacCacheTest,
           JwtToken{"token"},
           RequestItems{.items = {RequestItem{.action = "db:read",
                                              .resource = "db:collection"}}}),
-      (ResultT<std::unordered_map<RequestItem, bool>>::success(
-          std::unordered_map<RequestItem, bool>{
-              {RequestItem{.action = "db:read", .resource = "db:collection"},
-               true}})));
+      (ResultT<std::vector<bool>>::success({true})));
   EXPECT_EQ(backendPtr->calls, 1);
 
   // same lookup queries the backend again and gets its current response
@@ -426,10 +399,7 @@ TEST(RbacCacheTest,
           JwtToken{"token"},
           RequestItems{.items = {RequestItem{.action = "db:read",
                                              .resource = "db:collection"}}}),
-      (ResultT<std::unordered_map<RequestItem, bool>>::success(
-          std::unordered_map<RequestItem, bool>{
-              {RequestItem{.action = "db:read", .resource = "db:collection"},
-               false}})));
+      (ResultT<std::vector<bool>>::success({false})));
   EXPECT_EQ(backendPtr->calls, 2);
 }
 

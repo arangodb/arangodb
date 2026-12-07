@@ -330,18 +330,23 @@ auto ServiceImpl::check(JwtToken const& token,
     THROW_ARANGO_EXCEPTION(std::move(result).result());
   }
   auto const& response = result.get();
-  auto deniedResponses = std::vector<RequestItem>{};
-  for (auto const& [item, isAllowed] : response) {
-    if (not isAllowed) {
-      deniedResponses.emplace_back(item);
-    }
+  if (response.size() != queries.size()) {
+    THROW_ARANGO_EXCEPTION(
+        (Result{TRI_ERROR_INTERNAL, "too few responses from cache"}));
   }
-  if (not deniedResponses.empty()) {
+  auto deniedRequests = std::vector<ActionResource>{};
+  auto count = size_t{0};
+  for (auto const& isAllowed : response) {
+    if (not isAllowed) {
+      deniedRequests.emplace_back(queries[count]);
+    }
+    count++;
+  }
+  if (not deniedRequests.empty()) {
     // TODO return ActionResource error
     return {TRI_ERROR_FORBIDDEN,
-            failureMessage(queries,
-                           std::format("insufficient permissions for {}",
-                                       inspection::json(deniedResponses)))};
+            failureMessage(queries, std::format("insufficient permissions: {}",
+                                                describeAll(deniedRequests)))};
   }
   return {};
 }
