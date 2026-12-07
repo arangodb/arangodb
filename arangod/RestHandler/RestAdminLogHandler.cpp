@@ -33,6 +33,7 @@
 #include "Logger/Logger.h"
 #include "Logger/LogTopic.h"
 #include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "Network/Methods.h"
 #include "Network/NetworkFeature.h"
 #include "Network/Utils.h"
@@ -48,6 +49,54 @@
 namespace arangodb {
 
 using namespace basics;
+
+namespace {
+
+using TopicLevels = std::unordered_map<LogTopic*, LogLevel>;
+
+bool isAuditTopic(LogTopic const& topic) {
+  return topic.name().starts_with("audit-");
+}
+
+void logAuditTopicLevelChanges(TopicLevels const& before,
+                               TopicLevels const& after,
+                               std::string_view appender) {
+  for (auto const& [topic, level] : after) {
+    if (!isAuditTopic(*topic)) {
+      continue;
+    }
+    auto it = before.find(topic);
+    if (it != before.end() && it->second == level) {
+      continue;
+    }
+    LOG_SECURITY(
+        "f7bf7", INFO, Logger::CONFIG,
+        LogSecurity::AuditLogAccess | LogSecurity::ConfigurationChanges)
+        << "log level of audit topic '" << topic->name() << "' for " << appender
+        << " changed from '"
+        << (it == before.end() ? std::string_view{"unknown"}
+                               : Logger::translateLogLevel(it->second))
+        << "' to '" << Logger::translateLogLevel(level) << "' by user '"
+        << ExecContext::current().user() << "'";
+  }
+}
+
+// Compares snapshots taken before and after a log level change, because the
+// various request formats (plain string, "all", per-appender, reset) make it
+// impractical to derive the affected audit topics from the request itself.
+void logAuditTopicLevelChanges(AppendersLogLevelConfig const& before,
+                               AppendersLogLevelConfig const& after) {
+  logAuditTopicLevelChanges(before.global.topics, after.global.topics,
+                            "all appenders");
+  for (auto const& [definition, levels] : after.appenders) {
+    auto it = before.appenders.find(definition);
+    logAuditTopicLevelChanges(
+        it == before.appenders.end() ? TopicLevels{} : it->second.topics,
+        levels.topics, absl::StrCat("appender '", definition, "'"));
+  }
+}
+
+}  // namespace
 
 RestAdminLogHandler::RestAdminLogHandler(
     application_features::ApplicationServer& server, GeneralRequest* request,
@@ -455,6 +504,7 @@ auto RestAdminLogHandler::handleLogLevel() -> async<void> {
     generateResult(rest::ResponseCode::OK, builder.slice());
   } else if (type == rest::RequestType::PUT) {
     // set log level
+    auto const levelsBefore = Logger::getAppendersConfig();
     bool parseSuccess = false;
     VPackSlice slice = this->parseVPackBody(parseSuccess);
     if (!parseSuccess) {
@@ -500,6 +550,8 @@ auto RestAdminLogHandler::handleLogLevel() -> async<void> {
       }
     }
 
+    logAuditTopicLevelChanges(levelsBefore, Logger::getAppendersConfig());
+
     // now report current log levels
     VPackBuilder builder = getLogLevels();
     LOG_SECURITY("205fc", INFO, Logger::CONFIG,
@@ -509,7 +561,9 @@ auto RestAdminLogHandler::handleLogLevel() -> async<void> {
         << ", new log levels: " << builder.slice().toJson();
     generateResult(rest::ResponseCode::OK, builder.slice());
   } else if (type == rest::RequestType::DELETE_REQ) {
+    auto const levelsBefore = Logger::getAppendersConfig();
     Logger::resetLevelsToDefault();
+    logAuditTopicLevelChanges(levelsBefore, Logger::getAppendersConfig());
 
     // now report resetted log levels
     VPackBuilder builder = getLogLevels();
