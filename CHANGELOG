@@ -1,7 +1,12 @@
 3.12.15 (XXXX-XX-XX)
 --------------------
 
+* COR-1113: Fix a hang when `fullCount` is enabled for
+  `FOR [k, v] IN ENTRIES(obj)` with a LIMIT. The object iterator skipped
+  entries already consumed instead of the entries still left in the object.
+
 * Upgraded OpenSSL to 3.5.10.
+
 * COR-1112: Count the single row of a COLLECT AGGREGATE without group keys
   when that row is skipped. `fullCount` was 0 for `LIMIT 1, 1` and `LIMIT 0, 0`.
 
