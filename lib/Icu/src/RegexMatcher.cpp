@@ -20,7 +20,7 @@
 ///
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "RegexMatcher.h"
+#include "Icu/RegexMatcher.h"
 
 #include "Basics/Exceptions.h"
 #include "Basics/ICancellationToken.h"

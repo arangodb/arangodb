@@ -1,5 +1,7 @@
 add_library(arango_icu STATIC
-  RegexMatcher.cpp)
+  src/RegexMatcher.cpp)
+
+target_include_directories(arango_icu PUBLIC include)
 
 target_link_libraries(arango_icu
   PUBLIC arango_basic_utils
