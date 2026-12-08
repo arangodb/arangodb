@@ -24,6 +24,7 @@
 
 #include "Auth/TokenCache.h"
 #include "Auth/UserManager.h"
+#include "Basics/ResultT.h"
 #include "Basics/system-functions.h"
 #include "Cluster/ServerState.h"
 #include "GeneralServer/AuthenticationFeature.h"
@@ -36,12 +37,84 @@
 
 #include <velocypack/Builder.h>
 
+#include <chrono>
 #include <format>
+#include <string>
 #include <Basics/DownCast.h>
 
 using namespace arangodb;
 using namespace arangodb::basics;
 using namespace arangodb::rest;
+
+namespace {
+struct IssuedJwt {
+  // as resolved by the user manager, which can differ from the given user
+  // name, e.g. when logging in with an access token
+  std::string user;
+  std::string jwt;
+  double expirySeconds;
+};
+
+std::string generateJwt(std::string const& username,
+                        std::chrono::seconds expiryTime) {
+  AuthenticationFeature* af = AuthenticationFeature::instance();
+  TRI_ASSERT(af != nullptr);
+  return auth::generateUserToken(af->tokenCache().jwtSecret(), username,
+                                 expiryTime);
+}
+
+ResultT<IssuedJwt> issueJwt(auth::UserManager& um, VPackSlice body,
+                            std::string const& username) {
+  if (!body.isObject()) {
+    return ResultT<IssuedJwt>::error(TRI_ERROR_HTTP_BAD_PARAMETER,
+                                     "invalid JSON");
+  }
+
+  VPackSlice passwordSlice = body.get("password");
+  if (!passwordSlice.isString()) {
+    return ResultT<IssuedJwt>::error(TRI_ERROR_HTTP_BAD_PARAMETER,
+                                     "invalid JSON");
+  }
+  std::string password = passwordSlice.copyString();
+
+  AuthenticationFeature* af = AuthenticationFeature::instance();
+  double expiryTimeSeconds = af->sessionTimeout();  // default value
+  VPackSlice expiryTimeSlice = body.get("expiryTime");
+  if (expiryTimeSlice.isNumber()) {
+    expiryTimeSeconds = expiryTimeSlice.getNumber<double>();
+    if (expiryTimeSeconds < af->minimalJwtExpiryTime()) {
+      return ResultT<IssuedJwt>::error(
+          TRI_ERROR_HTTP_BAD_PARAMETER,
+          std::format(
+              "expiryTime is below the minimal allowed value of {} seconds",
+              af->minimalJwtExpiryTime()));
+    }
+    if (expiryTimeSeconds > af->maximalJwtExpiryTime()) {
+      return ResultT<IssuedJwt>::error(
+          TRI_ERROR_HTTP_BAD_PARAMETER,
+          std::format(
+              "expiryTime exceeds the maximal allowed value of {} seconds",
+              af->maximalJwtExpiryTime()));
+    }
+  } else if (!expiryTimeSlice.isNone()) {
+    return ResultT<IssuedJwt>::error(TRI_ERROR_HTTP_BAD_PARAMETER,
+                                     "expiryTime must be a number");
+  }
+
+  std::string resolvedUser;
+  if (!um.checkCredentials(username, password, resolvedUser)) {
+    // mop: rfc 2616 10.4.2 (if credentials wrong 401)
+    return ResultT<IssuedJwt>::error(TRI_ERROR_HTTP_UNAUTHORIZED,
+                                     "Wrong credentials");
+  }
+
+  std::chrono::seconds expiry(static_cast<uint64_t>(expiryTimeSeconds));
+  std::string jwt = generateJwt(resolvedUser, expiry);
+  return IssuedJwt{.user = std::move(resolvedUser),
+                   .jwt = std::move(jwt),
+                   .expirySeconds = expiryTimeSeconds};
+}
+}  // namespace
 
 RestAuthHandler::RestAuthHandler(
     application_features::ApplicationServer& server, GeneralRequest* request,
@@ -167,67 +240,7 @@ RestStatus RestAuthHandler::execute() {
   return RestStatus::DONE;
 }
 
-ResultT<RestAuthHandler::IssuedJwt> RestAuthHandler::issueJwt(
-    auth::UserManager& um, VPackSlice body, std::string const& username) const {
-  if (!body.isObject()) {
-    return ResultT<IssuedJwt>::error(TRI_ERROR_HTTP_BAD_PARAMETER,
-                                     "invalid JSON");
-  }
-
-  VPackSlice passwordSlice = body.get("password");
-  if (!passwordSlice.isString()) {
-    return ResultT<IssuedJwt>::error(TRI_ERROR_HTTP_BAD_PARAMETER,
-                                     "invalid JSON");
-  }
-  std::string password = passwordSlice.copyString();
-
-  AuthenticationFeature* af = AuthenticationFeature::instance();
-  double expiryTimeSeconds = af->sessionTimeout();  // default value
-  VPackSlice expiryTimeSlice = body.get("expiryTime");
-  if (expiryTimeSlice.isNumber()) {
-    expiryTimeSeconds = expiryTimeSlice.getNumber<double>();
-    if (expiryTimeSeconds < af->minimalJwtExpiryTime()) {
-      return ResultT<IssuedJwt>::error(
-          TRI_ERROR_HTTP_BAD_PARAMETER,
-          std::format(
-              "expiryTime is below the minimal allowed value of {} seconds",
-              af->minimalJwtExpiryTime()));
-    }
-    if (expiryTimeSeconds > af->maximalJwtExpiryTime()) {
-      return ResultT<IssuedJwt>::error(
-          TRI_ERROR_HTTP_BAD_PARAMETER,
-          std::format(
-              "expiryTime exceeds the maximal allowed value of {} seconds",
-              af->maximalJwtExpiryTime()));
-    }
-  } else if (!expiryTimeSlice.isNone()) {
-    return ResultT<IssuedJwt>::error(TRI_ERROR_HTTP_BAD_PARAMETER,
-                                     "expiryTime must be a number");
-  }
-
-  std::string resolvedUser;
-  if (!um.checkCredentials(username, password, resolvedUser)) {
-    // mop: rfc 2616 10.4.2 (if credentials wrong 401)
-    return ResultT<IssuedJwt>::error(TRI_ERROR_HTTP_UNAUTHORIZED,
-                                     "Wrong credentials");
-  }
-
-  std::chrono::seconds expiry(static_cast<uint64_t>(expiryTimeSeconds));
-  std::string jwt = generateJwt(resolvedUser, expiry);
-  return IssuedJwt{.user = std::move(resolvedUser),
-                   .jwt = std::move(jwt),
-                   .expirySeconds = expiryTimeSeconds};
-}
-
 async<RestHandler::AuthenticationGrant>
 RestAuthHandler::checkUserAuthentication() const {
   co_return AuthenticationGrant::GRANTED;
-}
-
-std::string RestAuthHandler::generateJwt(
-    std::string const& username, std::chrono::seconds expiryTime) const {
-  AuthenticationFeature* af = AuthenticationFeature::instance();
-  TRI_ASSERT(af != nullptr);
-  return auth::generateUserToken(af->tokenCache().jwtSecret(), username,
-                                 expiryTime);
 }
