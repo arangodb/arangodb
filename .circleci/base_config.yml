@@ -30,6 +30,10 @@ parameters:
     type: string
     default: "public.ecr.aws/b0b8h2r4/arangodb/ubuntubuildarangodb-40:26.04-a81d3215"
     description: "Docker image to use for building ArangoDB - only relevant when trying new build images"
+  pinned-build-docker-image:
+    type: string
+    default: ""
+    description: "build-docker-image as the digest reference (name@sha256:...) VERSIONS pins for it, resolved once by the setup config (config.yml) after checking the tag; the compile jobs run this exact image. Cannot be set at trigger time (the setup config does not declare it)."
   test-docker-image:
     type: string
     default: public.ecr.aws/b0b8h2r4/test-ubuntu:26.04-b858c1de
@@ -822,7 +826,7 @@ jobs:
       arch:
         type: string
     docker:
-      - image: << pipeline.parameters.build-docker-image >>
+      - image: << pipeline.parameters.pinned-build-docker-image >>
     resource_class: << parameters.resource-class >>
     environment:
       GIT_SSH_COMMAND: ssh
@@ -1065,7 +1069,7 @@ jobs:
             if [ "<< parameters.fips >>" = "true" ]; then
               SERVER_IMAGE=core-fips
               # The FIPS provider is copied out of the build image.
-              SERVER_ARGS=(--build-arg USE_FIPS=1 --build-arg "ARANGO_BUILD_IMAGE=<< pipeline.parameters.build-docker-image >>")
+              SERVER_ARGS=(--build-arg USE_FIPS=1 --build-arg "ARANGO_BUILD_IMAGE=<< pipeline.parameters.pinned-build-docker-image >>")
               CLIENT_PACKAGE=../install-client-<< parameters.build-arch >>.tar.gz
             fi
             SERVER_TAG="arangodb/${SERVER_IMAGE}-<< parameters.name-suffix >>:local-<< parameters.arch >>"
@@ -1439,7 +1443,7 @@ jobs:
 
   run-cppcheck:
     docker:
-      - image: << pipeline.parameters.build-docker-image >>
+      - image: << pipeline.parameters.pinned-build-docker-image >>
     resource_class: arangodb/medium-amd64
     steps:
       - run:
@@ -1483,7 +1487,7 @@ jobs:
 
   run-clang-tidy:
     docker:
-      - image: << pipeline.parameters.build-docker-image >>
+      - image: << pipeline.parameters.pinned-build-docker-image >>
     resource_class: arangodb/large-amd64
     steps:
       - run:

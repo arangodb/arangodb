@@ -229,6 +229,10 @@ parameters:
     type: string
     default: "public.ecr.aws/b0b8h2r4/arangodb/ubuntubuildarangodb-40:26.04-a81d3215"
     description: "Ubuntu build image (compiler toolchain + packaging/scan tools) the compile, packaging, scan, and sign jobs run in. The tag is bumped automatically by the infrastructure pipeline's build-image rebuild; override only to try a new build image."
+  pinned-build-docker-image:
+    type: string
+    default: ""
+    description: "build-docker-image as the digest reference (name@sha256:...) VERSIONS pins for it, resolved once by the setup config after checking the tag; every job runs this exact image. Cannot be set at trigger time (the setup config does not declare it)."
   build-tarballs:
     type: boolean
     default: true
@@ -712,7 +716,7 @@ jobs:
     # runner fleet supports; the build image is used because it is already
     # cached on the runner nodes (cimg/base would pull from Docker Hub).
     docker:
-      - image: << pipeline.parameters.build-docker-image >>
+      - image: << pipeline.parameters.pinned-build-docker-image >>
     resource_class: arangodb/large-amd64
     steps:
       - checkout-arangodb:
@@ -991,7 +995,7 @@ jobs:
       resource-class:
         type: string
     docker:
-      - image: << pipeline.parameters.build-docker-image >>
+      - image: << pipeline.parameters.pinned-build-docker-image >>
     resource_class: << parameters.resource-class >>
     working_directory: /root/project
     environment:
@@ -1137,7 +1141,7 @@ jobs:
       resource-class:
         type: string
     docker:
-      - image: << pipeline.parameters.build-docker-image >>
+      - image: << pipeline.parameters.pinned-build-docker-image >>
     resource_class: << parameters.resource-class >>
     working_directory: /root/project
     steps:
@@ -1295,7 +1299,7 @@ jobs:
               EXTRA_ARGS=()
               if [ "${IMAGE_NAME}" = "core-fips-preview" ]; then
                 # The FIPS provider is copied out of the build image.
-                EXTRA_ARGS=(--build-arg USE_FIPS=1 --build-arg "ARANGO_BUILD_IMAGE=<< pipeline.parameters.build-docker-image >>")
+                EXTRA_ARGS=(--build-arg USE_FIPS=1 --build-arg "ARANGO_BUILD_IMAGE=<< pipeline.parameters.pinned-build-docker-image >>")
               fi
               VERSION_TAG="arangodb/${IMAGE_NAME}:${VERSION}-${TAG_ARCH}"
 
@@ -1397,7 +1401,7 @@ jobs:
     # sccache bucket's) come from the clamav-aws-bucket context,
     # AWS_ACCOUNT_ID and AWS_DEFAULT_REGION from the project env settings.
     docker:
-      - image: << pipeline.parameters.build-docker-image >>
+      - image: << pipeline.parameters.pinned-build-docker-image >>
     resource_class: << parameters.resource-class >>
     parameters:
       resource-class:
@@ -1485,7 +1489,7 @@ jobs:
       arch:
         type: string
     docker:
-      - image: << pipeline.parameters.build-docker-image >>
+      - image: << pipeline.parameters.pinned-build-docker-image >>
     # medium suffices: the rootfs scan reads package metadata and the
     # build info embedded in Go binaries (no decompilation) and
     # secret-scans only small text files; extraction is I/O-bound.
@@ -1898,7 +1902,7 @@ jobs:
     # (base64-encoded read-only deploy key of
     # arangodb-helper/package-signing) for the keyring checkout.
     docker:
-      - image: << pipeline.parameters.build-docker-image >>
+      - image: << pipeline.parameters.pinned-build-docker-image >>
     resource_class: << parameters.resource-class >>
     parameters:
       resource-class:
