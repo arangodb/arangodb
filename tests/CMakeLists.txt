@@ -294,7 +294,7 @@ set(ARANGODB_TESTS_SOURCES
   Utils/ExecContextTest.cpp
   Utils/NameValidatorTest.cpp
   Utils/QuickGen.cpp
-  VectorIndex/TrainingSamplerTest.cpp
+  VectorIndex/Build/TrainingSamplerTest.cpp
   VocBase/ComputedValuesTest.cpp
   VocBase/CreateShardTest.cpp
   VocBase/KeyGeneratorTest.cpp
@@ -328,6 +328,7 @@ add_executable(arangodbtests
   ${ARANGODB_TESTS_SOURCES})
 
 add_subdirectory(Basics)
+add_subdirectory(Icu)
 add_subdirectory(Inspection)
 add_subdirectory(VelocyPackUtils)
 
@@ -355,6 +356,7 @@ endif()
 
 target_link_libraries(arangodbtests
   arango
+  arango_icu
   arango_tests_activities
   arango_tests_basics
   arango_tests_forest
