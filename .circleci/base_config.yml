@@ -28,7 +28,7 @@ parameters:
     default: ""
   build-docker-image:
     type: string
-    default: "public.ecr.aws/b0b8h2r4/arangodb/ubuntubuildarangodb-40:26.04-22921b6b"
+    default: "public.ecr.aws/b0b8h2r4/arangodb/ubuntubuildarangodb-40:26.04-73e8b64f"
     description: "Docker image to use for building ArangoDB - only relevant when trying new build images"
   pinned-build-docker-image:
     type: string
@@ -36,7 +36,7 @@ parameters:
     description: "build-docker-image as the digest reference (name@sha256:...) VERSIONS pins for it, resolved once by the setup config (config.yml) after checking the tag; the compile jobs run this exact image. Cannot be set at trigger time (the setup config does not declare it)."
   test-docker-image:
     type: string
-    default: public.ecr.aws/b0b8h2r4/test-ubuntu:26.04-22921b6b
+    default: public.ecr.aws/b0b8h2r4/test-ubuntu:26.04-73e8b64f
   # Unused here, but it will be forwarded from config and will cause errors if not defined
   enterprise-branch:
     type: string
@@ -1354,7 +1354,7 @@ jobs:
           - KAFKA_CFG_INTER_BROKER_LISTENER_NAME: PLAINTEXT
           - KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT,CONTROLLER:PLAINTEXT
       # waits for the kafka brokers before starting, see scripts/docker/cp-schema-registry
-      - image: public.ecr.aws/b0b8h2r4/test-ubuntu-cp-schema-registry:26.04-22921b6b
+      - image: public.ecr.aws/b0b8h2r4/test-ubuntu-cp-schema-registry:26.04-73e8b64f
         name: kafka-schema-registry
         environment:
           - SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS=PLAINTEXT://kafka-1:19092,PLAINTEXT://kafka-2:29092,PLAINTEXT://kafka-3:39092
