@@ -122,13 +122,13 @@ void RbacFeature::start() {
 void RbacFeature::beginShutdown() {
   auto const guard = std::lock_guard{_cacheMaintenanceMutex};
   _cacheMaintenanceStopped = true;
-  _cacheMaintenanceItem.reset();
+  _cacheMaintenanceItem.reset();  // cancels delay if it is not yet scheduled
 }
 
 void RbacFeature::stop() {
   auto lock = std::unique_lock{_cacheMaintenanceMutex};
   _cacheMaintenanceStopped = true;
-  _cacheMaintenanceItem.reset();
+  _cacheMaintenanceItem.reset();  // cancels delay if it is not yet scheduled
   // a running cache maintenance uses the cache when the RBAC service
   // responds, therefore wait for it before the cache can be destroyed
   _cacheMaintenanceFinished.wait(lock,

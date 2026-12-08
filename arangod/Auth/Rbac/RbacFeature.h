@@ -76,9 +76,13 @@ class RbacFeature final : public application_features::ApplicationFeature {
   rbac::clock::Duration _cacheMaintenanceInterval{};
   // protects the cache maintenance members below
   std::mutex _cacheMaintenanceMutex;
-  std::condition_variable _cacheMaintenanceFinished;
+  // makes sure to be able to cancel delayed item before it is scheduled
   Scheduler::WorkHandle _cacheMaintenanceItem;
+  // makes sure a running maintenance item finishes before cache is destroyed
+  std::condition_variable _cacheMaintenanceFinished;
   bool _cacheMaintenanceRunning = false;
+  // makes sure that maintenance item is not created or starts running when
+  // server is stopping
   bool _cacheMaintenanceStopped = false;
 };
 
