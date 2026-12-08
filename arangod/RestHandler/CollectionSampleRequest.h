@@ -43,6 +43,7 @@ struct CollectionSampleRequest {
   CollectionSampleFormat format = CollectionSampleFormat::kKeys;
   std::uint64_t count = 0;
   std::optional<std::uint64_t> seed;
+  bool shuffle = true;
 
   friend auto operator==(CollectionSampleRequest const&,
                          CollectionSampleRequest const&) -> bool = default;

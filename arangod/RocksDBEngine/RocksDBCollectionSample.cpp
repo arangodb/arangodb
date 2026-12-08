@@ -42,6 +42,7 @@
 #include <velocypack/Builder.h>
 
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -183,8 +184,31 @@ auto calcArraySize(std::vector<std::string> const& keys) -> std::uint64_t {
   return size;
 }
 
+// The first keys of a reservoir stay in index order until they are replaced.
+// The shuffle removes that order, so that every prefix of the result is a
+// uniform sample. It swaps views instead of the strings, because swapping a
+// std::string is far slower than swapping a std::string_view.
+auto shuffleKeys(sampling::SampleGenerator& rng,
+                 std::vector<std::string> const& keys)
+    -> std::vector<std::string_view> {
+  auto views = std::vector<std::string_view>(keys.begin(), keys.end());
+  sampling::shuffle(rng, std::span{views});
+  return views;
+}
+
+template<typename Keys>
+auto buildKeyArray(Keys const& keys) -> velocypack::Builder {
+  auto array = velocypack::Builder{};
+  array.openArray(true);
+  for (auto const& key : keys) {
+    array.add(velocypack::Value(key));
+  }
+  array.close();
+  return array;
+}
+
 auto sampleKeys(transaction::Methods& trx, LogicalCollection const& collection,
-                std::uint64_t seed, std::uint64_t count,
+                std::uint64_t seed, std::uint64_t count, bool shuffle,
                 CollectionSampleMemory& memory) -> CollectionSample {
   auto rng = sampling::SampleGenerator{seed};
   auto cursor = PrimaryKeyCursor{trx, collection};
@@ -194,12 +218,12 @@ auto sampleKeys(transaction::Methods& trx, LogicalCollection const& collection,
 
   auto builderMemory = CollectionSampleMemoryScope{memory};
   builderMemory.increase(calcArraySize(reservoir.keys()));
-  auto entries = velocypack::Builder{};
-  entries.openArray(true);
-  for (auto const& key : reservoir.keys()) {
-    entries.add(velocypack::Value(key));
+  if (shuffle) {
+    builderMemory.increase(reservoir.size() * sizeof(std::string_view));
   }
-  entries.close();
+  auto const entries = shuffle
+                           ? buildKeyArray(shuffleKeys(rng, reservoir.keys()))
+                           : buildKeyArray(reservoir.keys());
   // The returned copy stays tracked until the request ends.
   memory.increase(entries.size());
   return CollectionSample{.entries = VPackString{entries.slice()},
@@ -214,7 +238,8 @@ auto sampleCollection(transaction::Methods& trx,
                       CollectionSampleMemory& memory) -> CollectionSample {
   switch (options.format) {
     case CollectionSampleFormat::kKeys:
-      return sampleKeys(trx, collection, options.seed, options.count, memory);
+      return sampleKeys(trx, collection, options.seed, options.count,
+                        options.shuffle, memory);
   }
   ADB_UNREACHABLE;
 }

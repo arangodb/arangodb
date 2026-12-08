@@ -32,6 +32,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <map>
 #include <vector>
 
 using namespace arangodb::sampling;
@@ -317,6 +318,64 @@ TEST(ReservoirTest, every_pair_is_equally_likely) {
     for (auto high = low + 1; high < size; ++high) {
       EXPECT_NEAR(2000, pairs[low * size + high], 300);
     }
+  }
+}
+
+namespace {
+
+auto shuffled(std::uint64_t seed, std::vector<int> entries)
+    -> std::vector<int> {
+  auto rng = SampleGenerator{seed};
+  shuffle(rng, std::span{entries});
+  return entries;
+}
+
+}  // namespace
+
+TEST(ShuffleTest, keeps_the_entries) {
+  auto entries = shuffled(5, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9});
+  std::ranges::sort(entries);
+  EXPECT_EQ((std::vector<int>{0, 1, 2, 3, 4, 5, 6, 7, 8, 9}), entries);
+}
+
+TEST(ShuffleTest, empty_and_single_entry_need_no_draws) {
+  auto const before = SampleGenerator{1};
+  auto rng = before;
+  auto none = std::vector<int>{};
+  auto one = std::vector<int>{7};
+  shuffle(rng, std::span{none});
+  shuffle(rng, std::span{one});
+  EXPECT_EQ(0, countDraws(before, rng));
+  EXPECT_EQ((std::vector<int>{7}), one);
+}
+
+TEST(ShuffleTest, same_seed_gives_same_order) {
+  auto const entries = std::vector<int>{0, 1, 2, 3, 4, 5, 6, 7};
+  EXPECT_EQ(shuffled(3, entries), shuffled(3, entries));
+}
+
+// The reference values were computed with an independent implementation of
+// mt19937_64, the bounded draw and Fisher-Yates.
+TEST(ShuffleTest, matches_reference_order) {
+  EXPECT_EQ((std::vector<int>{3, 4, 1, 2, 9, 8, 0, 6, 5, 7}),
+            shuffled(42, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9}));
+  EXPECT_EQ((std::vector<int>{2, 1, 0, 4, 3}), shuffled(7, {0, 1, 2, 3, 4}));
+}
+
+TEST(ShuffleTest, every_permutation_is_equally_likely) {
+  constexpr auto runs = 60000;
+  auto counts = std::map<std::vector<int>, int>{};
+  auto rng = SampleGenerator{11};
+  for (int run = 0; run < runs; ++run) {
+    auto entries = std::vector<int>{0, 1, 2};
+    shuffle(rng, std::span{entries});
+    ++counts[entries];
+  }
+  ASSERT_EQ(6U, counts.size());
+  // Each permutation is expected 10000 times, with a standard deviation of
+  // about 91.
+  for (auto const& [permutation, count] : counts) {
+    EXPECT_NEAR(10000, count, 500);
   }
 }
 

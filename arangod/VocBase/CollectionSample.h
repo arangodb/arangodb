@@ -33,6 +33,7 @@ struct CollectionSampleOptions {
   CollectionSampleFormat format = CollectionSampleFormat::kKeys;
   std::uint64_t seed = 0;
   std::uint64_t count = 0;
+  bool shuffle = true;
 };
 
 struct CollectionSample {

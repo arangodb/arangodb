@@ -42,6 +42,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -130,21 +131,16 @@ auto toClientError(Result const& shardError, std::string_view shard) -> Result {
                              TRI_errno_string(shardError.errorNumber()))};
 }
 
-auto appendShardEntries(network::Response const& response,
-                        velocypack::Builder& entries,
-                        CollectionSampleMemoryScope& entriesMemory) -> Result {
+auto getShardEntries(network::Response const& response)
+    -> ResultT<velocypack::Slice> {
   auto const body = response.slice();
-  auto const result =
+  auto const entries =
       body.isObject() ? body.get("result") : velocypack::Slice{};
-  if (!result.isArray()) {
+  if (!entries.isArray()) {
     return Result{TRI_ERROR_INTERNAL,
                   "the sample response has no 'result' array"};
   }
-  entriesMemory.increase(result.byteSize());
-  for (auto const entry : velocypack::ArrayIterator(result)) {
-    entries.add(entry);
-  }
-  return {};
+  return entries;
 }
 
 auto calcReceivedBytes(
@@ -159,30 +155,97 @@ auto calcReceivedBytes(
   return bytes;
 }
 
+auto calcEntryCount(std::vector<velocypack::Slice> const& shardEntries)
+    -> std::uint64_t {
+  auto count = std::uint64_t{0};
+  for (auto const entries : shardEntries) {
+    count += entries.length();
+  }
+  return count;
+}
+
+// The merged array copies the entries of all shards. A shuffle also needs one
+// Slice per entry.
+auto calcMergeMemory(std::vector<velocypack::Slice> const& shardEntries,
+                     bool shuffle) -> std::uint64_t {
+  auto bytes = std::uint64_t{0};
+  for (auto const entries : shardEntries) {
+    bytes += entries.byteSize();
+  }
+  if (shuffle) {
+    bytes += calcEntryCount(shardEntries) * sizeof(velocypack::Slice);
+  }
+  return bytes;
+}
+
+// The responses come in shard order. The shuffle mixes the shards, so that
+// every prefix of the result is a uniform sample.
+auto shuffleEntries(sampling::SampleGenerator& rng,
+                    std::vector<velocypack::Slice> const& shardEntries)
+    -> std::vector<velocypack::Slice> {
+  auto entries = std::vector<velocypack::Slice>{};
+  entries.reserve(calcEntryCount(shardEntries));
+  for (auto const shard : shardEntries) {
+    for (auto const entry : velocypack::ArrayIterator(shard)) {
+      entries.push_back(entry);
+    }
+  }
+  sampling::shuffle(rng, std::span{entries});
+  return entries;
+}
+
+auto buildArray(std::vector<velocypack::Slice> const& entries)
+    -> velocypack::Builder {
+  auto array = velocypack::Builder{};
+  array.openArray(true);
+  for (auto const entry : entries) {
+    array.add(entry);
+  }
+  array.close();
+  return array;
+}
+
+auto concatenateArrays(std::vector<velocypack::Slice> const& arrays)
+    -> velocypack::Builder {
+  auto array = velocypack::Builder{};
+  array.openArray(true);
+  for (auto const part : arrays) {
+    for (auto const entry : velocypack::ArrayIterator(part)) {
+      array.add(entry);
+    }
+  }
+  array.close();
+  return array;
+}
+
 auto collectShardEntries(
     std::vector<ShardRequest> const& requests,
     std::vector<futures::Try<network::Response>>& responses,
+    sampling::SampleGenerator& rng, bool shuffle,
     CollectionSampleMemory& memory) -> ResultT<CollectionSample> {
   auto responseMemory = CollectionSampleMemoryScope{memory};
   responseMemory.increase(calcReceivedBytes(responses));
-  auto entriesMemory = CollectionSampleMemoryScope{memory};
-  auto entries = velocypack::Builder{};
-  entries.openArray(true);
+  auto shardEntries = std::vector<velocypack::Slice>{};
+  shardEntries.reserve(requests.size());
   for (std::size_t i = 0; i < requests.size(); ++i) {
     auto const& response = responses[i].get();
     if (auto const result = response.combinedResult(); result.fail()) {
       return toClientError(result, requests[i].shard);
     }
-    if (auto const result =
-            appendShardEntries(response, entries, entriesMemory);
-        result.fail()) {
-      return toClientError(result, requests[i].shard);
+    auto entries = getShardEntries(response);
+    if (entries.fail()) {
+      return toClientError(entries.result(), requests[i].shard);
     }
+    shardEntries.push_back(*entries);
   }
-  entries.close();
+
+  auto mergeMemory = CollectionSampleMemoryScope{memory};
+  mergeMemory.increase(calcMergeMemory(shardEntries, shuffle));
+  auto const merged = shuffle ? buildArray(shuffleEntries(rng, shardEntries))
+                              : concatenateArrays(shardEntries);
   // The returned copy stays tracked until the request ends.
-  memory.increase(entries.size());
-  return CollectionSample{.entries = VPackString{entries.slice()}};
+  memory.increase(merged.size());
+  return CollectionSample{.entries = VPackString{merged.slice()}};
 }
 
 }  // namespace
@@ -229,7 +292,8 @@ auto sampleOnCoordinator(transaction::Methods& trx,
         sendShardRequest(pool, requestOptions, options.format, request));
   }
   auto responses = co_await futures::collectAll(std::move(futures));
-  co_return collectShardEntries(requests, responses, memory);
+  co_return collectShardEntries(requests, responses, rng, options.shuffle,
+                                memory);
 }
 
 }  // namespace arangodb

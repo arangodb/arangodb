@@ -462,11 +462,13 @@ async<void> RestCollectionHandler::handleSample(std::string const& name) {
   }
   auto const start = std::chrono::steady_clock::now();
   auto memory = CollectionSampleMemory{feature.memoryBudget()};
-  auto const sample = co_await drawSample(
-      *_activeTrx, *coll,
-      CollectionSampleOptions{
-          .format = request->format, .seed = seed, .count = request->count},
-      memory);
+  auto const sample =
+      co_await drawSample(*_activeTrx, *coll,
+                          CollectionSampleOptions{.format = request->format,
+                                                  .seed = seed,
+                                                  .count = request->count,
+                                                  .shuffle = request->shuffle},
+                          memory);
   if (sample.fail()) {
     generateError(responseCodeForSampleError(sample.result()),
                   sample.errorNumber(), sample.errorMessage());

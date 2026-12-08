@@ -76,11 +76,13 @@ auto inspect(Inspector& f, CollectionSampleRequest& x) {
         f.field("count", x.count).invariant([&limits](std::uint64_t count) {
           return checkCountLimit(count, limits);
         }),
-        f.field("seed", x.seed).transformWith(DecimalUint64Transformer{}));
+        f.field("seed", x.seed).transformWith(DecimalUint64Transformer{}),
+        f.field("shuffle", x.shuffle).fallback(true));
   } else {
     return f.object(x).fields(
         f.field("format", x.format), f.field("count", x.count),
-        f.field("seed", x.seed).transformWith(DecimalUint64Transformer{}));
+        f.field("seed", x.seed).transformWith(DecimalUint64Transformer{}),
+        f.field("shuffle", x.shuffle));
   }
 }
 
@@ -106,8 +108,10 @@ auto parseCollectionSampleRequest(velocypack::Slice body,
 
 auto buildShardSampleBody(CollectionSampleFormat format, std::uint64_t count,
                           std::uint64_t seed) -> velocypack::Builder {
-  auto request =
-      CollectionSampleRequest{.format = format, .count = count, .seed = seed};
+  // The Coordinator shuffles the merged result of all shards, which makes a
+  // shuffle on the DB-Servers redundant.
+  auto request = CollectionSampleRequest{
+      .format = format, .count = count, .seed = seed, .shuffle = false};
   auto body = velocypack::Builder{};
   velocypack::serialize(body, request);
   return body;

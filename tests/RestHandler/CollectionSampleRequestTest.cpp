@@ -125,6 +125,31 @@ TEST(CollectionSampleRequestTest, truncates_fractional_count) {
   EXPECT_EQ(1U, result->count);
 }
 
+TEST(CollectionSampleRequestTest, shuffles_by_default) {
+  auto const result = parse(R"({"format": "keys", "count": 1})");
+  ASSERT_TRUE(result.ok()) << result.errorMessage();
+  EXPECT_TRUE(result->shuffle);
+}
+
+TEST(CollectionSampleRequestTest, accepts_shuffle_flag) {
+  for (auto const shuffle : {true, false}) {
+    auto const result =
+        parse(std::string{R"({"format": "keys", "count": 1, "shuffle": )"} +
+              (shuffle ? "true" : "false") + "}");
+    ASSERT_TRUE(result.ok()) << result.errorMessage();
+    EXPECT_EQ(shuffle, result->shuffle);
+  }
+}
+
+TEST(CollectionSampleRequestTest, rejects_shuffle_that_is_not_a_boolean) {
+  for (auto const* shuffle : {R"("false")", "0", "1", "null", "[true]"}) {
+    expectBadParameter(
+        std::string{R"({"format": "keys", "count": 1, "shuffle": )"} + shuffle +
+            "}",
+        "shuffle");
+  }
+}
+
 TEST(CollectionSampleRequestTest, rejects_invalid_seeds) {
   for (auto const* seed :
        {R"("")", R"("-1")", R"("1.5")", R"(" 1")", R"("0x10")",
@@ -139,10 +164,12 @@ TEST(CollectionSampleRequestTest, shard_body_round_trips) {
   auto const body =
       buildShardSampleBody(CollectionSampleFormat::kKeys, 7, 1ULL << 63);
   EXPECT_EQ("9223372036854775808", body.slice().get("seed").copyString());
+  EXPECT_FALSE(body.slice().get("shuffle").getBool());
   auto const result = parseCollectionSampleRequest(body.slice(), kLimits);
   ASSERT_TRUE(result.ok()) << result.errorMessage();
   EXPECT_EQ((CollectionSampleRequest{.format = CollectionSampleFormat::kKeys,
                                      .count = 7,
-                                     .seed = 1ULL << 63}),
+                                     .seed = 1ULL << 63,
+                                     .shuffle = false}),
             result.get());
 }

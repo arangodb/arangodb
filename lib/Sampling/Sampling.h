@@ -210,6 +210,18 @@ auto sampleReservoir(SampleGenerator& rng, Cursor& cursor, std::uint64_t count)
   return std::move(reservoir.entries);
 }
 
+// Puts the entries in a random order in which every permutation has the same
+// probability (Fisher-Yates). Every prefix of a shuffled uniform sample is
+// then also a uniform sample. std::shuffle is not used because its draws are
+// implementation-defined.
+template<typename Entry>
+auto shuffle(SampleGenerator& rng, std::span<Entry> entries) -> void {
+  for (auto size = entries.size(); size > 1; --size) {
+    auto const other = calcUniformBelow(rng, size);
+    std::swap(entries[size - 1], entries[other]);
+  }
+}
+
 struct ShardSample {
   std::uint64_t count = 0;
   std::uint64_t seed = 0;

@@ -171,6 +171,12 @@ function CollectionSampleValidationSuite() {
       }
     },
 
+    testInvalidShuffle: function () {
+      for (const shuffle of ['false', 0, 1, null, [true], {}]) {
+        assertBadParameter(sample(cn, { format: 'keys', count: 1, shuffle }));
+      }
+    },
+
     testNullSeedDrawsSeed: function () {
       const body = sampleOk(cn, { count: 3, seed: null });
       assertTrue(/^[0-9]+$/.test(body.seed), body.seed);
@@ -326,6 +332,15 @@ function CollectionSampleReproducibilitySuite() {
       assertEqual(first.result, second.result);
     },
 
+    // The shuffle draws after all other draws, so it only changes the order.
+    testShuffleOnlyChangesOrder: function () {
+      const shuffled = sampleOk(cn, { count: 25, seed: '12345' });
+      const unshuffled = sampleOk(cn, { count: 25, seed: '12345', shuffle: false });
+      assertEqual(shuffled.result.slice().sort(), unshuffled.result.slice().sort());
+      assertNotEqual(shuffled.result, unshuffled.result);
+      assertEqual(unshuffled.result, sampleOk(cn, { count: 25, seed: '12345', shuffle: false }).result);
+    },
+
     testWritesToOtherCollectionDoNotChangeResult: function () {
       db._drop(otherCn);
       db._create(otherCn, collectionOptions);
@@ -380,6 +395,28 @@ function CollectionSampleDistributionSuite() {
       }
       // 99 degrees of freedom: mean 99, standard deviation about 14.
       // The p-value of 160 is below 1e-4.
+      assertTrue(chiSquared < 160, `chi-squared ${chiSquared}, counts ${JSON.stringify(counts)}`);
+    },
+
+    // With `count` equal to the collection size, every request returns all
+    // keys. Only a shuffled result makes the first key uniform over them.
+    testFirstEntryIsUniformOverDocuments: function () {
+      db._drop(cn);
+      db._create(cn, collectionOptions);
+      insertKeyed(cn, 'd', n);
+
+      const counts = {};
+      for (let seed = 1; seed <= numSeeds; ++seed) {
+        const first = sampleOk(cn, { count: n, seed: String(seed) }).result[0];
+        counts[first] = (counts[first] || 0) + 1;
+      }
+      const expected = numSeeds / n;
+      let chiSquared = 0;
+      for (let i = 0; i < n; ++i) {
+        const observed = counts['d' + i] || 0;
+        chiSquared += (observed - expected) * (observed - expected) / expected;
+      }
+      // 99 degrees of freedom, as above.
       assertTrue(chiSquared < 160, `chi-squared ${chiSquared}, counts ${JSON.stringify(counts)}`);
     },
 
