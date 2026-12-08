@@ -238,7 +238,8 @@ void Constituent::lead(term_t term) {
     // I'm the leader
     _role = LEADER;
 
-    LOG_SECURITY("0d93b", INFO, Logger::AGENCY, LogSecurity::SystemErrors)
+    LOG_SECURITY("0d93b", INFO, Logger::AGENCY,
+                 LogSecurity::ConfigurationChanges)
         << _id << ": leading in term " << _term;
     _leaderID = _id;
 

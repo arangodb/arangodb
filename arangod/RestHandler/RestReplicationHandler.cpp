@@ -2138,7 +2138,7 @@ RestReplicationHandler::handleCommandAddFollower() {
 
           generateResult(rest::ResponseCode::OK, b.slice());
           LOG_SECURITY("c316e", DEBUG, Logger::REPLICATION,
-                       LogSecurity::SystemErrors)
+                       LogSecurity::ConfigurationChanges)
               << followerId << " is now following on shard " << _vocbase.name()
               << "/" << col->name();
           co_return;
@@ -2283,7 +2283,8 @@ RestReplicationHandler::handleCommandAddFollower() {
     b.add(StaticStrings::Error, VPackValue(false));
   }
 
-  LOG_SECURITY("c13d4", DEBUG, Logger::REPLICATION, LogSecurity::SystemErrors)
+  LOG_SECURITY("c13d4", DEBUG, Logger::REPLICATION,
+               LogSecurity::ConfigurationChanges)
       << followerId << " is now following on shard " << _vocbase.name() << "/"
       << col->name();
   generateResult(rest::ResponseCode::OK, b.slice());
