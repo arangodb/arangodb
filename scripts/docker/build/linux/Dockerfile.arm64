@@ -60,18 +60,6 @@ FROM pip-env AS prepare
 COPY --from=glibcdebs /root/debs /debs
 RUN dpkg -i /debs/*.deb
 
-# Now build V8:
-
-#FROM ubuntu:26.04 AS v81
-#
-#COPY ./tools/build_v8_arm64.sh /tools/build_v8_arm64.sh
-#RUN /tools/build_v8_arm64.sh
-#
-#FROM v81 AS v8
-#
-#COPY ./tools/install_v8_arm64.sh /tools/install_v8_arm64.sh
-#RUN /tools/install_v8_arm64.sh
-
 # Build OpenMP static library
 FROM base AS openmp
 
@@ -165,11 +153,6 @@ RUN curl -fsSL -o /tmp/sccache.tar.gz https://github.com/mozilla/sccache/release
     tar xzf /tmp/sccache.tar.gz -C /tmp && \
     mv /tmp/sccache-v${SCCACHE_VERSION}-${ARCH}-unknown-linux-musl/sccache /usr/bin/sccache && chmod +x /usr/bin/sccache && \
     rm -rf /tmp/sccache.tar.gz /tmp/sccache-v${SCCACHE_VERSION}-${ARCH}-unknown-linux-musl
-
-# Fetch V8:
-#COPY --from=v8 /opt/v8/lib /opt/v8/lib
-#COPY --from=v8 /opt/v8/include /opt/v8/include
-#COPY --from=v8 /opt/v8/third_party /opt/v8/third_party
 
 # Fetch libomp
 COPY --from=openmp /opt/omp /opt/omp
