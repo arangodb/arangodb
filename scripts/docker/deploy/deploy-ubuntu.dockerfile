@@ -1,3 +1,5 @@
+# check=skip=InvalidDefaultArgInFrom
+# (UBUNTU_DIGEST has no default on purpose: without the pins the build fails)
 # Server-only image (arangodb/core-*): arangod, the starter and rclone.
 # Client tools (arangosh, arangodump, ...) are not part of this image;
 # they live in the client-tools image (deploy-ubuntu-client.dockerfile).

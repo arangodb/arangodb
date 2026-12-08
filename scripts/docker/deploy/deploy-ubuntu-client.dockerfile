@@ -1,3 +1,5 @@
+# check=skip=InvalidDefaultArgInFrom
+# (UBUNTU_DIGEST has no default on purpose: without the pins the build fails)
 # Client-tools-only image (arangodb/client-tools-*): the same
 # install tree as the server image, pruned of the server bits (arangod,
 # the starter, rclone, server config/data/service files) by the CI job

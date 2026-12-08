@@ -1,3 +1,5 @@
+# check=skip=InvalidDefaultArgInFrom
+# (UBUNTU_DIGEST has no default on purpose: without the pins the build fails)
 # The Ubuntu base and its packages are pinned in VERSIONS (TEST_BASE_*);
 # docker build gets them from scripts/ci/image-pins.sh base-args test and fails
 # without them. The suite images are built on this one and use its snapshot.
