@@ -8,6 +8,15 @@ parameters:
   enterprise-commit:
     type: string
     default: ""
+  pinned-build-date:
+    type: string
+    default: ""
+    description: "Build date (UTC, \"YYYY-MM-DD HH:MM:SS\") of all compile jobs, the pipeline start as pinned once by the setup config (config.yml); reruns use the same value. Cannot be set at trigger time (the setup config does not declare it)."
+  build-repo-info:
+    type: enum
+    enum: [default]
+    default: default
+    description: "BUILD_REPO_INFO of test builds, fixed to default. Cannot be set at trigger time (the setup config does not declare it)."
   arangosh_args:
     type: string
     default: ""
@@ -676,6 +685,17 @@ jobs:
           command: |
             python3 utils/generateAllMetricsDocumentation.py
 
+  check-version:
+    docker:
+      - image: cimg/python:3.11.1
+    resource_class: small
+    steps:
+      - attach_workspace:
+          at: .
+      - run:
+          name: Check ARANGO-VERSION, CHANGELOG and OpenAPI versions
+          command: bash scripts/ci/check-version.sh
+
   clang-format:
     docker:
       - image: arangodb/clang-format:22.1.3
@@ -823,6 +843,11 @@ jobs:
             if [ << parameters.fips >> = true ]; then
               FIPS_DEFINITION=(-DUSE_FIPS=On)
             fi
+            BUILD_DATE="<< pipeline.parameters.pinned-build-date >>"
+            if [ -z "${BUILD_DATE}" ]; then
+              echo "pinned-build-date pipeline parameter is empty — this pipeline must be started through the setup config (config.yml)"
+              exit 1
+            fi
             cmake --preset << parameters.preset >> \
               "${FIPS_DEFINITION[@]}" \
               -G Ninja \
@@ -833,7 +858,9 @@ jobs:
               -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
               -DOPENSSL_ROOT_DIR=/opt \
               -DUSE_MINIMAL_DEBUGINFO=$MINIMAL_DEBUGINFO \
-              -DCMAKE_INSTALL_PREFIX=/
+              -DCMAKE_INSTALL_PREFIX=/ \
+              -DBUILD_REPO_INFO=<< pipeline.parameters.build-repo-info >> \
+              -DARANGODB_BUILD_DATE="${BUILD_DATE}"
       - run:
           name: Build
           command: |
@@ -1555,6 +1582,10 @@ workflows:
             - minimal-checkout
       - check-metrics-docs:
           name: check-metrics-docs
+          requires:
+            - minimal-checkout
+      - check-version:
+          name: check-version
           requires:
             - minimal-checkout
       - clang-format:

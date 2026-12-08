@@ -46,10 +46,13 @@ find_package(Git 1.5.3 REQUIRED)
 # VERSION information
 # ------------------------------------------------------------------------------
 
-# stable release:   MAJOR.MINOR.PATCH
-# hot fix:          MAJOR.MINOR.PATCH-FIXNUMBER
-# unstable release: MAJOR.MINOR.PATCH-TYPE.NUMBER
-# devel:            MAJOR.MINOR.0-devel
+# The version is written in one place only: the first line of ARANGO-VERSION.
+#
+# stable release:   MAJOR.MINOR.PATCH                 4.0.1
+# hot fix:          MAJOR.MINOR.PATCH.FIXNUMBER       4.0.1.2
+# unstable release: MAJOR.MINOR.PATCH-TYPE.NUMBER     4.0.1-rc.1 (alpha, beta, rc)
+# nightly:          MAJOR.MINOR.PATCH-nightly[.DATE]  4.0.1-nightly.20261207
+# devel:            MAJOR.MINOR.PATCH-devel           4.0.1-devel
 #
 # These are mapped to the following variables:
 #
@@ -57,38 +60,47 @@ find_package(Git 1.5.3 REQUIRED)
 # ARANGODB_VERSION_MINOR = MINOR
 # ARANGODB_VERSION_PATCH = PATCH
 #
-# for pre-releases, otherwise empty:
+# for all but stable releases, otherwise undefined:
 #
-# ARANGODB_VERSION_PRELEASE_TYPE   = TYPE
-# ARANGODB_VERSION_PRELEASE_NUMBER = NUMBER
+# ARANGODB_VERSION_RELEASE_TYPE   = FIXNUMBER, TYPE, nightly or devel
+# ARANGODB_VERSION_RELEASE_NUMBER = NUMBER or DATE, undefined if there is none
 #
-set(ARANGODB_VERSION_MAJOR "4")
-set(ARANGODB_VERSION_MINOR "0")
+set(ARANGODB_VERSION_FILE "${CMAKE_CURRENT_SOURCE_DIR}/ARANGO-VERSION")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${ARANGODB_VERSION_FILE}")
+file(STRINGS "${ARANGODB_VERSION_FILE}" ARANGODB_VERSION_LINE LIMIT_COUNT 1)
+string(STRIP "${ARANGODB_VERSION_LINE}" ARANGODB_VERSION_LINE)
 
-# when building the nightly ARANGODB_VERSION_PATCH will be set
-if(NOT DEFINED ARANGODB_VERSION_PATCH)
-  set(ARANGODB_VERSION_PATCH "0")
-  set(ARANGODB_VERSION_RELEASE_TYPE "devel")
-  set(ARANGODB_VERSION_RELEASE_NUMBER "")
-else()
-  unset(ARANGODB_VERSION_RELEASE_TYPE) # do not remove space
-  unset(ARANGODB_VERSION_RELEASE_NUMBER) # do not remove space
+if(NOT ARANGODB_VERSION_LINE MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)(\\.[1-9][0-9]*|-devel|-nightly|-(alpha|beta|rc|nightly)\\.[0-9]+)?$")
+  message(FATAL_ERROR "ARANGO-VERSION: unsupported version '${ARANGODB_VERSION_LINE}', expected "
+                      "X.Y.Z, X.Y.Z.N, X.Y.Z-devel, X.Y.Z-nightly[.N] or X.Y.Z-<alpha|beta|rc>.N")
 endif()
 
-# unset TYPE and NUMBER in case they are empty
-if(DEFINED ARANGODB_VERSION_RELEASE_TYPE)
-  if(ARANGODB_VERSION_RELEASE_TYPE STREQUAL "")
-    unset(ARANGODB_VERSION_RELEASE_TYPE) # do not remove space
-    unset(ARANGODB_VERSION_RELEASE_NUMBER) # do not remove space
-  endif()
-else()
-  unset(ARANGODB_VERSION_RELEASE_NUMBER) # do not remove space
+set(ARANGODB_VERSION_MAJOR "${CMAKE_MATCH_1}")
+set(ARANGODB_VERSION_MINOR "${CMAKE_MATCH_2}")
+set(ARANGODB_VERSION_PATCH "${CMAKE_MATCH_3}")
+set(ARANGODB_VERSION_SUFFIX "${CMAKE_MATCH_4}")
+unset(ARANGODB_VERSION_RELEASE_TYPE)
+unset(ARANGODB_VERSION_RELEASE_NUMBER)
+
+if(ARANGODB_VERSION_SUFFIX MATCHES "^\\.(.+)$")
+  # hot fix: the fix number is kept as release type
+  set(ARANGODB_VERSION_RELEASE_TYPE "${CMAKE_MATCH_1}")
+elseif(ARANGODB_VERSION_SUFFIX MATCHES "^-([a-z]+)\\.(.+)$")
+  set(ARANGODB_VERSION_RELEASE_TYPE "${CMAKE_MATCH_1}")
+  set(ARANGODB_VERSION_RELEASE_NUMBER "${CMAKE_MATCH_2}")
+elseif(ARANGODB_VERSION_SUFFIX MATCHES "^-([a-z]+)$")
+  set(ARANGODB_VERSION_RELEASE_TYPE "${CMAKE_MATCH_1}")
 endif()
 
-if(DEFINED ARANGODB_VERSION_RELEASE_NUMBER)
-  if(ARANGODB_VERSION_RELEASE_NUMBER STREQUAL "")
-    unset(ARANGODB_VERSION_RELEASE_NUMBER) # do not remove space
+# Nightly builds (BUILD_REPO_INFO=nightly) derive their version from
+# ARANGO-VERSION and the build date, so the source tree stays untouched:
+# MAJOR.MINOR.PATCH-nightly.YYYYMMDD, whatever release type the file names.
+if(BUILD_REPO_INFO STREQUAL "nightly")
+  if(NOT ARANGODB_BUILD_DATE MATCHES "^([0-9][0-9][0-9][0-9])-([0-9][0-9])-([0-9][0-9]) [0-9][0-9]:[0-9][0-9]:[0-9][0-9]$")
+    message(FATAL_ERROR "BUILD_REPO_INFO=nightly needs ARANGODB_BUILD_DATE as \"YYYY-MM-DD HH:MM:SS\", got '${ARANGODB_BUILD_DATE}'")
   endif()
+  set(ARANGODB_VERSION_RELEASE_TYPE "nightly")
+  set(ARANGODB_VERSION_RELEASE_NUMBER "${CMAKE_MATCH_1}${CMAKE_MATCH_2}${CMAKE_MATCH_3}")
 endif()
 
 # semantic version
@@ -257,12 +269,6 @@ if(NOT DEFINED GENERATE_BUILD_DATE OR GENERATE_BUILD_DATE)
 else()
   set(GENERATE_BUILD_DATE OFF CACHE INTERNAL "whether we should generate the build date")
 endif()
-
-configure_file(
-  "${CMAKE_CURRENT_SOURCE_DIR}/lib/Basics/VERSION.in"
-  "${CMAKE_CURRENT_SOURCE_DIR}/ARANGO-VERSION"
-  NEWLINE_STYLE UNIX
-)
 
 # ###############################################################################
 # # Find the git revision

@@ -213,7 +213,8 @@ jobs:
               -DCMAKE_LIBRARY_PATH=/opt/lib \
               -DLAPACK_LIBRARIES=/usr/lib/x86_64-linux-gnu/lapack/liblapack.a \
               -DBLAS_LIBRARIES=/usr/lib/x86_64-linux-gnu/libblas.a \
-              -DNODE_MODULES_BUNDLE=/node_modules.tar.xz
+              -DNODE_MODULES_BUNDLE=/node_modules.tar.xz \
+              -DBUILD_REPO_INFO=default
       - run:
           name: Build and install
           command: |

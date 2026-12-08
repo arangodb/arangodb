@@ -302,7 +302,10 @@ jobs:
             fi
             ENTERPRISE_COMMIT=`git ls-remote --heads git@github.com:arangodb/enterprise.git $ENTERPRISE_BRANCH | cut -f1`
             echo "Using enterprise branch $ENTERPRISE_BRANCH (sha $ENTERPRISE_COMMIT)"
-            printf '{"enterprise-commit":"%s"}\n' "$ENTERPRISE_COMMIT" > parameters.json
+            # The build date of all compile jobs is the pipeline start, pinned
+            # here once so every job and every rerun uses the same value.
+            BUILD_DATE="$(date -u '+%Y-%m-%d %H:%M:%S')"
+            printf '{"enterprise-commit":"%s","pinned-build-date":"%s"}\n' "$ENTERPRISE_COMMIT" "$BUILD_DATE" > parameters.json
             cat parameters.json
             # Exported for the config generator (test docker image tags are
             # <community sha7>_<enterprise sha7>); shell vars don't survive

@@ -133,7 +133,7 @@ version: 2.1
 # entries in requires lists), so publish-nightly only ever requires the jobs
 # that actually run.
 #
-# Docker tag scheme (scripts/ci/helpers.bash: set_nightly_version → find_arangodb_version):
+# Docker tag scheme (scripts/ci/helpers.bash: find_arangodb_version with BUILD_REPO_INFO=nightly):
 #   (identical for every image name: arangodb/core-preview,
 #   arangodb/client-tools-preview and, with [build-fips-image],
 #   arangodb/core-fips-preview; <IMAGE> below stands for any of them)
@@ -212,10 +212,19 @@ parameters:
     type: string
     default: ""
     description: "Resolved enterprise commit, computed and passed in by the setup config (nightly_packages.yml) so every job of one workflow builds exactly the same enterprise revision. Cannot be set at trigger time (the setup config does not declare it)."
-  nightly-date:
+  build-date:
     type: string
     default: ""
-    description: "Nightly date (YYYYMMDD), pinned once by the setup config so all jobs derive the same version even when the workflow runs across midnight. Cannot be set at trigger time (the setup config does not declare it)."
+    description: "Build date (UTC, \"YYYY-MM-DD HH:MM:SS\") as given at trigger time in the setup config (nightly_packages.yml); empty means the pipeline start. The jobs use pinned-build-date."
+  pinned-build-date:
+    type: string
+    default: ""
+    description: "Build date pinned once by the setup config: build-date, or the pipeline start when that is empty. Every job, and every rerun of a workflow, passes it to CMake as ARANGODB_BUILD_DATE; it also gives the nightly version X.Y.Z-nightly.YYYYMMDD. Cannot be set at trigger time (the setup config does not declare it)."
+  build-repo-info:
+    type: enum
+    enum: [nightly]
+    default: nightly
+    description: "BUILD_REPO_INFO of this pipeline, fixed to nightly. Cannot be set at trigger time (the setup config does not declare it)."
   build-docker-image:
     type: string
     default: "public.ecr.aws/b0b8h2r4/arangodb/ubuntubuildarangodb-40:26.04-a81d3215"
@@ -319,7 +328,7 @@ commands:
     # Only compile-nightly needs the real source tree (sparse: false). All
     # other jobs work on the install tree / workspace and need just the
     # support files, so they default to a sparse blob-filtered checkout of
-    # .circleci/ + scripts/ + CMakeLists.txt + VERSIONS + LICENSE — a few
+    # .circleci/ + scripts/ + CMakeLists.txt + ARANGO-VERSION + VERSIONS + LICENSE — a few
     # MB instead of the full tree. .circleci/ is needed by prepare-nightly
     # (validates and stages trivy-gate-waivers.json) and by publish-nightly
     # (records the active waiver count in the publish reports).
@@ -342,7 +351,7 @@ commands:
             git init
             git remote add origin https://github.com/arangodb/arangodb.git
             if [ "<< parameters.sparse >>" = "true" ]; then
-              git sparse-checkout set --no-cone /.circleci/ /scripts/ /CMakeLists.txt /VERSIONS /LICENSE
+              git sparse-checkout set --no-cone /.circleci/ /scripts/ /CMakeLists.txt /ARANGO-VERSION /VERSIONS /LICENSE
               git fetch --depth 1 --filter=blob:none origin << pipeline.git.revision >>
             else
               git fetch --depth 1 origin << pipeline.git.revision >>
@@ -388,31 +397,32 @@ commands:
             git reset --hard "$ENTERPRISE_COMMIT"
 
   set-nightly-version:
-    # Applies the nightly version to CMakeLists.txt using the date pinned
-    # by the setup job, and stores all ARANGODB_* variables in $BASH_ENV so
-    # subsequent steps of the same job see them.
+    # Derives the nightly version from ARANGO-VERSION and the build date
+    # pinned by the setup job, without touching the checkout, and stores
+    # BUILD_REPO_INFO, ARANGODB_BUILD_DATE and all other ARANGODB_* variables
+    # in $BASH_ENV so subsequent steps of the same job see them.
     parameters:
       repo-path:
         type: string
     steps:
       - run:
-          name: Set nightly version in CMakeLists.txt
+          name: Set nightly version
           command: |
             cd << parameters.repo-path >>
-            # The nightly date is pinned ONCE by the setup job and passed in
+            # The build date is pinned ONCE by the setup job and passed in
             # as a pipeline parameter, so all jobs derive the same version
-            # even when the workflow runs across midnight. An empty value
-            # must fail here — falling back to the job's own date would
-            # silently reintroduce exactly that skew.
-            NIGHTLY_DATE="<< pipeline.parameters.nightly-date >>"
-            if [ -z "${NIGHTLY_DATE}" ]; then
-              echo "nightly-date pipeline parameter is empty — this pipeline must be started through the setup config (nightly_packages.yml)"
+            # even when the workflow runs across midnight or is rerun. An
+            # empty value must fail here — falling back to the job's own
+            # date would silently reintroduce exactly that skew.
+            export BUILD_REPO_INFO="<< pipeline.parameters.build-repo-info >>"
+            export ARANGODB_BUILD_DATE="<< pipeline.parameters.pinned-build-date >>"
+            if [ -z "${ARANGODB_BUILD_DATE}" ]; then
+              echo "pinned-build-date pipeline parameter is empty — this pipeline must be started through the setup config (nightly_packages.yml)"
               exit 1
             fi
-            export NIGHTLY_DATE
             source scripts/ci/helpers.bash
-            set_nightly_version CMakeLists.txt
-            declare -px | grep -E ' (ARANGODB_|DOCKER_TAG)' >> "$BASH_ENV"
+            find_arangodb_version CMakeLists.txt
+            declare -px | grep -E ' (ARANGODB_|DOCKER_TAG|BUILD_REPO_INFO)' >> "$BASH_ENV"
 
   persist_workspace_to_s3:
     # Uploads install.tar.gz to the S3 workspace bucket, anonymously through
@@ -696,8 +706,8 @@ commands:
 jobs:
   # ── Nightly version + sourceInfo preparation ─────────────────────────────────
   prepare-nightly:
-    # Derives the nightly version files from the setup-pinned nightly-date
-    # parameter and creates sourceInfo.log/sourceInfo.json.
+    # Derives the nightly version files from the setup-pinned build date
+    # and creates sourceInfo.log/sourceInfo.json.
     # Self-hosted: needs only git/bash + the workspace, all of which the
     # runner fleet supports; the build image is used because it is already
     # cached on the runner nodes (cimg/base would pull from Docker Hub).
@@ -712,23 +722,23 @@ jobs:
           command: |
             cd /home/circleci/project
             mkdir -p /tmp/nightly
-            # Date and enterprise commit are pipeline parameters, resolved
-            # exactly once by the setup job; set-nightly-version repeats the
-            # empty-check for jobs that run without prepare-nightly.
-            NIGHTLY_DATE="<< pipeline.parameters.nightly-date >>"
-            if [ -z "${NIGHTLY_DATE}" ]; then
-              echo "nightly-date pipeline parameter is empty — this pipeline must be started through the setup config (nightly_packages.yml)"
+            # Build date and enterprise commit are pipeline parameters,
+            # resolved exactly once by the setup job; set-nightly-version
+            # repeats the empty-check for jobs that run without prepare-nightly.
+            export BUILD_REPO_INFO="<< pipeline.parameters.build-repo-info >>"
+            export ARANGODB_BUILD_DATE="<< pipeline.parameters.pinned-build-date >>"
+            if [ -z "${ARANGODB_BUILD_DATE}" ]; then
+              echo "pinned-build-date pipeline parameter is empty — this pipeline must be started through the setup config (nightly_packages.yml)"
               exit 1
             fi
-            export NIGHTLY_DATE
             source scripts/ci/helpers.bash
 
-            # Remember the release type BEFORE it is rewritten to "nightly":
-            # devel trees additionally get the rolling "devel-nightly" tag.
-            find_arangodb_version CMakeLists.txt > /dev/null
+            # The release type as committed (not "nightly"): devel trees
+            # additionally get the rolling "devel-nightly" tag.
+            parse_arango_version "$(head -n 1 ARANGO-VERSION | tr -d '[:space:]')"
             ORIG_RELEASE_TYPE="${ARANGODB_VERSION_RELEASE_TYPE}"
 
-            set_nightly_version CMakeLists.txt
+            find_arangodb_version CMakeLists.txt
             echo "${ARANGODB_VERSION}"             > /tmp/nightly/nightly-version.txt
             echo "${ARANGODB_VERSION_MAJOR_MINOR}" > /tmp/nightly/nightly-major-minor.txt
 
@@ -1023,7 +1033,9 @@ jobs:
               -DCMAKE_LIBRARY_PATH=/opt/lib \
               -DLAPACK_LIBRARIES="/usr/lib/${TRIPLET}/lapack/liblapack.a" \
               -DBLAS_LIBRARIES="/usr/lib/${TRIPLET}/libblas.a" \
-              -DNODE_MODULES_BUNDLE=/node_modules.tar.xz
+              -DNODE_MODULES_BUNDLE=/node_modules.tar.xz \
+              -DBUILD_REPO_INFO="<< pipeline.parameters.build-repo-info >>" \
+              -DARANGODB_BUILD_DATE="<< pipeline.parameters.pinned-build-date >>"
       - run:
           name: Build and install
           command: |
@@ -1043,9 +1055,9 @@ jobs:
                 command: |
                   # Enterprise only. The archive is persisted with the packages, so it is scanned,
                   # signed, and published like any other nightly artifact.
-                  # The version comes from CMakeLists.txt, which the
-                  # set-nightly-version step of this job already patched with the
-                  # setup-pinned nightly date.
+                  # The nightly version comes from ARANGO-VERSION and the
+                  # setup-pinned build date, which the set-nightly-version
+                  # step of this job exported (BUILD_REPO_INFO=nightly).
                   export BUILD_DIR=build-presets/<< parameters.preset >>
                   export PACKAGES_OUT=/tmp/nightly/objectfiles/<< parameters.arch >>
                   scripts/packaging/pack-object-files.sh
