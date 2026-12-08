@@ -1402,22 +1402,7 @@ class TestPlatformTests:
         assert tests["chart-version"] == publish["chart-version"]
         assert (
             tests["arangodb-image"]
-            == "public.ecr.aws/b0b8h2r4/arangodb/core-test:0123456_cafe42a-enterprise"
-        )
-
-    def test_server_image_gets_an_enterprise_tag(self):
-        """Temporary workaround: the Platform IT runner skips its case
-        unless the server image reference contains "enterprise"
-        (FilterEnterprise in kube-arangodb-test), so the manifest job pushes
-        the server image under a second tag, which the tests then use.
-        Remove once the runner discovers the edition from /_api/version."""
-        jobs = self.jobs_by_type(self.generate_workflows()["test-docker-images"])
-
-        manifest = jobs["push-docker-manifest"]
-        assert manifest["tag"] == "0123456_cafe42a"
-        assert manifest["server-alias-tag"] == "0123456_cafe42a-enterprise"
-        assert jobs["run-platform-tests"]["arangodb-image"].endswith(
-            ":" + manifest["server-alias-tag"]
+            == "public.ecr.aws/b0b8h2r4/arangodb/core-test:0123456_cafe42a"
         )
 
     def test_fips_runs_the_fips_server_image(self):
@@ -1426,7 +1411,7 @@ class TestPlatformTests:
         jobs = self.jobs_by_type(workflows["test-fips-docker-images"])
         assert (
             jobs["run-platform-tests"]["arangodb-image"]
-            == "public.ecr.aws/b0b8h2r4/arangodb/core-fips-test:0123456_cafe42a-enterprise"
+            == "public.ecr.aws/b0b8h2r4/arangodb/core-fips-test:0123456_cafe42a"
         )
 
     def test_not_added_unless_requested(self):
@@ -1435,7 +1420,6 @@ class TestPlatformTests:
         jobs = self.jobs_by_type(workflows["test-docker-images"])
         assert "publish-platform-test-chart" not in jobs
         assert "run-platform-tests" not in jobs
-        assert "server-alias-tag" not in jobs["push-docker-manifest"]
 
     def test_not_added_to_the_preview_workflow(self):
         config = GeneratorConfig(
