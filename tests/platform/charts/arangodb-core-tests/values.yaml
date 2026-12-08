@@ -16,11 +16,20 @@ resources:
       memory: 1Gi
       cpu: "1"
 
+token:
+  # Seconds the wait-for-token pod waits for the chart's ArangoPermissionToken
+  # to become Ready, before the test pods are created. Must be below the
+  # timeout of `helm test`.
+  readyTimeout: 300
+
 rbac:
   # Role the smoke test binds to its user, scoped to one database. The
   # predefined coredb roles get their policies from the
   # arangodb-core-rbac-permissions chart, which has to be installed as well.
   role: managed:predefined:coredb-developer
+  # Seconds the smoke test waits until the deployment accepts the token and
+  # knows the role, before it does anything else.
+  readyTimeout: 120
   # Seconds to wait until a new role binding is effective.
   propagationTimeout: 120
 

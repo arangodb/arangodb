@@ -9,7 +9,8 @@ in its pod.
 tests/platform/
   charts/arangodb-core-tests/   Helm chart with the tests
     files/*.js                  test scripts, run by arangosh
-    templates/tests/            one `helm test` pod per test
+    templates/tests/            one `helm test` pod per test, and the
+                                wait-for-token pod that runs before them
   package-chart.sh              packages the chart for one build
 ```
 
@@ -30,6 +31,15 @@ chart:
   operator mounts its JWT into the test pods (`ARANGO_TOKEN`), which use it for
   administrative requests. The pods get the deployment's address from
   `ARANGO_DEPLOYMENT_ENDPOINT`, which is the gateway.
+* `helm test` may start before the platform is ready for the tests; the job
+  only sleeps for a fixed time before it. The chart therefore waits itself,
+  in two places. The `wait-for-token` pod (hook weight -10, so Helm runs it
+  to completion first) polls the Kubernetes API until the token is `Ready`.
+  That cannot be done in a test pod: the operator's admission webhook refuses
+  to create a pod that refers to a token which is not `Ready`. The pod's
+  service account may read that one token and nothing else. Each test script
+  then waits until arangod accepts the token and the management API knows
+  the role, before it changes anything.
 * The predefined roles (`managed:predefined:coredb-developer`, ...) get their
   policies from the `arangodb-core-rbac-permissions` chart, which is installed
   as a second service.
@@ -82,7 +92,8 @@ databases and its collections. As that user it then
 It removes everything it created, also when it fails.
 
 To add a test, put the script into `files/` and add a pod for it to
-`templates/tests/`.
+`templates/tests/`, with a `helm.sh/hook-weight` above -10 so that it runs
+after the `wait-for-token` pod.
 
 ## Running a script without Kubernetes
 
@@ -202,6 +213,7 @@ done
 
 kubectl -n arangodb get arangoplatformservices,arangopermissiontokens   # all READY
 helm -n arangodb test arangodb-core-tests --timeout 5m
+kubectl -n arangodb logs arangodb-core-tests-wait-for-token
 kubectl -n arangodb logs arangodb-core-tests-rbac-smoke -c test
 ```
 
@@ -217,8 +229,13 @@ A second kind cluster on one machine can exhaust the inotify instances
 ## Troubleshooting
 
 * `helm test` fails with `admission webhook "pods.token.permission.arangodb.com"
-  denied the request`: the chart's `ArangoPermissionToken` is not `Ready` yet.
-  The operator needs a few seconds after the service is installed.
+  denied the request`: the chart's `ArangoPermissionToken` is not `Ready`.
+  The `wait-for-token` pod waits for that before the test pods are created,
+  so this means the token lost its readiness afterwards; see its conditions
+  (`kubectl get arangopermissiontoken -o yaml`).
+* The `wait-for-token` pod fails: the token did not become `Ready` within
+  `token.readyTimeout` (300 s). Its log names the conditions that are not
+  met.
 * The script reports `got no access ... within 120s`: the role grants nothing.
   The predefined roles have no policies unless the
   `arangodb-core-rbac-permissions` service is installed for the deployment.

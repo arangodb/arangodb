@@ -17,6 +17,8 @@ metadata:
   annotations:
     core.shutdown.arangodb.com/test: wait
     helm.sh/hook: test
+    # After the wait-for-token pod.
+    helm.sh/hook-weight: "0"
     helm.sh/hook-delete-policy: before-hook-creation
 spec:
   restartPolicy: Never
@@ -49,6 +51,8 @@ spec:
           value: /tmp
         - name: RBAC_ROLE
           value: {{ .Values.rbac.role | quote }}
+        - name: RBAC_READY_TIMEOUT
+          value: {{ .Values.rbac.readyTimeout | quote }}
         - name: RBAC_PROPAGATION_TIMEOUT
           value: {{ .Values.rbac.propagationTimeout | quote }}
       securityContext:

@@ -1,0 +1,72 @@
+# Runs before the test pods (lower hook weight; Helm creates the next hook
+# only after this pod has succeeded) and waits until the chart's
+# ArangoPermissionToken is Ready. The test pods cannot wait for that
+# themselves: the operator's admission webhook refuses to create a pod
+# labelled permissions.arangodb.com/token while its token is not Ready.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "tests.name" . }}-wait-for-token
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "tests.labels" . | nindent 4 }}
+    type: test
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  restartPolicy: Never
+  serviceAccountName: {{ include "tests.name" . }}-wait
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: kubernetes.io/arch
+                operator: In
+                values: {{ toJson .Values.arangodb_platform.architectures }}
+  securityContext:
+    runAsNonRoot: true
+    # The image's user is given by name, which runAsNonRoot cannot verify.
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: wait
+      image: "{{ .Values.images.test.registry }}/{{ .Values.images.test.image }}:{{ .Values.images.test.tag }}"
+      command:
+        - arangosh
+        - --server.endpoint=none
+        - --javascript.execute=/tests/wait-for-token.js
+      env:
+        # arangosh keeps its history in $HOME.
+        - name: HOME
+          value: /tmp
+        - name: TOKEN_NAME
+          value: {{ include "tests.name" . }}-admin
+        - name: TOKEN_NAMESPACE
+          value: {{ .Release.Namespace }}
+        - name: TOKEN_TIMEOUT
+          value: {{ .Values.token.readyTimeout | quote }}
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        {{- toYaml .Values.resources.test | nindent 8 }}
+      volumeMounts:
+        - name: scripts
+          mountPath: /tests
+          readOnly: true
+        - name: tmp
+          mountPath: /tmp
+  volumes:
+    - name: scripts
+      configMap:
+        name: {{ include "tests.name" . }}-scripts
+    - name: tmp
+      emptyDir: {}

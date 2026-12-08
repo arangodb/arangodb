@@ -1,0 +1,38 @@
+# Lets the wait-for-token pod read the status of the chart's
+# ArangoPermissionToken, and nothing else.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "tests.name" . }}-wait
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "tests.labels" . | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "tests.name" . }}-wait
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "tests.labels" . | nindent 4 }}
+rules:
+  - apiGroups: ["permission.arangodb.com"]
+    resources: ["arangopermissiontokens"]
+    resourceNames: [{{ printf "%s-admin" (include "tests.name" .) | quote }}]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "tests.name" . }}-wait
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "tests.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "tests.name" . }}-wait
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "tests.name" . }}-wait
+    namespace: {{ .Release.Namespace }}

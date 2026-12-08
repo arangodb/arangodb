@@ -47,6 +47,9 @@
 //                               is the gateway in a platform deployment.
 //   RBAC_ROLE                   role to bind. Defaults to
 //                               managed:predefined:coredb-developer.
+//   RBAC_READY_TIMEOUT          seconds to wait until the deployment accepts
+//                               the administrative token and knows the role.
+//                               Defaults to 120.
 //   RBAC_PROPAGATION_TIMEOUT    seconds to wait until a new binding is
 //                               effective. Defaults to 120.
 
@@ -72,6 +75,7 @@ const managementEndpoint = stripSlashes(
   process.env.RBAC_MANAGEMENT_ENDPOINT || httpEndpoint);
 const adminToken = fs.read(requireEnv('ARANGO_TOKEN')).trim();
 const role = process.env.RBAC_ROLE || 'managed:predefined:coredb-developer';
+const readyTimeout = Number(process.env.RBAC_READY_TIMEOUT || 120);
 const propagationTimeout = Number(process.env.RBAC_PROPAGATION_TIMEOUT || 120);
 
 // arangosh connections use tcp:// and ssl://, the platform hands out URLs.
@@ -171,8 +175,58 @@ const waitForAccess = () => {
     `${propagationTimeout}s after binding ${role}: ${lastError}`);
 };
 
+// The pod may start before the deployment can serve it: the token and the
+// role are created by the operator when the charts are installed, and reach
+// the authorization sidecar next to each arangod a little later. Requests are
+// balanced over all coordinators, hence several successful rounds in a row.
+const waitUntilReady = () => {
+  const roundsNeeded = 6;
+  const checks = [
+    ['arangod accepts the administrative token',
+      dbUrl('_system', '/_api/version')],
+    [`the management API knows the role ${role}`,
+      `${managementEndpoint}/_management/permissions/role/${encodeURIComponent(role)}`]
+  ];
+  const failure = () => {
+    for (const [what, url] of checks) {
+      let res;
+      try {
+        res = admin('GET', url);
+      } catch (e) {
+        return `${what}: ${e}`;
+      }
+      if (res.status !== 200) {
+        return `${what}: HTTP ${res.status}: ${JSON.stringify(res.body)}`;
+      }
+    }
+    return undefined;
+  };
+
+  const deadline = internal.time() + readyTimeout;
+  let rounds = 0;
+  let last;
+  while (rounds < roundsNeeded) {
+    const reason = failure();
+    if (reason === undefined) {
+      ++rounds;
+      continue;
+    }
+    rounds = 0;
+    if (reason !== last) {
+      step(`not ready yet: ${reason}`);
+      last = reason;
+    }
+    if (internal.time() >= deadline) {
+      throw new Error(`deployment not ready within ${readyTimeout}s: ${reason}`);
+    }
+    internal.sleep(2);
+  }
+};
+
 const setup = () => {
   step(`deployment ${httpEndpoint}, management API ${managementEndpoint}`);
+  step('waiting until the deployment is ready for the test');
+  waitUntilReady();
 
   for (const name of [scopedDb, otherDb]) {
     step(`creating database ${name} with collection ${collectionName}`);
