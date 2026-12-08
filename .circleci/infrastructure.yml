@@ -713,14 +713,15 @@ jobs:
             cd /home/circleci/project
             # Every pipeline file pinning the image is updated, found by content
             # rather than a fixed list, so a newly added pipeline cannot be missed.
+            # The unit tests are not pipeline files and keep their references.
             # Afterwards no other tag of that image may remain anywhere in .circleci.
             update_refs() {
               local ref="$2" re files
               re="$(printf '%s' "$1" | sed 's/[.]/[.]/g'):[^ \"]+"
-              files="$(git grep -lE "${re}" -- .circleci ':!.circleci/infrastructure.yml')"
+              files="$(git grep -lE "${re}" -- .circleci ':!.circleci/infrastructure.yml' ':!.circleci/tests_unit')"
               test -n "${files}" || { echo "ERROR: no pipeline pins $1"; exit 1; }
               sed -i -E "s|${re}|${ref}|g" ${files}
-              if git grep -nE "${re}" -- .circleci ':!.circleci/infrastructure.yml' | grep -vF "${ref}"; then
+              if git grep -nE "${re}" -- .circleci ':!.circleci/infrastructure.yml' ':!.circleci/tests_unit' | grep -vF "${ref}"; then
                 echo "ERROR: stale $1 references left (above)"; exit 1
               fi
               git add ${files}

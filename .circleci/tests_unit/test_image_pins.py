@@ -54,8 +54,9 @@ CI_DOCKERFILES = (
     + [DOCKER / f"{s}-test" / "Dockerfile" for s in SUITES]
     + [DOCKER / "cp-schema-registry" / "Dockerfile"]
 )
-# the suite images are built FROM the test image built just before them
-LOCAL_TEST_IMAGE = "public.ecr.aws/b0b8h2r4/test-ubuntu:26.04-22921b6b"
+# the suite images are built FROM the test image built just before them (split
+# so that the tag updates of commit-image-tags never match it)
+LOCAL_TEST_IMAGE = "public.ecr.aws/b0b8h2r4/test-ubuntu" + ":latest"
 # scratch is empty; the FIPS stage of the product image is built FROM the
 # build image the pipelines pass by digest
 PINNED_ELSEWHERE = {"scratch", "${ARANGO_BUILD_IMAGE:-scratch}"}
