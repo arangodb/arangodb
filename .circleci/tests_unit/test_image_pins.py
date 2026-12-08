@@ -55,7 +55,7 @@ CI_DOCKERFILES = (
     + [DOCKER / "cp-schema-registry" / "Dockerfile"]
 )
 # the suite images are built FROM the test image built just before them
-LOCAL_TEST_IMAGE = "public.ecr.aws/b0b8h2r4/test-ubuntu:latest"
+LOCAL_TEST_IMAGE = "public.ecr.aws/b0b8h2r4/test-ubuntu:26.04-22921b6b"
 # scratch is empty; the FIPS stage of the product image is built FROM the
 # build image the pipelines pass by digest
 PINNED_ELSEWHERE = {"scratch", "${ARANGO_BUILD_IMAGE:-scratch}"}
