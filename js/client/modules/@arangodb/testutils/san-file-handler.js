@@ -49,6 +49,11 @@ function formatReportTimestampLine(line) {
     return line;
   }
   const micros = Number(match[1]);
+  if (!Number.isSafeInteger(micros)) {
+    // a digit run this long is no timestamp, and new Date() would throw
+    // while a crash is being collected
+    return line;
+  }
   const millisIso = new Date(Math.floor(micros / 1000)).toISOString();
   const subMillis = String(micros % 1000).padStart(3, '0');
   return `${millisIso.slice(0, -1)}${subMillis}Z${line.slice(match[1].length)}`;
@@ -88,6 +93,7 @@ class sanHandler {
       // arangod's __sanitizer_report_error_summary override appends one
       // timestamped line per report to "<prefix>.<pid>", so reports can be
       // correlated with test cases. See arangod/RestServer/SanitizerReportHook.cpp.
+      // rootDir is per instance, so servers cannot collide on a pid.
       this.reportLogPrefix = fs.join(rootDir, 'sanitizer_reports.log');
     }
   }
@@ -127,7 +133,6 @@ class sanHandler {
     }
     let ret = false;
     let foundNewReport = false;
-    let upstreamDir = null;
     let suffix = `.${this.binaryName}.${pid}`;
     for (const [key, value] of Object.entries(this.sanitizerLogPaths)) {
       const { upstream, local } = value;
@@ -144,7 +149,6 @@ class sanHandler {
         foundNewReport = true;
         let content = fs.read(fn);
         if (upstream) {
-          upstreamDir = path.dirname(upstream);
           let outFn = `${upstream}${suffix}`;
           print("found file ", fn, " - writing file ", outFn);
           fs.write(outFn, content);
@@ -160,26 +164,38 @@ class sanHandler {
     // processing it twice, and keeps getNumSanitizerReports() counting
     // reports rather than sidecars.
     if (foundNewReport) {
-      this.fetchReportTimestamps(pid, upstreamDir);
+      crashUtils.GDB_OUTPUT += this.fetchReportTimestamps(pid, this.upstreamDir());
     }
     return ret;
   }
 
+  // the directory the sanitizer logs are published to, or null if none is configured
+  upstreamDir() {
+    for (const { upstream } of Object.values(this.sanitizerLogPaths)) {
+      if (upstream) {
+        return path.dirname(upstream);
+      }
+    }
+    return null;
+  }
+
+  // Publishes the report timestamp sidecar of `pid` to `upstreamDir` and
+  // returns it with dates, or '' if there is none.
   fetchReportTimestamps(pid, upstreamDir) {
     if (this.reportLogPrefix === null) {
-      return;
+      return '';
     }
     const fn = `${this.reportLogPrefix}.${pid}`;
     if (!fs.exists(fn)) {
       // only arangod links the hook; other binaries never write this file
-      return;
+      return '';
     }
     const content = fs.read(fn);
     if (upstreamDir !== null) {
       fs.write(fs.join(upstreamDir, path.basename(fn)), content);
     }
-    crashUtils.GDB_OUTPUT += `Sanitizer report timestamps (UTC) of '${this.binaryName}' in ${fn}: \n`;
-    crashUtils.GDB_OUTPUT += content.split('\n').map(formatReportTimestampLine).join('\n');
+    return `Sanitizer report timestamps (UTC) of '${this.binaryName}' in ${fn}: \n` +
+      content.split('\n').map(formatReportTimestampLine).join('\n');
   }
 
 }
@@ -258,4 +274,3 @@ exports.registerOptions = function(optionsDefaults, optionsDocumentation, option
   });
 };
 
-exports.sanHandler = sanHandler;
