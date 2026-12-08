@@ -54,6 +54,9 @@ on which clients can connect.
 The certificates in the file must be PEM-formatted. To trust multiple CAs,
 concatenate their certificates in one file.
 
+The server reads the file at startup. To apply changes to the file without a
+restart, call `POST /_admin/server/tls` as a superuser.
+
 ```bash
 arangod \
   --server.endpoint https://0.0.0.0:8529 \
@@ -107,7 +110,10 @@ cat server.crt server.key > server.pem
 
 Replace `localhost` and `127.0.0.1` with the host names and IP addresses of
 your server. To create an RSA key instead, use `-newkey rsa:2048` (or a larger
-key size) in place of `-newkey ec -pkeyopt ec_paramgen_curve:P-256`.
+key size) in place of `-newkey ec -pkeyopt ec_paramgen_curve:P-256`. With
+OpenSSL 3.5 or later, you can also create a post-quantum ML-DSA key, for
+example, with `-newkey ML-DSA-87`. Only clients that support ML-DSA signatures
+can then connect.
 
 The resulting keyfile has a structure like this:
 
@@ -120,9 +126,15 @@ The resulting keyfile has a structure like this:
 -----END PRIVATE KEY-----
 ```
 
+The keyfile contains the private key, so only the operating system user that
+runs the server should be able to read it, for example, with `chmod 600`.
+
 If you use an ECDSA certificate and restrict the ciphers with
 `--tls.cipher-list`, make sure to allow ECDSA cipher suites (`ECDHE-ECDSA-*`)
 for TLS 1.2 connections.
+
+The server reads the keyfile at startup. To replace the certificate without a
+restart, overwrite the file and call `POST /_admin/server/tls` as a superuser.
 
 For further information, see the manuals of the tools you use to create
 the certificate.)");
@@ -140,7 +152,9 @@ certain cipher suites only, and to define the relative usage preference of the
 cipher suites.
 
 The option only applies to TLS 1.2 and older protocol versions. The cipher
-suites of TLS 1.3 are not affected by this option.
+suites of TLS 1.3 are not affected by this option. You can only restrict them
+with the `Ciphersuites` setting in an OpenSSL configuration file that you point
+the `OPENSSL_CONF` environment variable to when starting the server.
 
 The format of the option's value is documented in the OpenSSL documentation:
 <https://docs.openssl.org/3.5/man1/openssl-ciphers/>
@@ -288,7 +302,8 @@ The server only accepts this one curve for the key exchange:
 You can only set this option to the name of an elliptic curve as listed by
 `openssl ecparam -list_curves`, like `prime256v1` (P-256, the default),
 `secp384r1`, or `secp521r1`. You cannot set it to other key exchange groups
-like `X25519`, and doing so prevents the server from starting.
+like `X25519` or the post-quantum groups `X25519MLKEM768` and `MLKEM1024`, and
+doing so prevents the server from starting.
 
 However, the server can still use these groups if you set the option to an
 empty string. The key exchange is then not restricted to a single curve, and
@@ -297,7 +312,35 @@ X25519 and, as of OpenSSL 3.5, the hybrid post-quantum group X25519MLKEM768:
 
 ```bash
 arangod --tls.ecdh-curve "" ...
-```)");
+```
+
+The defaults of OpenSSL don't include the post-quantum group `MLKEM1024` that
+is required by CNSA 2.0, for example, and you cannot enable it with this option.
+To use it, or to restrict the key exchange to specific groups in general, set
+the `Groups` setting in an OpenSSL configuration file, point the `OPENSSL_CONF`
+environment variable to this file when starting the server, and set this option
+to an empty string. Otherwise, this option takes precedence over the `Groups`
+setting and the server only accepts the one curve.
+
+```ini
+openssl_conf = openssl_init
+
+[openssl_init]
+ssl_conf = ssl_module
+
+[ssl_module]
+system_default = tls_defaults
+
+[tls_defaults]
+Groups = MLKEM1024
+```
+
+```bash
+OPENSSL_CONF=/path/to/openssl.cnf arangod --tls.ecdh-curve "" ...
+```
+
+Clients need to support and offer the configured groups to connect. Many
+clients only offer `X25519MLKEM768` by default.)");
 
   options->addOption("--tls.prefer-http1-in-alpn",
                      "Allows to let the server prefer HTTP/1.1 over HTTP/2 in "
