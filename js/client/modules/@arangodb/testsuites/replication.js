@@ -53,7 +53,7 @@ function shellReplication (options) {
 
   var opts = {
     'replication': true,
-    'jwtSecret': 'helloreplication'
+    'jwtSecret': 'ThisIsAThirtyTwoByteJwtSecret123'
   };
   _.defaults(opts, options);
   let moreOptions = {
