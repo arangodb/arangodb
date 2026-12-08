@@ -156,6 +156,9 @@ for TLS 1.2 connections.
 The server reads the keyfile at startup. To replace the certificate without a
 restart, overwrite the file and call `POST /_admin/server/tls` as a superuser.
 
+If FIPS mode is enabled (`--server.fips-enable`), the server doesn't support
+TLS and ignores this option.
+
 For further information, see the manuals of the tools you use to create
 the certificate.)");
 
@@ -337,33 +340,10 @@ X25519 and, as of OpenSSL 3.5, the hybrid post-quantum group X25519MLKEM768:
 arangod --ssl.ecdh-curve "" ...
 ```
 
-The defaults of OpenSSL don't include the post-quantum group `MLKEM1024` that
-is required by CNSA 2.0, for example, and you cannot enable it with this option.
-To use it, or to restrict the key exchange to specific groups in general, set
-the `Groups` setting in an OpenSSL configuration file, point the `OPENSSL_CONF`
-environment variable to this file when starting the server, and set this option
-to an empty string. Otherwise, this option takes precedence over the `Groups`
-setting and the server only accepts the one curve.
-
-```ini
-openssl_conf = openssl_init
-
-[openssl_init]
-ssl_conf = ssl_module
-
-[ssl_module]
-system_default = tls_defaults
-
-[tls_defaults]
-Groups = MLKEM1024
-```
-
-```bash
-OPENSSL_CONF=/path/to/openssl.cnf arangod --ssl.ecdh-curve "" ...
-```
-
-Clients need to support and offer the configured groups to connect. Many
-clients only offer `X25519MLKEM768` by default.)");
+The defaults of OpenSSL don't include the post-quantum group `MLKEM1024`, and
+you cannot enable it with this option. It requires the `Groups` setting in an
+OpenSSL configuration file that you point the `OPENSSL_CONF` environment
+variable to, and this option set to an empty string.)");
 
   options->addOption("--ssl.prefer-http1-in-alpn",
                      "Allows to let the server prefer HTTP/1.1 over HTTP/2 in "
