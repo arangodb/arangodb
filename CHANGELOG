@@ -1,6 +1,17 @@
 4.0.0-devel (2026-XX-XX)
 ------------------------
 
+* Updated @xmldom/xmldom to 0.8.15 to resolve CVE-2026-83605, CVE-2026-83607,
+  CVE-2026-83608, CVE-2026-83610, CVE-2026-83611, CVE-2026-83613,
+  CVE-2026-83614, CVE-2026-83615, CVE-2026-83616 and CVE-2026-83619.
+
+* COR-1113: Fix a hang when `fullCount` is enabled for
+  `FOR [k, v] IN ENTRIES(obj)` with a LIMIT. The object iterator skipped
+  entries already consumed instead of the entries still left in the object.
+
+* Updated minimatch to 11.0.10 to resolve CVE-2026-140006, CVE-2026-140007 and
+  CVE-2026-140008.
+
 * COR-1296: Prevent encryption at rest when --server.fips-enable is turned on.
 
 * Upgrade jemalloc 5.3.0 -> 5.3.1
@@ -19,6 +30,10 @@
 
 * COR-1112: Count the single row of a COLLECT AGGREGATE without group keys
   when that row is skipped. `fullCount` was 0 for `LIMIT 1, 1` and `LIMIT 0, 0`.
+
+* COR-1116: Count ignored errors in `fullCount` for a silent INSERT, UPDATE,
+  REPLACE, REMOVE, or UPSERT with `ignoreErrors`. Those operations return one
+  row per input, including failed writes, so a LIMIT must report the same total.
 
 * Add infrastructure for the logging of security events.
 
