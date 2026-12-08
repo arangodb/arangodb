@@ -27,6 +27,7 @@ const jsunity = require("jsunity");
 const {assertEqual, assertNotEqual, assertTrue, assertFalse, assertNotUndefined} = jsunity.jsUnity.assertions;
 const arango = require("@arangodb").arango;
 const db = require("internal").db;
+const errors = require("internal").errors;
 const request = require('@arangodb/request');
 const crypto = require('@arangodb/crypto');
 let IM = global.instanceManager;
@@ -186,6 +187,34 @@ function AuthSuite() {
           }
         });
         assertEqual(res.statusCode, 200);
+      });
+    },
+
+    // only single servers and coordinators know users, so logging in is
+    // not implemented on DB-servers and agents
+    testOpenAuthOnlyOnCoordinators: function () {
+      const login = function (server) {
+        return request.post({
+          url: baseUrl(server.Endpoint) + "/_open/auth",
+          body: JSON.stringify({"username": "root", "password": ""})
+        });
+      };
+
+      let coordinators = getServersWithRole("CRDN");
+      assertTrue(coordinators.length > 0);
+      coordinators.forEach(server => {
+        assertEqual(login(server).statusCode, 200);
+      });
+
+      ["PRMR", "AGNT"].forEach(role => {
+        let servers = getServersWithRole(role);
+        assertTrue(servers.length > 0);
+        servers.forEach(server => {
+          let res = login(server);
+          assertEqual(res.statusCode, 501, server.Endpoint);
+          assertEqual(res.json.errorNum, errors.ERROR_HTTP_NOT_IMPLEMENTED.code,
+                      server.Endpoint);
+        });
       });
     }
 

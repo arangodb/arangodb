@@ -50,6 +50,14 @@ RestAuthHandler::RestAuthHandler(
 
 // Mounted at /_open/auth (prefix)
 RestStatus RestAuthHandler::execute() {
+  // users exist only on single servers and coordinators
+  if (!ServerState::instance()->isSingleServerOrCoordinator()) {
+    generateError(
+        Result(TRI_ERROR_HTTP_NOT_IMPLEMENTED,
+               "API only available on single servers and coordinators"));
+    return RestStatus::DONE;
+  }
+
   auto const type = _request->requestType();
   if (type != rest::RequestType::POST) {
     generateError(rest::ResponseCode::METHOD_NOT_ALLOWED,
@@ -129,26 +137,13 @@ RestStatus RestAuthHandler::execute() {
   // attempts below, in its result; it throws only on out-of-memory
   auto result = issueJwt(*um, body, username);
 
-  // DB-servers and agents only see internal traffic, so login attempts are
-  // security-relevant only on single servers and coordinators
-  bool const logSecurity =
-      ServerState::instance()->isSingleServerOrCoordinator();
-  auto const request =
-      logSecurity  // only produce string if we actually need it!
-          ? std::format(
-                "{} {}",
-                GeneralRequest::translateMethod(_request->requestType()),
-                _request->fullUrl())
-          : "";
-
   if (result.ok()) {
     auto const& issued = result.get();
     events::LoggedIn(*_request, username);
-    LOG_SECURITY_IF("a220f", INFO, Logger::AUTHENTICATION,
-                    LogSecurity::Authentication, logSecurity)
+    LOG_SECURITY("a220f", INFO, Logger::AUTHENTICATION,
+                 LogSecurity::Authentication)
         << "login succeeded for user '" << issued.user
-        << "', JWT issued with expiry time " << issued.expirySeconds
-        << "s, request=" << request;
+        << "', JWT issued with expiry time " << issued.expirySeconds << "s";
 
     VPackBuilder builder;
     {
@@ -158,11 +153,10 @@ RestStatus RestAuthHandler::execute() {
     generateResult(rest::ResponseCode::OK, builder.slice());
   } else {
     events::CredentialsBad(*_request, username);
-    LOG_SECURITY_IF("a210f", INFO, Logger::AUTHENTICATION,
-                    LogSecurity::Authentication | LogSecurity::Violations,
-                    logSecurity)
+    LOG_SECURITY("a210f", INFO, Logger::AUTHENTICATION,
+                 LogSecurity::Authentication | LogSecurity::Violations)
         << "login failed for user '" << username << "': reason='"
-        << result.errorMessage() << "', request=" << request;
+        << result.errorMessage() << "'";
 
     // TRI_ERROR_HTTP_BAD_PARAMETER has no generic mapping to 400
     auto const code = result.is(TRI_ERROR_HTTP_BAD_PARAMETER)
