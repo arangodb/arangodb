@@ -62,7 +62,6 @@ const {
   tearDownApiTestData,
   DB,
   DOC_COLLECTION,
-  singleOnly,
   clusterOnly
 } = require('@arangodb/testutils/apitest-fixtures');
 
@@ -87,9 +86,7 @@ function adminApiAuthzSuite () {
         "UseApiVersion version=v0",
         "UseDatabase name=_system level=read",
         "AdminAuthReload",
-        ...singleOnly([
-          "UseCollection db=_system name=_users level=read"
-        ])
+        "UseCollection db=_system name=_users level=read"
       ], endObserve());
     },
 
