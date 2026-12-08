@@ -1,6 +1,8 @@
 3.12.15 (XXXX-XX-XX)
 --------------------
 
+* COR-1016: Added query time budgeting to NFA to DFA pattern determinization.
+
 * COR-1113: Fix a hang when `fullCount` is enabled for
   `FOR [k, v] IN ENTRIES(obj)` with a LIMIT. The object iterator skipped
   entries already consumed instead of the entries still left in the object.
