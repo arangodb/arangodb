@@ -25,10 +25,11 @@ Everything is pinned, so a rebuild changes only what was updated on purpose:
   then update it in the build and test Dockerfiles.
 - downloads (OpenSSL, sccache, Prometheus, Node, yarn, Maven, delve, driver
   sources): version and SHA-256 (or commit) in the Dockerfiles; update both.
-- OpenSSL FIPS provider (compiled in the build and the test image): VERSIONS
+- OpenSSL FIPS provider: compiled in the build image only, from VERSIONS
   `OPENSSL_FIPS_VERSION` and `OPENSSL_FIPS_SHA256` of its source tarball
-  (OpenSSL GitHub release), passed to docker build by
-  `image-pins.sh fips-args`. Update the version in
+  (OpenSSL GitHub release, passed to docker build by
+  `image-pins.sh fips-args`). The FIPS server images and the use-fips test
+  jobs take it from there. Update the version in
   `LICENSES-OTHER-COMPONENTS.md` and `CONTRIBUTING.md` with them.
 - pip packages: `requirements.txt` with hashes, made from `requirements.in` by
   `pip-lock.sh <dir>`; rerun it to update.

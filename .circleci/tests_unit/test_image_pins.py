@@ -231,38 +231,40 @@ def test_fips_args_need_both_pins(key, tmp_path):
     assert out.returncode != 0 and not out.stdout, out
 
 
-def test_fips_provider_source_pinned_once():
-    """The build and the test image compile the FIPS provider from the source
-    VERSIONS pins, fetched from the OpenSSL GitHub release; no recipe repeats
-    its checksum."""
+def test_fips_provider_built_once():
+    """Only the build image compiles the FIPS provider, from the source VERSIONS
+    pins fetched from the OpenSSL GitHub release; the FIPS server images copy
+    it from there and the compile job hands it to the use-fips test jobs."""
     _, sha256 = fips_pins(VERSIONS.read_text(encoding="utf-8"))
-    url = "https://github.com/openssl/openssl/releases/download/openssl-${version}/"
     install = (DOCKER / "build" / "linux" / "tools" / "install.sh").read_text(encoding="utf-8")
-    test_dockerfile = (DOCKER / "test" / "Dockerfile").read_text(encoding="utf-8")
-    recipes = {
-        "install.sh build_fips": re.search(r"^build_fips\(\) \(\n(.*?)^\)", install, re.M | re.S)[1],
-        "test/Dockerfile fips stage": re.search(
-            r"^FROM base AS fips\n(.*?)^FROM ", test_dockerfile, re.M | re.S
-        )[1],
-    }
-    for name, recipe in recipes.items():
-        assert "OPENSSL_FIPS_VERSION" in recipe and "OPENSSL_FIPS_SHA256" in recipe, name
-        assert url in recipe, f"{name} does not fetch the OpenSSL GitHub release"
-        assert "curl -f" in recipe, f"{name} fetches without curl -f"
+    build_fips = re.search(r"^build_fips\(\) \(\n(.*?)^\)", install, re.M | re.S)[1]
+    assert "OPENSSL_FIPS_VERSION" in build_fips and "OPENSSL_FIPS_SHA256" in build_fips
+    assert "https://github.com/openssl/openssl/releases/download/openssl-${version}/" in build_fips
+    assert "curl -f" in build_fips, "build_fips fetches without curl -f"
     args = re.compile(r"^ARG OPENSSL_FIPS_VERSION\nARG OPENSSL_FIPS_SHA256$", re.M)
-    for path in FAMILIES["build"] + FAMILIES["test"]:
+    for path in FAMILIES["build"]:
         assert args.search(path.read_text(encoding="utf-8")), f"{path.name} has no FIPS ARGs"
     makefile = (DOCKER / "build" / "linux" / "Makefile").read_text(encoding="utf-8")
     assert 'image-pins.sh" fips-args' in makefile
     builds = re.findall(r"docker build [^\n]*", makefile)
     assert builds and all("$(FIPS_ARGS)" in b for b in builds), builds
-    assert "fips-args" in (DOCKER / "build-image.sh").read_text(encoding="utf-8")
+    for path in CI_DOCKERFILES:
+        if path not in FAMILIES["build"] + FAMILIES["product"]:
+            text = path.read_text(encoding="utf-8")
+            assert "enable-fips" not in text and "fips.so" not in text, (
+                f"{path.relative_to(DOCKER)} builds or ships a FIPS provider of its own"
+            )
     for path in DOCKER.rglob("*"):
         # copies of VERSIONS (the infrastructure pipeline puts one into test/)
         if path.is_file() and path.name != "VERSIONS":
             assert sha256 not in path.read_text(encoding="utf-8", errors="ignore"), (
                 f"{path.relative_to(DOCKER)} repeats the FIPS provider checksum"
             )
+    base_config = (CIRCLECI / "base_config.yml").read_text(encoding="utf-8")
+    assert "cp /opt/lib/ossl-modules/fips.so" in base_config, "no FIPS provider for the tests"
+    assert re.search(r"^ +- build/fips$", base_config, re.M), "build/fips not in the workspace"
+    assert re.search(r"^ +build/fips$", base_config, re.M), "build/fips not in the S3 workspace"
+    assert "openssl fipsinstall -pedantic -module /opt/lib/ossl-modules/fips.so" in base_config
 
 
 def test_pin_product_base_switch():

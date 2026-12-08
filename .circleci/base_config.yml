@@ -540,6 +540,17 @@ commands:
                 at: .
                 archive: binaries.tar.gz
       - run:
+          name: Install the FIPS provider of the build image
+          command: |
+            # Only use-fips compiles hand one over. arangod loads it from these
+            # fixed paths (lib/Ssl/FipsFeature.cpp); fipsinstall writes its
+            # config as the entrypoint of the FIPS server images does.
+            if [ -f build/fips/fips.so ]; then
+              install -D -m 755 build/fips/fips.so /opt/lib/ossl-modules/fips.so
+              install -D -m 644 build/fips/fips-only.cnf /opt/ssl/fips-only.cnf
+              openssl fipsinstall -pedantic -module /opt/lib/ossl-modules/fips.so -out /opt/ssl/fipsmodule.cnf
+            fi
+      - run:
           name: Log processes
           command: |
             export PS_FORMAT="pid,%cpu,%mem,rss,thcount,oom,oomadj,args"
@@ -955,6 +966,16 @@ jobs:
           steps:
             - store_artifacts:
                 path: build/bin/arango*
+            - run:
+                name: Hand over the FIPS provider of the build image
+                command: |
+                  # use-fips: the tests load the OpenSSL FIPS provider of this
+                  # build image, the one the FIPS server images ship (run-test
+                  # installs it); empty otherwise
+                  mkdir -p build/fips
+                  if [ << parameters.fips >> = true ]; then
+                    cp /opt/lib/ossl-modules/fips.so scripts/docker/deploy/fips-only.cnf build/fips/
+                  fi
             - persist_to_workspace:
                 root: .
                 paths:
@@ -962,6 +983,7 @@ jobs:
                   - ARANGO-VERSION
                   - build/bin
                   - build/etc
+                  - build/fips
                   - scripts/
                   - js/
                   - enterprise/js
@@ -999,6 +1021,7 @@ jobs:
                   ARANGO-VERSION
                   build/bin
                   build/etc
+                  build/fips
                   scripts/
                   js/
                   enterprise/js

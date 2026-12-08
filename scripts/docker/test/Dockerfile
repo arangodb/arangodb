@@ -26,29 +26,6 @@ RUN --mount=type=bind,from=snapshot-ca,source=/etc/ssl/certs/ca-certificates.crt
     apt-get -o Acquire::https::CaInfo=/run/snapshot-ca.crt install -y --no-install-recommends ca-certificates && \
     rm -rf /var/lib/apt/lists/*
 
-# OpenSSL FIPS provider for use-fips pipelines, from the source VERSIONS pins
-# (scripts/ci/image-pins.sh fips-args), like build_fips in
-# ../build/linux/tools/install.sh (the build image, which provides it to the
-# FIPS server images); built here because the infrastructure pipeline builds
-# the test and build images independently.
-FROM base AS fips
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends ca-certificates curl gcc libc6-dev make perl && \
-    rm -rf /var/lib/apt/lists/*
-ARG OPENSSL_FIPS_VERSION
-ARG OPENSSL_FIPS_SHA256
-RUN cd /tmp && \
-    version="${OPENSSL_FIPS_VERSION:?}" && \
-    sha256="${OPENSSL_FIPS_SHA256:?}" && \
-    curl -fsSL -o openssl-${version}.tar.gz https://github.com/openssl/openssl/releases/download/openssl-${version}/openssl-${version}.tar.gz && \
-    echo "${sha256}  openssl-${version}.tar.gz" | sha256sum -c - && \
-    tar xzf openssl-${version}.tar.gz && \
-    cd openssl-${version} && \
-    ./config --prefix=/opt enable-fips && \
-    make -j"$(nproc)" && \
-    mkdir -p /opt/lib/ossl-modules && \
-    cp providers/fips.so /opt/lib/ossl-modules/
-
 # The image's packages; pip-env is where scripts/docker/pip-lock.sh resolves
 # requirements.in.
 FROM base AS pip-env
@@ -88,12 +65,8 @@ COPY requirements.txt /tmp/requirements.txt
 RUN pip3 install --break-system-packages --require-hashes --no-cache-dir -r /tmp/requirements.txt && \
     rm /tmp/requirements.txt
 
-# FIPS provider set up the way --server.fips-enable expects it (fixed paths,
-# see lib/Ssl/FipsFeature.cpp). Inert unless a USE_FIPS arangod is started
-# with that option (use-fips pipelines).
-COPY --from=fips /opt/lib/ossl-modules/fips.so /opt/lib/ossl-modules/fips.so
-COPY fips-only.cnf /opt/ssl/fips-only.cnf
-RUN openssl fipsinstall -pedantic -module /opt/lib/ossl-modules/fips.so -out /opt/ssl/fipsmodule.cnf
+# No FIPS provider in this image: the use-fips test jobs install the one of
+# the build image (run-test in .circleci/base_config.yml).
 
 RUN if [ "$arch" = "amd64" ]; then \
         curl -fsSL -o /tmp/prometheus.tar.gz "https://github.com/prometheus/prometheus/releases/download/v${PROMETHEUS_VERSION}/prometheus-${PROMETHEUS_VERSION}.linux-amd64.tar.gz" && \

@@ -15,8 +15,8 @@
 # these images and commits the pins with the image digests. The images carry
 # their pins as the labels com.arangodb.ubuntu.digest and .snapshot.
 #
-# The build and the test image compile the OpenSSL FIPS provider from the
-# source VERSIONS pins: OPENSSL_FIPS_VERSION and the SHA-256 of its tarball,
+# The build image compiles the OpenSSL FIPS provider from the source VERSIONS
+# pins: OPENSSL_FIPS_VERSION and the SHA-256 of its tarball,
 # OPENSSL_FIPS_SHA256; docker build gets both from fips-args.
 #
 #   image-pins.sh key <ref>                  VERSIONS key of an image

@@ -36,7 +36,7 @@ parameters:
     default: false
     description: "Run every generated workflow in FIPS mode: compile with
       USE_FIPS (sanitizer builds included), run the tests with
-      --server.fips-enable against the OpenSSL FIPS provider in the test image,
+      --server.fips-enable against the OpenSSL FIPS provider of the build image,
       and suffix the workflow names with -fips (x64-fips-pr, x64-fips-pr-tsan, ...).
       With create-test-docker-images / create-preview-docker-images, the server
       image becomes arangodb/core-fips-test / arangodb/core-fips-preview; the
