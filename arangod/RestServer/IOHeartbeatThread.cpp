@@ -26,6 +26,7 @@
 
 #include "Basics/FileUtils.h"
 #include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "Metrics/CounterBuilder.h"
 #include "Metrics/HistogramBuilder.h"
 #include "Metrics/IRegistry.h"
@@ -86,7 +87,7 @@ void IOHeartbeatThread::run() {
         basics::FileUtils::spit(testFilePath, testFileContent, true);
       } catch (std::exception const& exc) {
         ++_failures;
-        LOG_TOPIC("66663", INFO, Logger::ENGINES)
+        LOG_SECURITY("66663", INFO, Logger::ENGINES, LogSecurity::SystemErrors)
             << "IOHeartbeat: exception when writing test file: " << exc.what();
         trouble = true;
       }
@@ -97,7 +98,7 @@ void IOHeartbeatThread::run() {
         if (delayed) {
           ++_delays;
         }
-        LOG_TOPIC("66662", INFO, Logger::ENGINES)
+        LOG_SECURITY("66662", INFO, Logger::ENGINES, LogSecurity::SystemErrors)
             << "IOHeartbeat: trying to write test file took "
             << std::chrono::duration_cast<std::chrono::microseconds>(dur)
                    .count()
@@ -110,7 +111,8 @@ void IOHeartbeatThread::run() {
         try {
           std::string content = basics::FileUtils::slurp(testFilePath);
           if (content != testFileContent) {
-            LOG_TOPIC("66660", INFO, Logger::ENGINES)
+            LOG_SECURITY("66660", INFO, Logger::ENGINES,
+                         LogSecurity::SystemErrors)
                 << "IOHeartbeat: read content of test file was not as "
                    "expected, found:'"
                 << content << "', expected: '" << testFileContent << "'";
@@ -119,7 +121,8 @@ void IOHeartbeatThread::run() {
           }
         } catch (std::exception const& exc) {
           ++_failures;
-          LOG_TOPIC("66661", INFO, Logger::ENGINES)
+          LOG_SECURITY("66661", INFO, Logger::ENGINES,
+                       LogSecurity::SystemErrors)
               << "IOHeartbeat: exception when reading test file: "
               << exc.what();
           trouble = true;
@@ -131,7 +134,8 @@ void IOHeartbeatThread::run() {
           if (delayed) {
             ++_delays;
           }
-          LOG_TOPIC("66669", INFO, Logger::ENGINES)
+          LOG_SECURITY("66669", INFO, Logger::ENGINES,
+                       LogSecurity::SystemErrors)
               << "IOHeartbeat: trying to read test file took "
               << std::chrono::duration_cast<std::chrono::microseconds>(dur)
                      .count()
@@ -144,7 +148,8 @@ void IOHeartbeatThread::run() {
         std::filesystem::remove(testFilePath, removeEc);
         if (removeEc) {
           ++_failures;
-          LOG_TOPIC("66670", INFO, Logger::ENGINES)
+          LOG_SECURITY("66670", INFO, Logger::ENGINES,
+                       LogSecurity::SystemErrors)
               << "IOHeartbeat: error when removing test file: "
               << removeEc.message();
           trouble = true;
@@ -156,7 +161,8 @@ void IOHeartbeatThread::run() {
           if (delayed) {
             ++_delays;
           }
-          LOG_TOPIC("66671", INFO, Logger::ENGINES)
+          LOG_SECURITY("66671", INFO, Logger::ENGINES,
+                       LogSecurity::SystemErrors)
               << "IOHeartbeat: trying to remove test file took "
               << std::chrono::duration_cast<std::chrono::microseconds>(dur)
                      .count()

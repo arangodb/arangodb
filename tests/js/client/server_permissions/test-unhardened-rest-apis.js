@@ -33,7 +33,7 @@ if (getOptions === true) {
   return {
     'server.harden': 'false',
     'server.authentication': 'true',
-    'server.jwt-secret': 'abc123',
+    'server.jwt-secret': 'ThisIsAThirtyTwoByteJwtSecret123',
     'runSetup': true
   };
 }

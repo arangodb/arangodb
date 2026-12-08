@@ -47,6 +47,7 @@
 #include "IResearch/IResearchAnalyzerFeature.h"
 #include "Indexes/Index.h"
 #include "Indexes/IndexFactory.h"
+#include "Logger/LogSecurity.h"
 #include "Metrics/Counter.h"
 #include "Network/NetworkFeature.h"
 #include "Network/Utils.h"
@@ -2136,7 +2137,8 @@ RestReplicationHandler::handleCommandAddFollower() {
           }
 
           generateResult(rest::ResponseCode::OK, b.slice());
-          LOG_TOPIC("c316e", DEBUG, Logger::REPLICATION)
+          LOG_SECURITY("c316e", DEBUG, Logger::REPLICATION,
+                       LogSecurity::ConfigurationChanges)
               << followerId << " is now following on shard " << _vocbase.name()
               << "/" << col->name();
           co_return;
@@ -2281,7 +2283,8 @@ RestReplicationHandler::handleCommandAddFollower() {
     b.add(StaticStrings::Error, VPackValue(false));
   }
 
-  LOG_TOPIC("c13d4", DEBUG, Logger::REPLICATION)
+  LOG_SECURITY("c13d4", DEBUG, Logger::REPLICATION,
+               LogSecurity::ConfigurationChanges)
       << followerId << " is now following on shard " << _vocbase.name() << "/"
       << col->name();
   generateResult(rest::ResponseCode::OK, b.slice());

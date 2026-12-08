@@ -32,6 +32,7 @@
 #include "Cluster/FollowerInfo.h"
 #include "Futures/Utilities.h"
 #include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "Metrics/Counter.h"
 #include "Network/Methods.h"
 #include "Network/NetworkFeature.h"
@@ -365,7 +366,8 @@ Future<Result> commitAbortTransaction(arangodb::TransactionState* state,
         state->allCollections([&](TransactionCollection& tc) {
           auto cc = tc.collection();
           if (cc) {
-            LOG_TOPIC("709c9", WARN, Logger::REPLICATION)
+            LOG_SECURITY("709c9", WARN, Logger::REPLICATION,
+                         LogSecurity::SystemErrors)
                 << "synchronous replication of transaction " << stateString
                 << " operation: "
                 << "dropping follower " << follower << " for shard "
