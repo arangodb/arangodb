@@ -7,22 +7,33 @@ older image.
 The digests of these images live in VERSIONS only (<KEY>_SHA256, see
 scripts/ci/image-pins.sh); the pipelines check their tags against them.
 
+The images are built from pinned sources too: each family (product, build,
+test) on one ubuntu base at <FAMILY>_BASE_SHA256 with the packages of the
+archive snapshot <FAMILY>_BASE_SNAPSHOT, every other base by digest, and
+downloads at fixed versions with checksums.
+
 Run from the .circleci directory: python -m pytest tests_unit/test_image_pins.py
 """
 
+import os
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
 
 CIRCLECI = Path(__file__).parent.parent
-VERSIONS = CIRCLECI.parent / "VERSIONS"
+ROOT = CIRCLECI.parent
+VERSIONS = ROOT / "VERSIONS"
+PINS = ROOT / "scripts" / "ci" / "image-pins.sh"
+DOCKER = ROOT / "scripts" / "docker"
 IMAGES = {
     "build": re.compile(r'public\.ecr\.aws/b0b8h2r4/arangodb/ubuntubuildarangodb-\d+:[^ "]+'),
     "test": re.compile(r'public\.ecr\.aws/b0b8h2r4/test-ubuntu:[^ "]+'),
 }
 DIGEST_KEYS = (
-    ["BUILD_IMAGE_SHA256", "TEST_IMAGE_SHA256", "RTA_IMAGE_SHA256"]
+    ["BUILD_IMAGE_SHA256", "TEST_IMAGE_SHA256", "RTA_IMAGE_SHA256", "PRODUCT_BASE_SHA256"]
     + [
         f"TEST_IMAGE_{s}_SHA256"
         for s in (
@@ -31,6 +42,33 @@ DIGEST_KEYS = (
         )
     ]
 )
+# The Dockerfiles of each family with a pinned ubuntu base
+FAMILIES = {
+    "product": sorted((DOCKER / "deploy").glob("*.dockerfile")),
+    "build": sorted((DOCKER / "build" / "linux").glob("Dockerfile.*")),
+    "test": [DOCKER / "test" / "Dockerfile"],
+}
+SUITES = ["go", "js", "python", "java", "spark", "spring", "tinkerpop"]
+CI_DOCKERFILES = (
+    [f for files in FAMILIES.values() for f in files]
+    + [DOCKER / f"{s}-test" / "Dockerfile" for s in SUITES]
+    + [DOCKER / "cp-schema-registry" / "Dockerfile"]
+)
+# the suite images are built FROM the test image built just before them
+LOCAL_TEST_IMAGE = "public.ecr.aws/b0b8h2r4/test-ubuntu:latest"
+# scratch is empty; the FIPS stage of the product image is built FROM the
+# build image the pipelines pass by digest
+PINNED_ELSEWHERE = {"scratch", "${ARANGO_BUILD_IMAGE:-scratch}"}
+LLVM_VERSION = re.compile(r'^ARG LLVM_VERSION="([^"]+)"$', re.M)
+
+
+def pins_script(*args, versions=None):
+    env = dict(os.environ)
+    if versions is not None:
+        env["VERSIONS_FILE"] = str(versions)
+    return subprocess.run(
+        ["bash", str(PINS), *args], capture_output=True, text=True, env=env
+    )
 
 
 @pytest.mark.parametrize("key", sorted(DIGEST_KEYS))
@@ -64,3 +102,102 @@ def test_single_image_pin(kind):
     found = pins(IMAGES[kind])
     assert found, f"no pipeline pins a {kind} image"
     assert len(found) == 1, f"pipelines pin different {kind} images: {found}"
+
+
+@pytest.mark.parametrize("family", sorted(FAMILIES))
+def test_family_shares_pinned_ubuntu_base(family):
+    bases = set()
+    for path in FAMILIES[family]:
+        refs = re.findall(r"^FROM (ubuntu\S*)", path.read_text(encoding="utf-8"), re.M)
+        assert refs, f"{path.name} has no ubuntu base"
+        for ref in refs:
+            assert re.fullmatch(r"ubuntu:[0-9.]+@\$\{UBUNTU_DIGEST\}", ref), (
+                f"{path.name}: FROM {ref} is not pinned by UBUNTU_DIGEST"
+            )
+            bases.add(ref)
+    assert len(bases) == 1, f"{family} Dockerfiles use different bases: {sorted(bases)}"
+    out = pins_script("base-ref", family)
+    assert out.returncode == 0, out.stderr
+    assert f"FROM {out.stdout.strip()}@" in FAMILIES[family][0].read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("path", CI_DOCKERFILES, ids=lambda p: str(p.relative_to(DOCKER)))
+def test_every_base_is_pinned(path):
+    text = path.read_text(encoding="utf-8")
+    stages = set()
+    for ref, stage in re.findall(r"^FROM (\S+)(?: AS (\S+))?$", text, re.M):
+        assert (
+            ref in stages
+            # a stage chosen by USE_FIPS
+            or all(ref.replace("${USE_FIPS}", v) in stages for v in "01") and "${USE_FIPS}" in ref
+            or re.fullmatch(r"ubuntu:[0-9.]+@\$\{UBUNTU_DIGEST\}", ref)
+            or re.fullmatch(r"\S+@sha256:[0-9a-f]{64}", ref)
+            or ref in PINNED_ELSEWHERE
+            or ref == LOCAL_TEST_IMAGE
+        ), f"{path.relative_to(DOCKER)}: FROM {ref} is not pinned"
+        if stage:
+            stages.add(stage)
+
+
+@pytest.mark.parametrize("path", CI_DOCKERFILES, ids=lambda p: str(p.relative_to(DOCKER)))
+def test_no_floating_downloads(path):
+    text = path.read_text(encoding="utf-8")
+    for pattern in (r"@latest\b", r"releases/latest", r"refs/heads/", r"\bnvm install"):
+        assert not re.search(pattern, text), (
+            f"{path.relative_to(DOCKER)} fetches something unpinned ({pattern})"
+        )
+
+
+def test_llvm_is_one_exact_build():
+    versions = {
+        path.relative_to(DOCKER): LLVM_VERSION.findall(path.read_text(encoding="utf-8"))
+        for path in FAMILIES["build"] + FAMILIES["test"]
+    }
+    assert all(len(v) == 1 for v in versions.values()), versions
+    assert len({v[0] for v in versions.values()}) == 1, versions
+    for name in ("llvm.sources", "apt.llvm.org.asc"):
+        build = (DOCKER / "build" / "linux" / "static" / name).read_bytes()
+        assert build == (DOCKER / "test" / name).read_bytes(), f"the two {name} differ"
+
+
+@pytest.mark.parametrize("folder", ["build/linux", "test", "python-test"])
+def test_pip_packages_are_locked(folder):
+    lock = (DOCKER / folder / "requirements.txt").read_text(encoding="utf-8")
+    reqs = [r for r in re.split(r"(?<!\\)\n", lock) if r.strip() and not r.startswith("#")]
+    assert reqs, f"{folder}/requirements.txt is empty"
+    for req in reqs:
+        assert re.match(r"[A-Za-z0-9._-]+==[^ ]+ ", req), f"not pinned: {req!r}"
+        assert "--hash=sha256:" in req, f"no hash: {req!r}"
+    for path in [p for p in CI_DOCKERFILES if p.parent == DOCKER / folder]:
+        text = path.read_text(encoding="utf-8")
+        assert "--require-hashes" in text and "requirements.txt" in text, path.name
+        assert not re.search(r"pip3? install(?![^\n]*--require-hashes)", text), path.name
+
+
+def test_product_base_args():
+    out = pins_script("base-args", "product")
+    assert out.returncode == 0, out.stderr
+    args = out.stdout.split()
+    assert len(args) == 4 and args[0::2] == ["--build-arg"] * 2, args
+    assert re.fullmatch(r"UBUNTU_DIGEST=sha256:[0-9a-f]{64}", args[1]), args
+    assert re.fullmatch(r"UBUNTU_SNAPSHOT=\d{8}T\d{6}Z", args[3]), args
+
+
+@pytest.mark.parametrize("family", ["build", "test"])
+def test_set_base_round_trip(family, tmp_path):
+    versions = tmp_path / "VERSIONS"
+    shutil.copyfile(VERSIONS, versions)
+    digest = "sha256:" + "ab" * 32
+    out = pins_script("set-base", family, digest, "20261208T100000Z", versions=versions)
+    assert out.returncode == 0, out.stderr
+    assert pins_script("base", family, versions=versions).stdout.split() == [
+        digest, "20261208T100000Z"
+    ]
+    args = pins_script("base-args", family, versions=versions).stdout.split()
+    assert args == [
+        "--build-arg", f"UBUNTU_DIGEST={digest}",
+        "--build-arg", "UBUNTU_SNAPSHOT=20261208T100000Z",
+    ]
+    for bad in (["nope", digest, "20261208T100000Z"], [family, "sha256:x", "20261208T100000Z"],
+                [family, digest, "2026-12-08"]):
+        assert pins_script("set-base", *bad, versions=versions).returncode != 0, bad

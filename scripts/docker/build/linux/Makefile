@@ -40,6 +40,10 @@ ALLOW_ECR_PUSH ?= 0
 # (e.g. in the CI manifest job that runs after the per-arch build jobs).
 TAG          ?= $(shell ./determine-tag.sh "$(IMAGE)" amd64 2>/dev/null)
 
+# The Ubuntu base and package snapshot VERSIONS pins for this image
+# (BUILD_BASE_*, see scripts/ci/image-pins.sh); the build fails without them.
+BASE_ARGS     = $(shell bash "$(REPO_ROOT)/scripts/ci/image-pins.sh" base-args build)
+
 .PHONY: all build build-amd64 build-arm64 push push-amd64 push-arm64 \
         manifest info help _check-push
 
@@ -69,13 +73,13 @@ all: build push manifest
 build: build-amd64 build-arm64
 
 build-amd64:
-	docker build --pull --no-cache \
+	docker build --no-cache $(BASE_ARGS) \
 	  --build-arg ARCH=x86_64 \
 	  -t "$(IMAGE):latest-amd64" \
 	  -f Dockerfile.x86-64 .
 
 build-arm64:
-	docker build --pull --no-cache \
+	docker build --no-cache $(BASE_ARGS) \
 	  --build-arg ARCH=aarch64 \
 	  -t "$(IMAGE):latest-arm64v8" \
 	  -f Dockerfile.arm64 .

@@ -1,6 +1,6 @@
-FROM public.ecr.aws/b0b8h2r4/test-ubuntu:latest
+FROM public.ecr.aws/b0b8h2r4/test-ubuntu:latest AS pip-env
 LABEL org.opencontainers.image.authors="hackers@arangodb.com"
- 
+
 ARG arch
 
 RUN apt-get update --fix-missing && \
@@ -8,6 +8,11 @@ RUN apt-get update --fix-missing && \
     apt-get update && \
     apt-get upgrade -y && \
     rm -rf /var/cache/apt/archives /var/lib/apt/lists
-RUN cd /tmp/; wget https://raw.githubusercontent.com/arangodb/python-arango/refs/heads/main/docs/requirements.txt && \
-    pip3 install --break-system-packages -r requirements.txt && rm requirements.txt; pip3 install --break-system-packages  allure-pytest
 
+FROM pip-env
+# python-arango's docs/requirements.txt and allure-pytest, at the versions and
+# hashes of requirements.txt (made from requirements.in by
+# scripts/docker/pip-lock.sh)
+COPY requirements.txt /tmp/requirements.txt
+RUN pip3 install --break-system-packages --require-hashes --no-cache-dir -r /tmp/requirements.txt && \
+    rm /tmp/requirements.txt

@@ -1284,6 +1284,8 @@ jobs:
 
             cd /home/circleci/project/scripts/docker/deploy
             mkdir -p /tmp/nightly/docker
+            # the pinned base image and packages (VERSIONS PRODUCT_BASE_*)
+            BASE_ARGS="$(bash /home/circleci/project/scripts/ci/image-pins.sh base-args product)"
 
             if [ "<< parameters.fips >>" = "true" ]; then
               IMAGE_NAMES=(core-fips-preview)
@@ -1306,6 +1308,7 @@ jobs:
               docker build \
                 --platform "linux/<< parameters.arch >>" \
                 --build-arg arch=<< parameters.arch >> \
+                ${BASE_ARGS} \
                 "${EXTRA_ARGS[@]}" \
                 --no-cache \
                 --pull \
@@ -1334,6 +1337,9 @@ jobs:
               TAG_ARCH="<< parameters.arch >>"
             fi
             mkdir -p /tmp/reports
+            PINS=/home/circleci/project/scripts/ci/image-pins.sh
+            PIN="$(bash "${PINS}" base product)"
+            BASE="$(bash "${PINS}" base-ref product)@${PIN% *}, Ubuntu archive snapshot ${PIN#* }"
             if [ "<< parameters.fips >>" = "true" ]; then
               IMAGE_NAMES=(core-fips-preview)
             else
@@ -1346,7 +1352,7 @@ jobs:
                 echo "ArangoDB nightly Docker image build report"
                 echo "=========================================="
                 echo "Image:     ${VERSION_TAG}"
-                echo "Base:      ubuntu:26.04"
+                echo "Base:      ${BASE}"
                 if [ "${IMAGE_NAME}" = "core-fips-preview" ]; then
                   echo "FIPS:      arangod built with USE_FIPS, OpenSSL FIPS provider in /opt/lib/ossl-modules"
                 fi
@@ -2478,6 +2484,9 @@ jobs:
             VERSION="$(cat /tmp/nightly/nightly-version.txt)"
             PACKAGES="$(cat /tmp/nightly/nightly-major-minor.txt)"
             DST="${NIGHTLY_GCS_DEST:-gs://download.arangodb.com/nightly}"
+            PINS=/home/circleci/project/scripts/ci/image-pins.sh
+            PIN="$(bash "${PINS}" base product)"
+            BASE="$(bash "${PINS}" base-ref product)@${PIN% *}, Ubuntu archive snapshot ${PIN#* }"
 
             for IMG in "${IMAGES[@]}"; do
               NAME="arangodb_${IMG}_${VERSION}"
@@ -2485,7 +2494,7 @@ jobs:
                 echo "ArangoDB nightly Docker image publish report"
                 echo "============================================"
                 echo "Image:     arangodb/${IMG}:${VERSION}"
-                echo "Base:      ubuntu:26.04"
+                echo "Base:      ${BASE}"
                 if [ "${IMG}" = "core-fips-preview" ]; then
                   echo "FIPS:      arangod built with USE_FIPS, OpenSSL FIPS provider in /opt/lib/ossl-modules"
                 fi

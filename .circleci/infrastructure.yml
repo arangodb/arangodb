@@ -3,9 +3,13 @@ version: 2.1
 #
 # Parameter (set when triggering the pipeline):
 #   rebuild-images = test | build | all   which image set to rebuild (default: all)
+#                  = product-base         rebuild nothing: re-pin the product
+#                                         images' Ubuntu base and package snapshot
 #
-# Updated image tags are committed back to the triggering branch in a single
-# commit by the commit-image-tags job, after all manifest jobs are done.
+# Each rebuild pins the Ubuntu base and package snapshot of the images it
+# builds anew (VERSIONS BUILD_BASE_* / TEST_BASE_*, see scripts/ci/image-pins.sh).
+# Updated image tags and pins are committed back to the triggering branch in a
+# single commit by the commit-image-tags job, after all manifest jobs are done.
 #
 # Supersedes build_test_image.yml (kept for reference).
 
@@ -16,9 +20,9 @@ orbs:
 parameters:
   rebuild-images:
     type: enum
-    enum: ["test", "build", "all"]
+    enum: ["test", "build", "all", "product-base"]
     default: "all"
-    description: "Image set to rebuild: 'test' (test runner + driver images), 'build' (Ubuntu compiler image), or 'all' (both)."
+    description: "Image set to rebuild: 'test' (test runner + driver images), 'build' (Ubuntu compiler image), or 'all' (both), each on the current Ubuntu base and package snapshot. 'product-base' rebuilds nothing: it re-pins the product images' Ubuntu base digest and package snapshot in VERSIONS."
 
 commands:
   checkout-arangodb:
@@ -261,6 +265,47 @@ jobs:
               echo "Nothing to cancel"
             fi
 
+  # Pins the Ubuntu base digest and package snapshot this run builds the given
+  # image families with (VERSIONS <FAMILY>_BASE_*), once for both
+  # architectures. Images an earlier run built for this commit keep theirs.
+  pin-ubuntu-bases:
+    docker:
+      - image: cimg/base:current
+    resource_class: small
+    parameters:
+      families:
+        type: string   # build, test or "build test"
+    steps:
+      - add_ssh_keys:
+          fingerprints:
+            - "f9:49:75:1a:ad:44:89:10:4b:3c:70:70:ba:d3:c3:ce"
+      - checkout-arangodb:
+          destination: /home/circleci/project
+      - run:
+          name: Pin the Ubuntu bases
+          command: |
+            set -eu
+            cd /home/circleci/project
+            source scripts/ci/helpers.bash
+            find_arangodb_version CMakeLists.txt
+            SHA="$(git rev-parse --short HEAD)"
+            mkdir -p /tmp/workspace/base-pins
+            for family in << parameters.families >>; do
+              case "${family}" in
+                build) REPO="public.ecr.aws/b0b8h2r4/arangodb/ubuntubuildarangodb-${ARANGODB_VERSION_MAJOR}${ARANGODB_VERSION_MINOR}"; ARM=arm64v8 ;;
+                test) REPO="public.ecr.aws/b0b8h2r4/test-ubuntu"; ARM=arm64 ;;
+                *) echo "ERROR: unknown image family ${family}"; exit 1 ;;
+              esac
+              VER="$(bash scripts/ci/image-pins.sh base-ref "${family}")"
+              TAG="${VER#ubuntu:}-${SHA}"
+              bash scripts/ci/image-pins.sh pin-base "${family}" "${REPO}:${TAG}" "${REPO}:${TAG}-amd64" "${REPO}:${TAG}-${ARM}"
+              bash scripts/ci/image-pins.sh base "${family}" > "/tmp/workspace/base-pins/${family}"
+            done
+      - persist_to_workspace:
+          root: /tmp/workspace
+          paths:
+            - base-pins
+
   # ── Test Docker images ──────────────────────────────────────────────────────
   # Builds the images used for running ArangoDB tests and driver tests.
   # Sources: scripts/docker/{test,go-test,js-test,...,cp-schema-registry} + release-test-automation repo.
@@ -309,6 +354,14 @@ jobs:
               circleci-agent step halt
             fi
             echo "No test image manifest for commit ${SHORT_SHA}; building."
+      - attach_workspace:
+          at: /tmp/workspace
+      - run:
+          name: Use the Ubuntu base pinned for this run
+          command: |
+            cd /home/circleci/project
+            bash scripts/ci/image-pins.sh set-base test $(cat /tmp/workspace/base-pins/test)
+            bash scripts/ci/image-pins.sh base-args test
       - setup-push-tracking
       - run:
           name: Build base test Docker image
@@ -505,6 +558,14 @@ jobs:
               circleci-agent step halt
             fi
             echo "No ${ARCH_SUFFIX} image for commit ${SHORT_SHA}; building."
+      - attach_workspace:
+          at: /tmp/workspace
+      - run:
+          name: Use the Ubuntu base pinned for this run
+          command: |
+            cd /home/circleci/project
+            bash scripts/ci/image-pins.sh set-base build $(cat /tmp/workspace/base-pins/build)
+            bash scripts/ci/image-pins.sh base-args build
       - setup-push-tracking
       - run:
           name: Build Ubuntu build Docker image
@@ -698,6 +759,8 @@ jobs:
                           release-test-automation-tar-oskarnew; do
                 require_multiarch "${repo}" "${TAG}"
               done
+              # the Ubuntu base the test images were built on, from their labels
+              bash scripts/ci/image-pins.sh set-base test $(bash scripts/ci/image-pins.sh base-of "public.ecr.aws/b0b8h2r4/test-ubuntu:${TAG}")
               echo "${TAG}" > scripts/docker/amd64-tag.txt
               git add scripts/docker/amd64-tag.txt VERSIONS
               update_refs public.ecr.aws/b0b8h2r4/test-ubuntu "public.ecr.aws/b0b8h2r4/test-ubuntu:${TAG}"
@@ -707,12 +770,38 @@ jobs:
             if [ -f /tmp/workspace/tag-updates/build-tag.txt ]; then
               IMAGE_REF="$(cat /tmp/workspace/tag-updates/build-tag.txt)"
               require_multiarch "${IMAGE_REF%:*}" "${IMAGE_REF##*:}"
+              # the Ubuntu base the build image was built on, from its labels
+              bash scripts/ci/image-pins.sh set-base build $(bash scripts/ci/image-pins.sh base-of "${IMAGE_REF}")
               echo "${IMAGE_REF}" > scripts/docker/build/linux/amd64-build-tag.txt
               git add scripts/docker/build/linux/amd64-build-tag.txt VERSIONS
               update_refs "${IMAGE_REF%:*}" "${IMAGE_REF}"
             fi
       - commit-and-push:
           message: "chore: update Docker image tags"
+
+  # Re-pins the product images (scripts/docker/deploy) to the current digest
+  # of their ubuntu:<version> base and a current Ubuntu archive snapshot,
+  # committed to VERSIONS. The next nightly or release builds with them.
+  pin-product-base:
+    docker:
+      - image: cimg/base:current
+    resource_class: small
+    steps:
+      - add_ssh_keys:
+          fingerprints:
+            - "f9:49:75:1a:ad:44:89:10:4b:3c:70:70:ba:d3:c3:ce"
+      - checkout-arangodb:
+          destination: /home/circleci/project
+      - run:
+          name: Pin the base image and the package snapshot
+          command: |
+            set -eu
+            cd /home/circleci/project
+            bash scripts/ci/image-pins.sh pin-base product
+            git add VERSIONS
+            git diff --cached
+      - commit-and-push:
+          message: "chore: update product image base pins"
 
 workflows:
   # Rebuild only the test runner and driver Docker images (rebuild-images = test)
@@ -726,17 +815,21 @@ workflows:
       - cancel-redundant-pipelines:
           context: [ circleci-token ]
 
+      - pin-ubuntu-bases:
+          families: "test"
+          requires: [cancel-redundant-pipelines, verify-push-access]
+
       - build-test-docker-image:
           resource-class: arm.large
           name: aarch64-test-docker-image
           arch: arm64
-          requires: [cancel-redundant-pipelines, verify-push-access]
+          requires: [pin-ubuntu-bases]
 
       - build-test-docker-image:
           resource-class: large
           name: x64-test-docker-image
           arch: amd64
-          requires: [cancel-redundant-pipelines, verify-push-access]
+          requires: [pin-ubuntu-bases]
 
       - build-test-docker-manifest:
           name: build-test-docker-image-manifest
@@ -761,17 +854,21 @@ workflows:
       - cancel-redundant-pipelines:
           context: [ circleci-token ]
 
+      - pin-ubuntu-bases:
+          families: "build"
+          requires: [cancel-redundant-pipelines, verify-push-access]
+
       - build-ubuntu-build-image:
           resource-class: arm.2xlarge
           name: aarch64-build-image
           arch: arm64
-          requires: [cancel-redundant-pipelines, verify-push-access]
+          requires: [pin-ubuntu-bases]
 
       - build-ubuntu-build-image:
           resource-class: 2xlarge+
           name: x64-build-image
           arch: amd64
-          requires: [cancel-redundant-pipelines, verify-push-access]
+          requires: [pin-ubuntu-bases]
 
       - build-ubuntu-build-image-manifest:
           name: build-ubuntu-build-image-manifest
@@ -801,17 +898,21 @@ workflows:
       - cancel-redundant-pipelines:
           context: [ circleci-token ]
 
+      - pin-ubuntu-bases:
+          families: "build test"
+          requires: [cancel-redundant-pipelines, verify-push-access]
+
       - build-test-docker-image:
           resource-class: arm.large
           name: aarch64-test-docker-image
           arch: arm64
-          requires: [cancel-redundant-pipelines, verify-push-access]
+          requires: [pin-ubuntu-bases]
 
       - build-test-docker-image:
           resource-class: large
           name: x64-test-docker-image
           arch: amd64
-          requires: [cancel-redundant-pipelines, verify-push-access]
+          requires: [pin-ubuntu-bases]
 
       - build-test-docker-manifest:
           name: build-test-docker-image-manifest
@@ -824,13 +925,13 @@ workflows:
           resource-class: arm.2xlarge
           name: aarch64-build-image
           arch: arm64
-          requires: [cancel-redundant-pipelines, verify-push-access]
+          requires: [pin-ubuntu-bases]
 
       - build-ubuntu-build-image:
           resource-class: 2xlarge+
           name: x64-build-image
           arch: amd64
-          requires: [cancel-redundant-pipelines, verify-push-access]
+          requires: [pin-ubuntu-bases]
 
       - build-ubuntu-build-image-manifest:
           name: build-ubuntu-build-image-manifest
@@ -849,3 +950,15 @@ workflows:
           requires:
             - build-test-docker-image-manifest
             - mirror-ubuntu-build-image
+
+  # Re-pin the product images' Ubuntu base and package snapshot (rebuild-images = product-base)
+  pin-product-base-image:
+    when:
+      equal: [ "product-base", << pipeline.parameters.rebuild-images >> ]
+    jobs:
+      - verify-push-access:
+          context: [ coredb-automated-push ]
+
+      - pin-product-base:
+          context: [ coredb-automated-push ]
+          requires: [verify-push-access]
