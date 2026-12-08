@@ -63,15 +63,12 @@ namespace {
 /// @brief basic auth is not accepted for regular endpoints when RBAC is
 /// enabled, so any attempt to use it is suspicious. logged regardless of
 /// whether the credentials are valid.
-void logBasicAuthWithRbac(GeneralRequest const& req, bool credentialsValid) {
+void logBasicAuthWithRbac(bool credentialsValid) {
   LOG_SECURITY_IF("cb025", DEBUG, Logger::AUTHENTICATION,
                   LogSecurity::Authentication | LogSecurity::Violations,
                   ServerState::instance()->isSingleServerOrCoordinator())
       << "basic authentication used although RBAC is enabled: credentials "
-      << (credentialsValid ? "valid" : "invalid") << ", user='" << req.user()
-      << "', client=" << req.connectionInfo().fullClient()
-      << ", request=" << GeneralRequest::translateMethod(req.requestType())
-      << " " << req.fullUrl();
+      << (credentialsValid ? "valid" : "invalid");
 }
 
 VocbasePtr lookupDatabaseFromRequest(DatabaseFeature& databaseFeature,
@@ -935,11 +932,7 @@ auth::TokenCache::Entry CommTask::checkAuthHeader(GeneralRequest& req,
                       LogSecurity::Authentication | LogSecurity::Violations,
                       ServerState::instance()->isSingleServerOrCoordinator())
           << "basic authentication used although RBAC is enabled: early "
-          << "startup, so we do not know if credentials are valid"
-          << ", user='" << req.user()
-          << "', client=" << req.connectionInfo().fullClient()
-          << ", request=" << GeneralRequest::translateMethod(req.requestType())
-          << " " << req.fullUrl();
+          << "startup, so we do not know if credentials are valid";
     }
     return auth::TokenCache::Entry::Unauthenticated();
   }
@@ -953,7 +946,7 @@ auth::TokenCache::Entry CommTask::checkAuthHeader(GeneralRequest& req,
   req.setRoles(authToken.roles());
   req.setJwtToken(authToken.jwtToken());
   if (authMethod == AuthenticationMethod::BASIC && _auth->rbacEnabled()) {
-    logBasicAuthWithRbac(req, authToken.authenticated());
+    logBasicAuthWithRbac(authToken.authenticated());
   }
   if (authToken.authenticated()) {
     events::Authenticated(req, authMethod);
@@ -966,10 +959,7 @@ auth::TokenCache::Entry CommTask::checkAuthHeader(GeneralRequest& req,
                     LogSecurity::Authentication | LogSecurity::Violations,
                     authMethod == AuthenticationMethod::JWT &&
                         ServerState::instance()->isSingleServerOrCoordinator())
-        << "JWT verification failed: client="
-        << req.connectionInfo().fullClient()
-        << ", request=" << GeneralRequest::translateMethod(req.requestType())
-        << " " << req.fullUrl();
+        << "JWT verification failed";
   }
   return authToken;
 }
