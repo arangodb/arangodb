@@ -43,28 +43,55 @@ function attachNewSanitizerReportsSuite() {
     return runner;
   }
 
+  const reportLine = 'WARNING: ThreadSanitizer: data race (pid=355)';
+
   return {
-    testReportFailsPassingTest: function () {
+    // status false plus a message already makes the JUnit XML count an error;
+    // adding to failed would claim a failed test case that never ran
+    testReportFailsPassingTestWithoutTouchingCounts: function () {
       let runner = runnerWith([report], {status: true, failed: 0, total: 1, message: ''});
       runner.attachNewSanitizerReports(te);
       const result = runner.results[te];
       assertFalse(result.status);
-      assertEqual(1, result.failed);
-      assertTrue(result.message.includes('WARNING: ThreadSanitizer: data race (pid=355)'), result.message);
+      assertEqual(0, result.failed);
+      assertEqual(1, result.total);
+      assertTrue(result.message.includes(reportLine), result.message);
     },
 
-    testReportAddsToFailuresOfFailingTest: function () {
+    testReportKeepsCountsOfFailingTest: function () {
       let runner = runnerWith([report], {status: false, failed: 2, total: 3, message: 'assertion failed'});
       runner.attachNewSanitizerReports(te);
       const result = runner.results[te];
       assertFalse(result.status);
-      assertEqual(3, result.failed);
+      assertEqual(2, result.failed);
+      assertEqual(3, result.total);
+      assertTrue(result.message.startsWith('assertion failed'), result.message);
     },
 
-    testReportCountsFailureOfReplyWithoutCount: function () {
+    testReportIsAppendedToBodyOfReplyWithoutStatus: function () {
+      let runner = runnerWith([report], {status: false, message: {code: 500, body: 'server said no'}});
+      runner.attachNewSanitizerReports(te);
+      const message = runner.results[te].message;
+      assertEqual(500, message.code);
+      assertTrue(message.body.startsWith('server said no'), message.body);
+      assertTrue(message.body.includes(reportLine), message.body);
+    },
+
+    testReportIsAppendedToOtherReplyWithoutStatus: function () {
       let runner = runnerWith([report], {status: false, message: {unexpected: 'reply'}});
       runner.attachNewSanitizerReports(te);
-      assertEqual(1, runner.results[te].failed);
+      const message = runner.results[te].message;
+      assertTrue(message.startsWith('{"unexpected":"reply"}'), message);
+      assertTrue(message.includes(reportLine), message);
+    },
+
+    testUnhealthyResultKeepsAttachedReport: function () {
+      let runner = runnerWith([report], {status: false, message: 'reply'});
+      runner.attachNewSanitizerReports(te);
+      runner.setUnhealthyResult(te);
+      const message = runner.results[te].FATAL.message;
+      assertTrue(message.startsWith('Instance not healthy!'), message);
+      assertTrue(message.includes(reportLine), message);
     },
 
     testNoReportKeepsResult: function () {
