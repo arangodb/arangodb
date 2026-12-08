@@ -22,6 +22,7 @@
 
 #include "UserManagerBase.h"
 
+#include "Basics/Exceptions.h"
 #include "Basics/ReadLocker.h"
 #include "Basics/StaticStrings.h"
 #include "Basics/StringBuffer.h"
@@ -143,7 +144,17 @@ bool UserManagerBase::checkPassword(std::string const& username,
   if (it != _userCache.end()) {
     User const& user = it->second;
     if (user.isActive()) {
-      return user.checkPassword(password);
+      // hashing fails e.g. for a stored md5 hash, which is no longer
+      // supported. this is a broken user entry, not a reason to fail the
+      // request with an exception, so the login is simply rejected.
+      try {
+        return user.checkPassword(password);
+      } catch (basics::Exception const& ex) {
+        LOG_TOPIC("41ac6", WARN, Logger::AUTHENTICATION)
+            << "cannot verify password of user '" << username
+            << "': " << ex.what();
+        return false;
+      }
     }
   }
 

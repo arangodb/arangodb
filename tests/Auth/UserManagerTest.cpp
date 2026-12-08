@@ -157,9 +157,10 @@ TEST_F(UserManagerTest, unsupported_password_method_rejects_credentials) {
   um.setAuthInfo(userEntryMap);
 
   std::string resolvedUser;
+  std::optional<double> tokenValidUntil;
   bool authorized = true;
-  EXPECT_NO_THROW(authorized =
-                      um.checkCredentials("legacy", "secret", resolvedUser));
+  EXPECT_NO_THROW(authorized = um.checkCredentials(
+                      "legacy", "secret", resolvedUser, tokenValidUntil));
   EXPECT_FALSE(authorized);
   EXPECT_TRUE(resolvedUser.empty());
 }

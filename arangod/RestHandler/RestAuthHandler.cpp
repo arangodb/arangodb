@@ -24,7 +24,6 @@
 
 #include "Auth/TokenCache.h"
 #include "Auth/UserManager.h"
-#include "Basics/Exceptions.h"
 #include "Basics/system-functions.h"
 #include "Cluster/ServerState.h"
 #include "GeneralServer/AuthenticationFeature.h"
@@ -126,10 +125,9 @@ RestStatus RestAuthHandler::execute() {
   std::string username =
       usernameSlice.isString() ? usernameSlice.copyString() : std::string{};
 
-  // an exception must still be logged as a failed login attempt. T is given
-  // explicitly because issueJwt already returns a ResultT.
-  auto issue = [&]() { return issueJwt(*um, body, username); };
-  auto result = basics::catchToResultT<decltype(issue)&, IssuedJwt>(issue);
+  // issueJwt reports all failures, which must be logged as failed login
+  // attempts below, in its result; it throws only on out-of-memory
+  auto result = issueJwt(*um, body, username);
 
   // DB-servers and agents only see internal traffic, so login attempts are
   // security-relevant only on single servers and coordinators
