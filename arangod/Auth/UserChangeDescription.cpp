@@ -27,34 +27,16 @@
 #include "Basics/VelocyPackHelper.h"
 
 #include <absl/strings/str_cat.h>
+#include <absl/strings/str_join.h>
 #include <velocypack/Iterator.h>
 
 #include <algorithm>
+#include <string>
 #include <string_view>
 #include <vector>
 
 namespace arangodb::auth {
 namespace {
-
-class ItemList {
- public:
-  void add(std::string_view item) {
-    if (!_out.empty()) {
-      _out.append(", ");
-    }
-    _out.append(item);
-  }
-
-  std::optional<std::string> finish() && {
-    if (_out.empty()) {
-      return std::nullopt;
-    }
-    return std::move(_out);
-  }
-
- private:
-  std::string _out;
-};
 
 bool isEmptyData(velocypack::Slice data) {
   return data.isNone() || (data.isObject() && data.isEmptyObject());
@@ -109,21 +91,21 @@ bool isIgnored(std::string_view name) {
          name == "accessTokens";
 }
 
-void describeActiveChange(ItemList& items, velocypack::Slice before,
-                          velocypack::Slice after) {
+void describeActiveChange(std::vector<std::string>& items,
+                          velocypack::Slice before, velocypack::Slice after) {
   if (before.isBool() && after.isBool()) {
-    items.add(after.getBool() ? "active: false -> true"
-                              : "active: true -> false");
+    items.emplace_back(after.getBool() ? "active: false -> true"
+                                       : "active: true -> false");
   } else {
-    items.add("authData.active changed");
+    items.emplace_back("authData.active changed");
   }
 }
 
-void describeAuthDataChange(ItemList& items, velocypack::Slice before,
-                            velocypack::Slice after) {
+void describeAuthDataChange(std::vector<std::string>& items,
+                            velocypack::Slice before, velocypack::Slice after) {
   // the password comes first, whatever the order of the stored attributes
   if (!sameValue(attribute(before, "simple"), attribute(after, "simple"))) {
-    items.add("password changed");
+    items.emplace_back("password changed");
   }
   for (auto name : attributeNames(before, after)) {
     auto lhs = attribute(before, name);
@@ -134,7 +116,7 @@ void describeAuthDataChange(ItemList& items, velocypack::Slice before,
     if (name == "active") {
       describeActiveChange(items, lhs, rhs);
     } else {
-      items.add(absl::StrCat("authData.", name, " changed"));
+      items.emplace_back(absl::StrCat("authData.", name, " changed"));
     }
   }
 }
@@ -142,12 +124,12 @@ void describeAuthDataChange(ItemList& items, velocypack::Slice before,
 }  // namespace
 
 std::string describeNewUser(User const& user) {
-  ItemList items;
-  items.add(user.isActive() ? "active=true" : "active=false");
+  std::vector<std::string> items;
+  items.emplace_back(user.isActive() ? "active=true" : "active=false");
   if (!user.userData().isNone()) {
-    items.add("userData set");
+    items.emplace_back("userData set");
   }
-  return std::move(items).finish().value();
+  return absl::StrJoin(items, ", ");
 }
 
 std::optional<std::string> describeUserChange(User const& before,
@@ -158,7 +140,7 @@ std::optional<std::string> describeUserChange(User const& before,
 
 std::optional<std::string> describeUserDocumentChange(velocypack::Slice before,
                                                       velocypack::Slice after) {
-  ItemList items;
+  std::vector<std::string> items;
   for (auto name : attributeNames(before, after)) {
     if (isIgnored(name)) {
       continue;
@@ -169,14 +151,17 @@ std::optional<std::string> describeUserDocumentChange(velocypack::Slice before,
       describeAuthDataChange(items, lhs, rhs);
     } else if (name == "configData") {
       if (!sameConfigData(lhs, rhs)) {
-        items.add("configData changed");
+        items.emplace_back("configData changed");
       }
     } else if (!sameValue(lhs, rhs)) {
       // only the name: the value might be secret
-      items.add(absl::StrCat(name, " changed"));
+      items.emplace_back(absl::StrCat(name, " changed"));
     }
   }
-  return std::move(items).finish();
+  if (items.empty()) {
+    return std::nullopt;
+  }
+  return absl::StrJoin(items, ", ");
 }
 
 }  // namespace arangodb::auth
