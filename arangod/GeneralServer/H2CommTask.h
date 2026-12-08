@@ -85,13 +85,6 @@ class H2CommTask final : public GeneralCommTask<T> {
                                const nghttp2_frame* frame, int lib_error_code,
                                void* user_data);
 
-  static int on_invalid_frame_recv(nghttp2_session* session,
-                                   const nghttp2_frame* frame,
-                                   int lib_error_code, void* user_data);
-
-  static int on_error_callback(nghttp2_session* session, int lib_error_code,
-                               const char* msg, size_t len, void* user_data);
-
   // ongoing Http2 stream
   struct Stream final {
     explicit Stream(std::unique_ptr<HttpRequest> req)

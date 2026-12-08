@@ -1012,8 +1012,7 @@ Result CommTask::handleContentEncoding(GeneralRequest& req) {
   // running out of memory is the server's problem, not the client's fault
   LOG_SECURITY_IF("8a00b", DEBUG, Logger::REQUESTS, LogSecurity::Violations,
                   res.fail() && !res.is(TRI_ERROR_OUT_OF_MEMORY))
-      << "request rejected: " << res.errorMessage()
-      << ": client=" << req.connectionInfo().fullClient();
+      << "request rejected: " << res.errorMessage();
   return res;
 }
 
