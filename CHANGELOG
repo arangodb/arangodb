@@ -41,6 +41,9 @@
 * BTS-2543: Fix memory and file handle leaks in the zip file functions when a
   path access check failed or threw an exception.
 
+* COR-1108: Fixed an issue where AQL modification queries (such as INSERT) 
+  combined with    LIMIT 1 could cause the server to abort during query 
+  execution when processing multiple batches of documents
 
 3.12.14 (2026-11-19)
 --------------------
