@@ -26,7 +26,7 @@
 if (getOptions === true) {
   return {
     'server.authentication': 'true',
-    'server.jwt-secret': 'haxxmann',
+    'server.jwt-secret': 'ThisIsAThirtyTwoByteJwtSecret123',
     'http.handle-content-encoding-for-unauthenticated-requests': 'false',
   };
 }
@@ -39,7 +39,7 @@ const fs = require("fs");
 let IM = global.instanceManager;
 
 const jwtRoot = () => {
-  const jwtSecret = 'haxxmann';
+  const jwtSecret = 'ThisIsAThirtyTwoByteJwtSecret123';
   return crypto.jwtEncode(jwtSecret, {
         "preferred_username": "root",
         "iss": "arangodb",

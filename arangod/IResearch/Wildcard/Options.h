@@ -26,8 +26,6 @@
 #include "search/phrase_filter.hpp"
 #include "utils/string.hpp"
 
-#include <unicode/regex.h>
-
 #include <vector>
 #include <string>
 #include <cstddef>
@@ -37,6 +35,10 @@ namespace arangodb::aql {
 class ExpressionContext;
 
 }  // namespace arangodb::aql
+
+namespace arangodb::icu_utils {
+class RegexMatcher;
+}  // namespace arangodb::icu_utils
 namespace arangodb::iresearch::wildcard {
 
 class Filter;
@@ -47,7 +49,7 @@ struct Options {
   std::vector<irs::by_phrase_options> parts;
   irs::bstring token;
   bool hasPos{true};
-  icu_64_64::RegexMatcher* matcher{};
+  icu_utils::RegexMatcher* matcher{};
 
   // TODO(MBkkt) implement this when we will make filter caching
   bool operator==(const Options& rhs) const noexcept { return false; }

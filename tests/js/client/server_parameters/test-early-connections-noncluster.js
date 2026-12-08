@@ -23,7 +23,7 @@
 // /
 // //////////////////////////////////////////////////////////////////////////////
 
-const jwtSecret = 'haxxmann';
+const jwtSecret = 'ThisIsAThirtyTwoByteJwtSecret123';
 const jsunity = require('jsunity');
 const request = require("@arangodb/request");
 const { assertEqual, assertTrue, assertFalse, assertNotEqual } = jsunity.jsUnity.assertions;

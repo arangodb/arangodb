@@ -43,7 +43,7 @@ function AuthSuite() {
   };
 
   // hardcoded in testsuite
-  const jwtSecret = 'haxxmann';
+  const jwtSecret = 'ThisIsAThirtyTwoByteJwtSecret123';
   const user = 'hackers@arango.ai';
 
   return {
@@ -1380,7 +1380,7 @@ function JwtAllowedPathsSuite() {
   'use strict';
 
   // Hardcoded by the testsuite (see test-utils.js: testsecret).
-  const jwtSecret = 'haxxmann';
+  const jwtSecret = 'ThisIsAThirtyTwoByteJwtSecret123';
 
   const testUser = 'allowed_paths_user@arango.ai';
   const testPassword = 'foobar';
