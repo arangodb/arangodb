@@ -26,6 +26,7 @@
 #include "ApplicationFeatures/ApplicationServer.h"
 #include "Auth/Common.h"
 #include "Basics/Exceptions.h"
+#include "Basics/StaticStrings.h"
 #include "Cluster/ActionDescription.h"
 #include "Cluster/ClusterFeature.h"
 #include "Cluster/ClusterInfo.h"
@@ -63,7 +64,9 @@
 #include <exception>
 #include <limits>
 #include <new>
+#include <string>
 #include <string_view>
+#include <vector>
 
 using namespace arangodb;
 using namespace arangodb::basics;
@@ -113,6 +116,11 @@ auto drawSample(transaction::Methods& trx, LogicalCollection const& coll,
   }
 }
 
+// /_api/collection/{name}/sample
+auto isSampleRoute(std::vector<std::string> const& suffixes) -> bool {
+  return suffixes.size() == 2 && suffixes[1] == "sample";
+}
+
 // A client can retry a request that failed because the memory for samples
 // was exhausted, so it gets 503 instead of the default 500.
 auto responseCodeForSampleError(Result const& error) -> rest::ResponseCode {
@@ -143,6 +151,14 @@ RequestLane RestCollectionHandler::lane() const {
 
 // Mounted at /_api/collection (prefix)
 futures::Future<futures::Unit> RestCollectionHandler::executeAsync() {
+  if (isSampleRoute(_request->decodedSuffixes()) &&
+      _request->requestType() != rest::RequestType::POST) {
+    generateError(rest::ResponseCode::METHOD_NOT_ALLOWED,
+                  TRI_ERROR_HTTP_METHOD_NOT_ALLOWED);
+    // generateError resets the response, including its headers.
+    _response->setHeaderNC(StaticStrings::Allow, "POST");
+    co_return;
+  }
   switch (_request->requestType()) {
     case rest::RequestType::GET:
       co_await handleCommandGet();
@@ -491,7 +507,7 @@ async<void> RestCollectionHandler::handleSample(std::string const& name) {
 // create a collection
 async<void> RestCollectionHandler::handleCommandPost() {
   if (auto const& suffixes = _request->decodedSuffixes();
-      suffixes.size() == 2 && suffixes[1] == "sample") {
+      isSampleRoute(suffixes)) {
     co_await handleSample(suffixes[0]);
     co_return;
   }

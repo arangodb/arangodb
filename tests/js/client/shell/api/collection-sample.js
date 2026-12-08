@@ -198,6 +198,21 @@ function CollectionSampleValidationSuite() {
       assertEqual(1, body.result.length);
     },
 
+    testOtherMethodsAreNotAllowed: function () {
+      const url = sampleUrl(cn);
+      const responses = [
+        arango.GET_RAW(url),
+        arango.PUT_RAW(url, { format: 'keys', count: 1 }),
+        arango.PATCH_RAW(url, { format: 'keys', count: 1 }),
+        arango.DELETE_RAW(url),
+      ];
+      for (const res of responses) {
+        assertEqual(405, res.code, JSON.stringify(res.parsedBody));
+        assertEqual(errors.ERROR_HTTP_METHOD_NOT_ALLOWED.code, res.parsedBody.errorNum);
+        assertEqual('POST', res.headers.allow);
+      }
+    },
+
     testUnknownCollection: function () {
       const res = sample('UnitTestsSampleDoesNotExist', { format: 'keys', count: 1 });
       assertEqual(404, res.code);
