@@ -230,8 +230,12 @@ workflows:
     when:
       not: << pipeline.parameters.pr-run >>
     jobs: &setup-jobs
+      # coredb-nightly-packages is restricted: requiring it on the very first
+      # job stops anyone outside its security group right here, before
+      # anything is cancelled, generated or built (sign-packages and
+      # publish-nightly need it anyway).
       - cancel-redundant-pipelines:
-          context: [ circleci-token ]
+          context: [ circleci-token, coredb-nightly-packages ]
       - generate-nightly-packages-config:
           requires: [cancel-redundant-pipelines]
   setup-nightly-packages-pr:
