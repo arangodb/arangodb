@@ -34,6 +34,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <format>
 #include <functional>
 #include <limits>
@@ -47,6 +48,7 @@
 #include "Basics/voc-errors.h"
 #include "Indexes/Index.h"
 #include "Logger/LogMacros.h"
+#include "Logger/Logger.h"
 #include "Random/RandomGenerator.h"
 #include "RocksDBEngine/RocksDBCollection.h"
 #include "RocksDBEngine/RocksDBColumnFamilyManager.h"
@@ -400,6 +402,9 @@ ResultT<std::shared_ptr<faiss::IndexIVF>> VectorIndexTrainer::train(
   }
   auto faissIndex = std::move(faissIndexResult).get();
   faissIndex->nprobe = def.defaultNProbe;
+  // faiss prints per-iteration k-means stats to stdout, not to our log.
+  faissIndex->verbose = Logger::isEnabled(LogLevel::DEBUG, Logger::ENGINES);
+  faissIndex->cp.verbose = faissIndex->verbose;
   auto const numOfTrainingVectors = trainingData.data.size() / def.dimension;
 
   if (numOfTrainingVectors < _index.trainingThreshold()) {
@@ -417,6 +422,10 @@ ResultT<std::shared_ptr<faiss::IndexIVF>> VectorIndexTrainer::train(
       _index.collection().name(), _index.id().id(), numOfTrainingVectors,
       resolvedNLists.get());
   faissIndex->train(numOfTrainingVectors, trainingData.data.data());
+  if (faissIndex->verbose) {
+    std::fflush(stdout);
+    faissIndex->verbose = false;
+  }
   LOG_TOPIC("a160b", INFO, Logger::ENGINES)
       << std::format("[shard={}, index={}] Finished training.",
                      _index.collection().name(), _index.id().id());

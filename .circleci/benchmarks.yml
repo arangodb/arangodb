@@ -315,8 +315,12 @@ jobs:
               n=$((q / p)); [ "$n" -ge 1 ] || n=1
               omp="OMP_NUM_THREADS=$n"
             fi
+            # engines=debug makes faiss print k-means iterations to stdout, ending
+            # each with \r.
             sudo env ${omp} /usr/sbin/arangod --config /etc/arangodb4/arangod.conf \
-              --server.authentication false --vector-index true
+              --server.authentication false --vector-index true \
+              --log.level engines=debug \
+              | stdbuf -oL tr '\r' '\n'
       - ann-benchmark-harness
       - run:
           name: Collect arangod log file
