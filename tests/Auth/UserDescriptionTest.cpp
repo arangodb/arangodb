@@ -179,12 +179,12 @@ TEST(UserDescriptionTest, permission_changes_are_not_described) {
   EXPECT_EQ("active: true -> false", before.describeChangeTo(after));
 }
 
-TEST(UserDescriptionTest, missing_to_empty_config_data_is_no_change) {
+TEST(UserDescriptionTest, missing_to_empty_config_data_is_a_change) {
   User before = makeUser();
   User after = before;
   after.setConfigData(json("{}"));
-  EXPECT_EQ(std::nullopt, before.describeChangeTo(after));
-  EXPECT_EQ(std::nullopt, after.describeChangeTo(before));
+  EXPECT_EQ("configData changed", before.describeChangeTo(after));
+  EXPECT_EQ("configData changed", after.describeChangeTo(before));
 }
 
 TEST(UserDescriptionTest, multiple_changes_in_stable_order) {
