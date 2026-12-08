@@ -266,14 +266,16 @@ jobs:
             git clone -n --depth=1 --filter=tree:0 https://github.com/arangodb/arangodb
             cd arangodb
             # CMakePresets.json: the config script unit tests check the nightly
-            # compile presets against it.
-            git sparse-checkout set --no-cone tests/*txt tests/*.yml .circleci /CMakePresets.json /VERSIONS /scripts/ci/image-pins.sh
+            # compile presets against it; scripts/docker: the image sources the
+            # image pin tests check.
+            git sparse-checkout set --no-cone tests/*txt tests/*.yml .circleci /CMakePresets.json /VERSIONS /scripts/ci/image-pins.sh /scripts/docker
             git checkout $CIRCLE_SHA1
             mv tests ..
             mv .circleci ..
             mv CMakePresets.json ..
             mv VERSIONS ..
             mkdir -p ../scripts/ci && mv scripts/ci/image-pins.sh ../scripts/ci/
+            mv scripts/docker ../scripts/
       - run:
           name: Check the Docker images against their VERSIONS digests
           command: |
