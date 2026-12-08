@@ -57,6 +57,13 @@ RUN apt-get update --fix-missing && \
 
 FROM pip-env AS prepare
 
+# Python tools at the versions and hashes of requirements.txt, made from
+# requirements.in by scripts/docker/pip-lock.sh in pip-env, so they go in
+# right on top of it: pip cannot replace Python packages that apt installs later.
+COPY requirements.txt /tmp/requirements.txt
+RUN pip3 install --break-system-packages --require-hashes --no-cache-dir -r /tmp/requirements.txt && \
+    rm /tmp/requirements.txt
+
 COPY --from=glibcdebs /root/debs /debs
 RUN dpkg -i /debs/*.deb
 
@@ -178,11 +185,5 @@ RUN /scripts/create-sccache-hardlinks.sh
 RUN LC_ALL="C" update-ccache-symlinks
 
 RUN git config --global --add safe.directory '*'
-
-# Python tools at the versions and hashes of requirements.txt (made from
-# requirements.in by scripts/docker/pip-lock.sh)
-COPY requirements.txt /tmp/requirements.txt
-RUN pip3 install --break-system-packages --require-hashes --no-cache-dir -r /tmp/requirements.txt && \
-    rm /tmp/requirements.txt
 
 CMD [ "/usr/bin/fish" ]
