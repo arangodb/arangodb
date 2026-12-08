@@ -22,6 +22,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 CIRCLECI = Path(__file__).parent.parent
 ROOT = CIRCLECI.parent
@@ -262,3 +263,22 @@ def test_fips_provider_source_pinned_once():
             assert sha256 not in path.read_text(encoding="utf-8", errors="ignore"), (
                 f"{path.relative_to(DOCKER)} repeats the FIPS provider checksum"
             )
+
+
+def test_pin_product_base_switch():
+    """pin-product-base re-pins the product base alone (rebuild-images none) or
+    in the one commit of the rebuilt images."""
+    infra = yaml.safe_load((CIRCLECI / "infrastructure.yml").read_text(encoding="utf-8"))
+    params = infra["parameters"]
+    assert params["rebuild-images"]["enum"] == ["test", "build", "all", "none"]
+    assert params["pin-product-base"]["type"] == "boolean"
+    assert params["pin-product-base"]["default"] is False
+    switch = "<< pipeline.parameters.pin-product-base >>"
+    commits = 0
+    for name, workflow in infra["workflows"].items():
+        for entry in workflow["jobs"]:
+            job, args = next(iter(entry.items())) if isinstance(entry, dict) else (entry, {})
+            if job in ("pin-ubuntu-bases", "commit-image-tags"):
+                assert args.get("pin-product-base") == switch, (name, job)
+                commits += job == "commit-image-tags"
+    assert commits == 3, "not every image workflow commits the product pins"

@@ -1,15 +1,19 @@
 version: 2.1
 # Infrastructure pipeline: rebuild test and/or Ubuntu build Docker images.
 #
-# Parameter (set when triggering the pipeline):
+# Parameters (set when triggering the pipeline):
 #   rebuild-images = test | build | all   which image set to rebuild (default: all)
-#                  = product-base         rebuild nothing: re-pin the product
-#                                         images' Ubuntu base and package snapshot
+#                  = none                 rebuild no image
+#   pin-product-base = true               also re-pin the product images' Ubuntu
+#                                         base and package snapshot (default: false)
 #
 # Each rebuild pins the Ubuntu base and package snapshot of the images it
-# builds anew (VERSIONS BUILD_BASE_* / TEST_BASE_*, see scripts/ci/image-pins.sh).
-# Updated image tags and pins are committed back to the triggering branch in a
-# single commit by the commit-image-tags job, after all manifest jobs are done.
+# builds anew (VERSIONS BUILD_BASE_* / TEST_BASE_*, see scripts/ci/image-pins.sh),
+# pin-product-base those of the product images (PRODUCT_BASE_*), which the
+# nightly and release pipelines build. Updated image tags and pins are
+# committed back to the triggering branch in a single commit: by the
+# commit-image-tags job after all manifest jobs are done, or by
+# pin-product-base when no image is rebuilt.
 #
 # Supersedes build_test_image.yml (kept for reference).
 
@@ -20,9 +24,13 @@ orbs:
 parameters:
   rebuild-images:
     type: enum
-    enum: ["test", "build", "all", "product-base"]
+    enum: ["test", "build", "all", "none"]
     default: "all"
-    description: "Image set to rebuild: 'test' (test runner + driver images), 'build' (Ubuntu compiler image), or 'all' (both), each on the current Ubuntu base and package snapshot. 'product-base' rebuilds nothing: it re-pins the product images' Ubuntu base digest and package snapshot in VERSIONS."
+    description: "Image set to rebuild: 'test' (test runner + driver images), 'build' (Ubuntu compiler image), 'all' (both), each on the current Ubuntu base and package snapshot, or 'none'."
+  pin-product-base:
+    type: boolean
+    default: false
+    description: "Also re-pin the product images' Ubuntu base digest and package snapshot in VERSIONS (the nightly and release pipelines build these images). The pins go into the commit of the rebuilt images, or alone with rebuild-images 'none'."
 
 commands:
   checkout-arangodb:
@@ -275,6 +283,9 @@ jobs:
     parameters:
       families:
         type: string   # build, test or "build test"
+      pin-product-base:
+        type: boolean
+        default: false
     steps:
       - add_ssh_keys:
           fingerprints:
@@ -301,6 +312,16 @@ jobs:
               bash scripts/ci/image-pins.sh pin-base "${family}" "${REPO}:${TAG}" "${REPO}:${TAG}-amd64" "${REPO}:${TAG}-${ARM}"
               bash scripts/ci/image-pins.sh base "${family}" > "/tmp/workspace/base-pins/${family}"
             done
+      - when:
+          condition: << parameters.pin-product-base >>
+          steps:
+            - run:
+                name: Pin the product images' Ubuntu base
+                command: |
+                  set -eu
+                  cd /home/circleci/project
+                  bash scripts/ci/image-pins.sh pin-base product
+                  bash scripts/ci/image-pins.sh base product > /tmp/workspace/base-pins/product
       - persist_to_workspace:
           root: /tmp/workspace
           paths:
@@ -698,6 +719,10 @@ jobs:
     docker:
       - image: cimg/base:current
     resource_class: small
+    parameters:
+      pin-product-base:
+        type: boolean
+        default: false
     steps:
       - add_ssh_keys:
           fingerprints:
@@ -777,8 +802,23 @@ jobs:
               git add scripts/docker/build/linux/amd64-build-tag.txt VERSIONS
               update_refs "${IMAGE_REF%:*}" "${IMAGE_REF}"
             fi
-      - commit-and-push:
-          message: "chore: update Docker image tags"
+      - when:
+          condition: << parameters.pin-product-base >>
+          steps:
+            - run:
+                name: Stage the product images' base pins
+                command: |
+                  set -eu
+                  cd /home/circleci/project
+                  bash scripts/ci/image-pins.sh set-base product $(cat /tmp/workspace/base-pins/product)
+                  git add VERSIONS
+            - commit-and-push:
+                message: "chore: update Docker image tags and product image base pins"
+      - unless:
+          condition: << parameters.pin-product-base >>
+          steps:
+            - commit-and-push:
+                message: "chore: update Docker image tags"
 
   # Re-pins the product images (scripts/docker/deploy) to the current digest
   # of their ubuntu:<version> base and a current Ubuntu archive snapshot,
@@ -804,6 +844,17 @@ jobs:
       - commit-and-push:
           message: "chore: update product image base pins"
 
+  nothing-selected:
+    docker:
+      - image: cimg/base:current
+    resource_class: small
+    steps:
+      - run:
+          name: Nothing to do
+          command: |
+            echo "rebuild-images is 'none' and pin-product-base is false: nothing to rebuild or pin"
+            exit 1
+
 workflows:
   # Rebuild only the test runner and driver Docker images (rebuild-images = test)
   build-test-docker-images:
@@ -818,6 +869,7 @@ workflows:
 
       - pin-ubuntu-bases:
           families: "test"
+          pin-product-base: << pipeline.parameters.pin-product-base >>
           requires: [cancel-redundant-pipelines, verify-push-access]
 
       - build-test-docker-image:
@@ -841,6 +893,7 @@ workflows:
 
       - commit-image-tags:
           context: [ coredb-automated-push ]
+          pin-product-base: << pipeline.parameters.pin-product-base >>
           requires:
             - build-test-docker-image-manifest
 
@@ -857,6 +910,7 @@ workflows:
 
       - pin-ubuntu-bases:
           families: "build"
+          pin-product-base: << pipeline.parameters.pin-product-base >>
           requires: [cancel-redundant-pipelines, verify-push-access]
 
       - build-ubuntu-build-image:
@@ -885,6 +939,7 @@ workflows:
 
       - commit-image-tags:
           context: [ coredb-automated-push ]
+          pin-product-base: << pipeline.parameters.pin-product-base >>
           requires:
             - mirror-ubuntu-build-image
 
@@ -901,6 +956,7 @@ workflows:
 
       - pin-ubuntu-bases:
           families: "build test"
+          pin-product-base: << pipeline.parameters.pin-product-base >>
           requires: [cancel-redundant-pipelines, verify-push-access]
 
       - build-test-docker-image:
@@ -948,14 +1004,19 @@ workflows:
 
       - commit-image-tags:
           context: [ coredb-automated-push ]
+          pin-product-base: << pipeline.parameters.pin-product-base >>
           requires:
             - build-test-docker-image-manifest
             - mirror-ubuntu-build-image
 
-  # Re-pin the product images' Ubuntu base and package snapshot (rebuild-images = product-base)
+  # Only re-pin the product images' Ubuntu base and package snapshot
+  # (rebuild-images = none); with an image rebuild, the workflows above commit
+  # these pins together with the image tags.
   pin-product-base-image:
     when:
-      equal: [ "product-base", << pipeline.parameters.rebuild-images >> ]
+      and:
+        - equal: [ "none", << pipeline.parameters.rebuild-images >> ]
+        - << pipeline.parameters.pin-product-base >>
     jobs:
       - verify-push-access:
           context: [ coredb-automated-push ]
@@ -963,3 +1024,12 @@ workflows:
       - pin-product-base:
           context: [ coredb-automated-push ]
           requires: [verify-push-access]
+
+  # rebuild-images = none without pin-product-base selects nothing
+  nothing-selected:
+    when:
+      and:
+        - equal: [ "none", << pipeline.parameters.rebuild-images >> ]
+        - not: << pipeline.parameters.pin-product-base >>
+    jobs:
+      - nothing-selected

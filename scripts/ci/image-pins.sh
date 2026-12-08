@@ -8,7 +8,7 @@
 # <FAMILY>_BASE_SHA256 with the packages of the Ubuntu archive snapshot
 # <FAMILY>_BASE_SNAPSHOT; docker build gets both from base-args <family>.
 #   product  scripts/docker/deploy, built by the nightly and release pipelines,
-#            re-pinned by the infrastructure pipeline (rebuild-images=product-base)
+#            re-pinned by the infrastructure pipeline (pin-product-base)
 #   build    scripts/docker/build/linux, the build image
 #   test     scripts/docker/test, the test image and the images built on it
 # The infrastructure pipeline pins build and test anew for each rebuild of

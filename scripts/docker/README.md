@@ -2,7 +2,7 @@
 - edit the docker container definitions in this folder
 - run the infrastructure pipeline with the `rebuild-images` parameter set to
   `test` (test runner + driver images), `build` (Ubuntu compiler image), or
-  `all` (both).
+  `all` (both); `pin-product-base` re-pins the product images' base with them.
 - the pipeline builds and pushes the images, then automatically commits the
   updated image tags back to the triggering branch (the `default` values in
   `.circleci/config.yml`, `.circleci/base_config.yml`, and — for the build
@@ -33,4 +33,5 @@ Everything is pinned, so a rebuild changes only what was updated on purpose:
 - pip packages: `requirements.txt` with hashes, made from `requirements.in` by
   `pip-lock.sh <dir>`; rerun it to update.
 - product images (`deploy`): VERSIONS `PRODUCT_BASE_*`, re-pinned by the
-  infrastructure pipeline with `rebuild-images` set to `product-base`.
+  infrastructure pipeline with `pin-product-base`: alone with `rebuild-images`
+  set to `none`, else in the commit of the rebuilt images.
