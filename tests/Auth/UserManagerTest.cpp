@@ -31,6 +31,8 @@
 #include "Mocks/Auth/UserManagerTester.h"
 #include "RestServer/DatabaseFeature.h"
 
+#include <velocypack/Parser.h>
+
 using namespace arangodb;
 using namespace arangodb::aql;
 
@@ -141,6 +143,25 @@ TEST_F(
   auth::Level authLevel =
       um.collectionAuthLevel("test", "test", "test", /*configured*/ true);
   ASSERT_EQ(authLevel, auth::Level::RW);
+}
+
+// md5 password hashes are no longer supported, so hashing fails; a login
+// attempt must then be rejected rather than throw to the caller
+TEST_F(UserManagerTest, unsupported_password_method_rejects_credentials) {
+  auto doc = velocypack::Parser::fromJson(R"({
+    "_key": "123", "_rev": "_iS5yR1W---", "user": "legacy",
+    "authData": {"active": true,
+                 "simple": {"method": "md5", "salt": "s", "hash": "h"}}})");
+  auth::UserMap userEntryMap;
+  userEntryMap.emplace("legacy", auth::User::fromDocument(doc->slice()));
+  um.setAuthInfo(userEntryMap);
+
+  std::string resolvedUser;
+  bool authorized = true;
+  EXPECT_NO_THROW(authorized =
+                      um.checkCredentials("legacy", "secret", resolvedUser));
+  EXPECT_FALSE(authorized);
+  EXPECT_TRUE(resolvedUser.empty());
 }
 
 // ---------------------------------------------------------------------------
