@@ -24,6 +24,7 @@
 #include "RocksDBSyncThread.h"
 #include "Basics/RocksDBUtils.h"
 #include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "Logger/Logger.h"
 #include "Logger/LoggerStream.h"
 #include "RocksDBEngine/RocksDBEngine.h"
@@ -163,7 +164,8 @@ void RocksDBSyncThread::run() {
       {
         if (_delayThreshold.count() > 0 &&
             (lastSyncTime - previousLastSyncTime) > _delayThreshold) {
-          LOG_TOPIC("5b708", INFO, Logger::ENGINES)
+          LOG_SECURITY("5b708", INFO, Logger::ENGINES,
+                       LogSecurity::SystemErrors)
               << "last RocksDB WAL sync happened longer ago than configured "
                  "threshold. "
               << "last sync happened "
@@ -193,7 +195,7 @@ void RocksDBSyncThread::run() {
       } else {
         // could not sync... in this case, don't advance our last
         // sync time and last synced sequence number
-        LOG_TOPIC("5e275", ERR, Logger::ENGINES)
+        LOG_SECURITY("5e275", ERR, Logger::ENGINES, LogSecurity::SystemErrors)
             << "could not sync RocksDB WAL: " << res.errorMessage();
       }
 

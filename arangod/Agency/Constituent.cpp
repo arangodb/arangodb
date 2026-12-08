@@ -28,6 +28,7 @@
 #include "Basics/application-exit.h"
 #include "Basics/system-functions.h"
 #include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "Metrics/GaugeBuilder.h"
 #include "Metrics/MetricsFeature.h"
 #include "Network/Methods.h"
@@ -237,7 +238,7 @@ void Constituent::lead(term_t term) {
     // I'm the leader
     _role = LEADER;
 
-    LOG_TOPIC("0d93b", INFO, Logger::AGENCY)
+    LOG_SECURITY("0d93b", INFO, Logger::AGENCY, LogSecurity::SystemErrors)
         << _id << ": leading in term " << _term;
     _leaderID = _id;
 
