@@ -202,3 +202,63 @@ def test_set_base_round_trip(family, tmp_path):
     for bad in (["nope", digest, "20261208T100000Z"], [family, "sha256:x", "20261208T100000Z"],
                 [family, digest, "2026-12-08"]):
         assert pins_script("set-base", *bad, versions=versions).returncode != 0, bad
+
+
+def fips_pins(text):
+    version = re.search(r'^OPENSSL_FIPS_VERSION "(\d+\.\d+\.\d+)"$', text, re.M)
+    sha256 = re.search(r'^OPENSSL_FIPS_SHA256 "([0-9a-f]{64})"$', text, re.M)
+    return (version and version[1]), (sha256 and sha256[1])
+
+
+def test_fips_args():
+    version, sha256 = fips_pins(VERSIONS.read_text(encoding="utf-8"))
+    assert version and sha256, "VERSIONS pins no OpenSSL FIPS provider source"
+    out = pins_script("fips-args")
+    assert out.returncode == 0, out.stderr
+    assert out.stdout.split() == [
+        "--build-arg", f"OPENSSL_FIPS_VERSION={version}",
+        "--build-arg", f"OPENSSL_FIPS_SHA256={sha256}",
+    ]
+
+
+@pytest.mark.parametrize("key", ["OPENSSL_FIPS_VERSION", "OPENSSL_FIPS_SHA256"])
+def test_fips_args_need_both_pins(key, tmp_path):
+    versions = tmp_path / "VERSIONS"
+    text = VERSIONS.read_text(encoding="utf-8")
+    versions.write_text(re.sub(rf"^{key} .*\n", "", text, flags=re.M), encoding="utf-8")
+    out = pins_script("fips-args", versions=versions)
+    assert out.returncode != 0 and not out.stdout, out
+
+
+def test_fips_provider_source_pinned_once():
+    """The build and the test image compile the FIPS provider from the source
+    VERSIONS pins, fetched from the OpenSSL GitHub release; no recipe repeats
+    its checksum."""
+    _, sha256 = fips_pins(VERSIONS.read_text(encoding="utf-8"))
+    url = "https://github.com/openssl/openssl/releases/download/openssl-${version}/"
+    install = (DOCKER / "build" / "linux" / "tools" / "install.sh").read_text(encoding="utf-8")
+    test_dockerfile = (DOCKER / "test" / "Dockerfile").read_text(encoding="utf-8")
+    recipes = {
+        "install.sh build_fips": re.search(r"^build_fips\(\) \(\n(.*?)^\)", install, re.M | re.S)[1],
+        "test/Dockerfile fips stage": re.search(
+            r"^FROM base AS fips\n(.*?)^FROM ", test_dockerfile, re.M | re.S
+        )[1],
+    }
+    for name, recipe in recipes.items():
+        assert "OPENSSL_FIPS_VERSION" in recipe and "OPENSSL_FIPS_SHA256" in recipe, name
+        assert url in recipe, f"{name} does not fetch the OpenSSL GitHub release"
+        assert "curl -f" in recipe, f"{name} fetches without curl -f"
+    args = re.compile(r"^ARG OPENSSL_FIPS_VERSION\nARG OPENSSL_FIPS_SHA256$", re.M)
+    for path in FAMILIES["build"] + FAMILIES["test"]:
+        assert args.search(path.read_text(encoding="utf-8")), f"{path.name} has no FIPS ARGs"
+    makefile = (DOCKER / "build" / "linux" / "Makefile").read_text(encoding="utf-8")
+    assert 'image-pins.sh" fips-args' in makefile
+    builds = re.findall(r"docker build [^\n]*", makefile)
+    assert builds and all("$(FIPS_ARGS)" in b for b in builds), builds
+    assert "fips-args" in (DOCKER / "build-image.sh").read_text(encoding="utf-8")
+    for path in DOCKER.rglob("*"):
+        # copies of VERSIONS (the infrastructure pipeline puts one into test/)
+        if path.is_file() and path.name != "VERSIONS":
+            assert sha256 not in path.read_text(encoding="utf-8", errors="ignore"), (
+                f"{path.relative_to(DOCKER)} repeats the FIPS provider checksum"
+            )

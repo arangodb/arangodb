@@ -15,6 +15,10 @@
 # these images and commits the pins with the image digests. The images carry
 # their pins as the labels com.arangodb.ubuntu.digest and .snapshot.
 #
+# The build and the test image compile the OpenSSL FIPS provider from the
+# source VERSIONS pins: OPENSSL_FIPS_VERSION and the SHA-256 of its tarball,
+# OPENSSL_FIPS_SHA256; docker build gets both from fips-args.
+#
 #   image-pins.sh key <ref>                  VERSIONS key of an image
 #   image-pins.sh get <KEY>                  pinned digest (sha256:<hex>)
 #   image-pins.sh set <KEY> <digest>         write a pin (adds the key if missing)
@@ -34,6 +38,8 @@
 #   image-pins.sh base-args <family>         docker build-args of its base
 #   image-pins.sh base-of <ref>              "<digest> <snapshot>" from the labels
 #                                            of an image (all platforms agree)
+#   image-pins.sh fips-args                  docker build-args of the FIPS
+#                                            provider source
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -134,6 +140,15 @@ base_args() {
   local b
   b="$(get_base "$1")" || return 1
   echo "--build-arg UBUNTU_DIGEST=${b% *} --build-arg UBUNTU_SNAPSHOT=${b#* }"
+}
+
+fips_args() {
+  local v s
+  v="$(sed -n 's/^OPENSSL_FIPS_VERSION "\([0-9]\{1,\}\.[0-9]\{1,\}\.[0-9]\{1,\}\)"$/\1/p' "${VERSIONS}")"
+  s="$(sed -n 's/^OPENSSL_FIPS_SHA256 "\([0-9a-f]\{64\}\)"$/\1/p' "${VERSIONS}")"
+  test -n "${v}" || { echo "ERROR: ${VERSIONS} has no OPENSSL_FIPS_VERSION X.Y.Z" >&2; return 1; }
+  test -n "${s}" || { echo "ERROR: ${VERSIONS} has no OPENSSL_FIPS_SHA256" >&2; return 1; }
+  echo "--build-arg OPENSSL_FIPS_VERSION=${v} --build-arg OPENSSL_FIPS_SHA256=${s}"
 }
 
 curl_retry() { curl -fsS --retry 8 --retry-all-errors --retry-delay 15 "$@"; }
@@ -269,6 +284,7 @@ case "${cmd}" in
   base) get_base "${1-}" ;;
   base-ref) base_ref "${1-}" ;;
   base-args) base_args "${1-}" ;;
+  fips-args) fips_args ;;
   base-of) base_of "$1" ;;
   *) sed -n '/^set -euo pipefail/q;2,$p' "$0" >&2; exit 2 ;;
 esac

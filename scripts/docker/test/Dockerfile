@@ -26,18 +26,21 @@ RUN --mount=type=bind,from=snapshot-ca,source=/etc/ssl/certs/ca-certificates.crt
     apt-get -o Acquire::https::CaInfo=/run/snapshot-ca.crt install -y --no-install-recommends ca-certificates && \
     rm -rf /var/lib/apt/lists/*
 
-# OpenSSL FIPS provider for use-fips pipelines. Same version and checksum as
-# build_fips in scripts/docker/build/linux/tools/install.sh (the build image,
-# which provides it to the FIPS server images); built here because the
-# infrastructure pipeline builds the test and build images independently.
+# OpenSSL FIPS provider for use-fips pipelines, from the source VERSIONS pins
+# (scripts/ci/image-pins.sh fips-args), like build_fips in
+# ../build/linux/tools/install.sh (the build image, which provides it to the
+# FIPS server images); built here because the infrastructure pipeline builds
+# the test and build images independently.
 FROM base AS fips
 RUN apt-get update && \
     apt-get install -y --no-install-recommends ca-certificates curl gcc libc6-dev make perl && \
     rm -rf /var/lib/apt/lists/*
+ARG OPENSSL_FIPS_VERSION
+ARG OPENSSL_FIPS_SHA256
 RUN cd /tmp && \
-    version=3.5.9 && \
-    sha256=603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a && \
-    curl -fsSL -o openssl-${version}.tar.gz https://www.openssl.org/source/old/3.5/openssl-${version}.tar.gz && \
+    version="${OPENSSL_FIPS_VERSION:?}" && \
+    sha256="${OPENSSL_FIPS_SHA256:?}" && \
+    curl -fsSL -o openssl-${version}.tar.gz https://github.com/openssl/openssl/releases/download/openssl-${version}/openssl-${version}.tar.gz && \
     echo "${sha256}  openssl-${version}.tar.gz" | sha256sum -c - && \
     tar xzf openssl-${version}.tar.gz && \
     cd openssl-${version} && \
