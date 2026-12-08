@@ -25,7 +25,6 @@
 
 const jsunity = require('jsunity');
 const fs = require('fs');
-const crashUtils = require('@arangodb/testutils/crash-utils');
 const {formatReportTimestampLine, sanHandler} = require('@arangodb/testutils/san-file-handler');
 
 function sanitizerReportTimestampSuite() {
@@ -50,6 +49,11 @@ function sanitizerReportTimestampSuite() {
       const line = `17963712x9885392\t${summary}`;
       assertEqual(line, formatReportTimestampLine(line));
     },
+
+    testLeavesLineWithOutOfRangeTimestampUnchanged: function () {
+      const line = `179637123988539217963712\t${summary}`;
+      assertEqual(line, formatReportTimestampLine(line));
+    },
   };
 }
 
@@ -59,34 +63,45 @@ function sanHandlerTimestampSuite() {
   const rawLine = `1796371239885392\t${summary}`;
   const dateLine = `2026-12-04T08:00:39.885392Z\t${summary}`;
   let rootDir;
+  let upstreamDir;
   let handler;
-  // the test runner shares crashUtils with this test and reports anything
-  // left in GDB_OUTPUT as a crash
-  let savedGdbOutput;
 
   return {
     setUp: function () {
       rootDir = fs.getTempFile('sanHandler', false);
       fs.makeDirectoryRecursive(rootDir);
-      handler = new sanHandler('arangod', {isSan: true, sanOptions: {TSAN_OPTIONS: {}}});
+      upstreamDir = fs.join(rootDir, 'upstream');
+      fs.makeDirectoryRecursive(upstreamDir);
+      handler = new sanHandler('arangod', {
+        isSan: true,
+        sanOptions: {TSAN_OPTIONS: {log_path: fs.join(upstreamDir, 'tsan.log')}},
+        isCov: false,
+        covOptions: {}
+      });
       handler.detectLogfiles(rootDir, rootDir);
       fs.write(fs.join(rootDir, `sanitizer_reports.log.${pid}`), `${rawLine}\n`);
-      savedGdbOutput = crashUtils.GDB_OUTPUT;
-      crashUtils.GDB_OUTPUT = '';
     },
 
     tearDown: function () {
-      crashUtils.GDB_OUTPUT = savedGdbOutput;
       fs.removeDirectoryRecursive(rootDir, true);
+    },
+
+    testUpstreamDirIsWhereSanitizerLogsArePublished: function () {
+      assertEqual(upstreamDir, handler.upstreamDir());
     },
 
     // fetchReportTimestamps rather than fetchSanFileAfterExit: the latter
     // registers the report in the module-global count the runner fails on
     testReportAfterExitShowsDatesAndKeepsRawSidecar: function () {
-      handler.fetchReportTimestamps(pid, null);
-      assertTrue(crashUtils.GDB_OUTPUT.includes(dateLine), crashUtils.GDB_OUTPUT);
-      assertFalse(crashUtils.GDB_OUTPUT.includes(rawLine), crashUtils.GDB_OUTPUT);
+      const text = handler.fetchReportTimestamps(pid, upstreamDir);
+      assertTrue(text.includes(dateLine), text);
+      assertFalse(text.includes(rawLine), text);
       assertEqual(`${rawLine}\n`, fs.read(fs.join(rootDir, `sanitizer_reports.log.${pid}`)));
+      assertEqual(`${rawLine}\n`, fs.read(fs.join(upstreamDir, `sanitizer_reports.log.${pid}`)));
+    },
+
+    testNoSidecarYieldsNoText: function () {
+      assertEqual('', handler.fetchReportTimestamps(pid + 1, upstreamDir));
     },
   };
 }
