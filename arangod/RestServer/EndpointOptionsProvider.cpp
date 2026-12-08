@@ -86,7 +86,7 @@ arangod \
 The server logs the endpoints in a normalized form, with `http+tcp://` for
 `http://` and `http+ssl://` for `https://`. The `ssl` in these names is a
 historical term and refers to SSL/TLS. ArangoDB doesn't support the outdated
-SSLv2 protocol and SSLv3 is discourage due to inherent security vulnerabilities
+SSLv2 protocol and SSLv3 is discouraged due to inherent security vulnerabilities
 in these protocols. For backward compatibility, you can also specify endpoints
 in this form, or use `tcp://` and `ssl://` as aliases for `http://` and
 `https://`.
