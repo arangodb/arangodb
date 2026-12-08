@@ -451,24 +451,11 @@ VPackBuilder auth::User::toVPackBuilder() const {
 
 namespace {
 
-bool isEmptyData(VPackSlice data) {
-  return data.isNone() || (data.isObject() && data.isEmptyObject());
-}
-
 // for userData even a change between a missing value, null and an empty
 // object must show up in the audit trail
 bool identicalData(VPackSlice lhs, VPackSlice rhs) {
   if (lhs.isNone() || rhs.isNone()) {
     return lhs.isNone() && rhs.isNone();
-  }
-  return basics::VelocyPackHelper::equal(lhs, rhs, false);
-}
-
-// for configData, the web UI's settings, a missing value and an empty object
-// are no change worth reporting
-bool sameData(VPackSlice lhs, VPackSlice rhs) {
-  if (isEmptyData(lhs) || isEmptyData(rhs)) {
-    return isEmptyData(lhs) && isEmptyData(rhs);
   }
   return basics::VelocyPackHelper::equal(lhs, rhs, false);
 }
@@ -499,7 +486,7 @@ std::optional<std::string> auth::User::describeChangeTo(
   if (!identicalData(userData(), after.userData())) {
     items.emplace_back("userData changed");
   }
-  if (!sameData(configData(), after.configData())) {
+  if (!identicalData(configData(), after.configData())) {
     items.emplace_back("configData changed");
   }
   if (items.empty()) {
