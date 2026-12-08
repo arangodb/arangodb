@@ -22,6 +22,8 @@
 
 #pragma once
 
+#include <velocypack/Slice.h>
+
 #include <optional>
 #include <string>
 
@@ -35,6 +37,8 @@ class User;
 //
 // Database and collection permissions and access tokens are ignored: they
 // are switched off under RBAC, which FedRAMP deployments always use.
+// Every other attribute of the stored user document is compared, so that
+// attributes added to it later are reported without further changes here.
 
 // Describes the attributes of a newly created user.
 std::string describeNewUser(User const& user);
@@ -43,5 +47,10 @@ std::string describeNewUser(User const& user);
 // no relevant attribute differs.
 std::optional<std::string> describeUserChange(User const& before,
                                               User const& after);
+
+// The same for two stored user documents, as User::toVPackBuilder builds
+// them.
+std::optional<std::string> describeUserDocumentChange(velocypack::Slice before,
+                                                      velocypack::Slice after);
 
 }  // namespace arangodb::auth
