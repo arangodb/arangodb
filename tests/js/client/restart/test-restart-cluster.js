@@ -32,7 +32,7 @@ let { instanceRole } = require('@arangodb/testutils/instance');
 let IM = global.instanceManager;
 
 function testSuite() {
-  const jwtSecret = 'haxxmann';
+  const jwtSecret = 'ThisIsAThirtyTwoByteJwtSecret123';
 
   let waitForAlive = function (timeout, baseurl, data) {
     let tries = 0, res;
