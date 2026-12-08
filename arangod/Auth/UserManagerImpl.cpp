@@ -22,7 +22,6 @@
 
 #include "UserManagerImpl.h"
 
-#include "Auth/UserChangeDescription.h"
 #include "Auth/UserManagerBase.h"
 #include "Agency/AgencyComm.h"
 #include "ApplicationFeatures/ApplicationServer.h"
@@ -458,7 +457,7 @@ void UserManagerImpl::createRootUser() {
     user.grantDatabase("*", Level::RW);
     user.grantCollection("*", "*", Level::RW);
     Result res = storeUserInternal(user, false);
-    logAccountManagement("create", user.username(), res, describeNewUser(user));
+    logAccountManagement("create", user.username(), res, user.describe());
   } catch (std::exception const& ex) {
     LOG_SECURITY("0511c", ERR, Logger::AUTHENTICATION,
                  LogSecurity::AccountManagement | LogSecurity::SystemErrors)
@@ -595,8 +594,8 @@ Result UserManagerImpl::storeUser(bool const replace,
   // the replacement has a fresh salt, so it always counts as a password
   // change, and the description is never empty
   std::string const change =
-      replace ? describeUserChange(it->second, user).value_or("")
-              : describeNewUser(user);
+      replace ? it->second.describeChangeTo(user).value_or("")
+              : user.describe();
   Result r = storeUserInternal(user, replace);
   readGuard.unlock();
   logAccountManagement(activity, username, r, change);
@@ -623,7 +622,7 @@ Result UserManagerImpl::enumerateUsers(std::function<bool(User&)>&& func,
       User user = it.second;  // copy user object
       TRI_ASSERT(!user.key().empty() && user.rev().isSet());
       if (func(user)) {
-        auto change = describeUserChange(it.second, user);
+        auto change = it.second.describeChangeTo(user);
         toUpdate.push_back({std::move(user), std::move(change)});
       }
     }
@@ -647,7 +646,7 @@ Result UserManagerImpl::enumerateUsers(std::function<bool(User&)>&& func,
         if (it2 != _userCache.end()) {
           User user = it2->second;  // copy user object
           func(user);
-          it->change = describeUserChange(it2->second, user);
+          it->change = it2->second.describeChangeTo(user);
           it->user = std::move(user);
           continue;
         }
@@ -702,7 +701,7 @@ Result UserManagerImpl::updateUser(std::string_view name, UserCallback&& func,
     if (r.fail()) {
       return r;
     }
-    change = describeUserChange(it->second, user);
+    change = it->second.describeChangeTo(user);
     r = storeUserInternal(user, /*replace*/ true);
 
     // cannot hold _userCacheLock while invalidating/reloading user cache

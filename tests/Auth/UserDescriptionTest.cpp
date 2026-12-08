@@ -24,7 +24,6 @@
 
 #include "Auth/Common.h"
 #include "Auth/User.h"
-#include "Auth/UserChangeDescription.h"
 
 #include <velocypack/Builder.h>
 #include <velocypack/Parser.h>
@@ -43,124 +42,124 @@ velocypack::Builder json(std::string_view text) {
 
 }  // namespace
 
-TEST(UserChangeDescriptionTest, new_user) {
+TEST(UserDescriptionTest, new_user) {
   User user = makeUser();
-  EXPECT_EQ("active=true", describeNewUser(user));
+  EXPECT_EQ("active=true", user.describe());
 }
 
-TEST(UserChangeDescriptionTest, new_inactive_user_with_data) {
+TEST(UserDescriptionTest, new_inactive_user_with_data) {
   User user = makeUser();
   user.setActive(false);
   user.setUserData(json(R"({"name":"Alice"})"));
-  EXPECT_EQ("active=false, userData set", describeNewUser(user));
+  EXPECT_EQ("active=false, userData set", user.describe());
 }
 
-TEST(UserChangeDescriptionTest, permissions_of_new_user_are_irrelevant) {
+TEST(UserDescriptionTest, permissions_of_new_user_are_irrelevant) {
   User user = makeUser();
   user.grantDatabase("db1", Level::RW);
   user.grantCollection("db1", "c1", Level::RO);
-  EXPECT_EQ("active=true", describeNewUser(user));
+  EXPECT_EQ("active=true", user.describe());
 }
 
-TEST(UserChangeDescriptionTest, unchanged_user) {
+TEST(UserDescriptionTest, unchanged_user) {
   User before = makeUser();
   User after = before;
-  EXPECT_EQ(std::nullopt, describeUserChange(before, after));
+  EXPECT_EQ(std::nullopt, before.describeChangeTo(after));
 }
 
-TEST(UserChangeDescriptionTest, password_change_does_not_reveal_secrets) {
+TEST(UserDescriptionTest, password_change_does_not_reveal_secrets) {
   User before = makeUser();
   User after = before;
   after.updatePassword("n3w-s3cr3t");
-  auto description = describeUserChange(before, after);
+  auto description = before.describeChangeTo(after);
   ASSERT_TRUE(description.has_value());
   EXPECT_EQ("password changed", *description);
   EXPECT_EQ(std::string::npos, description->find(after.passwordHash()));
   EXPECT_EQ(std::string::npos, description->find(after.passwordSalt()));
 }
 
-TEST(UserChangeDescriptionTest, deactivation) {
+TEST(UserDescriptionTest, deactivation) {
   User before = makeUser();
   User after = before;
   after.setActive(false);
-  EXPECT_EQ("active: true -> false", describeUserChange(before, after));
+  EXPECT_EQ("active: true -> false", before.describeChangeTo(after));
 }
 
-TEST(UserChangeDescriptionTest, activation) {
+TEST(UserDescriptionTest, activation) {
   User before = makeUser();
   before.setActive(false);
   User after = before;
   after.setActive(true);
-  EXPECT_EQ("active: false -> true", describeUserChange(before, after));
+  EXPECT_EQ("active: false -> true", before.describeChangeTo(after));
 }
 
 // storeUser relies on this when replacing a user: the replacement is built
 // with a fresh salt, so it always counts as a password change, even if the
 // password is the same
-TEST(UserChangeDescriptionTest, replacing_with_the_same_password_is_a_change) {
+TEST(UserDescriptionTest, replacing_with_the_same_password_is_a_change) {
   User before = makeUser();
   User after = User::newUser("alice", kPassword);
-  EXPECT_EQ("password changed", describeUserChange(before, after));
+  EXPECT_EQ("password changed", before.describeChangeTo(after));
 }
 
 // an update keeps the salt, so setting the same password changes nothing
-TEST(UserChangeDescriptionTest, updating_to_the_same_password_is_no_change) {
+TEST(UserDescriptionTest, updating_to_the_same_password_is_no_change) {
   User before = makeUser();
   User after = before;
   after.updatePassword(kPassword);
-  EXPECT_EQ(std::nullopt, describeUserChange(before, after));
+  EXPECT_EQ(std::nullopt, before.describeChangeTo(after));
 }
 
-TEST(UserChangeDescriptionTest, user_data_removal) {
+TEST(UserDescriptionTest, user_data_removal) {
   User before = makeUser();
   before.setUserData(json(R"({"name":"Alice"})"));
   User after = before;
   after.setUserData(velocypack::Builder());
-  EXPECT_EQ("userData changed", describeUserChange(before, after));
+  EXPECT_EQ("userData changed", before.describeChangeTo(after));
 }
 
-TEST(UserChangeDescriptionTest, missing_to_empty_user_data_is_a_change) {
+TEST(UserDescriptionTest, missing_to_empty_user_data_is_a_change) {
   User before = makeUser();
   User after = before;
   after.setUserData(json("{}"));
-  EXPECT_EQ("userData changed", describeUserChange(before, after));
-  EXPECT_EQ("userData changed", describeUserChange(after, before));
+  EXPECT_EQ("userData changed", before.describeChangeTo(after));
+  EXPECT_EQ("userData changed", after.describeChangeTo(before));
 }
 
-TEST(UserChangeDescriptionTest, null_to_empty_user_data_is_a_change) {
+TEST(UserDescriptionTest, null_to_empty_user_data_is_a_change) {
   User before = makeUser();
   before.setUserData(json("null"));
   User after = before;
   after.setUserData(json("{}"));
-  EXPECT_EQ("userData changed", describeUserChange(before, after));
+  EXPECT_EQ("userData changed", before.describeChangeTo(after));
 }
 
-TEST(UserChangeDescriptionTest, same_user_data_is_no_change) {
+TEST(UserDescriptionTest, same_user_data_is_no_change) {
   User before = makeUser();
   before.setUserData(json(R"({"name":"Alice"})"));
   User after = before;
   after.setUserData(json(R"({"name":"Alice"})"));
-  EXPECT_EQ(std::nullopt, describeUserChange(before, after));
+  EXPECT_EQ(std::nullopt, before.describeChangeTo(after));
 }
 
-TEST(UserChangeDescriptionTest, new_user_with_empty_user_data) {
+TEST(UserDescriptionTest, new_user_with_empty_user_data) {
   User user = makeUser();
   user.setUserData(json("{}"));
-  EXPECT_EQ("active=true, userData set", describeNewUser(user));
+  EXPECT_EQ("active=true, userData set", user.describe());
 }
 
-TEST(UserChangeDescriptionTest, user_data_and_config_data) {
+TEST(UserDescriptionTest, user_data_and_config_data) {
   User before = makeUser();
   User after = before;
   after.setUserData(json(R"({"name":"Alice"})"));
   after.setConfigData(json(R"({"graphs":{}})"));
   EXPECT_EQ("userData changed, configData changed",
-            describeUserChange(before, after));
+            before.describeChangeTo(after));
 }
 
 // Under RBAC, which FedRAMP deployments always use, database and collection
 // permissions and access tokens are switched off.
-TEST(UserChangeDescriptionTest, permission_and_token_changes_are_no_changes) {
+TEST(UserDescriptionTest, permission_and_token_changes_are_no_changes) {
   User before = makeUser();
   before.grantDatabase("db1", Level::RO);
   User after = before;
@@ -169,18 +168,26 @@ TEST(UserChangeDescriptionTest, permission_and_token_changes_are_no_changes) {
   after.removeDatabase("db1");
   velocypack::Builder token;
   ASSERT_TRUE(after.createAccessToken("ci", kFarFuture, token).ok());
-  EXPECT_EQ(std::nullopt, describeUserChange(before, after));
+  EXPECT_EQ(std::nullopt, before.describeChangeTo(after));
 }
 
-TEST(UserChangeDescriptionTest, permission_changes_are_not_described) {
+TEST(UserDescriptionTest, permission_changes_are_not_described) {
   User before = makeUser();
   User after = before;
   after.grantDatabase("db1", Level::RW);
   after.setActive(false);
-  EXPECT_EQ("active: true -> false", describeUserChange(before, after));
+  EXPECT_EQ("active: true -> false", before.describeChangeTo(after));
 }
 
-TEST(UserChangeDescriptionTest, multiple_changes_in_stable_order) {
+TEST(UserDescriptionTest, missing_to_empty_config_data_is_no_change) {
+  User before = makeUser();
+  User after = before;
+  after.setConfigData(json("{}"));
+  EXPECT_EQ(std::nullopt, before.describeChangeTo(after));
+  EXPECT_EQ(std::nullopt, after.describeChangeTo(before));
+}
+
+TEST(UserDescriptionTest, multiple_changes_in_stable_order) {
   User before = makeUser();
   User after = before;
   after.setConfigData(json(R"({"graphs":{}})"));
@@ -190,7 +197,7 @@ TEST(UserChangeDescriptionTest, multiple_changes_in_stable_order) {
   EXPECT_EQ(
       "password changed, active: true -> false, userData changed, "
       "configData changed",
-      describeUserChange(before, after));
+      before.describeChangeTo(after));
 }
 
 }  // namespace arangodb::auth

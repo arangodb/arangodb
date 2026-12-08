@@ -38,9 +38,11 @@
 #include "VocBase/LogicalCollection.h"
 #include "VocBase/Methods/Collections.h"
 
+#include <absl/strings/str_join.h>
 #include <velocypack/Iterator.h>
 
 #include <string_view>
+#include <vector>
 
 using namespace arangodb;
 using namespace arangodb::basics;
@@ -445,6 +447,65 @@ VPackBuilder auth::User::toVPackBuilder() const {
     }
   }
   return builder;
+}
+
+namespace {
+
+bool isEmptyData(VPackSlice data) {
+  return data.isNone() || (data.isObject() && data.isEmptyObject());
+}
+
+// for userData even a change between a missing value, null and an empty
+// object must show up in the audit trail
+bool identicalData(VPackSlice lhs, VPackSlice rhs) {
+  if (lhs.isNone() || rhs.isNone()) {
+    return lhs.isNone() && rhs.isNone();
+  }
+  return basics::VelocyPackHelper::equal(lhs, rhs, false);
+}
+
+// for configData, the web UI's settings, a missing value and an empty object
+// are no change worth reporting
+bool sameData(VPackSlice lhs, VPackSlice rhs) {
+  if (isEmptyData(lhs) || isEmptyData(rhs)) {
+    return isEmptyData(lhs) && isEmptyData(rhs);
+  }
+  return basics::VelocyPackHelper::equal(lhs, rhs, false);
+}
+
+}  // namespace
+
+std::string auth::User::describe() const {
+  std::vector<std::string_view> items;
+  items.emplace_back(_active ? "active=true" : "active=false");
+  if (!userData().isNone()) {
+    items.emplace_back("userData set");
+  }
+  return absl::StrJoin(items, ", ");
+}
+
+std::optional<std::string> auth::User::describeChangeTo(
+    User const& after) const {
+  std::vector<std::string_view> items;
+  if (_passwordHash != after._passwordHash ||
+      _passwordSalt != after._passwordSalt ||
+      _passwordMethod != after._passwordMethod) {
+    items.emplace_back("password changed");
+  }
+  if (_active != after._active) {
+    items.emplace_back(after._active ? "active: false -> true"
+                                     : "active: true -> false");
+  }
+  if (!identicalData(userData(), after.userData())) {
+    items.emplace_back("userData changed");
+  }
+  if (!sameData(configData(), after.configData())) {
+    items.emplace_back("configData changed");
+  }
+  if (items.empty()) {
+    return std::nullopt;
+  }
+  return absl::StrJoin(items, ", ");
 }
 
 Result auth::User::createAccessToken(std::string const& name, double validUntil,
