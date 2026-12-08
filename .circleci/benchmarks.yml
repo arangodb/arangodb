@@ -214,7 +214,8 @@ jobs:
               -DLAPACK_LIBRARIES=/usr/lib/x86_64-linux-gnu/lapack/liblapack.a \
               -DBLAS_LIBRARIES=/usr/lib/x86_64-linux-gnu/libblas.a \
               -DNODE_MODULES_BUNDLE=/node_modules.tar.xz \
-              -DBUILD_REPO_INFO=default
+              -DBUILD_REPO_INFO=default \
+              -DREQUIRE_CLEAN_SOURCE=On
       - run:
           name: Build and install
           command: |

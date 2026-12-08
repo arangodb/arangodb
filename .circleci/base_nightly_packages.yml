@@ -1035,7 +1035,8 @@ jobs:
               -DBLAS_LIBRARIES="/usr/lib/${TRIPLET}/libblas.a" \
               -DNODE_MODULES_BUNDLE=/node_modules.tar.xz \
               -DBUILD_REPO_INFO="<< pipeline.parameters.build-repo-info >>" \
-              -DARANGODB_BUILD_DATE="<< pipeline.parameters.pinned-build-date >>"
+              -DARANGODB_BUILD_DATE="<< pipeline.parameters.pinned-build-date >>" \
+              -DREQUIRE_CLEAN_SOURCE=On
       - run:
           name: Build and install
           command: |

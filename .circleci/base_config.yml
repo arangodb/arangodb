@@ -871,7 +871,8 @@ jobs:
               -DUSE_MINIMAL_DEBUGINFO=$MINIMAL_DEBUGINFO \
               -DCMAKE_INSTALL_PREFIX=/ \
               -DBUILD_REPO_INFO=<< pipeline.parameters.build-repo-info >> \
-              -DARANGODB_BUILD_DATE="${BUILD_DATE}"
+              -DARANGODB_BUILD_DATE="${BUILD_DATE}" \
+              -DREQUIRE_CLEAN_SOURCE=On
       - run:
           name: Build
           command: |

@@ -347,6 +347,36 @@ else()
   set(HAVE_ENTERPRISE_BUILD_REPOSITORY "0")
 endif()
 
+# With REQUIRE_CLEAN_SOURCE=On (CircleCI), configure fails unless the source
+# tree is exactly its commit: nothing modified, deleted or untracked in
+# arangodb, its submodules (none at another commit either) and enterprise.
+# Files git ignores (build directories) do not count. Off for local builds.
+option(REQUIRE_CLEAN_SOURCE "fail unless the source tree is exactly its commit" OFF)
+if(REQUIRE_CLEAN_SOURCE)
+  set(CLEAN_SOURCE_DIRS "${CMAKE_SOURCE_DIR}")
+  if(USE_ENTERPRISE)
+    list(APPEND CLEAN_SOURCE_DIRS "${CMAKE_SOURCE_DIR}/enterprise")
+  endif()
+  foreach(dir IN LISTS CLEAN_SOURCE_DIRS)
+    # GIT_OPTIONAL_LOCKS=0: git status must not write into .git
+    execute_process(
+      COMMAND ${CMAKE_COMMAND} -E env GIT_OPTIONAL_LOCKS=0
+              ${GIT_EXE} status --porcelain --ignore-submodules=none
+      WORKING_DIRECTORY "${dir}"
+      RESULT_VARIABLE CLEAN_SOURCE_RESULT
+      OUTPUT_VARIABLE CLEAN_SOURCE_CHANGES
+      ERROR_VARIABLE CLEAN_SOURCE_ERROR
+      OUTPUT_STRIP_TRAILING_WHITESPACE)
+    if(NOT CLEAN_SOURCE_RESULT EQUAL 0)
+      message(FATAL_ERROR "REQUIRE_CLEAN_SOURCE: git status failed in ${dir}: ${CLEAN_SOURCE_ERROR}")
+    endif()
+    if(NOT CLEAN_SOURCE_CHANGES STREQUAL "")
+      message(FATAL_ERROR "REQUIRE_CLEAN_SOURCE: ${dir} differs from its commit:\n${CLEAN_SOURCE_CHANGES}")
+    endif()
+  endforeach()
+  message(STATUS "Source tree is exactly its commit (REQUIRE_CLEAN_SOURCE)")
+endif()
+
 if(DEFINED OSKAR_BUILD_REPOSITITORY)
   set(HAVE_OSKAR_BUILD_REPOSITORY "1")
 else()
