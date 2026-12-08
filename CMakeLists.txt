@@ -1233,10 +1233,12 @@ include(ArangoDBInstall)
 # If "make clean" removes these files, afterwards neither "make" nor "cmake" work any more.
 set_directory_properties(PROPERTIES CLEAN_NO_CUSTOM "On")
 
+# js/common/bootstrap/errors.js is generated from the same errors.dat, but it
+# is committed because the JavaScript files are used from the source tree;
+# scripts/ci/check-generated-files.sh checks that it is up to date.
 set(ERROR_FILES
   lib/Basics/voc-errors.h
   lib/Basics/error-registry.h
-  js/common/bootstrap/errors.js
 )
 
 set(ERROR_FILES_GEN)
@@ -1245,18 +1247,10 @@ set(ERRORS_DAT lib/Basics/errors.dat)
 foreach(m IN LISTS ERROR_FILES)
   get_filename_component(GEN_BASENAME "${m}" NAME)
 
-  if(GEN_BASENAME STREQUAL "errors.js")
-    # generated errors.js is copied into the source dir
-    set(TARGET_FILENAME ${CMAKE_SOURCE_DIR}/${m})
-  else()
-    # generated C++ header files are copied into the build dir
-    set(TARGET_FILENAME ${CMAKE_BINARY_DIR}/${m})
-  endif()
-
   add_custom_command(
     OUTPUT ${CMAKE_BINARY_DIR}/${m}
     COMMAND ${PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/utils/generateErrorfile.py ${CMAKE_SOURCE_DIR}/${ERRORS_DAT} ${CMAKE_BINARY_DIR}/${GEN_BASENAME}.tmp
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_BINARY_DIR}/${GEN_BASENAME}.tmp ${TARGET_FILENAME}
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_BINARY_DIR}/${GEN_BASENAME}.tmp ${CMAKE_BINARY_DIR}/${m}
     COMMAND ${CMAKE_COMMAND} -E remove ${CMAKE_BINARY_DIR}/${GEN_BASENAME}.tmp
     DEPENDS ${CMAKE_SOURCE_DIR}/${ERRORS_DAT} ${CMAKE_SOURCE_DIR}/utils/generateErrorfile.py
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}

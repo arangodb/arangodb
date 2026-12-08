@@ -696,6 +696,17 @@ jobs:
           name: Check ARANGO-VERSION, CHANGELOG and OpenAPI versions
           command: bash scripts/ci/check-version.sh
 
+  check-generated-files:
+    docker:
+      - image: cimg/python:3.11.1
+    resource_class: small
+    steps:
+      - attach_workspace:
+          at: .
+      - run:
+          name: Check committed generated files
+          command: bash scripts/ci/check-generated-files.sh
+
   clang-format:
     docker:
       - image: arangodb/clang-format:22.1.3
@@ -1586,6 +1597,10 @@ workflows:
             - minimal-checkout
       - check-version:
           name: check-version
+          requires:
+            - minimal-checkout
+      - check-generated-files:
+          name: check-generated-files
           requires:
             - minimal-checkout
       - clang-format:
