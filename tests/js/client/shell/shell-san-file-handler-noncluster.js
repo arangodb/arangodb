@@ -1,5 +1,5 @@
 /* jshint globalstrict:false, strict:false */
-/* global assertEqual, assertTrue, assertFalse */
+/* global assertEqual, assertTrue, assertFalse, assertNull */
 
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
@@ -90,6 +90,11 @@ function sanHandlerTimestampSuite() {
       assertEqual(upstreamDir, handler.upstreamDir());
     },
 
+    testNewReportLinesShowDates: function () {
+      const reports = handler.readNewReportLines(pid);
+      assertEqual([dateLine], reports[fs.join(rootDir, `sanitizer_reports.log.${pid}`)]);
+    },
+
     // fetchReportTimestamps rather than fetchSanFileAfterExit: the latter
     // registers the report in the module-global count the runner fails on
     testReportAfterExitShowsDatesAndKeepsRawSidecar: function () {
@@ -106,6 +111,47 @@ function sanHandlerTimestampSuite() {
   };
 }
 
+function sanHandlerProgressiveReadSuite() {
+  const pid = 4711;
+  let rootDir;
+
+  function handlerFor(sanOptions) {
+    let handler = new sanHandler('arangod', {isSan: true, sanOptions: sanOptions, isCov: false, covOptions: {}});
+    handler.detectLogfiles(rootDir, rootDir);
+    return handler;
+  }
+
+  return {
+    setUp: function () {
+      rootDir = fs.getTempFile('sanHandler', false);
+      fs.makeDirectoryRecursive(rootDir);
+    },
+
+    tearDown: function () {
+      fs.removeDirectoryRecursive(rootDir, true);
+    },
+
+    testPartialLineIsReadOnceComplete: function () {
+      const handler = handlerFor({TSAN_OPTIONS: {}});
+      const fn = fs.join(rootDir, `tsan.log.arangod.${pid}`);
+      fs.write(fn, 'first\nsec');
+      assertEqual({[fn]: ['first']}, handler.readNewReportLines(pid));
+      fs.append(fn, 'ond\n');
+      assertEqual({[fn]: ['second']}, handler.readNewReportLines(pid));
+      assertNull(handler.readNewReportLines(pid));
+    },
+
+    // ASAN, LSAN and UBSAN share one log file
+    testSharedAsanLogIsReadOnce: function () {
+      const handler = handlerFor({ASAN_OPTIONS: {}, LSAN_OPTIONS: {}, UBSAN_OPTIONS: {}});
+      const fn = fs.join(rootDir, `alubsan.log.arangod.${pid}`);
+      fs.write(fn, 'report\n');
+      assertEqual({[fn]: ['report']}, handler.readNewReportLines(pid));
+    },
+  };
+}
+
 jsunity.run(sanitizerReportTimestampSuite);
 jsunity.run(sanHandlerTimestampSuite);
+jsunity.run(sanHandlerProgressiveReadSuite);
 return jsunity.done();
