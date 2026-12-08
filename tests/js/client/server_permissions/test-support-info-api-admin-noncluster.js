@@ -30,7 +30,7 @@ const request = require('@arangodb/request');
 const users = require("@arangodb/users");
 let IM = global.instanceManager;
 
-const jwtSecret = 'abc123';
+const jwtSecret = 'ThisIsAThirtyTwoByteJwtSecret123';
 
 if (getOptions === true) {
   return {
