@@ -1,6 +1,9 @@
 4.0.0-devel (2026-XX-XX)
 ------------------------
 
+* ES-3035: Fixed the handling of velocypack data in ArangoSearch during
+  hotbackup restore.
+
 * Updated @xmldom/xmldom to 0.8.15 to resolve CVE-2026-83605, CVE-2026-83607,
   CVE-2026-83608, CVE-2026-83610, CVE-2026-83611, CVE-2026-83613,
   CVE-2026-83614, CVE-2026-83615, CVE-2026-83616 and CVE-2026-83619.
