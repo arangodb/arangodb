@@ -35,6 +35,7 @@
 #include "Cluster/ServerDefaults.h"
 #include "Cluster/ServerState.h"
 #include "Futures/Utilities.h"
+#include "Logger/LogMacros.h"
 #include "Random/RandomGenerator.h"
 #include "RestHandler/CollectionSampleRequest.h"
 #include "RestServer/CollectionSampleFeature.h"
@@ -56,7 +57,12 @@
 #include <velocypack/Builder.h>
 #include <velocypack/Collection.h>
 
+#include <absl/strings/str_cat.h>
+
 #include <chrono>
+#include <exception>
+#include <limits>
+#include <new>
 #include <string_view>
 
 using namespace arangodb;
@@ -66,9 +72,32 @@ using namespace arangodb::rest;
 namespace {
 constexpr std::string_view moduleName("collection management");
 
-// Draws the sample and reserves memory for the response that the handler
-// copies from it. Exceptions, such as TRI_ERROR_RESOURCE_LIMIT from the
-// memory budget, become error results.
+auto toSampleError(std::exception_ptr const& error, std::string_view context)
+    -> Result {
+  try {
+    std::rethrow_exception(error);
+  } catch (basics::Exception const& ex) {
+    if (ex.code() == TRI_ERROR_RESOURCE_LIMIT) {
+      return Result{ex.code(), ex.message()};
+    }
+    LOG_TOPIC("a888a", WARN, Logger::FIXME)
+        << context << ": " << ex.code() << ": " << ex.message();
+    return Result{ex.code(),
+                  absl::StrCat(context, ": ", TRI_errno_string(ex.code()))};
+  } catch (std::bad_alloc const&) {
+    return Result{
+        TRI_ERROR_OUT_OF_MEMORY,
+        absl::StrCat(context, ": ", TRI_errno_string(TRI_ERROR_OUT_OF_MEMORY))};
+  } catch (std::exception const& ex) {
+    LOG_TOPIC("9b7ce", WARN, Logger::FIXME) << context << ": " << ex.what();
+  } catch (...) {
+    LOG_TOPIC("63484", WARN, Logger::FIXME) << context << ": unknown exception";
+  }
+  return Result{
+      TRI_ERROR_INTERNAL,
+      absl::StrCat(context, ": ", TRI_errno_string(TRI_ERROR_INTERNAL))};
+}
+
 auto drawSample(transaction::Methods& trx, LogicalCollection const& coll,
                 CollectionSampleOptions options, CollectionSampleMemory& memory)
     -> async<ResultT<CollectionSample>> {
@@ -78,8 +107,9 @@ auto drawSample(transaction::Methods& trx, LogicalCollection const& coll,
       memory.increase(sample->entries.byteSize());
     }
     co_return sample;
-  } catch (basics::Exception const& ex) {
-    co_return Result{ex.code(), ex.message()};
+  } catch (...) {
+    co_return toSampleError(std::current_exception(),
+                            "could not sample the collection");
   }
 }
 
@@ -378,9 +408,14 @@ async<void> RestCollectionHandler::handleCommandGet() {
 
 async<void> RestCollectionHandler::handleSample(std::string const& name) {
   auto& feature = server().getFeature<CollectionSampleFeature>();
-  if (!feature.options().enabled) {
+  // On DB-Servers, the requests come from Coordinators, which already applied
+  // the toggle and the count limit. Checking them again on DB-Servers would
+  // turn a configuration mismatch into a misleading error for the client.
+  auto const isDBServer = ServerState::instance()->isDBServer();
+  if (!isDBServer && !feature.options().enabled) {
     generateError(rest::ResponseCode::FORBIDDEN, TRI_ERROR_HTTP_FORBIDDEN,
-                  "collection sample API is disabled");
+                  "the collection sample API is disabled on this server; the "
+                  "server option --collection-sample.enabled enables it");
     co_return;
   }
   if (rejectNumericCollectionId(name)) {
@@ -403,8 +438,9 @@ async<void> RestCollectionHandler::handleSample(std::string const& name) {
   if (!parseSuccess) {
     co_return;
   }
-  auto const limits =
-      CollectionSampleLimits{.maxCount = feature.options().maxCount};
+  auto const limits = CollectionSampleLimits{
+      .maxCount = isDBServer ? std::numeric_limits<std::uint64_t>::max()
+                             : feature.options().maxCount};
   auto request = parseCollectionSampleRequest(body, limits);
   if (request.fail()) {
     generateError(rest::ResponseCode::BAD, request.errorNumber(),
@@ -415,7 +451,15 @@ async<void> RestCollectionHandler::handleSample(std::string const& name) {
   auto const seed = request->seed.value_or(
       RandomGenerator::interval(std::numeric_limits<std::uint64_t>::max()));
 
-  co_await initializeTransaction(*coll);
+  try {
+    co_await initializeTransaction(*coll);
+  } catch (...) {
+    auto const error = toSampleError(std::current_exception(),
+                                     "could not start a read transaction");
+    generateError(responseCodeForSampleError(error), error.errorNumber(),
+                  error.errorMessage());
+    co_return;
+  }
   auto const start = std::chrono::steady_clock::now();
   auto memory = CollectionSampleMemory{feature.memoryBudget()};
   auto const sample = co_await drawSample(

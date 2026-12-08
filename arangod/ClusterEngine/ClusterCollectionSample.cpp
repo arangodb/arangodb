@@ -22,6 +22,7 @@
 #include "ClusterEngine/ClusterCollectionSample.h"
 
 #include "ApplicationFeatures/ApplicationServer.h"
+#include "Basics/debugging.h"
 #include "Cluster/Utils/ShardID.h"
 #include "Futures/Utilities.h"
 #include "Logger/LogMacros.h"
@@ -32,6 +33,7 @@
 #include "Transaction/CountCache.h"
 #include "Transaction/Methods.h"
 #include "Utils/OperationOptions.h"
+#include "Utils/OperationResult.h"
 #include "VocBase/LogicalCollection.h"
 #include "VocBase/vocbase.h"
 
@@ -114,8 +116,6 @@ auto sendShardRequest(network::ConnectionPool* pool,
       std::move(*body.steal()), options);
 }
 
-// Removes the DB server's message, which can name servers and shards, and
-// keeps the error code. The full message goes to the coordinator log.
 auto toClientError(Result const& shardError, std::string_view shard) -> Result {
   LOG_TOPIC("4c1e7", INFO, Logger::CLUSTER)
       << "collection sample request for shard " << shard
@@ -125,15 +125,20 @@ auto toClientError(Result const& shardError, std::string_view shard) -> Result {
                   "not enough memory for collection samples on a DB-Server; "
                   "retry later or use a smaller count"};
   }
-  return Result{shardError.errorNumber()};
+  return Result{shardError.errorNumber(),
+                absl::StrCat("a DB-Server could not sample its documents: ",
+                             TRI_errno_string(shardError.errorNumber()))};
 }
 
 auto appendShardEntries(network::Response const& response,
                         velocypack::Builder& entries,
                         CollectionSampleMemoryScope& entriesMemory) -> Result {
-  auto const result = response.slice().get("result");
+  auto const body = response.slice();
+  auto const result =
+      body.isObject() ? body.get("result") : velocypack::Slice{};
   if (!result.isArray()) {
-    return Result{TRI_ERROR_INTERNAL};
+    return Result{TRI_ERROR_INTERNAL,
+                  "the sample response has no 'result' array"};
   }
   entriesMemory.increase(result.byteSize());
   for (auto const entry : velocypack::ArrayIterator(result)) {
@@ -187,10 +192,22 @@ auto sampleOnCoordinator(transaction::Methods& trx,
                          CollectionSampleOptions const& options,
                          CollectionSampleMemory& memory)
     -> async<ResultT<CollectionSample>> {
-  auto const countResult = co_await trx.countAsync(
+  auto countResult = co_await trx.countAsync(
       collection.name(), transaction::CountType::kDetailed, OperationOptions{});
+  TRI_IF_FAILURE("CollectionSample::countFails") {
+    countResult = OperationResult{
+        Result{TRI_ERROR_CLUSTER_BACKEND_UNAVAILABLE,
+               "simulated count failure for shard s1 on server PRMR-x"},
+        OperationOptions{}};
+  }
   if (countResult.fail()) {
-    co_return countResult.result;
+    LOG_TOPIC("0be15", INFO, Logger::CLUSTER)
+        << "counting the documents of collection " << collection.name()
+        << " for a sample failed: " << countResult.result;
+    co_return Result{
+        countResult.result.errorNumber(),
+        absl::StrCat("could not count the documents of the collection: ",
+                     TRI_errno_string(countResult.result.errorNumber()))};
   }
 
   auto const counts = makeDetailedShardCounts(countResult.slice());

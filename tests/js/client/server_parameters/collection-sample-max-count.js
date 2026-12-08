@@ -35,6 +35,20 @@ const jsunity = require('jsunity');
 const arangodb = require('@arangodb');
 const db = arangodb.db;
 const errors = arangodb.errors;
+const internal = require('internal');
+const { instanceRole } = require('@arangodb/testutils/instance');
+const IM = global.instanceManager;
+
+// Sends a shard request to the leader of a shard, as a Coordinator does.
+function sampleShardOnDBServer(collection, body) {
+  const shards = collection.shards(true);
+  const shard = Object.keys(shards)[0];
+  const size = collection.count(true)[shard];
+  const url = `/_db/${encodeURIComponent(db._name())}/_api/collection/${shard}/sample`;
+  const leader = IM.arangods.find((server) => server.matches(instanceRole.dbServer, shards[shard][0]));
+  const res = leader.toThisInstance(() => arango.POST_RAW(url, body));
+  return { code: res.code, body: res.parsedBody, size };
+}
 
 function CollectionSampleMaxCountSuite() {
   const cn = 'UnitTestsSampleMaxCount';
@@ -86,6 +100,17 @@ function CollectionSampleMaxCountSuite() {
       } finally {
         db._drop(small);
       }
+    },
+
+    // The Coordinators apply the limit, so DB-Servers serve shard requests
+    // above it.
+    testDBServerIgnoresMaximum: function () {
+      if (!internal.isCluster()) {
+        return;
+      }
+      const res = sampleShardOnDBServer(db._collection(cn), { format: 'keys', count: maxCount + 1, seed: '1' });
+      assertEqual(200, res.code, JSON.stringify(res.body));
+      assertEqual(Math.min(maxCount + 1, res.size), res.body.count);
     },
   };
 }

@@ -21,6 +21,10 @@
 ////////////////////////////////////////////////////////////////////////////////
 #include "RocksDBEngine/RocksDBCollectionSample.h"
 
+#include "Basics/Exceptions.h"
+#include "Basics/RocksDBUtils.h"
+#include "Basics/debugging.h"
+
 #include "RocksDBEngine/RocksDBCollection.h"
 #include "RocksDBEngine/RocksDBCommon.h"
 #include "RocksDBEngine/RocksDBKey.h"
@@ -34,6 +38,7 @@
 #include "VocBase/LogicalCollection.h"
 
 #include <rocksdb/iterator.h>
+#include <rocksdb/status.h>
 #include <velocypack/Builder.h>
 
 #include <memory>
@@ -75,6 +80,11 @@ class PrimaryKeyCursor {
   // read error would look like the end of the index and silently shorten the
   // sample.
   auto throwOnError() const -> void {
+    TRI_IF_FAILURE("CollectionSample::scanFails") {
+      THROW_ARANGO_EXCEPTION(rocksutils::convertStatus(
+          rocksdb::Status::Corruption("simulated checksum mismatch in "
+                                      "/tmp/engine-rocksdb/000123.sst")));
+    }
     rocksutils::checkIteratorStatus(*_iterator);
   }
 
