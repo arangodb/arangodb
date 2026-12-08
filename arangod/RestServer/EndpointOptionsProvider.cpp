@@ -67,6 +67,11 @@ If you don't specify a port number, the default port 8529 is used.
 If you use TLS-encrypted endpoints, you must also supply the path to a server
 certificate using the `--tls.keyfile` option.
 
+TLS-encrypted endpoints are not available if FIPS mode is enabled
+(`--server.fips-enable`), and the server refuses to start with them. To encrypt
+the connections in this case, terminate TLS outside of the server, for example,
+in a proxy or service mesh.
+
 ```bash
 arangod \
   --server.endpoint http://127.0.0.1:8529 \
