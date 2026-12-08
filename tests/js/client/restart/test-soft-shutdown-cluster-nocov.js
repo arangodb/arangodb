@@ -110,13 +110,13 @@ function testSuite() {
       // Now slowly read the cursor through:
       for (let i = 0; i < 8; ++i) {
         wait(2);
-        let next = arango.PUT("/_api/cursor/" + resp.id, {});
+        let next = arango.POST("/_api/cursor/" + resp.id, {});
         console.warn("Read document:", next);
         assertTrue(next.hasMore);
       }
       // And the last one:
       wait(2);
-      let next = arango.PUT("/_api/cursor/" + resp.id, {});
+      let next = arango.POST("/_api/cursor/" + resp.id, {});
       console.warn("Read last document:", next, "awaiting shutdown...");
       assertFalse(next.hasMore);
       assertFalse(next.error);
@@ -151,7 +151,7 @@ function testSuite() {
       // Now slowly read the cursor through:
       for (let i = 0; i < 8; ++i) {
         wait(2);
-        let next = arango.PUT("/_api/cursor/" + resp.id, {});
+        let next = arango.POST("/_api/cursor/" + resp.id, {});
         console.warn("Read document:", next);
         assertTrue(next.hasMore);
       }
@@ -272,12 +272,12 @@ function testSuite() {
 
     testSoftShutdownWithQueuedLowPrio : function() {
       // Create a streaming transaction:
-      let op = `require("internal").wait(1); return 1;`;
+      let data = { query: `RETURN SLEEP(1) || 1`};
 
       let jobs = [];
       for (let i = 0; i < 128; ++i) {
         // that is more than we have threads, so there should be a queue
-        let resp = arango.POST_RAW("/_admin/execute", op, {"x-arango-async":"store"});
+        let resp = arango.POST_RAW("/_api/cursor", data, {"x-arango-async":"store"});
         jobs.push(resp.headers["x-arango-async-id"]);
       }
       console.warn("Produced 128 jobs asynchronously:", jobs);
@@ -323,7 +323,7 @@ function testSuite() {
 
       // Now collect the job results:
       for (let j of jobs) {
-        assertEqual(1, arango.PUT(`/_api/job/${j}`, {}));
+        assertEqual([1], arango.PUT(`/_api/job/${j}`, {}).result);
       }
 
       status = arango.GET("/_admin/shutdown");
