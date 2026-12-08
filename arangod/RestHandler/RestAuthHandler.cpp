@@ -133,10 +133,13 @@ RestStatus RestAuthHandler::execute() {
   // security-relevant only on single servers and coordinators
   bool const logSecurity =
       ServerState::instance()->isSingleServerOrCoordinator();
-  auto const& client = _request->connectionInfo().fullClient();
-  auto const request = std::format(
-      "{} {}", GeneralRequest::translateMethod(_request->requestType()),
-      _request->fullUrl());
+  auto const request =
+      logSecurity  // only produce string if we actually need it!
+          ? std::format(
+                "{} {}",
+                GeneralRequest::translateMethod(_request->requestType()),
+                _request->fullUrl())
+          : "";
 
   if (result.ok()) {
     auto const& issued = result.get();
@@ -145,7 +148,7 @@ RestStatus RestAuthHandler::execute() {
                     LogSecurity::Authentication, logSecurity)
         << "login succeeded for user '" << issued.user
         << "', JWT issued with expiry time " << issued.expirySeconds
-        << "s, client=" << client << ", request=" << request;
+        << "s, request=" << request;
 
     VPackBuilder builder;
     {
@@ -159,8 +162,7 @@ RestStatus RestAuthHandler::execute() {
                     LogSecurity::Authentication | LogSecurity::Violations,
                     logSecurity)
         << "login failed for user '" << username << "': reason='"
-        << result.errorMessage() << "', client=" << client
-        << ", request=" << request;
+        << result.errorMessage() << "', request=" << request;
 
     // TRI_ERROR_HTTP_BAD_PARAMETER has no generic mapping to 400
     auto const code = result.is(TRI_ERROR_HTTP_BAD_PARAMETER)
