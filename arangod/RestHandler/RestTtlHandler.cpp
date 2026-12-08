@@ -88,9 +88,16 @@ RestStatus RestTtlHandler::handleProperties() {
       return RestStatus::DONE;
     }
 
+    auto& ttlFeature = _vocbase.server().getFeature<TtlFeature>();
+    VPackBuilder oldProperties;
+    if (methods::Ttl::getProperties(ttlFeature, oldProperties).fail()) {
+      // not knowing the previous value must not prevent the change
+      oldProperties.clear();
+      oldProperties.add(VPackSlice::nullSlice());
+    }
+
     VPackBuilder builder;
-    Result result = methods::Ttl::setProperties(
-        _vocbase.server().getFeature<TtlFeature>(), body, builder);
+    Result result = methods::Ttl::setProperties(ttlFeature, body, builder);
 
     if (result.fail()) {
       generateError(result);
@@ -99,7 +106,8 @@ RestStatus RestTtlHandler::handleProperties() {
                    LogSecurity::ConfigurationChanges)
           << "TTL index background thread properties changed by user '"
           << ExecContext::current().user()
-          << "', new properties: " << builder.slice().toJson();
+          << "', old properties: " << oldProperties.slice().toJson()
+          << ", new properties: " << builder.slice().toJson();
       generateOk(rest::ResponseCode::OK, builder.slice());
     }
 

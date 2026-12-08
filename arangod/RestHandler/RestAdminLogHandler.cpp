@@ -96,6 +96,17 @@ void logAuditTopicLevelChanges(AppendersLogLevelConfig const& before,
   }
 }
 
+VPackBuilder currentStructuredLogParams() {
+  VPackBuilder builder;
+  {
+    VPackObjectBuilder guard(&builder);
+    for (auto const& param : Logger::structuredLogParams()) {
+      builder.add(param, VPackValue(true));
+    }
+  }
+  return builder;
+}
+
 }  // namespace
 
 RestAdminLogHandler::RestAdminLogHandler(
@@ -466,7 +477,8 @@ auto RestAdminLogHandler::handleLogLevel() -> async<void> {
         generateError(r.combinedResult());
       } else {
         // the target server only sees the cluster-internal user, so this is
-        // the only place where the requesting user can be recorded
+        // the only place where the requesting user can be recorded. The old
+        // levels are only known there and are logged by the target server.
         LOG_SECURITY_IF("59cae", INFO, Logger::CONFIG,
                         LogSecurity::ConfigurationChanges,
                         _request->requestType() != rest::RequestType::GET)
@@ -505,6 +517,7 @@ auto RestAdminLogHandler::handleLogLevel() -> async<void> {
   } else if (type == rest::RequestType::PUT) {
     // set log level
     auto const levelsBefore = Logger::getAppendersConfig();
+    VPackBuilder const oldLogLevels = getLogLevels();
     bool parseSuccess = false;
     VPackSlice slice = this->parseVPackBody(parseSuccess);
     if (!parseSuccess) {
@@ -558,10 +571,12 @@ auto RestAdminLogHandler::handleLogLevel() -> async<void> {
                  LogSecurity::ConfigurationChanges)
         << "log levels changed by user '" << ExecContext::current().user()
         << "', requested: " << slice.toJson()
+        << ", old log levels: " << oldLogLevels.slice().toJson()
         << ", new log levels: " << builder.slice().toJson();
     generateResult(rest::ResponseCode::OK, builder.slice());
   } else if (type == rest::RequestType::DELETE_REQ) {
     auto const levelsBefore = Logger::getAppendersConfig();
+    VPackBuilder const oldLogLevels = getLogLevels();
     Logger::resetLevelsToDefault();
     logAuditTopicLevelChanges(levelsBefore, Logger::getAppendersConfig());
 
@@ -571,7 +586,8 @@ auto RestAdminLogHandler::handleLogLevel() -> async<void> {
                  LogSecurity::ConfigurationChanges)
         << "log levels reset to defaults by user '"
         << ExecContext::current().user()
-        << "', new log levels: " << builder.slice().toJson();
+        << "', old log levels: " << oldLogLevels.slice().toJson()
+        << ", new log levels: " << builder.slice().toJson();
     generateResult(rest::ResponseCode::OK, builder.slice());
   } else {
     // invalid method
@@ -645,14 +661,7 @@ void RestAdminLogHandler::handleLogStructuredParams() {
   auto const type = _request->requestType();
 
   if (type == rest::RequestType::GET) {
-    VPackBuilder builder;
-    builder.openObject();
-    auto const params = Logger::structuredLogParams();
-    for (auto const& param : params) {
-      builder.add(param, VPackValue(true));
-    }
-    builder.close();
-
+    VPackBuilder builder = currentStructuredLogParams();
     generateResult(rest::ResponseCode::OK, builder.slice());
   } else if (type == rest::RequestType::PUT) {
     // set log level
@@ -662,6 +671,7 @@ void RestAdminLogHandler::handleLogStructuredParams() {
       return;  // error message generated in parseVPackBody
     }
 
+    VPackBuilder const oldParams = currentStructuredLogParams();
     if (slice.isObject()) {
       std::unordered_map<std::string, bool> paramsAndValues;
       for (auto it : VPackObjectIterator(slice)) {
@@ -673,18 +683,13 @@ void RestAdminLogHandler::handleLogStructuredParams() {
       Logger::setLogStructuredParams(paramsAndValues);
     }
 
-    VPackBuilder builder;
-    builder.openObject();
-    auto const params = Logger::structuredLogParams();
-    for (auto const& param : params) {
-      builder.add(param, VPackValue(true));
-    }
-    builder.close();
+    VPackBuilder builder = currentStructuredLogParams();
 
     LOG_SECURITY("2a576", INFO, Logger::CONFIG,
                  LogSecurity::ConfigurationChanges)
         << "structured log parameters changed by user '"
         << ExecContext::current().user() << "', requested: " << slice.toJson()
+        << ", old parameters: " << oldParams.slice().toJson()
         << ", new parameters: " << builder.slice().toJson();
 
     generateResult(rest::ResponseCode::OK, builder.slice());

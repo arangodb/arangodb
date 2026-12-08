@@ -41,6 +41,35 @@ using namespace arangodb;
 using namespace arangodb::basics;
 using namespace arangodb::rest;
 
+namespace {
+std::string_view modeName(bool readOnly) {
+  return readOnly ? "readonly" : "default";
+}
+
+void addTLSFingerprints(VPackSlice tlsData, VPackBuilder& out) {
+  for (auto it : VPackObjectIterator(tlsData)) {
+    if (auto sha256 = it.value.get("sha256"); sha256.isString()) {
+      out.add(it.key.stringView(), sha256);
+    } else {
+      // the "SNI" sub-object, or an entry without a configured file
+      VPackObjectBuilder nested(&out, it.key.stringView());
+      addTLSFingerprints(it.value, out);
+    }
+  }
+}
+
+// The certificates in the TLS data are too large for a log line, so the
+// files they come from are represented by their SHA256 instead.
+VPackBuilder tlsFingerprints(VPackSlice tlsData) {
+  VPackBuilder result;
+  {
+    VPackObjectBuilder guard(&result);
+    addTLSFingerprints(tlsData, result);
+  }
+  return result;
+}
+}  // namespace
+
 RestAdminServerHandler::RestAdminServerHandler(
     application_features::ApplicationServer& server, GeneralRequest* request,
     GeneralResponse* response)
@@ -93,7 +122,7 @@ void RestAdminServerHandler::writeModeResult(bool readOnly) {
   VPackBuilder builder;
   {
     VPackObjectBuilder b(&builder);
-    builder.add("mode", VPackValue(readOnly ? "readonly" : "default"));
+    builder.add("mode", VPackValue(modeName(readOnly)));
   }
   generateOk(rest::ResponseCode::OK, builder);
 }
@@ -227,6 +256,7 @@ void RestAdminServerHandler::handleMode() {
       return;
     }
 
+    bool const wasReadOnly = ServerState::readOnly();
     Result res;
     if (modeSlice.compareString("readonly") == 0) {
       res = ServerState::instance()->propagateClusterReadOnly(true);
@@ -247,7 +277,8 @@ void RestAdminServerHandler::handleMode() {
     }
     LOG_SECURITY("d2222", INFO, Logger::CONFIG,
                  LogSecurity::ConfigurationChanges)
-        << "server mode set to '" << modeSlice.stringView() << "' by user '"
+        << "server mode changed from '" << modeName(wasReadOnly) << "' to '"
+        << modeName(ServerState::readOnly()) << "' by user '"
         << ExecContext::current().user() << "'";
     writeModeResult(ServerState::readOnly());
   } else {
@@ -288,6 +319,8 @@ void RestAdminServerHandler::handleTLS() {
       return;
     }
 
+    VPackBuilder oldTLSData;
+    sslServerFeature.dumpTLSData(oldTLSData);
     auto& gs = server().getFeature<GeneralServerFeature>();
     Result res = gs.reloadTLS();
     if (res.fail()) {
@@ -295,11 +328,14 @@ void RestAdminServerHandler::handleTLS() {
                     res.errorMessage());
       return;
     }
+    sslServerFeature.dumpTLSData(builder);
     LOG_SECURITY("d984b", INFO, Logger::CONFIG,
                  LogSecurity::ConfigurationChanges)
         << "TLS keyfile, CA and SNI data reloaded by user '"
-        << ExecContext::current().user() << "'";
-    sslServerFeature.dumpTLSData(builder);
+        << ExecContext::current().user() << "', old SHA256 hashes: "
+        << tlsFingerprints(oldTLSData.slice()).slice().toJson()
+        << ", new SHA256 hashes: "
+        << tlsFingerprints(builder.slice()).slice().toJson();
     generateOk(rest::ResponseCode::OK, builder.slice());
   } else {
     generateError(rest::ResponseCode::FORBIDDEN, TRI_ERROR_FORBIDDEN);

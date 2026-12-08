@@ -148,9 +148,16 @@ void RestQueryCacheHandler::replaceProperties() {
     return;
   }
 
-  arangodb::aql::QueryCache::instance()->properties(body);
+  auto queryCache = arangodb::aql::QueryCache::instance();
+  VPackBuilder oldProperties;
+  queryCache->toVelocyPack(oldProperties);
+  queryCache->properties(body);
+  VPackBuilder newProperties;
+  queryCache->toVelocyPack(newProperties);
   LOG_SECURITY("d6729", INFO, Logger::CONFIG, LogSecurity::ConfigurationChanges)
       << "AQL query results cache properties changed by user '"
-      << ExecContext::current().user() << "': " << body.toJson();
-  readProperties();
+      << ExecContext::current().user()
+      << "', old properties: " << oldProperties.slice().toJson()
+      << ", new properties: " << newProperties.slice().toJson();
+  generateResult(rest::ResponseCode::OK, newProperties.slice());
 }

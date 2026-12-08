@@ -47,6 +47,8 @@ class ArangodServer : public OptionProvidingServer<ArangodOptionProviders> {
 
   void validateOptions() final;
 
+  void prepare() final;
+
  private:
   static ServerState::RoleEnum resolveRole(ClusterOptions const& clusterOptions,
                                            AgencyOptions const& agencyOptions);

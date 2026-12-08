@@ -358,7 +358,7 @@ class ApplicationServer {
   void disableDependentFeatures();
 
   // allows features to prepare themselves
-  void prepare();
+  virtual void prepare();
 
   // starts features
   void start();
