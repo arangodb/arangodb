@@ -120,38 +120,63 @@ auto toClientError(Result const& shardError, std::string_view shard) -> Result {
   LOG_TOPIC("4c1e7", INFO, Logger::CLUSTER)
       << "collection sample request for shard " << shard
       << " failed: " << shardError;
+  if (shardError.is(TRI_ERROR_RESOURCE_LIMIT)) {
+    return Result{TRI_ERROR_RESOURCE_LIMIT,
+                  "not enough memory for collection samples on a DB-Server; "
+                  "retry later or use a smaller count"};
+  }
   return Result{shardError.errorNumber()};
 }
 
 auto appendShardEntries(network::Response const& response,
-                        velocypack::Builder& entries) -> Result {
+                        velocypack::Builder& entries,
+                        CollectionSampleMemoryScope& entriesMemory) -> Result {
   auto const result = response.slice().get("result");
   if (!result.isArray()) {
     return Result{TRI_ERROR_INTERNAL};
   }
+  entriesMemory.increase(result.byteSize());
   for (auto const entry : velocypack::ArrayIterator(result)) {
     entries.add(entry);
   }
   return {};
 }
 
+auto calcReceivedBytes(
+    std::vector<futures::Try<network::Response>> const& responses)
+    -> std::uint64_t {
+  auto bytes = std::uint64_t{0};
+  for (auto const& response : responses) {
+    if (response.hasValue()) {
+      bytes += response.get().payloadSize();
+    }
+  }
+  return bytes;
+}
+
 auto collectShardEntries(
     std::vector<ShardRequest> const& requests,
-    std::vector<futures::Try<network::Response>>& responses)
-    -> ResultT<CollectionSample> {
+    std::vector<futures::Try<network::Response>>& responses,
+    CollectionSampleMemory& memory) -> ResultT<CollectionSample> {
+  auto responseMemory = CollectionSampleMemoryScope{memory};
+  responseMemory.increase(calcReceivedBytes(responses));
+  auto entriesMemory = CollectionSampleMemoryScope{memory};
   auto entries = velocypack::Builder{};
-  entries.openArray();
+  entries.openArray(true);
   for (std::size_t i = 0; i < requests.size(); ++i) {
     auto const& response = responses[i].get();
     if (auto const result = response.combinedResult(); result.fail()) {
       return toClientError(result, requests[i].shard);
     }
-    if (auto const result = appendShardEntries(response, entries);
+    if (auto const result =
+            appendShardEntries(response, entries, entriesMemory);
         result.fail()) {
       return toClientError(result, requests[i].shard);
     }
   }
   entries.close();
+  // The returned copy stays tracked until the request ends.
+  memory.increase(entries.size());
   return CollectionSample{.entries = VPackString{entries.slice()}};
 }
 
@@ -159,7 +184,8 @@ auto collectShardEntries(
 
 auto sampleOnCoordinator(transaction::Methods& trx,
                          LogicalCollection const& collection,
-                         CollectionSampleOptions const& options)
+                         CollectionSampleOptions const& options,
+                         CollectionSampleMemory& memory)
     -> async<ResultT<CollectionSample>> {
   auto const countResult = co_await trx.countAsync(
       collection.name(), transaction::CountType::kDetailed, OperationOptions{});
@@ -186,7 +212,7 @@ auto sampleOnCoordinator(transaction::Methods& trx,
         sendShardRequest(pool, requestOptions, options.format, request));
   }
   auto responses = co_await futures::collectAll(std::move(futures));
-  co_return collectShardEntries(requests, responses);
+  co_return collectShardEntries(requests, responses, memory);
 }
 
 }  // namespace arangodb

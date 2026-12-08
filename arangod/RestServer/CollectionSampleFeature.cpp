@@ -23,6 +23,7 @@
 
 #include "ApplicationFeatures/GreetingsFeaturePhase.h"
 #include "Metrics/CounterBuilder.h"
+#include "Metrics/GaugeBuilder.h"
 #include "Metrics/HistogramBuilder.h"
 #include "Metrics/IRegistry.h"
 #include "Metrics/LogScale.h"
@@ -51,6 +52,11 @@ DECLARE_COUNTER(arangodb_collection_sample_scanned_entries_total,
                 "Primary index entries read by collection sample requests");
 DECLARE_HISTOGRAM(arangodb_collection_sample_duration, DurationScale,
                   "Duration of collection sample requests [s]");
+DECLARE_GAUGE(arangodb_collection_sample_memory_usage, std::uint64_t,
+              "Memory reserved by collection sample requests [bytes]");
+DECLARE_COUNTER(arangodb_collection_sample_memory_limit_reached_total,
+                "Number of times the collection sample memory limit was "
+                "reached");
 
 CollectionSampleFeature::CollectionSampleFeature(
     application_features::ApplicationServer& server,
@@ -61,7 +67,12 @@ CollectionSampleFeature::CollectionSampleFeature(
           metricsRegistry.add(arangodb_collection_sample_requested_count{})),
       _scannedEntries(metricsRegistry.add(
           arangodb_collection_sample_scanned_entries_total{})),
-      _duration(metricsRegistry.add(arangodb_collection_sample_duration{})) {
+      _duration(metricsRegistry.add(arangodb_collection_sample_duration{})),
+      _memoryBudget(
+          _options.maxMemoryUsage,
+          metricsRegistry.add(arangodb_collection_sample_memory_usage{}),
+          metricsRegistry.add(
+              arangodb_collection_sample_memory_limit_reached_total{})) {
   setOptional(false);
   startsAfter<application_features::GreetingsFeaturePhase>();
 }

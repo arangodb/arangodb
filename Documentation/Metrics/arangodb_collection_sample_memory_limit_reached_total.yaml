@@ -1,0 +1,25 @@
+name: arangodb_collection_sample_memory_limit_reached_total
+introducedIn: "4.0.0"
+help: |
+  Number of times the collection sample memory limit was reached.
+unit: number
+type: counter
+category: Statistics
+complexity: advanced
+exposedBy:
+  - coordinator
+  - dbserver
+  - single
+description: |
+  Number of times a request to `POST /_api/collection/{name}/sample`
+  could not reserve memory on this server, because the running sample
+  requests together would have used more than
+  `--collection-sample.max-memory-usage`. The request then fails with
+  HTTP 503 and error 32 (resource limit exceeded).
+
+  In a cluster, the counter increases on the server whose limit was
+  reached. A Coordinator does not count the failures of its DB-Servers.
+troubleshoot: |
+  If the counter increases often, clients request large samples
+  concurrently. Increase `--collection-sample.max-memory-usage` if the
+  server has enough memory, or ask the clients to use smaller counts.

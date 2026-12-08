@@ -63,6 +63,25 @@ the whole primary index of the collection, also for a small `count`.
 
 In a cluster, set the same value on Coordinators and DB-Servers: a DB-Server
 with a smaller value rejects shard requests that the Coordinator accepted.)");
+
+  options
+      ->addOption(
+          "--collection-sample.max-memory-usage",
+          "Maximum memory (in bytes) that all collection sample "
+          "requests on this server can use together.",
+          new UInt64Parameter(&opts.maxMemoryUsage, 1,
+                              /*minimum*/ 1024 * 1024),
+          makeFlags(Flags::Dynamic, Flags::Uncommon, Flags::DefaultNoComponents,
+                    Flags::OnCoordinator, Flags::OnDBServer, Flags::OnSingle))
+      .setIntroducedIn(40000)
+      .setLongDescription(R"(A sample request fails with HTTP 503 and error
+32 (resource limit exceeded) if the memory of all running sample requests
+would exceed this value. The client can retry the request later.
+
+The default is 10 % of the RAM size minus 2 GiB, and at least 64 MiB. On
+DB-Servers, a request needs memory for the sampled keys of its shard. On
+Coordinators, it needs memory for the keys of all shards, about twice, while
+the shard results are merged.)");
 }
 
 }  // namespace arangodb

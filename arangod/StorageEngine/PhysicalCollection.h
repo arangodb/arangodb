@@ -26,6 +26,7 @@
 #include "Basics/ReadWriteLock.h"
 #include "Basics/ResultT.h"
 #include "VocBase/CollectionSample.h"
+#include "VocBase/CollectionSampleMemory.h"
 #include "Containers/MerkleTree.h"
 #include "Futures/Future.h"
 #include "Indexes/Index.h"
@@ -152,7 +153,8 @@ class PhysicalCollection {
       bool details, OperationOptions const& options);
 
   virtual async<ResultT<CollectionSample>> sample(
-      transaction::Methods& trx, CollectionSampleOptions const& options) const;
+      transaction::Methods& trx, CollectionSampleOptions const& options,
+      CollectionSampleMemory& memory) const;
 
   using Replication2Callback =
       fu2::unique_function<futures::Future<ResultT<replication2::LogIndex>>()>;

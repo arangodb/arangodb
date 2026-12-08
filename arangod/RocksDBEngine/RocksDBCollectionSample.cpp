@@ -30,13 +30,17 @@
 #include "RocksDBEngine/RocksDBTransactionState.h"
 #include "Sampling/Sampling.h"
 #include "Transaction/Methods.h"
+#include "VocBase/CollectionSampleMemory.h"
 #include "VocBase/LogicalCollection.h"
 
 #include <rocksdb/iterator.h>
 #include <velocypack/Builder.h>
 
 #include <memory>
+#include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace arangodb {
 namespace {
@@ -97,6 +101,50 @@ class PrimaryKeyCursor {
   std::uint64_t _scannedEntries = 0;
 };
 
+// The keys of a reservoir sample. The memory of the keys is tracked for as
+// long as the reservoir holds them, so that replaced keys are released at
+// once. The slots are reserved up front.
+class KeyReservoir {
+ public:
+  KeyReservoir(CollectionSampleMemory& memory, std::uint64_t count)
+      : _memory(memory) {
+    // Reserving first means that a failed increase frees the slots again
+    // with _keys, which a failed reserve after the increase would not do for
+    // the budget.
+    _keys.reserve(count);
+    _memory.increase(count * sizeof(std::string));
+    _tracked = count * sizeof(std::string);
+  }
+  KeyReservoir(KeyReservoir const&) = delete;
+  auto operator=(KeyReservoir const&) -> KeyReservoir& = delete;
+  ~KeyReservoir() { _memory.decrease(_tracked); }
+
+  auto size() const noexcept -> std::size_t { return _keys.size(); }
+
+  auto push_back(std::string_view key) -> void {
+    _memory.increase(key.size());
+    _tracked += key.size();
+    _keys.emplace_back(key);
+  }
+
+  auto replace(std::size_t index, std::string_view key) -> void {
+    _memory.increase(key.size());
+    _tracked += key.size();
+    _memory.decrease(_keys[index].size());
+    _tracked -= _keys[index].size();
+    _keys[index] = key;
+  }
+
+  auto keys() const noexcept -> std::vector<std::string> const& {
+    return _keys;
+  }
+
+ private:
+  CollectionSampleMemory& _memory;
+  std::vector<std::string> _keys;
+  std::uint64_t _tracked = 0;
+};
+
 }  // namespace
 
 template<>
@@ -116,19 +164,34 @@ struct sampling::SampleCursorTraits<PrimaryKeyCursor> {
 
 namespace {
 
+// A key of up to 254 bytes needs one header byte in VelocyPack.
+auto calcArraySize(std::vector<std::string> const& keys) -> std::uint64_t {
+  auto size = std::uint64_t{0};
+  for (auto const& key : keys) {
+    size += key.size() + 1;
+  }
+  return size;
+}
+
 auto sampleKeys(transaction::Methods& trx, LogicalCollection const& collection,
-                std::uint64_t seed, std::uint64_t count) -> CollectionSample {
+                std::uint64_t seed, std::uint64_t count,
+                CollectionSampleMemory& memory) -> CollectionSample {
   auto rng = sampling::SampleGenerator{seed};
   auto cursor = PrimaryKeyCursor{trx, collection};
-  auto const keys = sampling::sampleReservoir<std::string>(rng, cursor, count);
+  auto reservoir = KeyReservoir{memory, count};
+  sampling::fillReservoir(rng, cursor, count, reservoir);
   cursor.throwOnError();
 
+  auto builderMemory = CollectionSampleMemoryScope{memory};
+  builderMemory.increase(calcArraySize(reservoir.keys()));
   auto entries = velocypack::Builder{};
-  entries.openArray();
-  for (auto const& key : keys) {
+  entries.openArray(true);
+  for (auto const& key : reservoir.keys()) {
     entries.add(velocypack::Value(key));
   }
   entries.close();
+  // The returned copy stays tracked until the request ends.
+  memory.increase(entries.size());
   return CollectionSample{.entries = VPackString{entries.slice()},
                           .scannedEntries = cursor.scannedEntries()};
 }
@@ -137,11 +200,11 @@ auto sampleKeys(transaction::Methods& trx, LogicalCollection const& collection,
 
 auto sampleCollection(transaction::Methods& trx,
                       LogicalCollection const& collection,
-                      CollectionSampleOptions const& options)
-    -> CollectionSample {
+                      CollectionSampleOptions const& options,
+                      CollectionSampleMemory& memory) -> CollectionSample {
   switch (options.format) {
     case CollectionSampleFormat::kKeys:
-      return sampleKeys(trx, collection, options.seed, options.count);
+      return sampleKeys(trx, collection, options.seed, options.count, memory);
   }
   ADB_UNREACHABLE;
 }

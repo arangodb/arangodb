@@ -1,4 +1,5 @@
 add_library(arango_vocbase STATIC
+  CollectionSampleMemory.cpp
   ComputedValues.cpp
   KeyGenerator.cpp
   LogicalCollection.cpp

@@ -24,6 +24,7 @@
 #include "Basics/ResultT.h"
 #include "Async/async.h"
 #include "VocBase/CollectionSample.h"
+#include "VocBase/CollectionSampleMemory.h"
 
 namespace arangodb {
 namespace transaction {
@@ -38,7 +39,8 @@ class LogicalCollection;
 // and shard names do not reach the client.
 auto sampleOnCoordinator(transaction::Methods& trx,
                          LogicalCollection const& collection,
-                         CollectionSampleOptions const& options)
+                         CollectionSampleOptions const& options,
+                         CollectionSampleMemory& memory)
     -> async<ResultT<CollectionSample>>;
 
 }  // namespace arangodb

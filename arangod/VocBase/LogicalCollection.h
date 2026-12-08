@@ -26,6 +26,7 @@
 #include "Basics/Guarded.h"
 #include "Basics/ResultT.h"
 #include "VocBase/CollectionSample.h"
+#include "VocBase/CollectionSampleMemory.h"
 #include "Basics/ReadWriteLock.h"
 #include "Basics/debugging.h"
 #include "Containers/FlatHashMap.h"
@@ -331,7 +332,8 @@ class LogicalCollection : public LogicalDataSource {
       bool details, OperationOptions const& options) const;
 
   async<ResultT<CollectionSample>> sample(
-      transaction::Methods& trx, CollectionSampleOptions const& options) const;
+      transaction::Methods& trx, CollectionSampleOptions const& options,
+      CollectionSampleMemory& memory) const;
 
   /// @brief closes an open collection
   void close();

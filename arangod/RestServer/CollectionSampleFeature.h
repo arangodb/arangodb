@@ -24,6 +24,7 @@
 #include "ApplicationFeatures/ApplicationFeature.h"
 #include "Metrics/Fwd.h"
 #include "RestServer/CollectionSampleFeatureOptions.h"
+#include "VocBase/CollectionSampleMemory.h"
 
 #include <chrono>
 #include <cstdint>
@@ -45,6 +46,10 @@ class CollectionSampleFeature final
     return _options;
   }
 
+  auto memoryBudget() noexcept -> CollectionSampleMemoryBudget& {
+    return _memoryBudget;
+  }
+
   // Called once per sample request that this server answered, also for the
   // shard requests that a DB server answers for a coordinator.
   auto recordSample(std::uint64_t requestedCount, std::uint64_t scannedEntries,
@@ -55,6 +60,7 @@ class CollectionSampleFeature final
   metrics::Histogram<metrics::LogScale<std::uint64_t>>& _requestedCount;
   metrics::Counter& _scannedEntries;
   metrics::Histogram<metrics::LogScale<double>>& _duration;
+  CollectionSampleMemoryBudget _memoryBudget;
 };
 
 }  // namespace arangodb

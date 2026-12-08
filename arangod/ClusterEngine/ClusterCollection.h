@@ -72,8 +72,8 @@ class ClusterCollection final : public PhysicalCollection {
       bool details, OperationOptions const& options) override;
 
   async<ResultT<CollectionSample>> sample(
-      transaction::Methods& trx,
-      CollectionSampleOptions const& options) const override;
+      transaction::Methods& trx, CollectionSampleOptions const& options,
+      CollectionSampleMemory& memory) const override;
 
   RevisionId revision(transaction::Methods* trx) const override;
   uint64_t numberDocuments(transaction::Methods* trx) const override;

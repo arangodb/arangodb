@@ -248,6 +248,39 @@ TEST(ReservoirTest, matches_reference_sample) {
             sampleKeys(rng7, 1000, 10));
 }
 
+namespace {
+
+// Holds the key numbers instead of the keys and counts the replacements,
+// like a reservoir that tracks the memory of its entries.
+struct NumberReservoir {
+  std::vector<std::uint64_t> numbers;
+  std::uint64_t replaced = 0;
+
+  auto size() const -> std::size_t { return numbers.size(); }
+  auto push_back(std::string_view key) -> void {
+    numbers.push_back(std::stoull(std::string{key.substr(1)}));
+  }
+  auto replace(std::size_t index, std::string_view key) -> void {
+    numbers[index] = std::stoull(std::string{key.substr(1)});
+    ++replaced;
+  }
+};
+
+}  // namespace
+
+static_assert(SampleReservoir<NumberReservoir, std::string_view>);
+static_assert(!SampleReservoir<std::vector<std::string>, std::string_view>);
+
+TEST(ReservoirTest, custom_reservoir_gives_same_sample_as_vector) {
+  auto first = SampleGenerator{42};
+  auto second = SampleGenerator{42};
+  auto cursor = makeCursor(10000);
+  auto reservoir = NumberReservoir{};
+  fillReservoir(first, cursor, 20, reservoir);
+  EXPECT_EQ(sampleKeys(second, 10000, 20), reservoir.numbers);
+  EXPECT_GT(reservoir.replaced, 0U);
+}
+
 // The entries after the initial fill are only reached through skips, so the
 // tail of the cursor is where a wrong skip length would show up.
 TEST(ReservoirTest, every_entry_is_equally_likely) {

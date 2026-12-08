@@ -144,9 +144,10 @@ futures::Future<OperationResult> ClusterCollection::figures(
 }
 
 auto ClusterCollection::sample(transaction::Methods& trx,
-                               CollectionSampleOptions const& options) const
+                               CollectionSampleOptions const& options,
+                               CollectionSampleMemory& memory) const
     -> async<ResultT<CollectionSample>> {
-  return sampleOnCoordinator(trx, _logicalCollection, options);
+  return sampleOnCoordinator(trx, _logicalCollection, options, memory);
 }
 
 void ClusterCollection::figuresSpecific(bool /*details*/,

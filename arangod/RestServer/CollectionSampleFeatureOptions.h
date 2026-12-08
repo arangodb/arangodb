@@ -28,6 +28,10 @@ namespace arangodb {
 struct CollectionSampleFeatureOptions {
   bool enabled = true;
   std::uint64_t maxCount = 100'000;
+  // Set in the constructor, because the default depends on the RAM size.
+  std::uint64_t maxMemoryUsage;
+
+  CollectionSampleFeatureOptions();
 };
 
 }  // namespace arangodb

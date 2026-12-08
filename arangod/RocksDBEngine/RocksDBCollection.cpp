@@ -1321,9 +1321,10 @@ bool RocksDBCollection::hasDocuments() {
 
 /// @brief return engine-specific figures
 auto RocksDBCollection::sample(transaction::Methods& trx,
-                               CollectionSampleOptions const& options) const
+                               CollectionSampleOptions const& options,
+                               CollectionSampleMemory& memory) const
     -> async<ResultT<CollectionSample>> {
-  co_return sampleCollection(trx, _logicalCollection, options);
+  co_return sampleCollection(trx, _logicalCollection, options, memory);
 }
 
 void RocksDBCollection::figuresSpecific(

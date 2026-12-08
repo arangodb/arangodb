@@ -29,6 +29,7 @@
 #include <optional>
 #include <random>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace arangodb::sampling {
@@ -130,32 +131,37 @@ inline auto calcSkipLength(SampleGenerator& rng, double threshold)
   return static_cast<std::uint64_t>(length);
 }
 
-// Returns min(count, number of entries) entries of the cursor. Every subset of
-// that size has the same probability. The order of the result depends on the
-// draws and is not the cursor order.
+// Storage for the entries of a reservoir sample. `replace` overwrites the
+// entry at `index`, which is lower than `size()`.
+template<typename Reservoir, typename Value>
+concept SampleReservoir =
+    requires(Reservoir& reservoir, Value value, std::size_t index) {
+      { reservoir.size() } -> std::convertible_to<std::size_t>;
+      reservoir.push_back(value);
+      reservoir.replace(index, value);
+    };
+
+// Fills an empty reservoir with min(count, number of entries) entries of the
+// cursor. Every subset of that size has the same probability. The order of
+// the entries depends on the draws and is not the cursor order.
 //
 // Uses Algorithm L (Kim-Hung Li, "Reservoir-Sampling Algorithms of Time
 // Complexity O(n(1 + log(N/n)))", ACM TOMS 1994). It reads every entry once
 // but draws random numbers only for the entries that enter the reservoir,
 // which is O(count * log(N / count)) draws for N entries.
 //
-// A replaced entry is assigned over the old one, so a std::string slot keeps
-// its buffer when the new value fits.
-//
 // The skip lengths are computed with std::log, std::exp and std::log1p. Their
 // results are not specified to the last bit, so the sample for a seed is only
 // guaranteed to be the same for the same build.
 //
 // Precondition: the cursor is on its first entry.
-template<typename Stored, SampleCursor Cursor>
-  requires std::constructible_from<Stored, SampleCursorValue<Cursor>> &&
-           std::assignable_from<Stored&, SampleCursorValue<Cursor>>
-auto sampleReservoir(SampleGenerator& rng, Cursor& cursor, std::uint64_t count)
-    -> std::vector<Stored> {
+template<SampleCursor Cursor,
+         SampleReservoir<SampleCursorValue<Cursor>> Reservoir>
+auto fillReservoir(SampleGenerator& rng, Cursor& cursor, std::uint64_t count,
+                   Reservoir& reservoir) -> void {
   using Traits = SampleCursorTraits<Cursor>;
-  auto reservoir = std::vector<Stored>{};
   while (reservoir.size() < count && Traits::hasEntry(cursor)) {
-    reservoir.emplace_back(Traits::current(cursor));
+    reservoir.push_back(Traits::current(cursor));
     Traits::skip(cursor, 1);
   }
   auto const k = static_cast<double>(count);
@@ -169,11 +175,39 @@ auto sampleReservoir(SampleGenerator& rng, Cursor& cursor, std::uint64_t count)
     if (!Traits::hasEntry(cursor)) {
       break;
     }
-    reservoir[calcUniformBelow(rng, count)] = Traits::current(cursor);
+    reservoir.replace(calcUniformBelow(rng, count), Traits::current(cursor));
     Traits::skip(cursor, 1);
     threshold *= calcThresholdFactor(rng, k);
   }
-  return reservoir;
+}
+
+// A reservoir in a std::vector. A replaced entry is assigned over the old
+// one, so a std::string slot keeps its buffer when the new value fits.
+template<typename Stored>
+struct VectorReservoir {
+  std::vector<Stored> entries;
+
+  auto size() const noexcept -> std::size_t { return entries.size(); }
+  template<typename Value>
+  auto push_back(Value&& value) -> void {
+    entries.emplace_back(std::forward<Value>(value));
+  }
+  template<typename Value>
+  auto replace(std::size_t index, Value&& value) -> void {
+    entries[index] = std::forward<Value>(value);
+  }
+};
+
+// fillReservoir with a std::vector that reserves `count` slots up front.
+template<typename Stored, SampleCursor Cursor>
+  requires std::constructible_from<Stored, SampleCursorValue<Cursor>> &&
+           std::assignable_from<Stored&, SampleCursorValue<Cursor>>
+auto sampleReservoir(SampleGenerator& rng, Cursor& cursor, std::uint64_t count)
+    -> std::vector<Stored> {
+  auto reservoir = VectorReservoir<Stored>{};
+  reservoir.entries.reserve(count);
+  fillReservoir(rng, cursor, count, reservoir);
+  return std::move(reservoir.entries);
 }
 
 struct ShardSample {

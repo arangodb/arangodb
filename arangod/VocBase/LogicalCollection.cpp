@@ -1186,9 +1186,10 @@ futures::Future<OperationResult> LogicalCollection::figures(
 }
 
 auto LogicalCollection::sample(transaction::Methods& trx,
-                               CollectionSampleOptions const& options) const
+                               CollectionSampleOptions const& options,
+                               CollectionSampleMemory& memory) const
     -> async<ResultT<CollectionSample>> {
-  return getPhysical()->sample(trx, options);
+  return getPhysical()->sample(trx, options, memory);
 }
 
 /// SECTION Indexes

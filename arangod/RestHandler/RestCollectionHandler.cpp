@@ -25,6 +25,7 @@
 #include "Async/async.h"
 #include "ApplicationFeatures/ApplicationServer.h"
 #include "Auth/Common.h"
+#include "Basics/Exceptions.h"
 #include "Cluster/ActionDescription.h"
 #include "Cluster/ClusterFeature.h"
 #include "Cluster/ClusterInfo.h"
@@ -64,6 +65,32 @@ using namespace arangodb::rest;
 
 namespace {
 constexpr std::string_view moduleName("collection management");
+
+// Draws the sample and reserves memory for the response that the handler
+// copies from it. Exceptions, such as TRI_ERROR_RESOURCE_LIMIT from the
+// memory budget, become error results.
+auto drawSample(transaction::Methods& trx, LogicalCollection const& coll,
+                CollectionSampleOptions options, CollectionSampleMemory& memory)
+    -> async<ResultT<CollectionSample>> {
+  try {
+    auto sample = co_await coll.sample(trx, options, memory);
+    if (sample.ok()) {
+      memory.increase(sample->entries.byteSize());
+    }
+    co_return sample;
+  } catch (basics::Exception const& ex) {
+    co_return Result{ex.code(), ex.message()};
+  }
+}
+
+// A client can retry a request that failed because the memory for samples
+// was exhausted, so it gets 503 instead of the default 500.
+auto responseCodeForSampleError(Result const& error) -> rest::ResponseCode {
+  if (error.is(TRI_ERROR_RESOURCE_LIMIT)) {
+    return rest::ResponseCode::SERVICE_UNAVAILABLE;
+  }
+  return GeneralResponse::responseCode(error.errorNumber());
+}
 }  // namespace
 
 RestCollectionHandler::RestCollectionHandler(
@@ -390,12 +417,15 @@ async<void> RestCollectionHandler::handleSample(std::string const& name) {
 
   co_await initializeTransaction(*coll);
   auto const start = std::chrono::steady_clock::now();
-  auto const sample = co_await coll->sample(
-      *_activeTrx,
+  auto memory = CollectionSampleMemory{feature.memoryBudget()};
+  auto const sample = co_await drawSample(
+      *_activeTrx, *coll,
       CollectionSampleOptions{
-          .format = request->format, .seed = seed, .count = request->count});
+          .format = request->format, .seed = seed, .count = request->count},
+      memory);
   if (sample.fail()) {
-    generateError(sample.result());
+    generateError(responseCodeForSampleError(sample.result()),
+                  sample.errorNumber(), sample.errorMessage());
     co_return;
   }
   feature.recordSample(request->count, sample->scannedEntries,
