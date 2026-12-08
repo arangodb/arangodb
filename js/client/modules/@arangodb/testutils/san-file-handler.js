@@ -134,7 +134,6 @@ class sanHandler {
     }
     let ret = false;
     let foundNewReport = false;
-    let suffix = `.${this.binaryName}.${pid}`;
     for (const [key, value] of Object.entries(this.sanitizerLogPaths)) {
       const { upstream, local } = value;
       let fn = this.sanLogName(local, pid);
@@ -150,7 +149,7 @@ class sanHandler {
         foundNewReport = true;
         let content = fs.read(fn);
         if (upstream) {
-          let outFn = `${upstream}${suffix}`;
+          let outFn = this.sanLogName(upstream, pid);
           print("found file ", fn, " - writing file ", outFn);
           fs.write(outFn, content);
         }
@@ -207,8 +206,9 @@ class sanHandler {
     if (!this.enabled) {
       return null;
     }
-    let files = Object.values(this.sanitizerLogPaths)
-        .map(({local}) => [this.sanLogName(local, pid), _.identity]);
+    // ASAN, LSAN and UBSAN share one log file, so the map names it three times
+    let files = _.uniq(Object.values(this.sanitizerLogPaths).map(({local}) => local))
+        .map(local => [this.sanLogName(local, pid), _.identity]);
     if (this.reportLogPrefix !== null) {
       files.push([this.reportLogName(pid), formatReportTimestampLine]);
     }
@@ -222,6 +222,7 @@ class sanHandler {
     return _.isEmpty(result) ? null : result;
   }
 
+  // assumes append-only files: lines of a file that shrank are silently skipped
   readNewLines(fn) {
     if (!fs.exists(fn)) {
       return [];
@@ -242,8 +243,8 @@ class sanHandler {
 }
 
 // renders the result of instanceManager.getNewSanitizerReports()
-function formatSanitizerReports(reports) {
-  return reports.map(({instance, pid, reports}) => {
+function formatSanitizerReports(instanceReports) {
+  return instanceReports.map(({instance, pid, reports}) => {
     let text = `\nSanitizer report of ${instance} (PID ${pid}):`;
     for (const [fileName, lines] of Object.entries(reports)) {
       text += `\n${fileName}:\n${lines.join('\n')}`;
