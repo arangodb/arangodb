@@ -301,6 +301,8 @@ void ArangodServer::addFeatures() {
       getOptions<DatabasePathOptionsProvider>());
   auto& dumpLimits =
       addFeature<DumpLimitsFeature>(getOptions<DumpLimitsOptionsProvider>());
+  addFeature<CollectionSampleFeature>(
+      metrics, getOptions<CollectionSampleOptionsProvider>());
   if (!skipNonServerFeatures) {
     addFeature<HttpEndpointProvider, EndpointFeature>(
         getOptions<EndpointOptionsProvider>());

@@ -34,6 +34,9 @@
 #include "Cluster/ServerDefaults.h"
 #include "Cluster/ServerState.h"
 #include "Futures/Utilities.h"
+#include "Random/RandomGenerator.h"
+#include "RestHandler/CollectionSampleRequest.h"
+#include "RestServer/CollectionSampleFeature.h"
 #include "StorageEngine/PhysicalCollection.h"
 #include "StorageEngine/StorageEngine.h"
 #include "StorageEngine/TransactionState.h"
@@ -52,6 +55,7 @@
 #include <velocypack/Builder.h>
 #include <velocypack/Collection.h>
 
+#include <chrono>
 #include <string_view>
 
 using namespace arangodb;
@@ -60,7 +64,7 @@ using namespace arangodb::rest;
 
 namespace {
 constexpr std::string_view moduleName("collection management");
-}
+}  // namespace
 
 RestCollectionHandler::RestCollectionHandler(
     application_features::ApplicationServer& server, GeneralRequest* request,
@@ -345,8 +349,77 @@ async<void> RestCollectionHandler::handleCommandGet() {
                 "'shards'");
 }
 
+async<void> RestCollectionHandler::handleSample(std::string const& name) {
+  auto& feature = server().getFeature<CollectionSampleFeature>();
+  if (!feature.options().enabled) {
+    generateError(rest::ResponseCode::FORBIDDEN, TRI_ERROR_HTTP_FORBIDDEN,
+                  "collection sample API is disabled");
+    co_return;
+  }
+  if (rejectNumericCollectionId(name)) {
+    co_return;
+  }
+
+  // The lookup checks that the current user may read the collection. It runs
+  // before the body is checked, so that a user without access learns nothing
+  // about the request format.
+  std::shared_ptr<LogicalCollection> coll;
+  if (auto res = methods::Collections::lookup(_vocbase, name, coll);
+      res.fail()) {
+    generateError(res);
+    co_return;
+  }
+  TRI_ASSERT(coll);
+
+  bool parseSuccess = false;
+  VPackSlice const body = parseVPackBody(parseSuccess);
+  if (!parseSuccess) {
+    co_return;
+  }
+  auto const limits =
+      CollectionSampleLimits{.maxCount = feature.options().maxCount};
+  auto request = parseCollectionSampleRequest(body, limits);
+  if (request.fail()) {
+    generateError(rest::ResponseCode::BAD, request.errorNumber(),
+                  request.errorMessage());
+    co_return;
+  }
+
+  auto const seed = request->seed.value_or(
+      RandomGenerator::interval(std::numeric_limits<std::uint64_t>::max()));
+
+  co_await initializeTransaction(*coll);
+  auto const start = std::chrono::steady_clock::now();
+  auto const sample = co_await coll->sample(
+      *_activeTrx,
+      CollectionSampleOptions{
+          .format = request->format, .seed = seed, .count = request->count});
+  if (sample.fail()) {
+    generateError(sample.result());
+    co_return;
+  }
+  feature.recordSample(request->count, sample->scannedEntries,
+                       std::chrono::steady_clock::now() - start);
+
+  _builder.clear();
+  {
+    VPackObjectBuilder guard(&_builder);
+    auto const entries = sample->entries.slice();
+    _builder.add("result", entries);
+    _builder.add("count", VPackValue(entries.length()));
+    _builder.add("seed", VPackValue(formatSampleSeed(seed)));
+  }
+  generateOk(rest::ResponseCode::OK, _builder);
+}
+
 // create a collection
 async<void> RestCollectionHandler::handleCommandPost() {
+  if (auto const& suffixes = _request->decodedSuffixes();
+      suffixes.size() == 2 && suffixes[1] == "sample") {
+    co_await handleSample(suffixes[0]);
+    co_return;
+  }
+
   if (ServerState::instance()->isDBServer()) {
     generateError(Result(TRI_ERROR_CLUSTER_ONLY_ON_COORDINATOR));
     co_return;

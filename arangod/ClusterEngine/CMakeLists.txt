@@ -1,5 +1,6 @@
 add_library(arango_cluster_engine STATIC
   ClusterCollection.cpp
+  ClusterCollectionSample.cpp
   ClusterEngine.cpp
   ClusterIndex.cpp
   ClusterIndexFactory.cpp
@@ -8,8 +9,10 @@ add_library(arango_cluster_engine STATIC
   ClusterTransactionState.cpp)
 
 target_link_libraries(arango_cluster_engine
+  arango_collection_sample_request
   arango_health
-  arango_indexes)
+  arango_indexes
+  arango_sampling)
 
 target_include_directories(arango_cluster_engine PUBLIC
   ${IRESEARCH_INCLUDE})

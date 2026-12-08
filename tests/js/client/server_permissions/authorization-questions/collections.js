@@ -142,6 +142,20 @@ function collectionApiAuthzSuite () {
       ], endObserve());
     },
 
+    // POST /_api/collection/c/sample - lookup() -> UseCollection(Read). In a
+    // cluster, the coordinator asks the DB servers for shard counts and
+    // documents as superuser, so no further questions are asked.
+    testSample: function () {
+      beginObserve();
+      arango.POST_RAW(`/_db/${DB}/_api/collection/${c}/sample`,
+                      { format: 'keys', count: 3, seed: '1' });
+      assertPermissions([
+              "UseApiVersion version=v1",
+        "UseDatabase name=d level=read",
+        "UseCollection db=d name=c level=read"
+      ], endObserve());
+    },
+
     // GET /_api/collection/c/figures - lookup() -> UseCollection(Read)
     testFigures: function () {
       beginObserve();

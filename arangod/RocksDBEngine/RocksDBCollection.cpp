@@ -51,6 +51,7 @@
 #include "RocksDBEngine/RocksDBMethodsMemoryTracker.h"
 #include "RocksDBEngine/RocksDBBuilderIndex.h"
 #include "RocksDBEngine/RocksDBColumnFamilyManager.h"
+#include "RocksDBEngine/RocksDBCollectionSample.h"
 #include "RocksDBEngine/RocksDBCommon.h"
 #include "RocksDBEngine/RocksDBEngine.h"
 #include "RocksDBEngine/RocksDBIndexingDisabler.h"
@@ -1319,6 +1320,12 @@ bool RocksDBCollection::hasDocuments() {
 }
 
 /// @brief return engine-specific figures
+auto RocksDBCollection::sample(transaction::Methods& trx,
+                               CollectionSampleOptions const& options) const
+    -> async<ResultT<CollectionSample>> {
+  co_return sampleCollection(trx, _logicalCollection, options);
+}
+
 void RocksDBCollection::figuresSpecific(
     bool details, arangodb::velocypack::Builder& builder) {
   rocksdb::TransactionDB* db =

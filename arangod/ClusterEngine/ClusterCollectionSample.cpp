@@ -1,0 +1,192 @@
+////////////////////////////////////////////////////////////////////////////////
+/// DISCLAIMER
+///
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
+///
+/// Licensed under the Business Source License 1.1 (the "License");
+/// you may not use this file except in compliance with the License.
+/// You may obtain a copy of the License at
+///
+///     https://github.com/arangodb/arangodb/blob/devel/LICENSE
+///
+/// Unless required by applicable law or agreed to in writing, software
+/// distributed under the License is distributed on an "AS IS" BASIS,
+/// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+/// See the License for the specific language governing permissions and
+/// limitations under the License.
+///
+/// Copyright holder is ArangoDB GmbH, Cologne, Germany
+///
+////////////////////////////////////////////////////////////////////////////////
+#include "ClusterEngine/ClusterCollectionSample.h"
+
+#include "ApplicationFeatures/ApplicationServer.h"
+#include "Cluster/Utils/ShardID.h"
+#include "Futures/Utilities.h"
+#include "Logger/LogMacros.h"
+#include "Network/Methods.h"
+#include "Network/NetworkFeature.h"
+#include "RestHandler/CollectionSampleRequest.h"
+#include "Sampling/Sampling.h"
+#include "Transaction/CountCache.h"
+#include "Transaction/Methods.h"
+#include "Utils/OperationOptions.h"
+#include "VocBase/LogicalCollection.h"
+#include "VocBase/vocbase.h"
+
+#include <absl/strings/str_cat.h>
+#include <velocypack/Iterator.h>
+
+#include <algorithm>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace arangodb {
+namespace {
+
+auto compareShardNames(std::string const& left, std::string const& right)
+    -> bool {
+  auto const leftId = ShardID::shardIdFromString(left);
+  auto const rightId = ShardID::shardIdFromString(right);
+  if (leftId.ok() && rightId.ok()) {
+    return leftId.get() < rightId.get();
+  }
+  return left < right;
+}
+
+// Per-shard document counts from a detailed count on a coordinator
+// ({"s1001": 17, ...}), in shard id order. Shard id order does not change on
+// failover or resync, which keeps samples reproducible.
+struct DetailedShardCounts {
+  std::vector<std::string> shards;
+  std::vector<std::uint64_t> sizes;
+};
+
+// Precondition: `countByShard` is an object whose values are non-negative
+// integers.
+auto makeDetailedShardCounts(velocypack::Slice countByShard)
+    -> DetailedShardCounts {
+  auto shards = std::vector<std::string>{};
+  shards.reserve(countByShard.length());
+  for (auto const shard : velocypack::ObjectIterator(countByShard, true)) {
+    shards.emplace_back(shard.key.stringView());
+  }
+  std::ranges::sort(shards, compareShardNames);
+
+  auto sizes = std::vector<std::uint64_t>{};
+  sizes.reserve(shards.size());
+  for (auto const& shard : shards) {
+    sizes.push_back(countByShard.get(shard).getNumber<std::uint64_t>());
+  }
+  return DetailedShardCounts{.shards = std::move(shards),
+                             .sizes = std::move(sizes)};
+}
+
+struct ShardRequest {
+  std::string shard;
+  sampling::ShardSample sample;
+};
+
+auto determineShardRequests(DetailedShardCounts const& counts,
+                            std::vector<sampling::ShardSample> const& plan)
+    -> std::vector<ShardRequest> {
+  auto requests = std::vector<ShardRequest>{};
+  for (std::size_t shard = 0; shard < plan.size(); ++shard) {
+    if (plan[shard].count > 0) {
+      requests.push_back(
+          ShardRequest{.shard = counts.shards[shard], .sample = plan[shard]});
+    }
+  }
+  return requests;
+}
+
+auto sendShardRequest(network::ConnectionPool* pool,
+                      network::RequestOptions const& options,
+                      CollectionSampleFormat format,
+                      ShardRequest const& request) -> network::FutureRes {
+  auto body =
+      buildShardSampleBody(format, request.sample.count, request.sample.seed);
+  return network::sendRequestRetry(
+      pool, absl::StrCat("shard:", request.shard), fuerte::RestVerb::Post,
+      absl::StrCat("/_api/collection/", request.shard, "/sample"),
+      std::move(*body.steal()), options);
+}
+
+// Removes the DB server's message, which can name servers and shards, and
+// keeps the error code. The full message goes to the coordinator log.
+auto toClientError(Result const& shardError, std::string_view shard) -> Result {
+  LOG_TOPIC("4c1e7", INFO, Logger::CLUSTER)
+      << "collection sample request for shard " << shard
+      << " failed: " << shardError;
+  return Result{shardError.errorNumber()};
+}
+
+auto appendShardEntries(network::Response const& response,
+                        velocypack::Builder& entries) -> Result {
+  auto const result = response.slice().get("result");
+  if (!result.isArray()) {
+    return Result{TRI_ERROR_INTERNAL};
+  }
+  for (auto const entry : velocypack::ArrayIterator(result)) {
+    entries.add(entry);
+  }
+  return {};
+}
+
+auto collectShardEntries(
+    std::vector<ShardRequest> const& requests,
+    std::vector<futures::Try<network::Response>>& responses)
+    -> ResultT<CollectionSample> {
+  auto entries = velocypack::Builder{};
+  entries.openArray();
+  for (std::size_t i = 0; i < requests.size(); ++i) {
+    auto const& response = responses[i].get();
+    if (auto const result = response.combinedResult(); result.fail()) {
+      return toClientError(result, requests[i].shard);
+    }
+    if (auto const result = appendShardEntries(response, entries);
+        result.fail()) {
+      return toClientError(result, requests[i].shard);
+    }
+  }
+  entries.close();
+  return CollectionSample{.entries = VPackString{entries.slice()}};
+}
+
+}  // namespace
+
+auto sampleOnCoordinator(transaction::Methods& trx,
+                         LogicalCollection const& collection,
+                         CollectionSampleOptions const& options)
+    -> async<ResultT<CollectionSample>> {
+  auto const countResult = co_await trx.countAsync(
+      collection.name(), transaction::CountType::kDetailed, OperationOptions{});
+  if (countResult.fail()) {
+    co_return countResult.result;
+  }
+
+  auto const counts = makeDetailedShardCounts(countResult.slice());
+  auto rng = sampling::SampleGenerator{options.seed};
+  auto const plan =
+      sampling::planShardSamples(rng, options.count, counts.sizes);
+  auto const requests = determineShardRequests(counts, plan);
+
+  auto* pool =
+      collection.vocbase().server().getFeature<NetworkFeature>().pool();
+  auto requestOptions = network::RequestOptions{};
+  requestOptions.database = collection.vocbase().name();
+  requestOptions.retryNotFound = true;
+
+  auto futures = std::vector<network::FutureRes>{};
+  futures.reserve(requests.size());
+  for (auto const& request : requests) {
+    futures.push_back(
+        sendShardRequest(pool, requestOptions, options.format, request));
+  }
+  auto responses = co_await futures::collectAll(std::move(futures));
+  co_return collectShardEntries(requests, responses);
+}
+
+}  // namespace arangodb
