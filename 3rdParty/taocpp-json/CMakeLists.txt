@@ -14,6 +14,7 @@ target_include_directories (json INTERFACE
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:${TAOCPP_JSON_INSTALL_INCLUDE_DIR}>
 )
+add_dependencies(json boost::regex)
 
 # require C++17
 target_compile_features (json INTERFACE cxx_std_17)
