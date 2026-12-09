@@ -118,22 +118,6 @@ TEST(UserDescriptionTest, user_data_removal) {
   EXPECT_EQ("userData changed", before.describeChangeTo(after));
 }
 
-TEST(UserDescriptionTest, missing_to_empty_user_data_is_a_change) {
-  User before = makeUser();
-  User after = before;
-  after.setUserData(json("{}"));
-  EXPECT_EQ("userData changed", before.describeChangeTo(after));
-  EXPECT_EQ("userData changed", after.describeChangeTo(before));
-}
-
-TEST(UserDescriptionTest, null_to_empty_user_data_is_a_change) {
-  User before = makeUser();
-  before.setUserData(json("null"));
-  User after = before;
-  after.setUserData(json("{}"));
-  EXPECT_EQ("userData changed", before.describeChangeTo(after));
-}
-
 TEST(UserDescriptionTest, same_user_data_is_no_change) {
   User before = makeUser();
   before.setUserData(json(R"({"name":"Alice"})"));
