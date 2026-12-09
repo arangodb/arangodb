@@ -1,6 +1,9 @@
 3.12.14 (XXXX-XX-XX)
 --------------------
 
+* The API `POST /_api/cursor/json` is now only available in
+  maintainer-mode builds.
+
 * FE-1318: bump moment from 2.30.1 to 2.31.0 to resolve CVE-2026-17495.
 
 * Updated ArangoDB Starter to v0.19.33.
