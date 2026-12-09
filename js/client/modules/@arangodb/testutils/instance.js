@@ -1562,6 +1562,18 @@ class instance {
     this.serverCrashedLocal |= this.sanHandler.fetchSanFileAfterExit(this.pid);
   }
 
+  // sanitizer report lines written since the previous call, or null if none
+  getNewSanitizerReports() {
+    if (this.pid === null) {
+      return null;
+    }
+    const reports = this.sanHandler.readNewReportLines(this.pid);
+    if (reports === null) {
+      return null;
+    }
+    return {instance: this.name, pid: this.pid, reports: reports};
+  }
+
   checkNetstat(data) {
     let which = null;
     if (data.local.port === this.port) {
