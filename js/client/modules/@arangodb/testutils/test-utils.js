@@ -42,7 +42,7 @@ const RED = require('internal').COLORS.COLOR_RED;
 const RESET = require('internal').COLORS.COLOR_RESET;
 const YELLOW = require('internal').COLORS.COLOR_YELLOW;
 
-const testsecret = 'haxxmann';
+const testsecret = 'ThisIsAThirtyTwoByteJwtSecret123';
 const testServerAuthInfo = {
   'server.authentication': 'true',
   'server.jwt-secret': testsecret
