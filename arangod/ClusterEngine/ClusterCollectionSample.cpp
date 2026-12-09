@@ -44,26 +44,17 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace arangodb {
 namespace {
 
-auto compareShardNames(std::string const& left, std::string const& right)
-    -> bool {
-  auto const leftId = ShardID::shardIdFromString(left);
-  auto const rightId = ShardID::shardIdFromString(right);
-  if (leftId.ok() && rightId.ok()) {
-    return leftId.get() < rightId.get();
-  }
-  return left < right;
-}
-
 // Per-shard document counts from a detailed count on a coordinator
 // ({"s1001": 17, ...}), in shard id order. Shard id order does not change on
 // failover or resync, which keeps samples reproducible.
 struct DetailedShardCounts {
-  std::vector<std::string> shards;
+  std::vector<ShardID> shards;
   std::vector<std::uint64_t> sizes;
 };
 
@@ -71,53 +62,39 @@ struct DetailedShardCounts {
 // integers.
 auto makeDetailedShardCounts(velocypack::Slice countByShard)
     -> DetailedShardCounts {
-  auto shards = std::vector<std::string>{};
-  shards.reserve(countByShard.length());
-  for (auto const shard : velocypack::ObjectIterator(countByShard, true)) {
-    shards.emplace_back(shard.key.stringView());
+  auto sizeByShard = std::vector<std::pair<ShardID, std::uint64_t>>{};
+  sizeByShard.reserve(countByShard.length());
+  for (auto const [shard, size] :
+       velocypack::ObjectIterator(countByShard, true)) {
+    sizeByShard.emplace_back(ShardID{shard.stringView()},
+                             size.getNumber<std::uint64_t>());
   }
-  std::ranges::sort(shards, compareShardNames);
+  std::ranges::sort(sizeByShard);
 
-  auto sizes = std::vector<std::uint64_t>{};
-  sizes.reserve(shards.size());
-  for (auto const& shard : shards) {
-    sizes.push_back(countByShard.get(shard).getNumber<std::uint64_t>());
+  auto counts = DetailedShardCounts{};
+  counts.shards.reserve(sizeByShard.size());
+  counts.sizes.reserve(sizeByShard.size());
+  for (auto const& [shard, size] : sizeByShard) {
+    counts.shards.push_back(shard);
+    counts.sizes.push_back(size);
   }
-  return DetailedShardCounts{.shards = std::move(shards),
-                             .sizes = std::move(sizes)};
-}
-
-struct ShardRequest {
-  std::string shard;
-  sampling::ShardSample sample;
-};
-
-auto determineShardRequests(DetailedShardCounts const& counts,
-                            std::vector<sampling::ShardSample> const& plan)
-    -> std::vector<ShardRequest> {
-  auto requests = std::vector<ShardRequest>{};
-  for (std::size_t shard = 0; shard < plan.size(); ++shard) {
-    if (plan[shard].count > 0) {
-      requests.push_back(
-          ShardRequest{.shard = counts.shards[shard], .sample = plan[shard]});
-    }
-  }
-  return requests;
+  return counts;
 }
 
 auto sendShardRequest(network::ConnectionPool* pool,
                       network::RequestOptions const& options,
-                      CollectionSampleFormat format,
-                      ShardRequest const& request) -> network::FutureRes {
-  auto body =
-      buildShardSampleBody(format, request.sample.count, request.sample.seed);
+                      CollectionSampleFormat format, ShardID shard,
+                      std::uint64_t count, std::uint64_t seed)
+    -> network::FutureRes {
+  auto body = buildShardSampleBody(format, count, seed);
+  auto const name = std::string{shard};
   return network::sendRequestRetry(
-      pool, absl::StrCat("shard:", request.shard), fuerte::RestVerb::Post,
-      absl::StrCat("/_api/collection/", request.shard, "/sample"),
+      pool, absl::StrCat("shard:", name), fuerte::RestVerb::Post,
+      absl::StrCat("/_api/collection/", name, "/sample"),
       std::move(*body.steal()), options);
 }
 
-auto toClientError(Result const& shardError, std::string_view shard) -> Result {
+auto toClientError(Result const& shardError, ShardID shard) -> Result {
   LOG_TOPIC("4c1e7", INFO, Logger::CLUSTER)
       << "collection sample request for shard " << shard
       << " failed: " << shardError;
@@ -164,24 +141,18 @@ auto calcEntryCount(std::vector<velocypack::Slice> const& shardEntries)
   return count;
 }
 
-// The merged array copies the entries of all shards. A shuffle also needs one
-// Slice per entry.
-auto calcMergeMemory(std::vector<velocypack::Slice> const& shardEntries,
-                     bool shuffle) -> std::uint64_t {
+// The merged array copies the entries of all shards and needs one Slice per
+// entry while it is built.
+auto calcMergeMemory(std::vector<velocypack::Slice> const& shardEntries)
+    -> std::uint64_t {
   auto bytes = std::uint64_t{0};
   for (auto const entries : shardEntries) {
     bytes += entries.byteSize();
   }
-  if (shuffle) {
-    bytes += calcEntryCount(shardEntries) * sizeof(velocypack::Slice);
-  }
-  return bytes;
+  return bytes + calcEntryCount(shardEntries) * sizeof(velocypack::Slice);
 }
 
-// The responses come in shard order. The shuffle mixes the shards, so that
-// every prefix of the result is a uniform sample.
-auto shuffleEntries(sampling::SampleGenerator& rng,
-                    std::vector<velocypack::Slice> const& shardEntries)
+auto flattenEntries(std::vector<velocypack::Slice> const& shardEntries)
     -> std::vector<velocypack::Slice> {
   auto entries = std::vector<velocypack::Slice>{};
   entries.reserve(calcEntryCount(shardEntries));
@@ -190,7 +161,6 @@ auto shuffleEntries(sampling::SampleGenerator& rng,
       entries.push_back(entry);
     }
   }
-  sampling::shuffle(rng, std::span{entries});
   return entries;
 }
 
@@ -205,44 +175,36 @@ auto buildArray(std::vector<velocypack::Slice> const& entries)
   return array;
 }
 
-auto concatenateArrays(std::vector<velocypack::Slice> const& arrays)
-    -> velocypack::Builder {
-  auto array = velocypack::Builder{};
-  array.openArray(true);
-  for (auto const part : arrays) {
-    for (auto const entry : velocypack::ArrayIterator(part)) {
-      array.add(entry);
-    }
-  }
-  array.close();
-  return array;
-}
-
 auto collectShardEntries(
-    std::vector<ShardRequest> const& requests,
+    std::vector<ShardID> const& shards,
     std::vector<futures::Try<network::Response>>& responses,
     sampling::SampleGenerator& rng, bool shuffle,
     CollectionSampleMemory& memory) -> ResultT<CollectionSample> {
   auto responseMemory = CollectionSampleMemoryScope{memory};
   responseMemory.increase(calcReceivedBytes(responses));
   auto shardEntries = std::vector<velocypack::Slice>{};
-  shardEntries.reserve(requests.size());
-  for (std::size_t i = 0; i < requests.size(); ++i) {
+  shardEntries.reserve(shards.size());
+  for (std::size_t i = 0; i < shards.size(); ++i) {
     auto const& response = responses[i].get();
     if (auto const result = response.combinedResult(); result.fail()) {
-      return toClientError(result, requests[i].shard);
+      return toClientError(result, shards[i]);
     }
     auto entries = getShardEntries(response);
     if (entries.fail()) {
-      return toClientError(entries.result(), requests[i].shard);
+      return toClientError(entries.result(), shards[i]);
     }
     shardEntries.push_back(*entries);
   }
 
   auto mergeMemory = CollectionSampleMemoryScope{memory};
-  mergeMemory.increase(calcMergeMemory(shardEntries, shuffle));
-  auto const merged = shuffle ? buildArray(shuffleEntries(rng, shardEntries))
-                              : concatenateArrays(shardEntries);
+  mergeMemory.increase(calcMergeMemory(shardEntries));
+  auto entries = flattenEntries(shardEntries);
+  // The responses come in shard order. The shuffle mixes the shards, so that
+  // every prefix of the result is a uniform sample.
+  if (shuffle) {
+    sampling::shuffle(rng, std::span{entries});
+  }
+  auto const merged = buildArray(entries);
   // The returned copy stays tracked until the request ends.
   memory.increase(merged.size());
   return CollectionSample{.entries = VPackString{merged.slice()}};
@@ -275,9 +237,8 @@ auto sampleOnCoordinator(transaction::Methods& trx,
 
   auto const counts = makeDetailedShardCounts(countResult.slice());
   auto rng = sampling::SampleGenerator{options.seed};
-  auto const plan =
-      sampling::planShardSamples(rng, options.count, counts.sizes);
-  auto const requests = determineShardRequests(counts, plan);
+  auto const shardCounts =
+      sampling::splitSampleCount(rng, options.count, counts.sizes);
 
   auto* pool =
       collection.vocbase().server().getFeature<NetworkFeature>().pool();
@@ -285,15 +246,22 @@ auto sampleOnCoordinator(transaction::Methods& trx,
   requestOptions.database = collection.vocbase().name();
   requestOptions.retryNotFound = true;
 
+  auto requestedShards = std::vector<ShardID>{};
   auto futures = std::vector<network::FutureRes>{};
-  futures.reserve(requests.size());
-  for (auto const& request : requests) {
-    futures.push_back(
-        sendShardRequest(pool, requestOptions, options.format, request));
+  for (std::size_t i = 0; i < shardCounts.size(); ++i) {
+    // Empty shards draw a seed too, so that the seed of a shard does not
+    // depend on which other shards are empty.
+    auto const seed = rng();
+    if (shardCounts[i] == 0) {
+      continue;
+    }
+    requestedShards.push_back(counts.shards[i]);
+    futures.push_back(sendShardRequest(pool, requestOptions, options.format,
+                                       counts.shards[i], shardCounts[i], seed));
   }
   auto responses = co_await futures::collectAll(std::move(futures));
-  co_return collectShardEntries(requests, responses, rng, options.shuffle,
-                                memory);
+  co_return collectShardEntries(requestedShards, responses, rng,
+                                options.shuffle, memory);
 }
 
 }  // namespace arangodb

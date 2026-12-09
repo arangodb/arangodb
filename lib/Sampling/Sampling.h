@@ -222,17 +222,8 @@ auto shuffle(SampleGenerator& rng, std::span<Entry> entries) -> void {
   }
 }
 
-struct ShardSample {
-  std::uint64_t count = 0;
-  std::uint64_t seed = 0;
-
-  friend auto operator==(ShardSample const&, ShardSample const&)
-      -> bool = default;
-};
-
 // Splits a sample of `count` documents over the shards. Shard i then samples
-// `plan[i].count` documents from its own data with `plan[i].seed`,
-// independently of the other shards.
+// `result[i]` documents from its own data, independently of the other shards.
 //
 // The split draws documents one at a time, without replacement, from all
 // documents that are not drawn yet, and counts the shard of each. This gives
@@ -241,14 +232,10 @@ struct ShardSample {
 // a uniform subset of that shard, so independent per-shard sampling keeps the
 // result uniform. It needs one draw and O(number of shards) steps per
 // document.
-//
-// One seed is drawn per shard, in shard order, after the split, also for
-// shards with a count of 0. This keeps the seed of a shard independent of
-// which other shards are empty.
-inline auto planShardSamples(SampleGenerator& rng, std::uint64_t count,
+inline auto splitSampleCount(SampleGenerator& rng, std::uint64_t count,
                              std::span<std::uint64_t const> shardSizes)
-    -> std::vector<ShardSample> {
-  auto plan = std::vector<ShardSample>(shardSizes.size());
+    -> std::vector<std::uint64_t> {
+  auto counts = std::vector<std::uint64_t>(shardSizes.size(), 0);
   auto left = std::uint64_t{0};
   for (auto const size : shardSizes) {
     left += size;
@@ -257,17 +244,13 @@ inline auto planShardSamples(SampleGenerator& rng, std::uint64_t count,
   for (count = std::min(count, left); count > 0; --count, --left) {
     auto position = calcUniformBelow(rng, left);
     auto shard = std::size_t{0};
-    while (position >= shardSizes[shard] - plan[shard].count) {
-      position -= shardSizes[shard] - plan[shard].count;
+    while (position >= shardSizes[shard] - counts[shard]) {
+      position -= shardSizes[shard] - counts[shard];
       ++shard;
     }
-    ++plan[shard].count;
+    ++counts[shard];
   }
-
-  for (auto& shard : plan) {
-    shard.seed = rng();
-  }
-  return plan;
+  return counts;
 }
 
 }  // namespace arangodb::sampling

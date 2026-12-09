@@ -379,23 +379,23 @@ TEST(ShuffleTest, every_permutation_is_equally_likely) {
   }
 }
 
-TEST(ShardSplitTest, plan_has_one_entry_per_shard) {
+TEST(ShardSplitTest, one_count_per_shard) {
   auto rng = SampleGenerator{1};
   auto const sizes = std::vector<std::uint64_t>{5, 0, 20, 1};
-  auto const plan = planShardSamples(rng, 10, sizes);
-  EXPECT_EQ(4U, plan.size());
-  EXPECT_EQ(0U, plan[1].count);
+  auto const counts = splitSampleCount(rng, 10, sizes);
+  EXPECT_EQ(4U, counts.size());
+  EXPECT_EQ(0U, counts[1]);
 }
 
-TEST(ShardSplitTest, plan_counts_add_up_to_requested_count) {
+TEST(ShardSplitTest, counts_add_up_to_requested_count) {
   auto const sizes = std::vector<std::uint64_t>{100, 3, 0, 57};
   for (std::uint64_t seed = 0; seed < 50; ++seed) {
     auto rng = SampleGenerator{seed};
     auto total = std::uint64_t{0};
-    auto const plan = planShardSamples(rng, 40, sizes);
-    for (std::size_t shard = 0; shard < plan.size(); ++shard) {
-      EXPECT_LE(plan[shard].count, sizes[shard]);
-      total += plan[shard].count;
+    auto const counts = splitSampleCount(rng, 40, sizes);
+    for (std::size_t shard = 0; shard < counts.size(); ++shard) {
+      EXPECT_LE(counts[shard], sizes[shard]);
+      total += counts[shard];
     }
     EXPECT_EQ(40U, total);
   }
@@ -404,46 +404,31 @@ TEST(ShardSplitTest, plan_counts_add_up_to_requested_count) {
 TEST(ShardSplitTest, count_above_total_takes_every_shard_completely) {
   auto rng = SampleGenerator{3};
   auto const sizes = std::vector<std::uint64_t>{4, 0, 9};
-  auto const plan = planShardSamples(rng, 1000, sizes);
-  EXPECT_EQ(4U, plan[0].count);
-  EXPECT_EQ(0U, plan[1].count);
-  EXPECT_EQ(9U, plan[2].count);
+  EXPECT_EQ((std::vector<std::uint64_t>{4, 0, 9}),
+            splitSampleCount(rng, 1000, sizes));
 }
 
-TEST(ShardSplitTest, matches_reference_plan) {
+TEST(ShardSplitTest, matches_reference_split) {
   auto rng = SampleGenerator{8};
   auto const sizes = std::vector<std::uint64_t>{4, 0, 7, 1};
-  EXPECT_EQ(
-      (std::vector<ShardSample>{{.count = 1, .seed = 11817613494974652786ULL},
-                                {.count = 0, .seed = 5684519559191850188ULL},
-                                {.count = 3, .seed = 8542226530492980114ULL},
-                                {.count = 1, .seed = 15212179944128918251ULL}}),
-      planShardSamples(rng, 5, sizes));
+  EXPECT_EQ((std::vector<std::uint64_t>{1, 0, 3, 1}),
+            splitSampleCount(rng, 5, sizes));
 }
 
-TEST(ShardSplitTest, draws_once_per_document_and_once_per_seed) {
+TEST(ShardSplitTest, draws_once_per_document) {
   auto const before = SampleGenerator{1};
   auto rng = before;
   auto const sizes = std::vector<std::uint64_t>{100, 0, 50};
-  planShardSamples(rng, 20, sizes);
-  EXPECT_EQ(20 + 3, countDraws(before, rng));
+  splitSampleCount(rng, 20, sizes);
+  EXPECT_EQ(20, countDraws(before, rng));
 }
 
-TEST(ShardSplitTest, same_seed_gives_same_plan) {
+TEST(ShardSplitTest, same_seed_gives_same_split) {
   auto const sizes = std::vector<std::uint64_t>{10, 20, 30};
   auto first = SampleGenerator{17};
   auto second = SampleGenerator{17};
-  EXPECT_EQ(planShardSamples(first, 12, sizes),
-            planShardSamples(second, 12, sizes));
-}
-
-TEST(ShardSplitTest, shard_seeds_differ) {
-  auto rng = SampleGenerator{4};
-  auto const sizes = std::vector<std::uint64_t>{10, 10, 10};
-  auto const plan = planShardSamples(rng, 10, sizes);
-  EXPECT_NE(plan[0].seed, plan[1].seed);
-  EXPECT_NE(plan[1].seed, plan[2].seed);
-  EXPECT_NE(plan[0].seed, plan[2].seed);
+  EXPECT_EQ(splitSampleCount(first, 12, sizes),
+            splitSampleCount(second, 12, sizes));
 }
 
 TEST(ShardSplitTest, shares_follow_shard_sizes) {
@@ -452,7 +437,7 @@ TEST(ShardSplitTest, shares_follow_shard_sizes) {
   auto rng = SampleGenerator{5};
   auto smallShardPicks = std::uint64_t{0};
   for (int i = 0; i < trials; ++i) {
-    smallShardPicks += planShardSamples(rng, 10, sizes)[1].count;
+    smallShardPicks += splitSampleCount(rng, 10, sizes)[1];
   }
   // Expected 2000 of 20000 picks, standard deviation about 42.
   EXPECT_NEAR(2000.0, static_cast<double>(smallShardPicks), 300.0);
@@ -466,14 +451,13 @@ auto sampleCluster(std::uint64_t seed, std::uint64_t count,
                    std::vector<std::uint64_t> const& sizes)
     -> std::vector<std::uint64_t> {
   auto coordinatorRng = SampleGenerator{seed};
-  auto const plan = planShardSamples(coordinatorRng, count, sizes);
+  auto const counts = splitSampleCount(coordinatorRng, count, sizes);
 
   auto result = std::vector<std::uint64_t>{};
   auto firstDocument = std::uint64_t{0};
   for (std::size_t shard = 0; shard < sizes.size(); ++shard) {
-    auto shardRng = SampleGenerator{plan[shard].seed};
-    for (auto const local :
-         sampleKeys(shardRng, sizes[shard], plan[shard].count)) {
+    auto shardRng = SampleGenerator{coordinatorRng()};
+    for (auto const local : sampleKeys(shardRng, sizes[shard], counts[shard])) {
       result.push_back(firstDocument + local);
     }
     firstDocument += sizes[shard];
