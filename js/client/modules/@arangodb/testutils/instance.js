@@ -722,7 +722,7 @@ class instance {
   }
 
   status(waitForExit) {
-    let ret = statusExternal(this.pid, waitForExit);
+    let ret = this._addFatalLogLines(statusExternal(this.pid, waitForExit));
     if (ret.status !== 'RUNNING') {
       this.processSanitizerReports();
       this._disconnect();
@@ -1269,11 +1269,20 @@ class instance {
 
   getInstanceProcessStatus() {
     if (this.pid !== null) {
-      this.exitStatus = statusExternal(this.pid, false);
+      this.exitStatus = this._addFatalLogLines(statusExternal(this.pid, false));
       if (this.exitStatus.status !== 'RUNNING') {
         this.pid = null;
       }
     }
+  }
+
+  // the exit status ends up in the failure summary, so the reason
+  // for a non-zero exit should travel with it.
+  _addFatalLogLines(exitStatus) {
+    if (exitStatus.status === 'TERMINATED' && exitStatus.exit !== 0) {
+      exitStatus.fatalLines = this.readFatalLogLines();
+    }
+    return exitStatus;
   }
 
   suspend() {
@@ -1390,6 +1399,10 @@ class instance {
     }
     return fnLines;
   }
+  readFatalLogLines () {
+    return this.readImportantLogLines([' FATAL ']);
+  }
+
   aggregateFatalErrors(currentTest) {
     if (this.assertLines.length > 0) {
       this.assertLines.forEach(line => {
