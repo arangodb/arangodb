@@ -222,6 +222,11 @@ function filterTestcaseByOptions (testname, options, whichFilter) {
     return false;
   }
 
+  if ((testname.indexOf('-mtm') !== -1) && (!options.haveMaintainerMode)) {
+    whichFilter.filter = 'skip when built without maintainer mode';
+    return false;
+  }
+
   if ((testname.indexOf('-r2') !== -1) && (options.replicationVersion !== 2)) {
     whichFilter.filter = 'skip when running without replication 2';
     return false;
