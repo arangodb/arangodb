@@ -14,7 +14,6 @@ target_include_directories (json INTERFACE
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:${TAOCPP_JSON_INSTALL_INCLUDE_DIR}>
 )
-target_link_libraries(json INTERFACE Boost::regex)
 
 # require C++17
 target_compile_features (json INTERFACE cxx_std_17)
@@ -32,14 +31,14 @@ if (TAOCPP_JSON_BUILD_EXAMPLES)
   add_subdirectory (src/example/json)
 endif ()
 
-# install and export target
-# install (TARGETS json EXPORT taocpp-json-targets)
+install and export target
+install (TARGETS json EXPORT taocpp-json-targets)
 
-#install (EXPORT taocpp-json-targets
-#  FILE taocpp-json-config.cmake
-#  NAMESPACE taocpp::
-#  DESTINATION ${TAOCPP_JSON_INSTALL_CMAKE_DIR}
-#)
+install (EXPORT taocpp-json-targets
+  FILE taocpp-json-config.cmake
+  NAMESPACE taocpp::
+  DESTINATION ${TAOCPP_JSON_INSTALL_CMAKE_DIR}
+)
 
-#install (DIRECTORY include/ DESTINATION ${TAOCPP_JSON_INSTALL_INCLUDE_DIR})
-#install (FILES LICENSE DESTINATION ${TAOCPP_JSON_INSTALL_DOC_DIR})
+install (DIRECTORY include/ DESTINATION ${TAOCPP_JSON_INSTALL_INCLUDE_DIR})
+install (FILES LICENSE DESTINATION ${TAOCPP_JSON_INSTALL_DOC_DIR})
