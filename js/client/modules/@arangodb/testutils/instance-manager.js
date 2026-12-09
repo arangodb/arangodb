@@ -741,14 +741,20 @@ class instanceManager {
     this.expectAsserts = true;
   }
   readImportantLogLines (logPath) {
-    let importantLines = {};
+    return this._collectLogLines(arangod => arangod.readImportantLogLines([]));
+  }
+  readFatalLogLines () {
+    return this._collectLogLines(arangod => arangod.readFatalLogLines());
+  }
+  _collectLogLines (readLines) {
+    let linesByInstance = {};
     this.arangods.forEach(arangod => {
-      let lines = arangod.readImportantLogLines([]);
+      let lines = readLines(arangod);
       if (lines.length > 0) {
-        importantLines[arangod.name] = lines;
+        linesByInstance[arangod.name] = lines;
       }
     });
-    return importantLines;
+    return linesByInstance;
   }
 
   // //////////////////////////////////////////////////////////////////////////////
