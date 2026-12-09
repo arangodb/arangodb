@@ -31,7 +31,7 @@ if (TAOCPP_JSON_BUILD_EXAMPLES)
   add_subdirectory (src/example/json)
 endif ()
 
-install and export target
+# install and export target
 install (TARGETS json EXPORT taocpp-json-targets)
 
 install (EXPORT taocpp-json-targets
