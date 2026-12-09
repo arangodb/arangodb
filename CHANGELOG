@@ -1,6 +1,11 @@
 4.0.0-devel (2026-XX-XX)
 ------------------------
 
+* The API `POST /_api/cursor/json` is now only available in maintainer-mode
+  builds.
+
+* Updated FAISS to v1.16.1.
+
 * COR-1325: Updated the OpenSSL FIPS provider to 3.5.9 and enabled its strict
   checks (`openssl fipsinstall -pedantic`). With `--server.fips-enable`, JWT
   secrets (`--server.jwt-secret-keyfile`, `--server.jwt-secret-folder`) must
@@ -8,8 +13,6 @@
 
 * COR-924: Force the JWT secret key to be at minimum 32 bytes.
   This is a breaking change shorter secrets will be rejected on server start.
-
-* Updated FAISS to v1.16.1.
 
 * Updated @xmldom/xmldom to 0.8.15 to resolve CVE-2026-83605, CVE-2026-83607,
   CVE-2026-83608, CVE-2026-83610, CVE-2026-83611, CVE-2026-83613,

@@ -24,11 +24,8 @@
 // //////////////////////////////////////////////////////////////////////////////
 
 const jsunity = require("jsunity");
-const helper = require("@arangodb/aql-helper");
-const isEqual = helper.isEqual;
 const db = require("@arangodb").db;
 const _ = require("lodash");
-const executeJson =  helper.executeJson;
 
 function optimizerRuleTestSuite () {
   const ruleName = "interchange-adjacent-enumerations";
@@ -36,7 +33,6 @@ function optimizerRuleTestSuite () {
   // various choices to control the optimizer: 
   const paramNone     = { optimizer: { rules: [ "-all" ] } };
   const paramEnabled  = { optimizer: { rules: [ "-all", "+" + ruleName ] } };
-  const paramDisabled = { optimizer: { rules: [ "+all", "-" + ruleName ] } };
 
   const collectionName = "UnitTestsAhuacatlOptimizer";
 
@@ -150,47 +146,6 @@ function optimizerRuleTestSuite () {
 
         // put there should also be permuted plans
         assertEqual(query[1], withRule, query[0]);
-      });
-    },
-
-////////////////////////////////////////////////////////////////////////////////
-/// @brief test results
-////////////////////////////////////////////////////////////////////////////////
-
-    testResults : function () {
-      let queries = [ 
-        [ "FOR i IN " + collectionName + " FOR j IN " + collectionName + " SORT i.value, j.value FILTER i.value == j.value RETURN i.value", [ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 ] ],
-        [ "FOR j IN " + collectionName + " FOR i IN " + collectionName + " SORT i.value, j.value FILTER i.value == j.value RETURN i.value", [ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 ] ],
-        [ "FOR x IN (FOR i IN " + collectionName + " FOR j IN " + collectionName + " RETURN { i: i.value, j: j.value }) FILTER x.i == x.j SORT x.i RETURN x.i", [ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 ] ]
-      ];
-      
-      let opts = _.clone(paramEnabled);
-      opts.allPlans = true;
-      opts.verbosePlans = true;
-
-      queries.forEach(function(query) {
-        let planDisabled   = db._createStatement({query: query[0], bindVars: {}, options: paramDisabled}).explain();
-        let plansEnabled   = db._createStatement({query: query[0], bindVars: {}, options: opts}).explain();
-        let resultDisabled = db._query(query[0], {}, paramDisabled).toArray();
-
-        assertTrue(planDisabled.plan.rules.indexOf(ruleName) === -1, query[0]);
-        assertEqual(resultDisabled, query[1]);
-
-        assertTrue(plansEnabled.plans.length > 1);
-
-        // iterate over all plans
-        let withRule = 0;
-        plansEnabled.plans.forEach(function(plan) {
-          let resultEnabled = executeJson(plan).json;
-          assertTrue(isEqual(resultDisabled, resultEnabled), query[0]);
-          if (plan.rules.indexOf(ruleName) !== -1) {
-            withRule++;
-          }
-          assertEqual(resultEnabled, query[1]);
-        });
-          
-        assertTrue(withRule > 0);
-
       });
     },
 

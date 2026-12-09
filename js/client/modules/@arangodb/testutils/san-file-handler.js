@@ -262,6 +262,7 @@ exports.registerOptions = function(optionsDefaults, optionsDocumentation, option
   const isSan = versionHas('asan') || versionHas('tsan');
   const isInstrumented = versionHas('asan') || versionHas('tsan') || versionHas('coverage');
   const haveFailAt = versionHas('failure-tests');
+  const haveMaintainerMode = versionHas('maintainer-mode');
   tu.CopyIntoObject(optionsDefaults, {
     'isCov': isCoverage,
     'covOptions': {},
@@ -270,6 +271,7 @@ exports.registerOptions = function(optionsDefaults, optionsDocumentation, option
     'sanOptions': {},
     'isInstrumented': isInstrumented,
     'haveFailAt': haveFailAt, // silent option - automatically set only.
+    'haveMaintainerMode': haveMaintainerMode, // silent option - automatically set only.
     'oneTestTimeout': (isInstrumented? 40 : 15) * 60,
     'httpTimeout': 240, // 4 minutes is enough!
   });
