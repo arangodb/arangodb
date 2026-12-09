@@ -232,4 +232,8 @@ bool WindowNode::needsFollowingRows() const {
   return _bounds.needsFollowingRows();
 }
 
+bool WindowNode::needsPrecedingRows() const {
+  return _bounds.needsPrecedingRows();
+}
+
 }  // namespace arangodb::aql
