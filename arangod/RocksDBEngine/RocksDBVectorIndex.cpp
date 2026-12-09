@@ -142,12 +142,9 @@ vector::RocksDBFaissIteratorContext makeFaissIteratorContext(
 
 RocksDBVectorIndex::RocksDBVectorIndex(LogicalCollection& coll,
                                        VectorIndexDescriptor descriptor)
-    : RocksDBIndex(descriptor.common.id, coll, descriptor.common.name,
-                   descriptor.common.fields, descriptor.common.unique,
-                   descriptor.common.sparse,
+    : RocksDBIndex(coll, descriptor.common,
                    RocksDBColumnFamilyManager::get(
                        RocksDBColumnFamilyManager::Family::VectorIndex),
-                   descriptor.common.objectId,
                    /*useCache*/ false,
                    /*cacheManager*/ nullptr,
                    /*engine*/
