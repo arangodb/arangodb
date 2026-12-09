@@ -212,11 +212,7 @@ RestStatus RestAuthHandler::execute() {
 
   if (result.ok()) {
     auto const& issued = result.get();
-    events::LoggedIn(*_request, username);
-    LOG_SECURITY("a220f", INFO, Logger::AUTHENTICATION,
-                 LogSecurity::Authentication)
-        << "login succeeded for user '" << issued.user
-        << "', JWT issued with expiry time " << issued.expirySeconds << "s";
+    events::LoggedIn(*_request, username, issued.user, issued.expirySeconds);
 
     VPackBuilder builder;
     {
@@ -225,11 +221,7 @@ RestStatus RestAuthHandler::execute() {
     }
     generateResult(rest::ResponseCode::OK, builder.slice());
   } else {
-    events::CredentialsBad(*_request, username);
-    LOG_SECURITY("a210f", INFO, Logger::AUTHENTICATION,
-                 LogSecurity::Authentication | LogSecurity::Violations)
-        << "login failed for user '" << username << "': reason='"
-        << result.errorMessage() << "'";
+    events::CredentialsBad(*_request, username, result.errorMessage());
 
     // TRI_ERROR_HTTP_BAD_PARAMETER has no generic mapping to 400
     auto const code = result.is(TRI_ERROR_HTTP_BAD_PARAMETER)
