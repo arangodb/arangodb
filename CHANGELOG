@@ -1,6 +1,16 @@
 4.0.0-devel (2026-XX-XX)
 ------------------------
 
+* The API `POST /_api/cursor/json` is now only available in maintainer-mode
+  builds.
+
+* Updated FAISS to v1.16.1.
+
+* COR-1325: Updated the OpenSSL FIPS provider to 3.5.9 and enabled its strict
+  checks (`openssl fipsinstall -pedantic`). With `--server.fips-enable`, JWT
+  secrets (`--server.jwt-secret-keyfile`, `--server.jwt-secret-folder`) must
+  now be at least 32 bytes (256 bits) long, as shorter HMAC keys are refused.
+
 * COR-924: Force the JWT secret key to be at minimum 32 bytes.
   This is a breaking change shorter secrets will be rejected on server start.
 
@@ -65,6 +75,12 @@
   edge and one vertex, and undirected self-loops are matched only once.
   Previously, it was treated as a variable-length traversal, causing the edge
   variable to hold a path object and undirected self-loops to be matched twice.
+
+* The AQL MATCH statement opens a loop scope, the same way FOR does.
+  `RETURN DISTINCT` can follow a MATCH, and a COLLECT after a MATCH ends the
+  scope of the pattern variables. Queries that used a pattern variable after
+  such a COLLECT got its value from an arbitrary row. They now fail with a
+  "collection or view not found" error.
 
 * COR-1016: Added query time budgeting to NFA to DFA pattern determinization.
 

@@ -72,11 +72,12 @@ class RestCursorHandler : public RestVocbaseBaseHandler {
   async<void> registerQueryOrCursor(
       velocypack::Slice body, transaction::OperationOrigin operationOrigin);
 
-  /// @brief register the query either as streaming cursor or in _query
-  /// the query is not executed here.
-  /// this method is also used by derived classes
+#ifdef ARANGODB_ENABLE_MAINTAINER_MODE
+  /// @brief register a query built from a client-supplied execution plan,
+  /// either as streaming cursor or in _query. the query is not executed here.
   async<void> registerQueryOrCursorJson(
       velocypack::Slice body, transaction::OperationOrigin operationOrigin);
+#endif
 
   /// @brief Process the query registered in _query.
   async<void> processQuery();
@@ -112,9 +113,11 @@ class RestCursorHandler : public RestVocbaseBaseHandler {
   /// @brief create a cursor and return the first results
   async<void> createQueryCursor();
 
+#ifdef ARANGODB_ENABLE_MAINTAINER_MODE
   /// @brief create a cursor from a json plan and return
   ///        the first results
   async<void> createQueryCursorJson();
+#endif
 
   /// @brief return the next results from an existing cursor
   async<void> modifyQueryCursor();
