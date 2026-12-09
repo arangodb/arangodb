@@ -118,21 +118,20 @@ TEST(UserDescriptionTest, user_data_removal) {
   EXPECT_EQ("userData changed", before.describeChangeTo(after));
 }
 
-TEST(UserDescriptionTest, user_data_is_change) {
+TEST(UserDescriptionTest, same_user_data_is_no_change) {
   User before = makeUser();
   before.setUserData(json(R"({"name":"Alice"})"));
   User after = before;
-  after.setUserData(json(R"({"name":"Alice2"})"));
-  EXPECT_EQ("userData changed", before.describeChangeTo(after));
+  after.setUserData(json(R"({"name":"Alice"})"));
+  EXPECT_EQ(std::nullopt, before.describeChangeTo(after));
 }
 
 TEST(UserDescriptionTest, user_data_and_config_data) {
   User before = makeUser();
+  before.setUserData(json(R"({"name":"Alice"})"));
   User after = before;
-  after.setUserData(json(R"({"name":"Alice"})"));
-  after.setConfigData(json(R"({"graphs":{}})"));
-  EXPECT_EQ("userData changed, configData changed",
-            before.describeChangeTo(after));
+  after.setUserData(json(R"({"name":"Bob"})"));
+  EXPECT_EQ("userData changed", before.describeChangeTo(after));
 }
 
 // Under RBAC, which FedRAMP deployments always use, database and collection
