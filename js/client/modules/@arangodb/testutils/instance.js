@@ -773,13 +773,12 @@ class instance {
     if (this.pid === null) {
       return false;
     }
-    let res = statusExternal(this.pid, false);
+    let res = this._addFatalLogLines(statusExternal(this.pid, false));
     if (res.status === 'NOT-FOUND') {
       print(`${Date()} ${this.name}: PID ${this.pid} missing on our list, retry?`);
       sleep(0.2);
-      res = statusExternal(this.pid, false);
+      res = this._addFatalLogLines(statusExternal(this.pid, false));
     }
-    res = this._addFatalLogLines(res);
     const running = res.status === 'RUNNING';
     if (!this.options.coreCheck && this.options.setInterruptable && !running) {
       print(`fatal exit of ${this.pid} arangod => ${JSON.stringify(res)}! Bye!`);
