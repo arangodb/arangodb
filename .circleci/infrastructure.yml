@@ -329,10 +329,15 @@ jobs:
       - run:
           name: Build RTA Docker image
           command: |
-            set -x
-            TAG="$(cat /home/circleci/project/scripts/docker/<< parameters.arch >>-tag.txt)"
+            set -eux
+            cd /home/circleci/project
+            # RTA runs on the build image this source pins, by digest
+            BUILD_REF="$(cat scripts/docker/build/linux/amd64-build-tag.txt)"
+            bash scripts/ci/image-pins.sh check "${BUILD_REF}"
+            RTA_BASE="${BUILD_REF%:*}@$(bash scripts/ci/image-pins.sh get BUILD_IMAGE_SHA256)"
+            TAG="$(cat scripts/docker/<< parameters.arch >>-tag.txt)"
             cd /home/circleci/project-rta
-            ./jenkins/build_and_push_circle-ci-containers.sh "<< parameters.image >>" "${TAG}"
+            ./jenkins/build_and_push_circle-ci-containers.sh "<< parameters.image >>" "${TAG}" "${RTA_BASE}"
       - run:
           name: Build per-suite test Docker images
           command: |

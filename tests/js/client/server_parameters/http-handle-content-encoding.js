@@ -26,7 +26,7 @@
 if (getOptions === true) {
   return {
     'server.authentication': 'true',
-    'server.jwt-secret': 'haxxmann',
+    'server.jwt-secret': 'ThisIsAThirtyTwoByteJwtSecret123',
     'http.handle-content-encoding-for-unauthenticated-requests': 'false',
   };
 }
@@ -35,6 +35,16 @@ const {assertEqual, assertTrue, assertFalse, assertNotEqual, assertMatch} = jsun
 const internal = require('internal');
 const fs = require("fs");
 const db = require('@arangodb').db;
+let IM = global.instanceManager;
+
+const jwtRoot = () => {
+  const jwtSecret = 'ThisIsAThirtyTwoByteJwtSecret123';
+  return crypto.jwtEncode(jwtSecret, {
+        "preferred_username": "root",
+        "iss": "arangodb",
+        "exp": Math.floor(Date.now() / 1000) + 3600
+      }, 'HS256');
+};
 
 function HandleContentEncodingSuite() {
   return {

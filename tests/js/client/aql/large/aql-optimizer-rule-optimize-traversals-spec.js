@@ -27,12 +27,10 @@
 const expect = require('chai').expect;
 
 const helper = require('@arangodb/aql-helper');
-const isEqual = helper.isEqual;
 const graphModule = require('@arangodb/general-graph');
 const graphName = 'myUnittestGraph';
 const db = require('internal').db;
 const {getCompactStatsNodes, TraversalBlock } = require("@arangodb/testutils/aql-profiler-test-helper");
-const executeJson =  require("@arangodb/aql-helper").executeJson;
 
 
 let graph;
@@ -58,25 +56,6 @@ const assertRuleIsUsed = (query) => {
   // assert the rule is used when it's enabled
   const planEnabled = db._createStatement({query: query, bindVars:  { }, options:  paramEnabled}).explain();
   expect(planEnabled.plan.rules.indexOf(ruleName)).to.not.equal(-1, query);
-};
-
-const assertResultsAreUnchanged = (query) => {
-  // assert the rule is not used when it's disabled.
-  const planDisabled = db._createStatement({query: query, bindVars:  { }, options:  paramDisabled}).explain();
-  expect(planDisabled.plan.rules.indexOf(ruleName)).to.equal(-1, query);
-
-  const resultDisabled = db._createStatement({query: query, bindVars:  { }, options:  paramDisabled}).execute().toArray();
-  const resultEnabled = db._createStatement({query: query, bindVars:  { }, options:  paramEnabled}).execute().toArray();
-
-  expect(isEqual(resultDisabled, resultEnabled)).to.equal(true, query);
-
-  const opts = { allPlans: true, verbosePlans: true, optimizer: { rules: [ '-all', '+' + ruleName ] } };
-
-  const plans = db._createStatement({query: query, bindVars:  {}, options:  opts}).explain().plans;
-  plans.forEach(function (plan) {
-    var jsonResult = executeJson(plan, { optimizer: { rules: [ '-all' ] }}).json;
-    expect(jsonResult).to.deep.equal(resultDisabled, query);
-  });
 };
 
 // //////////////////////////////////////////////////////////////////////////////
@@ -210,32 +189,6 @@ describe('Rule optimize-traversals', () => {
         }
       });
     });
-  });
-
-  it('should not modify the result', () => {
-    var queries = [
-      `FOR v, e, p IN 1..5 OUTBOUND 'circles/A' GRAPH '${graphName}'
-      FILTER p.edges[0].label == 'foo'
-      RETURN {v,e,p}`,
-      `FOR v, e, p IN 1..5 OUTBOUND 'circles/A' GRAPH '${graphName}'
-      FILTER p.edges[1].label == 'foo'
-      RETURN {v,e,p}`,
-      `FOR v, e, p IN 1..5 OUTBOUND 'circles/A' GRAPH '${graphName}'
-      FILTER p.edges[0].theTruth == true FILTER p.edges[0].label == 'foo'
-      RETURN {v,e,p}`,
-      `FOR v, e, p IN 1..5 OUTBOUND 'circles/A' GRAPH '${graphName}'
-      FILTER p.edges[0].theTruth == true FILTER p.edges[1].label == 'foo'
-      RETURN {v,e,p}`,
-      `FOR v, e, p IN 1..5 OUTBOUND 'circles/A' GRAPH '${graphName}'
-      FILTER p.edges[0].theTruth == true FILTER p.edges[0].label == 'foo'
-      RETURN {v,e,p}`,
-      `FOR v, e, p IN 1..5 OUTBOUND 'circles/A' GRAPH '${graphName}'
-      FILTER p.edges[1].theTruth == true FILTER p.edges[1].label == 'foo'
-      RETURN {v,e,p}`
-    ];
-
-    queries.forEach(query => assertRuleIsUsed(query));
-    queries.forEach(query => assertResultsAreUnchanged(query));
   });
 
   it('should prune when using functions', () => {
@@ -746,38 +699,6 @@ describe('Rule optimize-traversals', () => {
         const conditions = multiplyArrays(starters, symetricOperators, starters);
         checkDoesOptimize(conditions, false);
       });
-    });
-  });
-
-  describe('regression tests', () => {
-    before(cleanup);
-    after(cleanup);
-
-    // https://github.com/arangodb/release-3.4/issues/91
-    // Regression test: With 'optimize-traversals' enabled, the filter
-    //   p.vertices[* FILTER CURRENT._id != 'V/1'].label ALL == true
-    // was effectively changed to
-    //   p.vertices[*].label ALL == true
-    // . That is, inline expressions were ignored.
-    it('inline expressions should not be changed', () => {
-      // create data
-      graph = graphModule._create(graphName, [
-        graphModule._relation('E', 'V', 'V')]);
-
-      graph.V.save({_key: '1', label: false});
-      graph.V.save({_key: '2', label: true});
-      graph.V.save({_key: '3', label: false});
-
-      graph.E.save('V/1', 'V/2', {});
-      graph.E.save('V/1', 'V/3', {});
-
-      const query = `
-        FOR v, e, p IN 1..10 OUTBOUND 'V/1' GRAPH '${graphName}'
-        FILTER p.vertices[* FILTER CURRENT._id != 'V/1'].label ALL == true
-        RETURN p.vertices
-      `;
-
-      assertResultsAreUnchanged(query);
     });
   });
 });

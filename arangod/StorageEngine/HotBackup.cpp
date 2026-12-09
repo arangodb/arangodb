@@ -26,6 +26,8 @@
 #include "Cluster/ClusterFeature.h"
 #include "Cluster/ClusterHotBackup.h"
 #include "Cluster/ServerState.h"
+#include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 
 #ifdef USE_ENTERPRISE
 #include "Enterprise/RocksDBEngine/RocksDBHotBackup/RocksDBHotBackup.h"
@@ -50,15 +52,21 @@ HotBackup::HotBackup(application_features::ApplicationServer& server)
 arangodb::Result HotBackup::execute(std::string const& command,
                                     VPackSlice const payload,
                                     VPackBuilder& report) {
+  arangodb::Result res(TRI_ERROR_NOT_IMPLEMENTED,
+                       "hot backup not implemented for this storage engine");
   switch (_engine) {
     case BACKUP_ENGINE::ROCKSDB:
-      return executeDBServer(command, payload, report);
+      res = executeDBServer(command, payload, report);
+      break;
     case BACKUP_ENGINE::CLUSTER:
-      return executeCoordinator(command, payload, report);
+      res = executeCoordinator(command, payload, report);
+      break;
   }
 
-  return arangodb::Result(TRI_ERROR_NOT_IMPLEMENTED,
-                          "hot backup not implemented for this storage engine");
+  LOG_SECURITY_IF("c748f", WARN, Logger::BACKUP, LogSecurity::SystemErrors,
+                  res.fail() && (command == "create" || command == "restore"))
+      << "hot backup " << command << " failed: " << res.errorMessage();
+  return res;
 }
 
 arangodb::Result HotBackup::executeDBServer(std::string const& command,
