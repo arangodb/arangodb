@@ -1238,9 +1238,10 @@ class instance {
   }
 
   // the exit status ends up in the failure summary, so the reason
-  // for a non-zero exit should travel with it.
+  // for an abnormal exit should travel with it.
   _addFatalLogLines(exitStatus) {
-    if (exitStatus.hasOwnProperty('exit') && exitStatus.exit !== 0) {
+    if ((exitStatus.hasOwnProperty('exit') && exitStatus.exit !== 0) ||
+        exitStatus.hasOwnProperty('signal')) {
       exitStatus.fatalLines = this.readFatalLogLines();
     }
     return exitStatus;
