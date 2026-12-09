@@ -42,6 +42,7 @@
 #include <velocypack/Builder.h>
 
 #include <memory>
+#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
@@ -112,48 +113,38 @@ class PrimaryKeyCursor {
   std::uint64_t _scannedEntries = 0;
 };
 
-// The keys of a reservoir sample. The memory of the keys is tracked for as
-// long as the reservoir holds them, so that replaced keys are released at
-// once. The slots are reserved up front.
+auto calcKeySize(std::string_view key) -> std::uint64_t { return key.size(); }
+
+template<typename Key>
+auto calcKeySize(sampling::RankedKey<Key> const& entry) -> std::uint64_t {
+  return calcKeySize(entry.key);
+}
+
+// The slots of a sample: keys, or ranked keys for bottom-k. The memory of
+// the keys is tracked for as long as the reservoir holds them, so that
+// replaced keys are released at once. An empty slot holds a key of size 0.
+template<typename Entry>
 class KeyReservoir {
  public:
+  // The budget is charged before the slots are allocated. If the
+  // allocation fails, the destructor of _memory releases the charge again.
   KeyReservoir(CollectionSampleMemory& memory, std::uint64_t count)
-      : _memory(memory) {
-    // Reserving first means that a failed increase frees the slots again
-    // with _keys, which a failed reserve after the increase would not do for
-    // the budget.
-    _keys.reserve(count);
-    _memory.increase(count * sizeof(std::string));
-    _tracked = count * sizeof(std::string);
-  }
-  KeyReservoir(KeyReservoir const&) = delete;
-  auto operator=(KeyReservoir const&) -> KeyReservoir& = delete;
-  ~KeyReservoir() { _memory.decrease(_tracked); }
+      : _memory(memory, count * sizeof(Entry)), _slots(count) {}
 
-  auto size() const noexcept -> std::size_t { return _keys.size(); }
+  auto slots() noexcept -> std::span<Entry> { return _slots; }
 
-  auto push_back(std::string_view key) -> void {
-    _memory.increase(key.size());
-    _tracked += key.size();
-    _keys.emplace_back(key);
-  }
-
-  auto replace(std::size_t index, std::string_view key) -> void {
-    _memory.increase(key.size());
-    _tracked += key.size();
-    _memory.decrease(_keys[index].size());
-    _tracked -= _keys[index].size();
-    _keys[index] = key;
-  }
-
-  auto keys() const noexcept -> std::vector<std::string> const& {
-    return _keys;
+  template<typename Value>
+  auto assign(std::size_t index, Value const& value) -> void {
+    _memory.increase(calcKeySize(value));
+    _memory.decrease(calcKeySize(_slots[index]));
+    _slots[index] = Entry(value);
   }
 
  private:
-  CollectionSampleMemory& _memory;
-  std::vector<std::string> _keys;
-  std::uint64_t _tracked = 0;
+  // Declared before the slots, so that it charges their memory before they
+  // are allocated and releases it after they are freed.
+  CollectionSampleMemoryScope _memory;
+  std::vector<Entry> _slots;
 };
 
 }  // namespace
@@ -177,7 +168,8 @@ namespace {
 
 // VelocyPack stores strings of up to 126 bytes with a one-byte header and
 // longer ones with a nine-byte header. Keys can be up to 254 bytes long.
-auto calcArraySize(std::vector<std::string> const& keys) -> std::uint64_t {
+template<std::ranges::input_range Keys>
+auto calcArraySize(Keys const& keys) -> std::uint64_t {
   auto size = std::uint64_t{0};
   for (auto const& key : keys) {
     size += key.size() + (key.size() <= 126 ? 1 : 9);
@@ -190,7 +182,7 @@ auto calcArraySize(std::vector<std::string> const& keys) -> std::uint64_t {
 // uniform sample. It swaps views instead of the strings, because swapping a
 // std::string is far slower than swapping a std::string_view.
 auto shuffleKeys(sampling::SampleGenerator& rng,
-                 std::vector<std::string> const& keys)
+                 std::span<std::string const> keys)
     -> std::vector<std::string_view> {
   auto views = std::vector<std::string_view>(keys.begin(), keys.end());
   sampling::shuffle(rng, std::span{views});
@@ -208,23 +200,51 @@ auto buildKeyArray(Keys const& keys) -> velocypack::Builder {
   return array;
 }
 
-auto sampleKeys(transaction::Methods& trx, LogicalCollection const& collection,
-                std::uint64_t seed, std::uint64_t count, bool shuffle,
-                CollectionSampleMemory& memory) -> CollectionSample {
+auto sampleKeysByReservoir(transaction::Methods& trx,
+                           LogicalCollection const& collection,
+                           std::uint64_t seed, std::uint64_t count,
+                           bool shuffle, CollectionSampleMemory& memory)
+    -> CollectionSample {
   auto rng = sampling::SampleGenerator{seed};
   auto cursor = PrimaryKeyCursor{trx, collection};
-  auto reservoir = KeyReservoir{memory, count};
-  sampling::fillReservoir(rng, cursor, count, reservoir);
+  auto reservoir = KeyReservoir<std::string>{memory, count};
+  auto const filled = sampling::fillReservoir(rng, cursor, reservoir);
   cursor.throwOnError();
 
+  auto const keys = reservoir.slots().first(filled);
   auto builderMemory = CollectionSampleMemoryScope{memory};
-  builderMemory.increase(calcArraySize(reservoir.keys()));
+  builderMemory.increase(calcArraySize(keys));
   if (shuffle) {
-    builderMemory.increase(reservoir.size() * sizeof(std::string_view));
+    builderMemory.increase(keys.size() * sizeof(std::string_view));
   }
-  auto const entries = shuffle
-                           ? buildKeyArray(shuffleKeys(rng, reservoir.keys()))
-                           : buildKeyArray(reservoir.keys());
+  auto const entries =
+      shuffle ? buildKeyArray(shuffleKeys(rng, keys)) : buildKeyArray(keys);
+  // The returned copy stays tracked until the request ends.
+  memory.increase(entries.size());
+  return CollectionSample{.entries = VPackString{entries.slice()},
+                          .scannedEntries = cursor.scannedEntries()};
+}
+
+auto sampleKeysByRank(transaction::Methods& trx,
+                      LogicalCollection const& collection, std::uint64_t seed,
+                      std::uint64_t count, CollectionSampleMemory& memory)
+    -> CollectionSample {
+  auto cursor = PrimaryKeyCursor{trx, collection};
+  using Entry = sampling::RankedKey<std::string>;
+  auto reservoir = KeyReservoir<Entry>{memory, count};
+  auto const filled = sampling::fillBottomK(
+      cursor,
+      [seed](std::string_view key) {
+        return calcCollectionSampleRank(seed, key);
+      },
+      reservoir);
+  cursor.throwOnError();
+
+  auto const keys =
+      reservoir.slots().first(filled) | std::views::transform(&Entry::key);
+  auto builderMemory = CollectionSampleMemoryScope{memory};
+  builderMemory.increase(calcArraySize(keys));
+  auto const entries = buildKeyArray(keys);
   // The returned copy stays tracked until the request ends.
   memory.increase(entries.size());
   return CollectionSample{.entries = VPackString{entries.slice()},
@@ -239,8 +259,15 @@ auto sampleCollection(transaction::Methods& trx,
                       CollectionSampleMemory& memory) -> CollectionSample {
   switch (options.format) {
     case CollectionSampleFormat::kKeys:
-      return sampleKeys(trx, collection, options.seed, options.count,
-                        options.shuffle, memory);
+      switch (options.method) {
+        case CollectionSampleMethod::kBottomK:
+          return sampleKeysByRank(trx, collection, options.seed, options.count,
+                                  memory);
+        case CollectionSampleMethod::kReservoir:
+          return sampleKeysByReservoir(trx, collection, options.seed,
+                                       options.count,
+                                       options.shuffle.value_or(true), memory);
+      }
   }
   ADB_UNREACHABLE;
 }

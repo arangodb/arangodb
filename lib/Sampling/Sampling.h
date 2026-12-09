@@ -23,12 +23,16 @@
 
 #include <algorithm>
 #include <cmath>
+#include <compare>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <random>
+#include <ranges>
 #include <span>
+#include <tuple>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -131,18 +135,21 @@ inline auto calcSkipLength(SampleGenerator& rng, double threshold)
   return static_cast<std::uint64_t>(length);
 }
 
-// Storage for the entries of a reservoir sample. `replace` overwrites the
-// entry at `index`, which is lower than `size()`.
+// Storage for the entries of a sample: one slot per requested entry,
+// allocated before sampling starts and never moved. `slots` returns all of
+// them as a contiguous range, and `assign` stores a value in the slot at
+// `index`. A stored entry can own what the value only views, such as a
+// std::string for a std::string_view.
 template<typename Reservoir, typename Value>
 concept SampleReservoir =
     requires(Reservoir& reservoir, Value value, std::size_t index) {
-      { reservoir.size() } -> std::convertible_to<std::size_t>;
-      reservoir.push_back(value);
-      reservoir.replace(index, value);
+      std::span{reservoir.slots()};
+      reservoir.assign(index, value);
     };
 
-// Fills an empty reservoir with min(count, number of entries) entries of the
-// cursor. Every subset of that size has the same probability. The order of
+// Fills the first min(number of slots, number of entries) slots of the
+// reservoir with entries of the cursor and returns how many it filled. Every
+// subset of that size has the same probability. The order of
 // the entries depends on the draws and is not the cursor order.
 //
 // Uses Algorithm L (Kim-Hung Li, "Reservoir-Sampling Algorithms of Time
@@ -157,11 +164,13 @@ concept SampleReservoir =
 // Precondition: the cursor is on its first entry.
 template<SampleCursor Cursor,
          SampleReservoir<SampleCursorValue<Cursor>> Reservoir>
-auto fillReservoir(SampleGenerator& rng, Cursor& cursor, std::uint64_t count,
-                   Reservoir& reservoir) -> void {
+auto fillReservoir(SampleGenerator& rng, Cursor& cursor, Reservoir& reservoir)
+    -> std::size_t {
   using Traits = SampleCursorTraits<Cursor>;
-  while (reservoir.size() < count && Traits::hasEntry(cursor)) {
-    reservoir.push_back(Traits::current(cursor));
+  auto const count = std::span{reservoir.slots()}.size();
+  auto filled = std::size_t{0};
+  for (; filled < count && Traits::hasEntry(cursor); ++filled) {
+    reservoir.assign(filled, Traits::current(cursor));
     Traits::skip(cursor, 1);
   }
   auto const k = static_cast<double>(count);
@@ -175,51 +184,127 @@ auto fillReservoir(SampleGenerator& rng, Cursor& cursor, std::uint64_t count,
     if (!Traits::hasEntry(cursor)) {
       break;
     }
-    reservoir.replace(calcUniformBelow(rng, count), Traits::current(cursor));
+    reservoir.assign(calcUniformBelow(rng, count), Traits::current(cursor));
     Traits::skip(cursor, 1);
     threshold *= calcThresholdFactor(rng, k);
   }
+  return filled;
 }
 
-// A reservoir in a std::vector. A replaced entry is assigned over the old
-// one, so a std::string slot keeps its buffer when the new value fits.
+// A reservoir in a std::vector, for samples whose memory is not tracked.
 template<typename Stored>
 struct VectorReservoir {
-  std::vector<Stored> entries;
+  explicit VectorReservoir(std::size_t count) : stored(count) {}
 
-  auto size() const noexcept -> std::size_t { return entries.size(); }
+  std::vector<Stored> stored;
+
+  auto slots() noexcept -> std::span<Stored> { return stored; }
   template<typename Value>
-  auto push_back(Value&& value) -> void {
-    entries.emplace_back(std::forward<Value>(value));
-  }
-  template<typename Value>
-  auto replace(std::size_t index, Value&& value) -> void {
-    entries[index] = std::forward<Value>(value);
+    requires std::constructible_from<Stored, Value const&>
+  auto assign(std::size_t index, Value const& value) -> void {
+    stored[index] = Stored(value);
   }
 };
 
-// fillReservoir with a std::vector that reserves `count` slots up front.
+// fillReservoir with a std::vector of `count` slots.
 template<typename Stored, SampleCursor Cursor>
-  requires std::constructible_from<Stored, SampleCursorValue<Cursor>> &&
-           std::assignable_from<Stored&, SampleCursorValue<Cursor>>
+  requires std::constructible_from<Stored, SampleCursorValue<Cursor> const&>
 auto sampleReservoir(SampleGenerator& rng, Cursor& cursor, std::uint64_t count)
     -> std::vector<Stored> {
-  auto reservoir = VectorReservoir<Stored>{};
-  reservoir.entries.reserve(count);
-  fillReservoir(rng, cursor, count, reservoir);
-  return std::move(reservoir.entries);
+  auto reservoir = VectorReservoir<Stored>{count};
+  reservoir.stored.resize(fillReservoir(rng, cursor, reservoir));
+  return std::move(reservoir.stored);
 }
 
 // Puts the entries in a random order in which every permutation has the same
 // probability (Fisher-Yates). Every prefix of a shuffled uniform sample is
 // then also a uniform sample. std::shuffle is not used because its draws are
-// implementation-defined.
+// implementation-defined via uniform_int_distribution.
 template<typename Entry>
 auto shuffle(SampleGenerator& rng, std::span<Entry> entries) -> void {
   for (auto size = entries.size(); size > 1; --size) {
     auto const other = calcUniformBelow(rng, size);
     std::swap(entries[size - 1], entries[other]);
   }
+}
+
+// Bottom-k sampling (Cohen and Kaplan, "Summarizing Data using Bottom-k
+// Sketches", PODC 2007) gives every key a rank and keeps the `count` keys with
+// the lowest ranks. With a rank that is a seeded hash of the key, the sample
+// depends only on the seed and the set of keys: not on their order and not on
+// how they are split over shards. The union of the bottom-k samples of the
+// shards then contains the bottom-k sample of the whole collection.
+template<typename Rank, typename Key>
+concept SampleRank =
+    std::regular_invocable<Rank const&, Key> &&
+    std::same_as<std::invoke_result_t<Rank const&, Key>, std::uint64_t>;
+
+// Ordered by rank. Equal ranks are ordered by key, so that the sample stays a
+// function of the ranks and the set of keys.
+template<typename Key>
+struct RankedKey {
+  std::uint64_t rank;
+  Key key;
+
+  friend auto operator<=>(RankedKey const&, RankedKey const&) = default;
+
+  // The same rank with another key type, such as an owned std::string for a
+  // std::string_view.
+  template<typename Other>
+    requires std::constructible_from<Other, Key const&>
+  explicit operator RankedKey<Other>() const {
+    return {rank, Other(key)};
+  }
+};
+
+// Fills the first min(number of slots, number of keys) slots of the
+// reservoir with the keys of the cursor that have the lowest ranks, sorted by
+// rank, and returns how many it filled. Every prefix of the result is the
+// bottom-k sample of its own size. It ranks every key once. The reservoir
+// receives RankedKey values, which this keeps in heap order in the slots.
+//
+// Precondition: the cursor is on its first entry.
+template<SampleCursor Cursor, SampleRank<SampleCursorValue<Cursor>> Rank,
+         SampleReservoir<RankedKey<SampleCursorValue<Cursor>>> Reservoir>
+auto fillBottomK(Cursor& cursor, Rank const& rank, Reservoir& reservoir)
+    -> std::size_t {
+  using Traits = SampleCursorTraits<Cursor>;
+  auto const slots = std::span{reservoir.slots()};
+  auto filled = std::size_t{0};
+  if (slots.empty()) {
+    return filled;
+  }
+  for (; Traits::hasEntry(cursor); Traits::skip(cursor, 1)) {
+    auto const key = Traits::current(cursor);
+    auto const candidate =
+        RankedKey<SampleCursorValue<Cursor>>{.rank = rank(key), .key = key};
+    if (filled < slots.size()) {
+      reservoir.assign(filled, candidate);
+      std::ranges::push_heap(slots.first(++filled));
+      continue;
+    }
+    // The cursor's key and the stored one can have different types, such as
+    // std::string_view and std::string, so this compares them as tuples in
+    // the order of RankedKey.
+    auto const& top = slots.front();
+    if (std::tie(candidate.rank, candidate.key) < std::tie(top.rank, top.key)) {
+      std::ranges::pop_heap(slots);
+      reservoir.assign(slots.size() - 1, candidate);
+      std::ranges::push_heap(slots);
+    }
+  }
+  std::ranges::sort_heap(slots.first(filled));
+  return filled;
+}
+
+// fillBottomK with a std::vector of `count` slots.
+template<typename Stored, SampleCursor Cursor,
+         SampleRank<SampleCursorValue<Cursor>> Rank>
+auto sampleBottomK(Cursor& cursor, std::uint64_t count, Rank const& rank)
+    -> std::vector<RankedKey<Stored>> {
+  auto reservoir = VectorReservoir<RankedKey<Stored>>{count};
+  reservoir.stored.resize(fillBottomK(cursor, rank, reservoir));
+  return std::move(reservoir.stored);
 }
 
 // Splits a sample of `count` documents over the shards. Shard i then samples

@@ -297,6 +297,7 @@ set(ARANGODB_TESTS_SOURCES
   Utils/QuickGen.cpp
   VectorIndex/Build/TrainingSamplerTest.cpp
   VocBase/CollectionSampleMemoryTest.cpp
+  VocBase/CollectionSampleRankTest.cpp
   VocBase/ComputedValuesTest.cpp
   VocBase/CreateShardTest.cpp
   VocBase/KeyGeneratorTest.cpp

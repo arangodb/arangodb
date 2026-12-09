@@ -22,19 +22,37 @@
 #pragma once
 
 #include <velocypack/String.h>
+#include <velocypack/velocypack-common.h>
 
 #include <cstdint>
+#include <optional>
+#include <string_view>
 
 namespace arangodb {
 
 enum class CollectionSampleFormat { kKeys };
 
+enum class CollectionSampleMethod { kBottomK, kReservoir };
+
 struct CollectionSampleOptions {
   CollectionSampleFormat format = CollectionSampleFormat::kKeys;
+  CollectionSampleMethod method = CollectionSampleMethod::kBottomK;
   std::uint64_t seed = 0;
   std::uint64_t count = 0;
-  bool shuffle = true;
+  // only for kReservoir, where default is true
+  std::optional<bool> shuffle;
+
+  friend auto operator==(CollectionSampleOptions const&,
+                         CollectionSampleOptions const&) -> bool = default;
 };
+
+// The rank of a key in a bottom-k sample. XXH64 is specified to the bit, so a
+// seed selects the same keys on every platform and build, and the
+// Coordinator computes the same ranks as the DB-Servers.
+inline auto calcCollectionSampleRank(std::uint64_t seed, std::string_view key)
+    -> std::uint64_t {
+  return VELOCYPACK_HASH(key.data(), key.size(), seed);
+}
 
 struct CollectionSample {
   VPackString entries;

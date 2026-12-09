@@ -245,7 +245,7 @@ let helpArangoCollection = arangosh.createHelpHeadline('ArangoCollection help') 
   '  remove(<id>)                          remove document                   ' + '\n' +
   '  exists(<id>)                          check whether a document exists   ' + '\n' +
   '  sample(<count>)                       keys of random documents          ' + '\n' +
-  '  sample({count, seed, shuffle})        same, with a seed for repeating it' + '\n' +
+  '  sample({count, seed, method})         same, with a seed for repeating it' + '\n' +
   '                                                                          ' + '\n' +
   'Attributes:                                                               ' + '\n' +
   '  _database                             database object                   ' + '\n' +
@@ -575,7 +575,8 @@ ArangoCollection.prototype.count = function (details) {
 // / @brief draws a uniform random sample of document keys
 // /
 // / `options` is either the number of keys or an object with the attributes of
-// / POST /_api/collection/{name}/sample: `count`, `seed`, `shuffle` and
+// / POST /_api/collection/{name}/sample: `count`, `seed`, `method` ("bottomK",
+// / the default, or "reservoir"), `shuffle` (only with "reservoir") and
 // / `format` (default "keys"). Returns the array of keys. To reproduce a
 // / sample, pass a seed. A number is accepted as seed if it is a safe integer,
 // / because larger numbers lose precision in JavaScript.

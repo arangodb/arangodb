@@ -28,7 +28,6 @@
 #include <velocypack/Slice.h>
 
 #include <cstdint>
-#include <optional>
 #include <string>
 
 namespace arangodb {
@@ -39,21 +38,14 @@ struct CollectionSampleLimits {
   std::uint64_t maxCount;
 };
 
-struct CollectionSampleRequest {
-  CollectionSampleFormat format = CollectionSampleFormat::kKeys;
-  std::uint64_t count = 0;
-  std::optional<std::uint64_t> seed;
-  bool shuffle = true;
-
-  friend auto operator==(CollectionSampleRequest const&,
-                         CollectionSampleRequest const&) -> bool = default;
-};
-
+// `defaultSeed` is the seed of a request that does not set one.
 auto parseCollectionSampleRequest(velocypack::Slice body,
-                                  CollectionSampleLimits const& limits)
-    -> ResultT<CollectionSampleRequest>;
+                                  CollectionSampleLimits const& limits,
+                                  std::uint64_t defaultSeed)
+    -> ResultT<CollectionSampleOptions>;
 
-auto buildShardSampleBody(CollectionSampleFormat format, std::uint64_t count,
-                          std::uint64_t seed) -> velocypack::Builder;
+auto buildShardSampleBody(CollectionSampleOptions const& options,
+                          std::uint64_t count, std::uint64_t seed)
+    -> velocypack::Builder;
 
 }  // namespace arangodb

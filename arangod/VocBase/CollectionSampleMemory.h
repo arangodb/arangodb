@@ -82,6 +82,11 @@ class CollectionSampleMemoryScope {
  public:
   explicit CollectionSampleMemoryScope(CollectionSampleMemory& memory) noexcept
       : _memory(memory) {}
+  CollectionSampleMemoryScope(CollectionSampleMemory& memory,
+                              std::uint64_t bytes)
+      : _memory(memory) {
+    increase(bytes);
+  }
   ~CollectionSampleMemoryScope() { _memory.decrease(_tracked); }
   CollectionSampleMemoryScope(CollectionSampleMemoryScope const&) = delete;
   auto operator=(CollectionSampleMemoryScope const&)
@@ -90,6 +95,10 @@ class CollectionSampleMemoryScope {
   auto increase(std::uint64_t bytes) -> void {
     _memory.increase(bytes);
     _tracked += bytes;
+  }
+  auto decrease(std::uint64_t bytes) noexcept -> void {
+    _memory.decrease(bytes);
+    _tracked -= bytes;
   }
 
  private:

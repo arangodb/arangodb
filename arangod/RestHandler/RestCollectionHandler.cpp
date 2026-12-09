@@ -102,7 +102,8 @@ auto toSampleError(std::exception_ptr const& error, std::string_view context)
 }
 
 auto drawSample(transaction::Methods& trx, LogicalCollection const& coll,
-                CollectionSampleOptions options, CollectionSampleMemory& memory)
+                CollectionSampleOptions const& options,
+                CollectionSampleMemory& memory)
     -> async<ResultT<CollectionSample>> {
   try {
     auto sample = co_await trx.sampleAsync(coll.name(), options, memory);
@@ -457,15 +458,14 @@ async<void> RestCollectionHandler::handleSample(std::string const& name) {
   auto const limits = CollectionSampleLimits{
       .maxCount = isDBServer ? std::numeric_limits<std::uint64_t>::max()
                              : feature.options().maxCount};
-  auto request = parseCollectionSampleRequest(body, limits);
-  if (request.fail()) {
-    generateError(rest::ResponseCode::BAD, request.errorNumber(),
-                  request.errorMessage());
+  auto const options = parseCollectionSampleRequest(
+      body, limits,
+      RandomGenerator::interval(std::numeric_limits<std::uint64_t>::max()));
+  if (options.fail()) {
+    generateError(rest::ResponseCode::BAD, options.errorNumber(),
+                  options.errorMessage());
     co_return;
   }
-
-  auto const seed = request->seed.value_or(
-      RandomGenerator::interval(std::numeric_limits<std::uint64_t>::max()));
 
   try {
     co_await initializeTransaction(*coll);
@@ -478,19 +478,13 @@ async<void> RestCollectionHandler::handleSample(std::string const& name) {
   }
   auto const start = std::chrono::steady_clock::now();
   auto memory = CollectionSampleMemory{feature.memoryBudget()};
-  auto const sample =
-      co_await drawSample(*_activeTrx, *coll,
-                          CollectionSampleOptions{.format = request->format,
-                                                  .seed = seed,
-                                                  .count = request->count,
-                                                  .shuffle = request->shuffle},
-                          memory);
+  auto const sample = co_await drawSample(*_activeTrx, *coll, *options, memory);
   if (sample.fail()) {
     generateError(responseCodeForSampleError(sample.result()),
                   sample.errorNumber(), sample.errorMessage());
     co_return;
   }
-  feature.recordSample(request->count, sample->scannedEntries,
+  feature.recordSample(options->count, sample->scannedEntries,
                        std::chrono::steady_clock::now() - start);
 
   _builder.clear();
@@ -499,7 +493,7 @@ async<void> RestCollectionHandler::handleSample(std::string const& name) {
     auto const entries = sample->entries.slice();
     _builder.add("result", entries);
     _builder.add("count", VPackValue(entries.length()));
-    _builder.add("seed", VPackValue(formatSampleSeed(seed)));
+    _builder.add("seed", VPackValue(formatSampleSeed(options->seed)));
   }
   generateOk(rest::ResponseCode::OK, _builder);
 }
