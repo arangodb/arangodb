@@ -163,7 +163,7 @@ class ExecContext {
   Result canUseAdminAction(auth::perms::AnyAdmin auto action) const {
     auth::Permission permission{std::move(action)};
     Result r = can(permission);
-    logPrivilegedOperation("'admin action'", &permission, r.ok());
+    logPrivilegedOperation("'admin action'", std::move(permission), r.ok());
     return r;
   }
 
@@ -178,11 +178,11 @@ class ExecContext {
            "ServerSecurityFeatureOptions::hardenedRestApi = true).";
     auth::Permission permission{std::move(action)};
     if (!_isRestApiHardened) {
-      logPrivilegedOperation("'hardened action'", &permission, true);
+      logPrivilegedOperation("'hardened action'", std::move(permission), true);
       return {};
     }
     Result r = can(permission);
-    logPrivilegedOperation("'hardened action'", &permission, r.ok());
+    logPrivilegedOperation("'hardened action'", std::move(permission), r.ok());
     if (r.ok()) {
       return r;
     }
@@ -321,9 +321,9 @@ class ExecContext {
  private:
   // Logs a FedRAMP "privileged operation" security event, but only for
   // contexts created from a request: the others do nothing on behalf of
-  // anybody. `permission` is null if the check is not about a permission.
+  // anybody. `permission` is empty if the check is not about a permission.
   void logPrivilegedOperation(std::string_view check,
-                              auth::Permission const* permission,
+                              std::optional<auth::Permission> permission,
                               bool granted) const;
 
   AuthMode _authMode;

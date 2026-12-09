@@ -39,11 +39,11 @@ using namespace arangodb;
 
 namespace {
 struct OptionalPermission {
-  auth::Permission const* permission;
+  std::optional<auth::Permission> const& permission;
 };
 
 std::ostream& operator<<(std::ostream& os, OptionalPermission p) {
-  if (p.permission != nullptr) {
+  if (p.permission.has_value()) {
     os << ' ' << *p.permission;
   }
   return os;
@@ -166,19 +166,19 @@ std::string ExecContext::authMethod() const { return _authMethod; }
 
 bool ExecContext::isSuperuserOrDisabledForPrivilegedOperation() const {
   bool const granted = isSuperuserOrDisabled();
-  logPrivilegedOperation("'superuser or disabled'", nullptr, granted);
+  logPrivilegedOperation("'superuser or disabled'", std::nullopt, granted);
   return granted;
 }
 
 bool ExecContext::isSuperuserForPrivilegedOperation() const {
   bool const granted = isSuperuser();
-  logPrivilegedOperation("'superuser'", nullptr, granted);
+  logPrivilegedOperation("'superuser'", std::nullopt, granted);
   return granted;
 }
 
-void ExecContext::logPrivilegedOperation(std::string_view check,
-                                         auth::Permission const* permission,
-                                         bool granted) const {
+void ExecContext::logPrivilegedOperation(
+    std::string_view check, std::optional<auth::Permission> permission,
+    bool granted) const {
   // The request body is intentionally not logged, as it may contain
   // sensitive data. The URL is the "full command text" required for
   // privileged operations.
