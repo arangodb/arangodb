@@ -9,17 +9,21 @@ RUN apt-get update --fix-missing && \
     apt-get upgrade -y
 
 ARG MVN_VER="3.9.16"
+ARG MVN_SHA256="80ffca22aed9e8b9713a232f3394fd81d7f20322df75efdb2b047dbd3e3a23bb"
 RUN cd /tmp/ && \
-    wget https://dlcdn.apache.org/maven/maven-3/${MVN_VER}/binaries/apache-maven-${MVN_VER}-bin.tar.gz && \
+    wget https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/${MVN_VER}/apache-maven-${MVN_VER}-bin.tar.gz && \
+    echo "${MVN_SHA256}  apache-maven-${MVN_VER}-bin.tar.gz" | sha256sum -c - && \
     tar xf apache-maven-${MVN_VER}-bin.tar.gz -C /opt && \
     echo 'export M3_HOME=/opt/apache-maven-${MVN_VER}\nexport MAVEN_HOME=/opt/apache-maven-${MVN_VER}\nexport PATH=${M3_HOME}/bin:${PATH}\n' > /etc/profile.d/maven.sh && \
     chmod +x /etc/profile.d/maven.sh && \
     ln -s /opt/apache-maven-${MVN_VER}/bin/mvn /usr/bin/ && \
     rm -f apache-maven-${MVN_VER}-bin.tar.gz
 
-RUN git clone -n --depth=1 --filter=tree:0 https://github.com/arangodb/spring-data && \
+# The Maven cache is filled for the driver at this commit
+ARG DRIVER_COMMIT="125d4b41d390fc5be456a7a7a1cda726c2acd7ac"
+RUN git clone -n --filter=tree:0 https://github.com/arangodb/spring-data && \
   cd spring-data && \
-  git checkout && \
+  git checkout -q ${DRIVER_COMMIT} && \
   find . -name 'pom.xml' | sort | xargs cat > /tmp/maven_cache_seed && \
   mvn dependency:go-offline  -am -pl && \
   cd ..; rm -rf spring-data

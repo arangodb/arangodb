@@ -33,6 +33,7 @@
 #include "Basics/ThreadLocalLeaser.h"
 #include "Basics/fpconv.h"
 #include "Basics/tri-strings.h"
+#include "Icu/RegexMatcher.h"
 #include "Transaction/Helpers.h"
 #include "Transaction/Methods.h"
 #include "VocBase/vocbase.h"
@@ -239,21 +240,35 @@ AqlValue functions::Repeat(ExpressionContext* ctx, AstNode const&,
     separator = {sepBuffer->data(), sepBuffer->size()};
   }
 
+  constexpr static std::size_t kMaxOutputLength = 16 * 1024 * 1024;
+  auto const outputLimitExceeded = [&] {
+    registerWarning(
+        ctx, AFN,
+        Result{TRI_ERROR_RESOURCE_LIMIT,
+               "Output string of AQL REPEAT function was limited to 16MB."});
+    return AqlValue(AqlValueHintNull());
+  };
+
+  auto text = ThreadLocalStringLeaser::lease();
+  velocypack::SizeConstrainedStringSink textSink(text.get(), kMaxOutputLength);
+  appendAsString(trx.vpackOptions(), textSink, value);
+  if (textSink.overflowed()) {
+    return outputLimitExceeded();
+  }
+  if (text->empty() && separator.empty()) {
+    return AqlValue(std::string_view("", 0));
+  }
+
   auto buffer = ThreadLocalStringLeaser::lease();
-  velocypack::SizeConstrainedStringSink adapter(buffer.get(),
-                                                /*maxLength*/ 16 * 1024 * 1024);
+  velocypack::SizeConstrainedStringSink adapter(buffer.get(), kMaxOutputLength);
 
   for (int64_t i = 0; i < r; ++i) {
-    if (i > 0 && !separator.empty()) {
-      buffer->append(separator);
+    if (i > 0) {
+      adapter.append(separator);
     }
-    appendAsString(trx.vpackOptions(), adapter, value);
+    adapter.append(*text);
     if (adapter.overflowed()) {
-      registerWarning(
-          ctx, AFN,
-          Result{TRI_ERROR_RESOURCE_LIMIT,
-                 "Output string of AQL REPEAT function was limited to 16MB."});
-      return AqlValue(AqlValueHintNull());
+      return outputLimitExceeded();
     }
   }
 
@@ -620,21 +635,17 @@ AqlValue functions::SubstringBytes(ExpressionContext* ctx, AstNode const& node,
     return AqlValue{AqlValueHintNull{}};
   }
 
-  auto shift = [&](auto limit, auto& it, auto to, auto update) {
-    while (limit > 0 && it != to) {
-      limit -= static_cast<int64_t>((*it & kMaskBits) != kHelpByte);
-      it += update;
-    }
-    if (it == end) {
-      return;
-    }
-    for (; it != to && (*it & kMaskBits) == kHelpByte;) {
-      it += update;
-    }
-  };
-
-  shift(left, lhsIt, begin, -1);
-  shift(right, rhsIt, end, 1);
+  while (left > 0 && lhsIt != begin) {
+    --lhsIt;
+    left -= static_cast<int64_t>((*lhsIt & kMaskBits) != kHelpByte);
+  }
+  while (right > 0 && rhsIt != end) {
+    right -= static_cast<int64_t>((*rhsIt & kMaskBits) != kHelpByte);
+    ++rhsIt;
+  }
+  while (rhsIt != end && (*rhsIt & kMaskBits) == kHelpByte) {
+    ++rhsIt;
+  }
 
   return AqlValue{std::string_view{reinterpret_cast<char const*>(lhsIt),
                                    reinterpret_cast<char const*>(rhsIt)}};
@@ -1297,7 +1308,7 @@ AqlValue functions::Like(ExpressionContext* expressionContext, AstNode const&,
   appendAsString(vopts, adapter, regex);
 
   // the matcher is owned by the context!
-  icu_64_64::RegexMatcher* matcher =
+  icu_utils::RegexMatcher* matcher =
       expressionContext->buildLikeMatcher(*buffer, caseInsensitive);
 
   if (matcher == nullptr) {
@@ -1305,7 +1316,7 @@ AqlValue functions::Like(ExpressionContext* expressionContext, AstNode const&,
     registerWarning(expressionContext, AFN, TRI_ERROR_QUERY_INVALID_REGEX);
     return AqlValue(AqlValueHintNull());
   }
-  basics::abortMatchWhenKilled(*matcher, expressionContext);
+  matcher->abortWhenKilled(expressionContext);
 
   // extract value
   buffer->clear();
@@ -1313,18 +1324,16 @@ AqlValue functions::Like(ExpressionContext* expressionContext, AstNode const&,
       aql::functions::extractFunctionParameterValue(parameters, 0);
   appendAsString(vopts, adapter, value);
 
-  bool error = false;
-  bool const result = basics::Utf8Helper::DefaultUtf8Helper.matches(
-      matcher, buffer->data(), buffer->length(), false, error);
+  auto res = matcher->matches(*buffer);
 
-  if (error) {
+  if (res.fail()) {
     functions::throwIfKilled(expressionContext);
     // compiling regular expression failed
     registerWarning(expressionContext, AFN, TRI_ERROR_QUERY_INVALID_REGEX);
     return AqlValue(AqlValueHintNull());
   }
 
-  return AqlValue(AqlValueHintBool(result));
+  return AqlValue(AqlValueHintBool(res.get()));
 }
 
 /// @brief function SPLIT
@@ -1386,16 +1395,14 @@ AqlValue functions::Split(ExpressionContext* expressionContext, AstNode const&,
                                         static_cast<int32_t>(buffer->length()));
   bool isEmptyExpression = false;
 
-  // the matcher is owned by the context!
-  icu_64_64::RegexMatcher* matcher = expressionContext->buildSplitMatcher(
+  icu_utils::RegexMatcher* matcher = expressionContext->buildSplitMatcher(
       aqlSeparatorExpression, &trx->vpackOptions(), isEmptyExpression);
-
   if (matcher == nullptr) {
     // compiling regular expression failed
     registerWarning(expressionContext, AFN, TRI_ERROR_QUERY_INVALID_REGEX);
     return AqlValue(AqlValueHintNull());
   }
-  basics::abortMatchWhenKilled(*matcher, expressionContext);
+  matcher->abortWhenKilled(expressionContext);
 
   auto result = ThreadLocalBuilderLeaser::lease();
   result->openArray();
@@ -1412,15 +1419,14 @@ AqlValue functions::Split(ExpressionContext* expressionContext, AstNode const&,
   icu_64_64::UnicodeString uResults[nrResults];
   int64_t totalCount = 0;
   while (true) {
-    UErrorCode errorCode = U_ZERO_ERROR;
-    auto uCount = matcher->split(valueToSplit, uResults, nrResults, errorCode);
+    auto splitRes = matcher->split(valueToSplit, uResults, nrResults);
     functions::throwIfKilled(expressionContext);
-    uint16_t copyThisTime = uCount;
-
-    if (U_FAILURE(errorCode)) {
+    if (splitRes.fail()) {
       registerWarning(expressionContext, AFN, TRI_ERROR_QUERY_INVALID_REGEX);
       return AqlValue(AqlValueHintNull());
     }
+    int32_t const uCount = splitRes.get();
+    uint16_t copyThisTime = uCount;
 
     if (copyThisTime > nrResults) {
       // last hit is the remaining string to be fed into split in a subsequent

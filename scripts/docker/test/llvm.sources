@@ -1,7 +1,8 @@
-
-# llvm-19 (https://apt.llvm.org/)
+# llvm-22 (https://apt.llvm.org/); the key's fingerprint is
+# 6084F3CF814B57C1CF12EFD515CF4D18AF4F7421. apt.llvm.org has no snapshots:
+# the Dockerfiles install its packages at an exact version.
 Types: deb deb-src
-URIs: http://apt.llvm.org/noble/
-Suites: llvm-toolchain-noble-19
+URIs: https://apt.llvm.org/resolute/
+Suites: llvm-toolchain-resolute-22
 Components: main
-Signed-By: /etc/apt/trusted.gpg.d/apt.llvm.org.asc 
+Signed-By: /etc/apt/keyrings/apt.llvm.org.asc

@@ -46,10 +46,13 @@ find_package(Git 1.5.3 REQUIRED)
 # VERSION information
 # ------------------------------------------------------------------------------
 
-# stable release:   MAJOR.MINOR.PATCH
-# hot fix:          MAJOR.MINOR.PATCH-FIXNUMBER
-# unstable release: MAJOR.MINOR.PATCH-TYPE.NUMBER
-# devel:            MAJOR.MINOR.0-devel
+# The version is written in one place only: the first line of ARANGO-VERSION.
+#
+# stable release:   MAJOR.MINOR.PATCH                 4.0.1
+# hot fix:          MAJOR.MINOR.PATCH.FIXNUMBER       4.0.1.2
+# unstable release: MAJOR.MINOR.PATCH-TYPE.NUMBER     4.0.1-rc.1 (alpha, beta, rc)
+# nightly:          MAJOR.MINOR.PATCH-nightly[.DATE]  4.0.1-nightly.20261207
+# devel:            MAJOR.MINOR.PATCH-devel           4.0.1-devel
 #
 # These are mapped to the following variables:
 #
@@ -57,38 +60,47 @@ find_package(Git 1.5.3 REQUIRED)
 # ARANGODB_VERSION_MINOR = MINOR
 # ARANGODB_VERSION_PATCH = PATCH
 #
-# for pre-releases, otherwise empty:
+# for all but stable releases, otherwise undefined:
 #
-# ARANGODB_VERSION_PRELEASE_TYPE   = TYPE
-# ARANGODB_VERSION_PRELEASE_NUMBER = NUMBER
+# ARANGODB_VERSION_RELEASE_TYPE   = FIXNUMBER, TYPE, nightly or devel
+# ARANGODB_VERSION_RELEASE_NUMBER = NUMBER or DATE, undefined if there is none
 #
-set(ARANGODB_VERSION_MAJOR "4")
-set(ARANGODB_VERSION_MINOR "0")
+set(ARANGODB_VERSION_FILE "${CMAKE_CURRENT_SOURCE_DIR}/ARANGO-VERSION")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${ARANGODB_VERSION_FILE}")
+file(STRINGS "${ARANGODB_VERSION_FILE}" ARANGODB_VERSION_LINE LIMIT_COUNT 1)
+string(STRIP "${ARANGODB_VERSION_LINE}" ARANGODB_VERSION_LINE)
 
-# when building the nightly ARANGODB_VERSION_PATCH will be set
-if(NOT DEFINED ARANGODB_VERSION_PATCH)
-  set(ARANGODB_VERSION_PATCH "0")
-  set(ARANGODB_VERSION_RELEASE_TYPE "devel")
-  set(ARANGODB_VERSION_RELEASE_NUMBER "")
-else()
-  unset(ARANGODB_VERSION_RELEASE_TYPE) # do not remove space
-  unset(ARANGODB_VERSION_RELEASE_NUMBER) # do not remove space
+if(NOT ARANGODB_VERSION_LINE MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)(\\.[1-9][0-9]*|-devel|-nightly|-(alpha|beta|rc|nightly)\\.[0-9]+)?$")
+  message(FATAL_ERROR "ARANGO-VERSION: unsupported version '${ARANGODB_VERSION_LINE}', expected "
+                      "X.Y.Z, X.Y.Z.N, X.Y.Z-devel, X.Y.Z-nightly[.N] or X.Y.Z-<alpha|beta|rc>.N")
 endif()
 
-# unset TYPE and NUMBER in case they are empty
-if(DEFINED ARANGODB_VERSION_RELEASE_TYPE)
-  if(ARANGODB_VERSION_RELEASE_TYPE STREQUAL "")
-    unset(ARANGODB_VERSION_RELEASE_TYPE) # do not remove space
-    unset(ARANGODB_VERSION_RELEASE_NUMBER) # do not remove space
-  endif()
-else()
-  unset(ARANGODB_VERSION_RELEASE_NUMBER) # do not remove space
+set(ARANGODB_VERSION_MAJOR "${CMAKE_MATCH_1}")
+set(ARANGODB_VERSION_MINOR "${CMAKE_MATCH_2}")
+set(ARANGODB_VERSION_PATCH "${CMAKE_MATCH_3}")
+set(ARANGODB_VERSION_SUFFIX "${CMAKE_MATCH_4}")
+unset(ARANGODB_VERSION_RELEASE_TYPE)
+unset(ARANGODB_VERSION_RELEASE_NUMBER)
+
+if(ARANGODB_VERSION_SUFFIX MATCHES "^\\.(.+)$")
+  # hot fix: the fix number is kept as release type
+  set(ARANGODB_VERSION_RELEASE_TYPE "${CMAKE_MATCH_1}")
+elseif(ARANGODB_VERSION_SUFFIX MATCHES "^-([a-z]+)\\.(.+)$")
+  set(ARANGODB_VERSION_RELEASE_TYPE "${CMAKE_MATCH_1}")
+  set(ARANGODB_VERSION_RELEASE_NUMBER "${CMAKE_MATCH_2}")
+elseif(ARANGODB_VERSION_SUFFIX MATCHES "^-([a-z]+)$")
+  set(ARANGODB_VERSION_RELEASE_TYPE "${CMAKE_MATCH_1}")
 endif()
 
-if(DEFINED ARANGODB_VERSION_RELEASE_NUMBER)
-  if(ARANGODB_VERSION_RELEASE_NUMBER STREQUAL "")
-    unset(ARANGODB_VERSION_RELEASE_NUMBER) # do not remove space
+# Nightly builds (BUILD_REPO_INFO=nightly) derive their version from
+# ARANGO-VERSION and the build date, so the source tree stays untouched:
+# MAJOR.MINOR.PATCH-nightly.YYYYMMDD, whatever release type the file names.
+if(BUILD_REPO_INFO STREQUAL "nightly")
+  if(NOT ARANGODB_BUILD_DATE MATCHES "^([0-9][0-9][0-9][0-9])-([0-9][0-9])-([0-9][0-9]) [0-9][0-9]:[0-9][0-9]:[0-9][0-9]$")
+    message(FATAL_ERROR "BUILD_REPO_INFO=nightly needs ARANGODB_BUILD_DATE as \"YYYY-MM-DD HH:MM:SS\", got '${ARANGODB_BUILD_DATE}'")
   endif()
+  set(ARANGODB_VERSION_RELEASE_TYPE "nightly")
+  set(ARANGODB_VERSION_RELEASE_NUMBER "${CMAKE_MATCH_1}${CMAKE_MATCH_2}${CMAKE_MATCH_3}")
 endif()
 
 # semantic version
@@ -146,9 +158,28 @@ endif()
 # Static executables:
 option(STATIC_EXECUTABLES "produce static executables" OFF)
 
+# FIPS mode: dynamic glibc so OpenSSL can dlopen fips.so.
+option(USE_FIPS "Enable OpenSSL FIPS provider support" OFF)
+
 if(STATIC_EXECUTABLES)
-  set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -static")
   set(CMAKE_FIND_LIBRARY_SUFFIXES ".a")
+  if(USE_FIPS)
+    set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -static-libstdc++ -static-libgcc")
+    execute_process(
+      COMMAND ${CMAKE_CXX_COMPILER} -print-file-name=libatomic.a
+      OUTPUT_VARIABLE _libatomic_path
+      OUTPUT_STRIP_TRAILING_WHITESPACE
+      RESULT_VARIABLE LIBATOMIC_RESULT
+    )
+    if(LIBATOMIC_RESULT OR NOT EXISTS "${_libatomic_path}")
+      message(FATAL_ERROR "Static libatomic not found (required for USE_FIPS).")
+    endif()
+    message(STATUS "FIPS: forcing static libatomic from ${_libatomic_path}")
+    add_library(atomic STATIC IMPORTED GLOBAL)
+    set_target_properties(atomic PROPERTIES IMPORTED_LOCATION "${_libatomic_path}")
+  else()
+    set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -static")
+  endif()
 endif()
 
 # If enterprise add USE_ENTERPRISE flag to all targets
@@ -239,12 +270,6 @@ else()
   set(GENERATE_BUILD_DATE OFF CACHE INTERNAL "whether we should generate the build date")
 endif()
 
-configure_file(
-  "${CMAKE_CURRENT_SOURCE_DIR}/lib/Basics/VERSION.in"
-  "${CMAKE_CURRENT_SOURCE_DIR}/ARANGO-VERSION"
-  NEWLINE_STYLE UNIX
-)
-
 # ###############################################################################
 # # Find the git revision
 # ###############################################################################
@@ -320,6 +345,36 @@ if(DEFINED GIT_EXE AND USE_ENTERPRISE AND IS_DIRECTORY "${CMAKE_SOURCE_DIR}/ente
 else()
   set(ENTERPRISE_BUILD_REPOSITORY "")
   set(HAVE_ENTERPRISE_BUILD_REPOSITORY "0")
+endif()
+
+# With REQUIRE_CLEAN_SOURCE=On (CircleCI), configure fails unless the source
+# tree is exactly its commit: nothing modified, deleted or untracked in
+# arangodb, its submodules (none at another commit either) and enterprise.
+# Files git ignores (build directories) do not count. Off for local builds.
+option(REQUIRE_CLEAN_SOURCE "fail unless the source tree is exactly its commit" OFF)
+if(REQUIRE_CLEAN_SOURCE)
+  set(CLEAN_SOURCE_DIRS "${CMAKE_SOURCE_DIR}")
+  if(USE_ENTERPRISE)
+    list(APPEND CLEAN_SOURCE_DIRS "${CMAKE_SOURCE_DIR}/enterprise")
+  endif()
+  foreach(dir IN LISTS CLEAN_SOURCE_DIRS)
+    # GIT_OPTIONAL_LOCKS=0: git status must not write into .git
+    execute_process(
+      COMMAND ${CMAKE_COMMAND} -E env GIT_OPTIONAL_LOCKS=0
+              ${GIT_EXE} status --porcelain --ignore-submodules=none
+      WORKING_DIRECTORY "${dir}"
+      RESULT_VARIABLE CLEAN_SOURCE_RESULT
+      OUTPUT_VARIABLE CLEAN_SOURCE_CHANGES
+      ERROR_VARIABLE CLEAN_SOURCE_ERROR
+      OUTPUT_STRIP_TRAILING_WHITESPACE)
+    if(NOT CLEAN_SOURCE_RESULT EQUAL 0)
+      message(FATAL_ERROR "REQUIRE_CLEAN_SOURCE: git status failed in ${dir}: ${CLEAN_SOURCE_ERROR}")
+    endif()
+    if(NOT CLEAN_SOURCE_CHANGES STREQUAL "")
+      message(FATAL_ERROR "REQUIRE_CLEAN_SOURCE: ${dir} differs from its commit:\n${CLEAN_SOURCE_CHANGES}")
+    endif()
+  endforeach()
+  message(STATUS "Source tree is exactly its commit (REQUIRE_CLEAN_SOURCE)")
 endif()
 
 if(DEFINED OSKAR_BUILD_REPOSITITORY)
@@ -488,19 +543,19 @@ set(BASE_LIBS "$ENV{LIBS}" CACHE STRING "base libraries")
 include(CheckCompilerVersion)
 
 CheckCompilerVersion(
-  19.0 # Clang
+  22.0 # Clang
 )
 
 if(CMAKE_COMPILER_IS_CLANG)
   list(APPEND BASE_LIBS atomic)
 endif()
 
-# need c++20
+# need c++26
 # XXX this should really be set on a per target level using cmake compile_features capabilities
 set(CMAKE_CXX_STANDARD 26)
 
-# turn off compiler language extensions(e.g. don't use -std=gnu++20, but
-# -std=c++20).
+# turn off compiler language extensions(e.g. don't use -std=gnu++26, but
+# -std=c++26).
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} ${BASE_LD_FLAGS}")
@@ -1043,6 +1098,11 @@ if(USE_OPENSSL_NO_SSL2)
   add_definitions(-DOPENSSL_NO_SSL2)
 endif()
 
+if(USE_FIPS)
+  add_definitions(-DUSE_FIPS=1)
+  message(STATUS "FIPS provider support enabled")
+endif()
+
 # ###############################################################################
 # # 3RD PARTY
 # ###############################################################################
@@ -1102,7 +1162,23 @@ if(STATIC_EXECUTABLES)
   set(OpenMP_omp_LIBRARY "${LIBOMP}")
   set(OpenMP_pthread_LIBRARY "pthread")
 
-  set(FAISS_EXE_LINKER_FLAGS "-fopenmp=libomp -L/opt/omp -llapack -lgfortran")
+  if(USE_FIPS)
+    # Ask the compiler that links (it knows its GCC installation's libgfortran)
+    # rather than a gfortran driver, which the build image does not ship.
+    execute_process(
+      COMMAND ${CMAKE_CXX_COMPILER} -print-file-name=libgfortran.a
+      OUTPUT_VARIABLE GFORTRAN_STATIC
+      OUTPUT_STRIP_TRAILING_WHITESPACE
+      RESULT_VARIABLE GFORTRAN_RESULT
+    )
+    if(GFORTRAN_RESULT OR NOT EXISTS "${GFORTRAN_STATIC}")
+      message(FATAL_ERROR "Static libgfortran not found (required for USE_FIPS).")
+    endif()
+    message(STATUS "Using static libgfortran: ${GFORTRAN_STATIC}")
+    set(FAISS_EXE_LINKER_FLAGS "-fopenmp=libomp -L/opt/omp ${LAPACK_LIBRARIES} ${GFORTRAN_STATIC}")
+  else()
+    set(FAISS_EXE_LINKER_FLAGS "-fopenmp=libomp -L/opt/omp -llapack -lgfortran")
+  endif()
 else()
   set(BLA_STATIC Off)
   set(BLA_VENDOR OpenBLAS)
@@ -1137,6 +1213,9 @@ set(FAISS_ENABLE_GPU OFF CACHE BOOL "Disable GPU optimizations")
 set(FAISS_ENABLE_PYTHON OFF CACHE BOOL "Disable Python bindings")
 set(FAISS_ENABLE_RAFT OFF CACHE BOOL "Disable RAFT")
 set(BUILD_TESTING OFF CACHE BOOL "Disable FAISS tests" FORCE)
+
+# Select faiss SIMD kernels at runtime based on the CPU.
+set(FAISS_OPT_LEVEL "dd" CACHE STRING "FAISS SIMD level" FORCE)
 
 add_subdirectory(3rdParty/faiss EXCLUDE_FROM_ALL)
 
@@ -1184,10 +1263,12 @@ include(ArangoDBInstall)
 # If "make clean" removes these files, afterwards neither "make" nor "cmake" work any more.
 set_directory_properties(PROPERTIES CLEAN_NO_CUSTOM "On")
 
+# js/common/bootstrap/errors.js is generated from the same errors.dat, but it
+# is committed because the JavaScript files are used from the source tree;
+# scripts/ci/check-generated-files.sh checks that it is up to date.
 set(ERROR_FILES
   lib/Basics/voc-errors.h
   lib/Basics/error-registry.h
-  js/common/bootstrap/errors.js
 )
 
 set(ERROR_FILES_GEN)
@@ -1196,18 +1277,10 @@ set(ERRORS_DAT lib/Basics/errors.dat)
 foreach(m IN LISTS ERROR_FILES)
   get_filename_component(GEN_BASENAME "${m}" NAME)
 
-  if(GEN_BASENAME STREQUAL "errors.js")
-    # generated errors.js is copied into the source dir
-    set(TARGET_FILENAME ${CMAKE_SOURCE_DIR}/${m})
-  else()
-    # generated C++ header files are copied into the build dir
-    set(TARGET_FILENAME ${CMAKE_BINARY_DIR}/${m})
-  endif()
-
   add_custom_command(
     OUTPUT ${CMAKE_BINARY_DIR}/${m}
     COMMAND ${PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/utils/generateErrorfile.py ${CMAKE_SOURCE_DIR}/${ERRORS_DAT} ${CMAKE_BINARY_DIR}/${GEN_BASENAME}.tmp
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_BINARY_DIR}/${GEN_BASENAME}.tmp ${TARGET_FILENAME}
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_BINARY_DIR}/${GEN_BASENAME}.tmp ${CMAKE_BINARY_DIR}/${m}
     COMMAND ${CMAKE_COMMAND} -E remove ${CMAKE_BINARY_DIR}/${GEN_BASENAME}.tmp
     DEPENDS ${CMAKE_SOURCE_DIR}/${ERRORS_DAT} ${CMAKE_SOURCE_DIR}/utils/generateErrorfile.py
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}

@@ -1,18 +1,49 @@
+# check=skip=InvalidDefaultArgInFrom
+# (UBUNTU_DIGEST has no default on purpose: without the pins the build fails)
 # Arguments used through multiple build stages
-ARG COMPILER_VERSION=13
-ARG CLANG_VERSION=19
+ARG COMPILER_VERSION=14
+ARG CLANG_VERSION=22
+# The exact apt.llvm.org build of clang ${CLANG_VERSION}, signed with
+# static/apt.llvm.org.asc. apt.llvm.org keeps only the newest build of a
+# branch, so a rebuild fails once this one is gone: then update it here, in
+# Dockerfile.arm64 and in ../../test/Dockerfile.
+ARG LLVM_VERSION="1:22.1.8~++20260714015917+ca7933e47d3a-1~exp1~20260714135927.17"
+# The Ubuntu base and its packages are pinned in VERSIONS (BUILD_BASE_*);
+# docker build gets them from scripts/ci/image-pins.sh base-args build and
+# fails without them.
+ARG UBUNTU_DIGEST
+ARG UBUNTU_SNAPSHOT
+
+# Build only: a CA bundle to fetch the snapshot over HTTPS (the base has none).
+FROM ubuntu:26.04@${UBUNTU_DIGEST} AS snapshot-ca
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
+
+# The base of all stages: apt fetches from the pinned snapshot, also later in
+# the image and in images built on it.
+FROM ubuntu:26.04@${UBUNTU_DIGEST} AS base
+ARG UBUNTU_DIGEST
+ARG UBUNTU_SNAPSHOT
+ARG DEBIAN_FRONTEND=noninteractive
+LABEL com.arangodb.ubuntu.digest="${UBUNTU_DIGEST}" \
+      com.arangodb.ubuntu.snapshot="${UBUNTU_SNAPSHOT}"
+RUN --mount=type=bind,from=snapshot-ca,source=/etc/ssl/certs/ca-certificates.crt,target=/run/snapshot-ca.crt \
+    echo "APT::Snapshot \"${UBUNTU_SNAPSHOT:?}\";" > /etc/apt/apt.conf.d/50snapshot && \
+    apt-get -o Acquire::https::CaInfo=/run/snapshot-ca.crt update && \
+    apt-get -o Acquire::https::CaInfo=/run/snapshot-ca.crt install -y --no-install-recommends ca-certificates && \
+    rm -rf /var/lib/apt/lists/*
 
 # First rebuild glibc with a special option and provide some .deb files:
-FROM ubuntu:24.04 AS glibcdebs
+FROM base AS glibcdebs
 
 COPY ./static /static
 RUN /static/prepare.sh
 RUN /static/rebuild_glibc.sh
 
 # Now prepare a standard Ubuntu image and install the provided .deb files
-# for glibc as a preparation:
+# for glibc as a preparation. pip-env is where scripts/docker/pip-lock.sh
+# resolves requirements.in.
 
-FROM ubuntu:24.04 AS prepare
+FROM base AS pip-env
 
 RUN apt-get update --fix-missing && \
     apt-get upgrade -y && \
@@ -20,32 +51,30 @@ RUN apt-get update --fix-missing && \
       software-properties-common net-tools lsb-release bzip2 \
       build-essential cmake make bison flex python3 ccache git libjemalloc-dev \
       vim exuberant-ctags gdb fish psmisc sudo jq libdb-dev \
-      gcovr prometheus bc tcpdump liburing-dev cppcheck libopenblas-dev gfortran \
+      gcovr prometheus bc tcpdump liburing-dev cppcheck libopenblas-dev \
       cmake ninja-build git liblapack-dev python3-pip libgd3 linux-libc-dev libcrypt-dev \
       libnsl-dev rpcsvc-proto libtirpc-dev curl gnupg gnupg2 \
       clamav \
   && rm -rf /var/cache/apt/archives /var/lib/apt/lists
 
+FROM pip-env AS prepare
+
+# Python tools at the versions and hashes of requirements.txt, made from
+# requirements.in by scripts/docker/pip-lock.sh in pip-env, so they go in
+# right on top of it: pip cannot replace Python packages that apt installs later.
+COPY requirements.txt /tmp/requirements.txt
+RUN pip3 install --break-system-packages --require-hashes --no-cache-dir -r /tmp/requirements.txt && \
+    rm /tmp/requirements.txt
+
 COPY --from=glibcdebs /root/debs /debs
 RUN dpkg -i /debs/*.deb
 
-# Now build V8:
-
-#FROM ubuntu:24.04 AS v81
-#
-#COPY ./tools/build_v8.sh /tools/build_v8.sh
-#RUN /tools/build_v8.sh
-#
-#FROM v81 AS v8
-#
-#COPY ./tools/install_v8.sh /tools/install_v8.sh
-#RUN /tools/install_v8.sh
-
 # Build OpenMP static library
-FROM ubuntu:24.04 AS openmp
+FROM base AS openmp
 
 ARG COMPILER_VERSION
 ARG CLANG_VERSION
+ARG LLVM_VERSION
 
 RUN apt-get update --fix-missing && \
     apt-get upgrade -y && \
@@ -54,17 +83,13 @@ RUN apt-get update --fix-missing && \
 
 WORKDIR /
 
-COPY static/llvm.sources ./
-
-RUN cat llvm.sources >> /etc/apt/sources.list.d/ubuntu.sources
-
-RUN curl -o- https://apt.llvm.org/llvm-snapshot.gpg.key | tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc
+COPY static/llvm.sources /etc/apt/sources.list.d/llvm.sources
+COPY static/apt.llvm.org.asc /etc/apt/keyrings/apt.llvm.org.asc
 
 RUN apt-get update --fix-missing && \
-  apt-get source llvm-${CLANG_VERSION}-dev -y && \
-  apt-get build-dep -y llvm-${CLANG_VERSION}-dev && \
-  apt-get update --fix-missing && \
-  apt-get install -y clang-${CLANG_VERSION} clang++-${CLANG_VERSION} && \
+  apt-get source -y llvm-toolchain-${CLANG_VERSION}=${LLVM_VERSION} && \
+  apt-get build-dep -y llvm-toolchain-${CLANG_VERSION}=${LLVM_VERSION} && \
+  apt-get install -y clang-${CLANG_VERSION}=${LLVM_VERSION} && \
   rm -rf /var/cache/apt/archives /var/lib/apt/lists
 
 COPY patches/diff_llvm.patch .
@@ -74,7 +99,7 @@ RUN ln -s $(echo llvm-toolchain-${CLANG_VERSION}-*) /llvm-toolchain-${CLANG_VERS
 WORKDIR /llvm-toolchain-${CLANG_VERSION}
 
 # Patch omp to enable running when it is a static library
-RUN git apply /diff_llvm.patch 
+RUN git apply /diff_llvm.patch
 
 WORKDIR build
 
@@ -95,27 +120,39 @@ LABEL org.opencontainers.image.authors="Max Neunhoeffer <max@arango.ai>"
 ARG ARCH="x86_64"
 ARG COMPILER_VERSION
 ARG CLANG_VERSION
-ARG SCCACHE_VERSION="0.10.0"
+ARG LLVM_VERSION
+ARG SCCACHE_VERSION="0.19.0"
+ARG SCCACHE_SHA256="aa73c7270c997894038c0d8f0d297865f57569e1687883322bc431713d4bb9dd"
 
-# We provide gcc 13.2.0 as well as clang 19 (latest) from LLVM
+# We provide gcc 14.3.0 as well as clang 22 from LLVM
 
 ENV COMPILER_VERSION=${COMPILER_VERSION}
 ENV CLANG_VERSION=${CLANG_VERSION}
 
-COPY static/llvm.sources ./
-
-RUN cat llvm.sources >> /etc/apt/sources.list.d/ubuntu.sources
-
-RUN curl -o- https://apt.llvm.org/llvm-snapshot.gpg.key | tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc
+COPY static/llvm.sources /etc/apt/sources.list.d/llvm.sources
+COPY static/apt.llvm.org.asc /etc/apt/keyrings/apt.llvm.org.asc
 
 ENV DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update --fix-missing && \
-  apt-get install -y gcc-${COMPILER_VERSION} g++-${COMPILER_VERSION} \
-    clang-${CLANG_VERSION} lldb-${CLANG_VERSION} lld-${CLANG_VERSION} \
-    libc++-${CLANG_VERSION}-dev libc++abi-${CLANG_VERSION}-dev libclang-common-${CLANG_VERSION}-dev \
-    libclang-rt-${CLANG_VERSION}-dev libomp-${CLANG_VERSION}-dev findutils clang-tidy-${CLANG_VERSION} && \
+  apt-get install -y gcc-${COMPILER_VERSION} g++-${COMPILER_VERSION} libgfortran-${COMPILER_VERSION}-dev \
+    clang-${CLANG_VERSION}=${LLVM_VERSION} lldb-${CLANG_VERSION}=${LLVM_VERSION} lld-${CLANG_VERSION}=${LLVM_VERSION} \
+    libc++-${CLANG_VERSION}-dev=${LLVM_VERSION} libc++abi-${CLANG_VERSION}-dev=${LLVM_VERSION} \
+    libclang-common-${CLANG_VERSION}-dev=${LLVM_VERSION} libclang-rt-${CLANG_VERSION}-dev=${LLVM_VERSION} \
+    libomp-${CLANG_VERSION}-dev=${LLVM_VERSION} findutils clang-tidy-${CLANG_VERSION}=${LLVM_VERSION} && \
   rm -rf /var/cache/apt/archives /var/lib/apt/lists
+
+# 26.04's default GCC (pulled in by build-essential) is 15, and clang uses the
+# newest GCC installation it finds for libstdc++, libgcc and libgfortran. Pin it
+# to GCC ${COMPILER_VERSION}, the one this image installs libgfortran for, via
+# clang's default config files next to the clang binary; fail if it doesn't take.
+RUN GCC_DIR="$(dirname "$(gcc-${COMPILER_VERSION} -print-libgcc-file-name)")" && \
+    CLANG_DIR="$(dirname "$(readlink -f "$(command -v clang-${CLANG_VERSION})")")" && \
+    for driver in clang clang++; do \
+      echo "--gcc-install-dir=${GCC_DIR}" > "${CLANG_DIR}/${driver}.cfg"; \
+    done && \
+    clang++-${CLANG_VERSION} -v -x c++ /dev/null -fsyntax-only 2>&1 | \
+      grep -q "Selected GCC installation: ${GCC_DIR}$"
 
 # make clang-tidy-VERSION available as clang-tidy standalone
 RUN ln -s $(which clang-tidy-${CLANG_VERSION}) /usr/local/bin/clang-tidy
@@ -123,22 +160,24 @@ RUN ln -s $(which run-clang-tidy-${CLANG_VERSION}.py) /usr/local/bin/run-clang-t
 
 # sccache for cloud compiler cache:
 
-RUN curl -L https://github.com/mozilla/sccache/releases/download/v${SCCACHE_VERSION}/sccache-v${SCCACHE_VERSION}-${ARCH}-unknown-linux-musl.tar.gz | tar xvz -C /tmp && mv /tmp/sccache-v${SCCACHE_VERSION}-${ARCH}-unknown-linux-musl/sccache /usr/bin/sccache && chmod +x /usr/bin/sccache && rm -rf /tmp/sccache-v${SCCACHE_VERSION}-${ARCH}-unknown-linux-musl
-
-# Fetch V8:
-#COPY --from=v8 /opt/v8/lib /opt/v8/lib
-#COPY --from=v8 /opt/v8/include /opt/v8/include
-#COPY --from=v8 /opt/v8/third_party /opt/v8/third_party
+RUN curl -fsSL -o /tmp/sccache.tar.gz https://github.com/mozilla/sccache/releases/download/v${SCCACHE_VERSION}/sccache-v${SCCACHE_VERSION}-${ARCH}-unknown-linux-musl.tar.gz && \
+    echo "${SCCACHE_SHA256}  /tmp/sccache.tar.gz" | sha256sum -c - && \
+    tar xzf /tmp/sccache.tar.gz -C /tmp && \
+    mv /tmp/sccache-v${SCCACHE_VERSION}-${ARCH}-unknown-linux-musl/sccache /usr/bin/sccache && chmod +x /usr/bin/sccache && \
+    rm -rf /tmp/sccache.tar.gz /tmp/sccache-v${SCCACHE_VERSION}-${ARCH}-unknown-linux-musl
 
 # Fetch libomp
 COPY --from=openmp /opt/omp /opt/omp
 
-# Build the openssl library in a specific version and with static
-# libraries, install with prefix /opt:
-
+# Build the openssl library in a specific version (and sha256) and with static
+# libraries, install with prefix /opt, and the OpenSSL FIPS provider from the
+# source VERSIONS pins (scripts/ci/image-pins.sh fips-args; tools/install.sh
+# fails without them):
+ARG OPENSSL_FIPS_VERSION
+ARG OPENSSL_FIPS_SHA256
 COPY ./tools/* /tools/
 
-RUN [ "/tools/install.sh", "3.5", "9" ]
+RUN [ "/tools/install.sh", "3.5", "10", "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03" ]
 
 COPY ./scripts /scripts
 
@@ -151,8 +190,5 @@ RUN /scripts/create-sccache-hardlinks.sh
 RUN LC_ALL="C" update-ccache-symlinks
 
 RUN git config --global --add safe.directory '*'
-
-
-RUN pip3 install awscli py7zr psutil cppcheck-junit lcov_cobertura --break-system-packages
 
 CMD [ "/usr/bin/fish" ]

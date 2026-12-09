@@ -52,14 +52,14 @@ auto actionToWireString(Action action) -> std::string_view {
       return "db:WriteData";
     case Action::UseApiVersion:
       return "db:UseApiVersion";
+    case Action::UpdateQueryProperties:
+      return "db:UpdateQueryProperties";
     case Action::AdminMoveShards:
       return "db:AdminMoveShards";
     case Action::AdminMonitoring:
       return "db:AdminMonitoring";
     case Action::AdminMonitoringInternal:
       return "db:AdminMonitoringInternal";
-    case Action::AdminCompaction:
-      return "db:AdminCompaction";
     case Action::AdminAuthReload:
       return "db:AdminAuthReload";
     case Action::AdminCrashHandler:
@@ -151,7 +151,7 @@ auto resourceToWireString(Resource const& resource) -> std::string {
             return std::format("db:user:{}", r.name);
           },
           [](resources::ApiVersion const& r) {
-            return std::format("db:apiversion:v{}", r.version);
+            return std::format("db:apiversion:{}", to_string(r.version));
           },
       },
       resource);
@@ -173,14 +173,14 @@ auto describe(Action action) -> std::string_view {
       return "write data to";
     case Action::UseApiVersion:
       return "use";
+    case Action::UpdateQueryProperties:
+      return "update the AQL query properties of";
     case Action::AdminMoveShards:
       return "move shards (as admin)";
     case Action::AdminMonitoring:
       return "access monitoring data (as admin)";
     case Action::AdminMonitoringInternal:
       return "access internal monitoring data (as admin)";
-    case Action::AdminCompaction:
-      return "trigger a compaction (as admin)";
     case Action::AdminAuthReload:
       return "reload authentication data (as admin)";
     case Action::AdminCrashHandler:
@@ -271,7 +271,7 @@ auto describe(resources::User const& resource) -> std::string {
   return std::format("user '{}'", resource.name);
 }
 auto describe(resources::ApiVersion const& resource) -> std::string {
-  return std::format("API version '{}'", resource.version);
+  return std::format("API version '{}'", to_string(resource.version));
 }
 
 auto describe(Resource const& resource) -> std::string {

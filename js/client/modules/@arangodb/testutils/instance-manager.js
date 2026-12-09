@@ -172,7 +172,7 @@ class instanceManager {
       this.addArgs['server.jwt-secret-keyfile'] = writeJwtSecretToFile(this.rootDir, this.jwt_secret);
     }
 
-    if (this.options.encryptionAtRest) {
+    if (this.options.encryptionAtRest && !tu.isFipsEnabled(this.options)) {
       if (this.addArgs.hasOwnProperty('rocksdb.encryption-keyfile')) {
         this.restKeyFile = this.addArgs['rocksdb.encryption-keyfile'];
       } else if (this.addArgs.hasOwnProperty('rocksdb.encryption-keyfolder')) {
@@ -720,7 +720,7 @@ class instanceManager {
   readImportantLogLines (logPath) {
     let importantLines = {};
     this.arangods.forEach(arangod => {
-      let lines = arangod.readImportantLogLines();
+      let lines = arangod.readImportantLogLines([]);
       if (lines.length > 0) {
         importantLines[arangod.name] = lines;
       }
@@ -1458,7 +1458,7 @@ class instanceManager {
           let shards = Object.keys(col.Plan);
           shards.forEach((s) => {
             try {
-              if (col.Current.hasOwnProperty(s) && (col.Plan[s].leader !== col.Current[s].leader)) {
+              if (!col.Current.hasOwnProperty(s) || (col.Plan[s].leader !== col.Current[s].leader)) {
                 ++found;
                 collections.push([c, s]);
               }
@@ -1483,8 +1483,11 @@ class instanceManager {
         break;
       }
     }
-    print(`${RED}${Date()} waitForAllShardsInSync FAILED.${RESET}`);
-    return count < 500;
+    if (count >= 500) {
+      print(`${RED}${Date()} waitForAllShardsInSync FAILED.${RESET}`);
+      return false;
+    }
+    return true;
   }
 
   stopServer(urlIDOrShortName) {
@@ -1872,6 +1875,18 @@ class instanceManager {
         arangod.getMemProfSnapshot();
       });
     }
+  }
+
+  // //////////////////////////////////////////////////////////////////////////////
+  // / @brief sanitizer reports of all instances written since the previous call,
+  // /        or null if none
+  // //////////////////////////////////////////////////////////////////////////////
+
+  getNewSanitizerReports() {
+    const reports = this.arangods
+          .map(arangod => arangod.getNewSanitizerReports())
+          .filter(report => report !== null);
+    return reports.length > 0 ? reports : null;
   }
 
   // //////////////////////////////////////////////////////////////////////////////

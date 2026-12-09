@@ -27,6 +27,7 @@
 #include "RocksDBEngine/RocksDBCuckooIndexEstimator.h"
 #include "RocksDBEngine/RocksDBKeyBounds.h"
 #include "RocksDBEngine/RocksDBTransactionState.h"
+#include "StorageEngine/TruncateGuard.h"
 #include "VocBase/Identifiers/IndexId.h"
 
 #include <rocksdb/status.h>
@@ -53,15 +54,6 @@ class LogicalCollection;
 class RocksDBEngine;
 class RocksDBMethods;
 struct OperationOptions;
-
-// TODO could be interface if it will be necessary
-struct TruncateGuard {
-  struct UnlockDeleter {
-    void operator()(std::mutex* mutex) { mutex->unlock(); }
-  };
-  using Ptr = std::unique_ptr<std::mutex, UnlockDeleter>;
-  Ptr mutex;
-};
 
 class RocksDBIndex : public Index {
  protected:
@@ -112,6 +104,10 @@ class RocksDBIndex : public Index {
   /// Default implementation is a no-op.
   virtual Result prepareIndex(std::unique_ptr<rocksdb::Iterator> it,
                               rocksdb::Slice upper, RocksDBMethods* methods);
+
+  /// @brief Checks that the document can be indexed, independent of the
+  /// index contents. Default implementation accepts every document.
+  virtual Result validateDocument(velocypack::Slice doc) const;
 
   /// performs a preflight check for an insert operation, not carrying out any
   /// modifications to the index.

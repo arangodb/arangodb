@@ -30,6 +30,7 @@
 #include "Aql/QueryContext.h"
 #include "Aql/QueryString.h"
 #include "Aql/QueryWarnings.h"
+#include "Aql/CalculationQueryContext.h"
 #include "Aql/StandaloneCalculation.h"
 #include "Aql/Variable.h"
 #include "Basics/DownCast.h"
@@ -114,17 +115,17 @@ std::string ComputedValuesExpressionContext::buildLogMessage(
   return error;
 }
 
-icu_64_64::RegexMatcher* ComputedValuesExpressionContext::buildRegexMatcher(
+icu_utils::RegexMatcher* ComputedValuesExpressionContext::buildRegexMatcher(
     std::string_view expr, bool caseInsensitive) {
   return _aqlFunctionsInternalCache.buildRegexMatcher(expr, caseInsensitive);
 }
 
-icu_64_64::RegexMatcher* ComputedValuesExpressionContext::buildLikeMatcher(
+icu_utils::RegexMatcher* ComputedValuesExpressionContext::buildLikeMatcher(
     std::string_view expr, bool caseInsensitive) {
   return _aqlFunctionsInternalCache.buildLikeMatcher(expr, caseInsensitive);
 }
 
-icu_64_64::RegexMatcher* ComputedValuesExpressionContext::buildSplitMatcher(
+icu_utils::RegexMatcher* ComputedValuesExpressionContext::buildSplitMatcher(
     aql::AqlValue splitExpression, velocypack::Options const* opts,
     bool& isEmptyExpression) {
   return _aqlFunctionsInternalCache.buildSplitMatcher(splitExpression, opts,

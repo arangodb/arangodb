@@ -36,6 +36,7 @@
 #include "Containers/FlatHashSet.h"
 #include "GeneralServer/AuthenticationFeature.h"
 #include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "Logger/Logger.h"
 #include "Metrics/CounterBuilder.h"
 #include "Metrics/HistogramBuilder.h"
@@ -55,7 +56,6 @@
 #include "Utils/ExecContext.h"
 #include "VocBase/vocbase.h"
 
-#include <date/date.h>
 #include <velocypack/Iterator.h>
 
 using namespace arangodb;
@@ -753,13 +753,15 @@ void HeartbeatThread::runCoordinator() {
           if (diff > std::chrono::seconds(static_cast<uint64_t>(
                          _noHeartbeatDelayBeforeShutdown)) &&
               !_doneHeartbeatShutdown) {
-            LOG_TOPIC("ffffa", FATAL, Logger::HEARTBEAT)
+            LOG_SECURITY("ffffa", FATAL, Logger::HEARTBEAT,
+                         LogSecurity::SystemErrors)
                 << "Could not send heartbeat for too long, shutting down!";
             _server.beginShutdown();
             _doneHeartbeatShutdown = true;
           } else if (diff > std::chrono::seconds(static_cast<uint64_t>(
                                 _noHeartbeatDelayBeforeShutdown / 2))) {
-            LOG_TOPIC("ffffb", ERR, Logger::HEARTBEAT)
+            LOG_SECURITY("ffffb", ERR, Logger::HEARTBEAT,
+                         LogSecurity::SystemErrors)
                 << "Could not send heartbeat for a while, consider checking "
                    "the network connection";
           }
@@ -1108,49 +1110,49 @@ void HeartbeatThread::sendServerStateAsync() {
       "arango/Sync/ServerStates/" + ServerState::instance()->getId(),
       builder.slice(), {.skipScheduler = true, .timeout = timeout});
 
-  std::move(f).thenFinal(
-      [self = shared_from_this(),
-       start](futures::Try<AsyncAgencyCommResult> const& tryResult) noexcept {
-        auto now = std::chrono::steady_clock::now();
-        auto timeDiff = now - start;
-        self->_heartbeat_send_time_ms.count(
-            std::chrono::duration_cast<std::chrono::milliseconds>(timeDiff)
-                .count());
+  std::move(f).thenFinal([self = shared_from_this(),
+                          start](futures::Try<AsyncAgencyCommResult> const&
+                                     tryResult) noexcept {
+    auto now = std::chrono::steady_clock::now();
+    auto timeDiff = now - start;
+    self->_heartbeat_send_time_ms.count(
+        std::chrono::duration_cast<std::chrono::milliseconds>(timeDiff)
+            .count());
 
-        if (timeDiff > std::chrono::seconds(2) && !self->isStopping()) {
-          LOG_TOPIC("776a5", WARN, Logger::HEARTBEAT)
-              << "ATTENTION: Sending a heartbeat took longer than 2 seconds, "
-                 "this might be causing trouble with health checks. Please "
-                 "contact Arango Support.";
-        }
+    if (timeDiff > std::chrono::seconds(2) && !self->isStopping()) {
+      LOG_TOPIC("776a5", WARN, Logger::HEARTBEAT)
+          << "ATTENTION: Sending a heartbeat took longer than 2 seconds, "
+             "this might be causing trouble with health checks. Please "
+             "contact Arango Support.";
+    }
 
-        try {
-          auto const& result = tryResult.get().asResult();
-          if (result.fail()) {
-            TRI_ASSERT(self->_maxFailsBeforeWarning > 0);
-            if (++self->_numFails % self->_maxFailsBeforeWarning == 0) {
-              self->_heartbeat_failure_counter.count();
-              LOG_TOPIC("4e2f5", WARN, Logger::HEARTBEAT)
-                  << "heartbeat could not be sent to agents ("
-                  << inspection::json(
-                         AsyncAgencyCommManager::INSTANCE->agents())
-                  << "): error code: " << result.errorMessage();
-              self->_numFails = 0;
-            }
-          } else {
-            self->_numFails = 0;
-            std::lock_guard<std::mutex> guard(
-                self->_lastSuccessfulHeartbeatSentMutex);
-            self->_lastSuccessfulHeartbeatSent = now;
-          }
-        } catch (std::exception const& e) {
-          LOG_TOPIC("cfd83", WARN, Logger::HEARTBEAT)
-              << "failed to send heartbeat - exception occurred: " << e.what();
-        } catch (...) {
-          LOG_TOPIC("cfe83", WARN, Logger::HEARTBEAT)
-              << "failed to send heartbeat - unknown exception occurred.";
+    try {
+      auto const& result = tryResult.get().asResult();
+      if (result.fail()) {
+        TRI_ASSERT(self->_maxFailsBeforeWarning > 0);
+        if (++self->_numFails % self->_maxFailsBeforeWarning == 0) {
+          self->_heartbeat_failure_counter.count();
+          LOG_SECURITY("4e2f5", WARN, Logger::HEARTBEAT,
+                       LogSecurity::SystemErrors)
+              << "heartbeat could not be sent to agents ("
+              << inspection::json(AsyncAgencyCommManager::INSTANCE->agents())
+              << "): error code: " << result.errorMessage();
+          self->_numFails = 0;
         }
-      });
+      } else {
+        self->_numFails = 0;
+        std::lock_guard<std::mutex> guard(
+            self->_lastSuccessfulHeartbeatSentMutex);
+        self->_lastSuccessfulHeartbeatSent = now;
+      }
+    } catch (std::exception const& e) {
+      LOG_SECURITY("cfd83", WARN, Logger::HEARTBEAT, LogSecurity::SystemErrors)
+          << "failed to send heartbeat - exception occurred: " << e.what();
+    } catch (...) {
+      LOG_SECURITY("cfe83", WARN, Logger::HEARTBEAT, LogSecurity::SystemErrors)
+          << "failed to send heartbeat - unknown exception occurred.";
+    }
+  });
 }
 
 void HeartbeatThread::updateAgentPool(VPackSlice const& agentPool) {

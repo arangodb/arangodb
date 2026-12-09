@@ -47,6 +47,7 @@ add_library(arango_tests_basics OBJECT
   ${CMAKE_CURRENT_SOURCE_DIR}/Mocks/PreparedResponseConnectionPool.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/Mocks/PhysicalCollectionMock.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/Mocks/StorageEngineMock.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/Mocks/TestLogger.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/Mocks/Servers.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/Mocks/Auth/UserManagerTester.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/Mocks/MockGraph.cpp
@@ -228,6 +229,7 @@ set(ARANGODB_TESTS_SOURCES
   Cluster/ShardAutoRebalancerTest.cpp
   Cluster/ShardIDTest.cpp
   Cluster/ServerStateTest.cpp
+  ClusterEngine/ClusterIndexFactoryTest.cpp
   Containers/EnumerateTest.cpp
   Containers/HashSetTest.cpp
   Containers/MerkleTreeTest.cpp
@@ -238,6 +240,7 @@ set(ARANGODB_TESTS_SOURCES
   Geo/GeoJsonTest.cpp
   Geo/NearUtilsTest.cpp
   Geo/ShapeContainerTest.cpp
+  Indexes/IndexTypeCatalogTest.cpp
   Logger/EscaperTest.cpp
   Logger/LogContextTest.cpp
   Maintenance/MaintenanceFeatureTest.cpp
@@ -252,6 +255,7 @@ set(ARANGODB_TESTS_SOURCES
   ProgramOptions/InifileParserTest.cpp
   ProgramOptions/ParametersTest.cpp
   Replication/ReplicationClientsProgressTrackerTest.cpp
+  Rest/ApiVersionTest.cpp
   Rest/GeneralRequestTest.cpp
   Rest/HttpRequestTest.cpp
   Rest/PathMatchTest.cpp
@@ -260,7 +264,9 @@ set(ARANGODB_TESTS_SOURCES
   RestHandler/RestUsersHandlerTest.cpp
   RestHandler/RestViewHandlerTest.cpp
   RestServer/FlushFeatureTest.cpp
+  RestServer/LogBufferFeatureTest.cpp
   RestServer/LanguageFeatureTest.cpp
+  RestServer/ArangodServerFedRAMPTest.cpp
   Restore/CollectionRestoreOrder.cpp
   RocksDBEngine/CachedCollectionNameTest.cpp
   RocksDBEngine/ChecksumCalculatorTest.cpp
@@ -270,6 +276,7 @@ set(ARANGODB_TESTS_SOURCES
   RocksDBEngine/IndexEstimatorTest.cpp
   RocksDBEngine/KeyTest.cpp
   RocksDBEngine/MemoryUsageTest.cpp
+  RocksDBEngine/RocksDBIndexFactoryTest.cpp
   RocksDBEngine/TransactionManagerTest.cpp
   Scheduler/ThreadPoolTest.cpp
   Scheduler/SchedulerExecContextTest.cpp
@@ -282,14 +289,14 @@ set(ARANGODB_TESTS_SOURCES
   Transaction/ContextTest.cpp
   Transaction/CountCacheTest.cpp
   Transaction/ManagerTest.cpp
-  Transaction/OptionsTest.cpp
   Transaction/RestTransactionHandlerTest.cpp
   Utils/CollectionNameResolverTest.cpp
   Utils/ExecContextTest.cpp
   Utils/NameValidatorTest.cpp
   Utils/QuickGen.cpp
-  VectorIndex/TrainingSamplerTest.cpp
+  VectorIndex/Build/TrainingSamplerTest.cpp
   VocBase/ComputedValuesTest.cpp
+  VocBase/CreateShardTest.cpp
   VocBase/KeyGeneratorTest.cpp
   VocBase/LogicalDataSourceTest.cpp
   VocBase/LogicalViewTest.cpp
@@ -321,6 +328,7 @@ add_executable(arangodbtests
   ${ARANGODB_TESTS_SOURCES})
 
 add_subdirectory(Basics)
+add_subdirectory(Icu)
 add_subdirectory(Inspection)
 add_subdirectory(VelocyPackUtils)
 
@@ -348,6 +356,7 @@ endif()
 
 target_link_libraries(arangodbtests
   arango
+  arango_icu
   arango_tests_activities
   arango_tests_basics
   arango_tests_forest
@@ -371,7 +380,10 @@ target_link_libraries(arangodbtests
   rocksdb
   snappy
   gtest
-  boost_boost
+  Boost::container
+  Boost::core
+  Boost::crc
+  Boost::lockfree
   velocypack_utils
 )
 

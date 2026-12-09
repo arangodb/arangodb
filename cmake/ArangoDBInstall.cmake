@@ -43,7 +43,7 @@ install(DIRECTORY ${ARANGO_MAN_DIR}
   DESTINATION ${CMAKE_INSTALL_DATAROOTDIR})
 endif()
 
-install_readme(README README.txt)
+install_readme(${PROJECT_BINARY_DIR}/README README.txt)
 install_readme(README.md README.md)
 install_readme(LICENSES-OTHER-COMPONENTS.md LICENSES-OTHER-COMPONENTS.md)
 install_readme(Documentation/GPL-3 GPL-3)

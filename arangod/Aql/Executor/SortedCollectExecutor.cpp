@@ -327,6 +327,8 @@ auto SortedCollectExecutor::produceRows(AqlItemBlockInputRange& inputRange,
         // by definition we need to emit one collect row
         _currentGroup.writeToOutput(
             output, InputAqlItemRow{CreateInvalidInputRowHint{}});
+        // Already reported. fullCount fast-forward must not count it again.
+        _haveSeenData = true;
       }
       break;
     }
@@ -423,7 +425,11 @@ auto SortedCollectExecutor::skipRowsRange(AqlItemBlockInputRange& inputRange,
       // if we are in the same group, we can skip this line
       if (_currentGroup.isSameGroup(input)) {
         INTERNAL_LOG_SC << "input is same group";
-        /* do nothing */
+        // Open the group so that skipping until the input is exhausted counts
+        // every group, including the last one.
+        if (_infos.getGroupRegisters().empty() && !_currentGroup.isValid()) {
+          _currentGroup.reset(input);
+        }
       } else {
         if (_currentGroup.isValid()) {
           INTERNAL_LOG_SC << "input is new group, skipping current group";
@@ -451,6 +457,9 @@ auto SortedCollectExecutor::skipRowsRange(AqlItemBlockInputRange& inputRange,
         if (_infos.getGroupRegisters().empty()) {
           // by definition we need to emit one collect row
           clientCall.didSkip(1);
+          // The row was already skipped. Do not count it again during
+          // the subsequent fullCount fast-forward.
+          _haveSeenData = true;
         }
       } else {
         if (_currentGroup.isValid()) {

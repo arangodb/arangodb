@@ -11,10 +11,13 @@ version: 2.1
 #
 # Produces for the enterprise edition, on x86_64 and arm64:
 #   - TAR.GZ bundles (server, client)             [build-tarballs]
-#   - Docker images + multi-arch manifests        [build-alpine-images]
-#     (Alpine 3.24 based, always TWO images: arangodb/core-preview —
+#   - Docker images + multi-arch manifests        [build-ubuntu-images]
+#     (Ubuntu 26.04 based, always TWO images: arangodb/core-preview —
 #     the server only, no client tools — and arangodb/client-tools-preview
 #     — the client tools only)
+#   - FIPS image arangodb/core-fips-preview     [build-fips-image]
+#     (off by default; built from its own USE_FIPS compile, tagged and
+#     published like the two above)
 #
 # Build flow (packaging scripts live in scripts/packaging/):
 #   prepare-nightly     derives the nightly version files and creates
@@ -23,15 +26,19 @@ version: 2.1
 #                       resolved once by the setup job)
 #   compile-nightly     static release build via the "nightly-package-{x64,arm64}" CMake
 #                       preset + make install + starter/rclone download;
-#                       the install tree is shared with all packaging jobs
+#                       the install tree is shared with all packaging jobs;
+#                       [build-fips-image] adds a FIPS compile per arch
+#                       ("nightly-package-{x64,arm64}-fips": USE_FIPS, glibc
+#                       linked dynamically) that only feeds the FIPS image
 #   build-package       one TAR.GZ packaging job per architecture, running
 #                       inside the regular Ubuntu build image (which also
 #                       carries clamav)
 #   build-nightly-docker-image
-#                       one job per arch; builds BOTH Alpine-based images
+#                       one job per arch; builds BOTH Ubuntu-based images
 #                       (core-preview and client-tools-preview) and exports
 #                       them via "docker save" into the workspace (no push
-#                       here)
+#                       here); [build-fips-image] adds one more job per arch
+#                       for arangodb/core-fips-preview, from the FIPS compile
 #   scan-packages       ClamAV scan of all packages [scan-viruses]; the AV
 #                       database is cached in ${CLAMAV_BUCKET} (S3, from the
 #                       clamav-aws-bucket context); one <file>.clamav report
@@ -64,7 +71,10 @@ version: 2.1
 #                       prepare-nightly): .circleci/trivy-gate-waivers.json,
 #                       entries {id, package (optional), severity (optional
 #                       only for class design-acceptance), detected,
-#                       expires, reason, approved-by, class (optional)},
+#                       expires, reason, approved-by, class (optional),
+#                       requires (optional: [{file, contains}] that must
+#                       hold in the checkout, e.g. a local patch the waiver
+#                       relies on, or validation fails)},
 #                       matched on id, package and severity. Expiry is
 #                       end-of-day, inside the FedRAMP High window from
 #                       "detected" (CRITICAL/HIGH/UNKNOWN 30d, MEDIUM 90d,
@@ -109,9 +119,10 @@ version: 2.1
 #                       gcr.io/gcr-for-testing [push-images-to-gcr-also].
 #                       Afterwards <major.minor>/Docker/ gets one
 #                       arangodb_<image>_<VERSION>.txt publish report per
-#                       image name (core-preview and client-tools-preview;
-#                       pushed refs + digests) with the per-arch Trivy
-#                       reports next to it.
+#                       image name (core-preview and client-tools-preview,
+#                       plus core-fips-preview with [build-fips-image]; pushed
+#                       refs + digests) with the per-arch Trivy reports
+#                       next to it.
 #                       [pr-run] degrades this job to a dry run: staging is
 #                       uploaded and verified, then discarded; no Docker
 #                       pushes, no promotion, no index upload — the workflow
@@ -122,9 +133,10 @@ version: 2.1
 # entries in requires lists), so publish-nightly only ever requires the jobs
 # that actually run.
 #
-# Docker tag scheme (scripts/ci/helpers.bash: set_nightly_version → find_arangodb_version):
-#   (identical for both image names, arangodb/core-preview and
-#   arangodb/client-tools-preview; <IMAGE> below stands for either)
+# Docker tag scheme (scripts/ci/helpers.bash: find_arangodb_version with BUILD_REPO_INFO=nightly):
+#   (identical for every image name: arangodb/core-preview,
+#   arangodb/client-tools-preview and, with [build-fips-image],
+#   arangodb/core-fips-preview; <IMAGE> below stands for any of them)
 #   per-arch:  arangodb/<IMAGE>:<VERSION>-<ARCH>              e.g. 4.0.0-nightly.20260727-amd64
 #   manifests: arangodb/<IMAGE>:<VERSION>                     e.g. 4.0.0-nightly.20260727
 #              arangodb/<IMAGE>:<MAJOR_MINOR>-nightly         e.g. 4.0-nightly
@@ -186,36 +198,53 @@ version: 2.1
 orbs:
   aws-cli: circleci/aws-cli@4.1.1
   aws-ecr: circleci/aws-ecr@9.0.1
-  # Exact pin: a floating orb range silently changes what the nightly
-  # security checks flag. 1.2.0 is the floor: 1.1.2's kev-epss-check fails
-  # closed on a clean report and fails open on an empty threshold.
-  trivy-scan: arangodb/trivy-scan@1.2.0
+  # Floats on 1.x so each orb release reaches the nightly without a bump
+  # PR, which also means a new 1.x can change what the security checks
+  # flag. A breaking orb change ships as 2.0 and needs a change here.
+  trivy-scan: arangodb/trivy-scan@1
 
 parameters:
   enterprise-branch:
     type: string
     default: ""
-    description: "Enterprise repo branch to use. Defaults to the same branch as arangodb, falling back to 4.0. Only read by the setup config, which resolves it to enterprise-commit."
+    description: "Enterprise repo branch to use. Defaults to the same branch as arangodb, falling back to devel. Only read by the setup config, which resolves it to enterprise-commit."
   enterprise-commit:
     type: string
     default: ""
     description: "Resolved enterprise commit, computed and passed in by the setup config (nightly_packages.yml) so every job of one workflow builds exactly the same enterprise revision. Cannot be set at trigger time (the setup config does not declare it)."
-  nightly-date:
+  build-date:
     type: string
     default: ""
-    description: "Nightly date (YYYYMMDD), pinned once by the setup config so all jobs derive the same version even when the workflow runs across midnight. Cannot be set at trigger time (the setup config does not declare it)."
+    description: "Build date (UTC, \"YYYY-MM-DD HH:MM:SS\") as given at trigger time in the setup config (nightly_packages.yml); empty means the pipeline start. The jobs use pinned-build-date."
+  pinned-build-date:
+    type: string
+    default: ""
+    description: "Build date pinned once by the setup config: build-date, or the pipeline start when that is empty. Every job, and every rerun of a workflow, passes it to CMake as ARANGODB_BUILD_DATE; it also gives the nightly version X.Y.Z-nightly.YYYYMMDD. Cannot be set at trigger time (the setup config does not declare it)."
+  build-repo-info:
+    type: enum
+    enum: [nightly]
+    default: nightly
+    description: "BUILD_REPO_INFO of this pipeline, fixed to nightly. Cannot be set at trigger time (the setup config does not declare it)."
   build-docker-image:
     type: string
-    default: "public.ecr.aws/b0b8h2r4/arangodb/ubuntubuildarangodb-40:24.04-07ab72a0"
+    default: "public.ecr.aws/b0b8h2r4/arangodb/ubuntubuildarangodb-40:26.04-73e8b64f"
     description: "Ubuntu build image (compiler toolchain + packaging/scan tools) the compile, packaging, scan, and sign jobs run in. The tag is bumped automatically by the infrastructure pipeline's build-image rebuild; override only to try a new build image."
+  pinned-build-docker-image:
+    type: string
+    default: ""
+    description: "build-docker-image as the digest reference (name@sha256:...) VERSIONS pins for it, resolved once by the setup config after checking the tag; every job runs this exact image. Cannot be set at trigger time (the setup config does not declare it)."
   build-tarballs:
     type: boolean
     default: true
     description: "Build the TAR.GZ server and client bundles for amd64 and arm64 (the only package format of 4.0)."
-  build-alpine-images:
+  build-ubuntu-images:
     type: boolean
     default: true
-    description: "Build the Alpine-based Docker images (per architecture: amd64 and arm64), always producing TWO images: arangodb/core-preview (server only, no client tools) and arangodb/client-tools-preview (client tools only); the publish job pushes them and creates their multi-arch manifests at the end."
+    description: "Build the Ubuntu-based (26.04) Docker images (per architecture: amd64 and arm64), always producing TWO images: arangodb/core-preview (server only, no client tools) and arangodb/client-tools-preview (client tools only); the publish job pushes them and creates their multi-arch manifests at the end."
+  build-fips-image:
+    type: boolean
+    default: false
+    description: "Also build the FIPS server image arangodb/core-fips-preview (amd64 and arm64; server only, no client-tools counterpart) from its own compile with the nightly-package-{x64,arm64}-fips CMake presets (USE_FIPS: glibc linked dynamically so OpenSSL can load its FIPS provider), plus the FIPS provider from the build image. Scanned, published and tagged like the other images."
   push-images-to-gcr-also:
     type: boolean
     default: true
@@ -241,6 +270,10 @@ parameters:
     type: boolean
     default: false
     description: "TEST run for a GitHub PR — NOT a real nightly. The generator renames the workflow to nightly-packages-pr; every selected job runs, but publish-nightly degrades to a dry run: packages are staged to GCS and the staging tree is verified, then discarded instead of promoted; Docker images are loaded and tagged but never pushed; no manifests, no live Docker/ reports, no index upload. The reports are still produced and stored as job artifacts."
+  run-benchmarks-on-success:
+    type: boolean
+    default: false
+    description: "Once publish-nightly has succeeded, trigger the benchmarks pipeline (benchmarks.yml) on this branch with the parameters of the former benchmark schedule (benchmark=ann, build-arango=false) plus run-origin=nightly (workflow ann-benchmark-docker-nightly), run against the arangodb/core-preview image this nightly just published (exact version tag). Meant to be set by the scheduled nightly triggers. Has no effect on pr-run pipelines (nothing is published) or without build-ubuntu-images (no image to benchmark): the config generator drops the trigger-benchmarks job then."
 
 commands:
   github-auth:
@@ -299,7 +332,7 @@ commands:
     # Only compile-nightly needs the real source tree (sparse: false). All
     # other jobs work on the install tree / workspace and need just the
     # support files, so they default to a sparse blob-filtered checkout of
-    # .circleci/ + scripts/ + CMakeLists.txt + VERSIONS + LICENSE — a few
+    # .circleci/ + scripts/ + CMakeLists.txt + ARANGO-VERSION + VERSIONS + LICENSE — a few
     # MB instead of the full tree. .circleci/ is needed by prepare-nightly
     # (validates and stages trivy-gate-waivers.json) and by publish-nightly
     # (records the active waiver count in the publish reports).
@@ -322,7 +355,7 @@ commands:
             git init
             git remote add origin https://github.com/arangodb/arangodb.git
             if [ "<< parameters.sparse >>" = "true" ]; then
-              git sparse-checkout set --no-cone /.circleci/ /scripts/ /CMakeLists.txt /VERSIONS /LICENSE
+              git sparse-checkout set --no-cone /.circleci/ /scripts/ /CMakeLists.txt /ARANGO-VERSION /VERSIONS /LICENSE
               git fetch --depth 1 --filter=blob:none origin << pipeline.git.revision >>
             else
               git fetch --depth 1 origin << pipeline.git.revision >>
@@ -368,31 +401,32 @@ commands:
             git reset --hard "$ENTERPRISE_COMMIT"
 
   set-nightly-version:
-    # Applies the nightly version to CMakeLists.txt using the date pinned
-    # by the setup job, and stores all ARANGODB_* variables in $BASH_ENV so
-    # subsequent steps of the same job see them.
+    # Derives the nightly version from ARANGO-VERSION and the build date
+    # pinned by the setup job, without touching the checkout, and stores
+    # BUILD_REPO_INFO, ARANGODB_BUILD_DATE and all other ARANGODB_* variables
+    # in $BASH_ENV so subsequent steps of the same job see them.
     parameters:
       repo-path:
         type: string
     steps:
       - run:
-          name: Set nightly version in CMakeLists.txt
+          name: Set nightly version
           command: |
             cd << parameters.repo-path >>
-            # The nightly date is pinned ONCE by the setup job and passed in
+            # The build date is pinned ONCE by the setup job and passed in
             # as a pipeline parameter, so all jobs derive the same version
-            # even when the workflow runs across midnight. An empty value
-            # must fail here — falling back to the job's own date would
-            # silently reintroduce exactly that skew.
-            NIGHTLY_DATE="<< pipeline.parameters.nightly-date >>"
-            if [ -z "${NIGHTLY_DATE}" ]; then
-              echo "nightly-date pipeline parameter is empty — this pipeline must be started through the setup config (nightly_packages.yml)"
+            # even when the workflow runs across midnight or is rerun. An
+            # empty value must fail here — falling back to the job's own
+            # date would silently reintroduce exactly that skew.
+            export BUILD_REPO_INFO="<< pipeline.parameters.build-repo-info >>"
+            export ARANGODB_BUILD_DATE="<< pipeline.parameters.pinned-build-date >>"
+            if [ -z "${ARANGODB_BUILD_DATE}" ]; then
+              echo "pinned-build-date pipeline parameter is empty — this pipeline must be started through the setup config (nightly_packages.yml)"
               exit 1
             fi
-            export NIGHTLY_DATE
             source scripts/ci/helpers.bash
-            set_nightly_version CMakeLists.txt
-            declare -px | grep -E ' (ARANGODB_|DOCKER_TAG)' >> "$BASH_ENV"
+            find_arangodb_version CMakeLists.txt
+            declare -px | grep -E ' (ARANGODB_|DOCKER_TAG|BUILD_REPO_INFO)' >> "$BASH_ENV"
 
   persist_workspace_to_s3:
     # Uploads install.tar.gz to the S3 workspace bucket, anonymously through
@@ -676,13 +710,13 @@ commands:
 jobs:
   # ── Nightly version + sourceInfo preparation ─────────────────────────────────
   prepare-nightly:
-    # Derives the nightly version files from the setup-pinned nightly-date
-    # parameter and creates sourceInfo.log/sourceInfo.json.
+    # Derives the nightly version files from the setup-pinned build date
+    # and creates sourceInfo.log/sourceInfo.json.
     # Self-hosted: needs only git/bash + the workspace, all of which the
     # runner fleet supports; the build image is used because it is already
     # cached on the runner nodes (cimg/base would pull from Docker Hub).
     docker:
-      - image: << pipeline.parameters.build-docker-image >>
+      - image: << pipeline.parameters.pinned-build-docker-image >>
     resource_class: arangodb/large-amd64
     steps:
       - checkout-arangodb:
@@ -692,23 +726,23 @@ jobs:
           command: |
             cd /home/circleci/project
             mkdir -p /tmp/nightly
-            # Date and enterprise commit are pipeline parameters, resolved
-            # exactly once by the setup job; set-nightly-version repeats the
-            # empty-check for jobs that run without prepare-nightly.
-            NIGHTLY_DATE="<< pipeline.parameters.nightly-date >>"
-            if [ -z "${NIGHTLY_DATE}" ]; then
-              echo "nightly-date pipeline parameter is empty — this pipeline must be started through the setup config (nightly_packages.yml)"
+            # Build date and enterprise commit are pipeline parameters,
+            # resolved exactly once by the setup job; set-nightly-version
+            # repeats the empty-check for jobs that run without prepare-nightly.
+            export BUILD_REPO_INFO="<< pipeline.parameters.build-repo-info >>"
+            export ARANGODB_BUILD_DATE="<< pipeline.parameters.pinned-build-date >>"
+            if [ -z "${ARANGODB_BUILD_DATE}" ]; then
+              echo "pinned-build-date pipeline parameter is empty — this pipeline must be started through the setup config (nightly_packages.yml)"
               exit 1
             fi
-            export NIGHTLY_DATE
             source scripts/ci/helpers.bash
 
-            # Remember the release type BEFORE it is rewritten to "nightly":
-            # devel trees additionally get the rolling "devel-nightly" tag.
-            find_arangodb_version CMakeLists.txt > /dev/null
+            # The release type as committed (not "nightly"): devel trees
+            # additionally get the rolling "devel-nightly" tag.
+            parse_arango_version "$(head -n 1 ARANGO-VERSION | tr -d '[:space:]')"
             ORIG_RELEASE_TYPE="${ARANGODB_VERSION_RELEASE_TYPE}"
 
-            set_nightly_version CMakeLists.txt
+            find_arangodb_version CMakeLists.txt
             echo "${ARANGODB_VERSION}"             > /tmp/nightly/nightly-version.txt
             echo "${ARANGODB_VERSION_MAJOR_MINOR}" > /tmp/nightly/nightly-major-minor.txt
 
@@ -797,7 +831,9 @@ jobs:
                    elif $sev == "UNKNOWN" then 30
                    else null
                    end;
-                 ["id", "package", "severity", "detected", "expires", "reason", "approved-by", "class"] as $allowed
+                 def relpath: nonempty and (startswith("/") | not)
+                   and ((split("/") | index("..")) == null);
+                 ["id", "package", "severity", "detected", "expires", "reason", "approved-by", "class", "requires"] as $allowed
                  | ["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"] as $sevs
                  | ["remediation-pending", "design-acceptance"] as $classes
                  | if (type != "object") or (has("waivers") | not) or ((.waivers | type) != "array")
@@ -830,6 +866,12 @@ jobs:
                                  else "\($at): approved-by is required and must be a non-empty string" end ),
                                ( if ($w | has("package") | not) or ($w.package | nonempty) then empty
                                  else "\($at): package, when given, must be a non-empty string" end ),
+                               ( if ($w | has("requires") | not) then empty
+                                 elif (($w.requires | type) == "array") and ($w.requires | length > 0)
+                                      and all($w.requires[];
+                                        (type == "object") and ((keys - ["contains", "file"]) == [])
+                                        and (.file | relpath) and (.contains | nonempty)) then empty
+                                 else "\($at): requires, when given, must be a non-empty array of {file, contains}, file relative to the checkout without .., contains a non-empty string" end ),
                                ( if ($w.detected // null | isdate) then empty
                                  else "\($at): detected is required and must be a real YYYY-MM-DD date (the window runs from it)" end ),
                                ( if ($w.detected // null | isdate)
@@ -860,6 +902,31 @@ jobs:
             if [ -s /tmp/waiver-problems.txt ]; then
               echo "ERROR: ${W} failed validation:" >&2
               sed -e "s/^/  /" /tmp/waiver-problems.txt >&2
+              exit 1
+            fi
+            # A waiver for a fix Trivy cannot see (a local patch, same
+            # version) lists the evidence under "requires". Trivy matches
+            # on the version only, so if the patched code is ever replaced
+            # (re-vendored, upgraded without the patch), the waiver would
+            # silently keep hiding the finding: fail instead. The files are
+            # read from the commit, not the working tree: this checkout is
+            # sparse, and its blob filter fetches them on demand.
+            jq -r --arg today "${TODAY}" '.waivers[] | select(.expires >= $today)
+                 | .id as $id | .requires[]?
+                 | [$id, .file, .contains] | map(@base64) | join(" ")' "${W}" \
+              | while read -r ID FILE TEXT; do
+                  ID=$(printf '%s' "${ID}" | base64 -d)
+                  FILE=$(printf '%s' "${FILE}" | base64 -d)
+                  TEXT=$(printf '%s' "${TEXT}" | base64 -d)
+                  if ! git cat-file -e "HEAD:${FILE}" 2>/dev/null; then
+                    echo "${ID}: required file ${FILE} is missing"
+                  elif ! git show "HEAD:${FILE}" | grep -qF -- "${TEXT}"; then
+                    echo "${ID}: ${FILE} no longer contains: ${TEXT}"
+                  fi
+                done > /tmp/waiver-requires.txt
+            if [ -s /tmp/waiver-requires.txt ]; then
+              echo "ERROR: ${W} waives findings whose fix is no longer in the checkout; restore the fix or remove the waiver:" >&2
+              sed -e "s/^/  /" /tmp/waiver-requires.txt >&2
               exit 1
             fi
             # KEV-listed ids get the BOD 26-04 clock (14 days from
@@ -913,15 +980,22 @@ jobs:
     # happens later, during packaging (client tools only).
     # All build options live in the "nightly-package-{x64,arm64}" CMake presets;
     # only toolchain/image specific paths are passed on the command line.
+    # With fips, the FIPS build for arangodb/core-fips-preview instead
+    # ("nightly-package-{x64,arm64}-fips": USE_FIPS, glibc linked
+    # dynamically): no object-files archive (that one belongs to the static
+    # packages), and the install tree is published as enterprise-fips.
     parameters:
       arch:
         type: string        # amd64 | arm64
       preset:
-        type: string        # nightly-package-x64 | nightly-package-arm64
+        type: string        # nightly-package-{x64,arm64}[-fips]
+      fips:
+        type: boolean
+        default: false
       resource-class:
         type: string
     docker:
-      - image: << pipeline.parameters.build-docker-image >>
+      - image: << pipeline.parameters.pinned-build-docker-image >>
     resource_class: << parameters.resource-class >>
     working_directory: /root/project
     environment:
@@ -963,7 +1037,10 @@ jobs:
               -DCMAKE_LIBRARY_PATH=/opt/lib \
               -DLAPACK_LIBRARIES="/usr/lib/${TRIPLET}/lapack/liblapack.a" \
               -DBLAS_LIBRARIES="/usr/lib/${TRIPLET}/libblas.a" \
-              -DNODE_MODULES_BUNDLE=/node_modules.tar.xz
+              -DNODE_MODULES_BUNDLE=/node_modules.tar.xz \
+              -DBUILD_REPO_INFO="<< pipeline.parameters.build-repo-info >>" \
+              -DARANGODB_BUILD_DATE="<< pipeline.parameters.pinned-build-date >>" \
+              -DREQUIRE_CLEAN_SOURCE=On
       - run:
           name: Build and install
           command: |
@@ -975,56 +1052,59 @@ jobs:
           name: Download starter and rclone
           command: |
             ARCH=<< parameters.arch >> EDITION=enterprise scripts/packaging/fetch-aux-binaries.sh
-      - run:
-          name: Pack object files (static-linking compliance)
-          command: |
-            # Enterprise only. The archive is persisted with the packages, so it is scanned,
-            # signed, and published like any other nightly artifact.
-            # The version comes from CMakeLists.txt, which the
-            # set-nightly-version step of this job already patched with the
-            # setup-pinned nightly date.
-            export BUILD_DIR=build-presets/<< parameters.preset >>
-            export PACKAGES_OUT=/tmp/nightly/objectfiles/<< parameters.arch >>
-            scripts/packaging/pack-object-files.sh
-      - run:
-          name: Verify object-files archive relinks
-          no_output_timeout: 30m
-          command: |
-            # Run the generated scripts/link_executables.sh against the
-            # just-packed archive so the relink promise (LGPL compliance)
-            # is proven for every nightly, on both architectures.
-            VERIFY_DIR="$(mktemp -d)"
-            trap 'rm -rf "${VERIFY_DIR}"' EXIT
-            tar -xzf /tmp/nightly/objectfiles/<< parameters.arch >>/arangodb4e-linux-object_files_*.tar.gz \
-              -C "${VERIFY_DIR}"
-            cd "${VERIFY_DIR}"
-            bash scripts/link_executables.sh
-            for exe in arangod arangodump arangorestore arangosh \
-                       arangovpack arangoexport arangoimport arangobackup; do
-              if [ ! -x "build/bin/${exe}" ]; then
-                echo "relink verification: build/bin/${exe} was not produced" >&2
-                exit 1
-              fi
-              file -b "build/bin/${exe}" | grep -q "statically linked" || {
-                echo "relink verification: ${exe} is not statically linked" >&2
-                exit 1
-              }
-            done
-            # sed reads the whole stream, unlike "| head -1", which closes
-            # the pipe early and SIGPIPEs the still-writing binary - the
-            # step shell runs with -o pipefail, so that 141 fails the step
-            build/bin/arangosh --version | sed -n 1p
-            build/bin/arangod --version | sed -n 1p
-            echo "relink verification OK: all executables rebuilt from the published object files"
-      - persist_to_workspace:
-          root: /tmp/nightly
-          paths:
-            - objectfiles/<< parameters.arch >>
-      # Like install.tar.gz, the objectfiles archive is also kept as a
-      # CircleCI job artifact for easy download from a finished job.
-      - store_artifacts:
-          path: /tmp/nightly/objectfiles/<< parameters.arch >>
-          destination: objectfiles/<< parameters.arch >>
+      - unless:
+          condition: << parameters.fips >>
+          steps:
+            - run:
+                name: Pack object files (static-linking compliance)
+                command: |
+                  # Enterprise only. The archive is persisted with the packages, so it is scanned,
+                  # signed, and published like any other nightly artifact.
+                  # The nightly version comes from ARANGO-VERSION and the
+                  # setup-pinned build date, which the set-nightly-version
+                  # step of this job exported (BUILD_REPO_INFO=nightly).
+                  export BUILD_DIR=build-presets/<< parameters.preset >>
+                  export PACKAGES_OUT=/tmp/nightly/objectfiles/<< parameters.arch >>
+                  scripts/packaging/pack-object-files.sh
+            - run:
+                name: Verify object-files archive relinks
+                no_output_timeout: 30m
+                command: |
+                  # Run the generated scripts/link_executables.sh against the
+                  # just-packed archive so the relink promise (LGPL compliance)
+                  # is proven for every nightly, on both architectures.
+                  VERIFY_DIR="$(mktemp -d)"
+                  trap 'rm -rf "${VERIFY_DIR}"' EXIT
+                  tar -xzf /tmp/nightly/objectfiles/<< parameters.arch >>/arangodb4e-linux-object_files_*.tar.gz \
+                    -C "${VERIFY_DIR}"
+                  cd "${VERIFY_DIR}"
+                  bash scripts/link_executables.sh
+                  for exe in arangod arangodump arangorestore arangosh \
+                             arangovpack arangoexport arangoimport arangobackup; do
+                    if [ ! -x "build/bin/${exe}" ]; then
+                      echo "relink verification: build/bin/${exe} was not produced" >&2
+                      exit 1
+                    fi
+                    file -b "build/bin/${exe}" | grep -q "statically linked" || {
+                      echo "relink verification: ${exe} is not statically linked" >&2
+                      exit 1
+                    }
+                  done
+                  # sed reads the whole stream, unlike "| head -1", which closes
+                  # the pipe early and SIGPIPEs the still-writing binary - the
+                  # step shell runs with -o pipefail, so that 141 fails the step
+                  build/bin/arangosh --version | sed -n 1p
+                  build/bin/arangod --version | sed -n 1p
+                  echo "relink verification OK: all executables rebuilt from the published object files"
+            - persist_to_workspace:
+                root: /tmp/nightly
+                paths:
+                  - objectfiles/<< parameters.arch >>
+            # Like install.tar.gz, the objectfiles archive is also kept as a
+            # CircleCI job artifact for easy download from a finished job.
+            - store_artifacts:
+                path: /tmp/nightly/objectfiles/<< parameters.arch >>
+                destination: objectfiles/<< parameters.arch >>
       - run:
           name: SCCache Statistics
           command: sccache -s
@@ -1034,9 +1114,20 @@ jobs:
           name: Create install.tar.gz
           command: |
             tar -czf install.tar.gz -C build/install ./
-      - upload-build-artifact:
-          arch: << parameters.arch >>
-          edition: enterprise
+      # The FIPS install tree gets its own name, so it can never replace
+      # the regular one the packages and the other images are built from.
+      - unless:
+          condition: << parameters.fips >>
+          steps:
+            - upload-build-artifact:
+                arch: << parameters.arch >>
+                edition: enterprise
+      - when:
+          condition: << parameters.fips >>
+          steps:
+            - upload-build-artifact:
+                arch: << parameters.arch >>
+                edition: enterprise-fips
 
   # ── Packages (DEB / RPM / TAR.GZ) ────────────────────────────────────────────
   build-package:
@@ -1050,7 +1141,7 @@ jobs:
       resource-class:
         type: string
     docker:
-      - image: << pipeline.parameters.build-docker-image >>
+      - image: << pipeline.parameters.pinned-build-docker-image >>
     resource_class: << parameters.resource-class >>
     working_directory: /root/project
     steps:
@@ -1082,15 +1173,20 @@ jobs:
 
   # ── Docker images ─────────────────────────────────────────────────────────────
   build-nightly-docker-image:
-    # Builds BOTH Alpine-based nightly images for one architecture —
+    # Builds BOTH Ubuntu-based nightly images for one architecture —
     # arangodb/core-preview (server only, no client tools) and
     # arangodb/client-tools-preview (client tools only, pruned from the
     # same install tree the way build-targz.sh builds the client bundle) —
     # and exports them via "docker save" into the workspace. Nothing is
     # pushed here; publish-nightly pushes.
+    # With fips, builds only the FIPS server image arangodb/core-fips-preview
+    # (USE_FIPS=1) from the FIPS compile's install tree.
     parameters:
       arch:
         type: string        # amd64 | arm64
+      fips:
+        type: boolean
+        default: false
       resource-class:
         type: string
     docker:
@@ -1108,9 +1204,18 @@ jobs:
       # self-hosted runners (attach_workspace_from_s3) is not available;
       # install.tar.gz is taken from the compile job's CircleCI artifact
       # instead (CIRCLECI_TOKEN from the circleci-token context).
-      - download-artifact:
-          arch: << parameters.arch >>
-          edition: enterprise
+      - unless:
+          condition: << parameters.fips >>
+          steps:
+            - download-artifact:
+                arch: << parameters.arch >>
+                edition: enterprise
+      - when:
+          condition: << parameters.fips >>
+          steps:
+            - download-artifact:
+                arch: << parameters.arch >>
+                edition: enterprise-fips
       - run:
           name: Prepare install directory for Docker build
           command: |
@@ -1179,22 +1284,46 @@ jobs:
 
             cd /home/circleci/project/scripts/docker/deploy
             mkdir -p /tmp/nightly/docker
+            # the pinned base image and packages (VERSIONS PRODUCT_BASE_*)
+            BASE_ARGS="$(bash /home/circleci/project/scripts/ci/image-pins.sh base-args product)"
 
-            for IMAGE_NAME in core-preview client-tools-preview; do
-              if [ "${IMAGE_NAME}" = "core-preview" ]; then
-                DOCKERFILE=deploy-alpine.dockerfile
+            if [ "<< parameters.fips >>" = "true" ]; then
+              IMAGE_NAMES=(core-fips-preview)
+            else
+              IMAGE_NAMES=(core-preview client-tools-preview)
+            fi
+            for IMAGE_NAME in "${IMAGE_NAMES[@]}"; do
+              if [ "${IMAGE_NAME}" = "client-tools-preview" ]; then
+                DOCKERFILE=deploy-ubuntu-client.dockerfile
               else
-                DOCKERFILE=deploy-alpine-client.dockerfile
+                DOCKERFILE=deploy-ubuntu.dockerfile
+              fi
+              EXTRA_ARGS=()
+              if [ "${IMAGE_NAME}" = "core-fips-preview" ]; then
+                # The FIPS provider is copied out of the build image.
+                EXTRA_ARGS=(--build-arg USE_FIPS=1 --build-arg "ARANGO_BUILD_IMAGE=<< pipeline.parameters.pinned-build-docker-image >>")
               fi
               VERSION_TAG="arangodb/${IMAGE_NAME}:${VERSION}-${TAG_ARCH}"
 
               docker build \
                 --platform "linux/<< parameters.arch >>" \
                 --build-arg arch=<< parameters.arch >> \
+                ${BASE_ARGS} \
+                "${EXTRA_ARGS[@]}" \
                 --no-cache \
                 --pull \
                 -t "${VERSION_TAG}" \
                 --file "${DOCKERFILE}" .
+
+              if [ "${IMAGE_NAME}" = "core-fips-preview" ]; then
+                # USE_FIPS links glibc dynamically, so every shared library
+                # arangod needs has to be in the image.
+                if docker run --rm --platform "linux/<< parameters.arch >>" --entrypoint ldd \
+                     "${VERSION_TAG}" /usr/sbin/arangod | grep 'not found'; then
+                  echo "arangod in ${VERSION_TAG} misses the shared libraries listed above" >&2
+                  exit 1
+                fi
+              fi
 
               docker save -o /tmp/nightly/docker/${IMAGE_NAME}-<< parameters.arch >>.tar "${VERSION_TAG}"
             done
@@ -1208,14 +1337,25 @@ jobs:
               TAG_ARCH="<< parameters.arch >>"
             fi
             mkdir -p /tmp/reports
-            for IMAGE_NAME in core-preview client-tools-preview; do
+            PINS=/home/circleci/project/scripts/ci/image-pins.sh
+            PIN="$(bash "${PINS}" base product)"
+            BASE="$(bash "${PINS}" base-ref product)@${PIN% *}, Ubuntu archive snapshot ${PIN#* }"
+            if [ "<< parameters.fips >>" = "true" ]; then
+              IMAGE_NAMES=(core-fips-preview)
+            else
+              IMAGE_NAMES=(core-preview client-tools-preview)
+            fi
+            for IMAGE_NAME in "${IMAGE_NAMES[@]}"; do
               IMAGE="arangodb/${IMAGE_NAME}"
               VERSION_TAG="${IMAGE}:${VERSION}-${TAG_ARCH}"
               {
                 echo "ArangoDB nightly Docker image build report"
                 echo "=========================================="
                 echo "Image:     ${VERSION_TAG}"
-                echo "Base:      alpine:3.24"
+                echo "Base:      ${BASE}"
+                if [ "${IMAGE_NAME}" = "core-fips-preview" ]; then
+                  echo "FIPS:      arangod built with USE_FIPS, OpenSSL FIPS provider in /opt/lib/ossl-modules"
+                fi
                 echo "Platform:  linux/<< parameters.arch >>"
                 echo "Image ID:  $(docker image inspect --format '{{.Id}}' "${VERSION_TAG}")"
                 echo "Created:   $(docker image inspect --format '{{.Created}}' "${VERSION_TAG}")"
@@ -1239,11 +1379,21 @@ jobs:
       - store_artifacts:
           path: /tmp/reports
           destination: reports
-      - persist_to_workspace:
-          root: /tmp/nightly
-          paths:
-            - docker/core-preview-<< parameters.arch >>.tar
-            - docker/client-tools-preview-<< parameters.arch >>.tar
+      - unless:
+          condition: << parameters.fips >>
+          steps:
+            - persist_to_workspace:
+                root: /tmp/nightly
+                paths:
+                  - docker/core-preview-<< parameters.arch >>.tar
+                  - docker/client-tools-preview-<< parameters.arch >>.tar
+      - when:
+          condition: << parameters.fips >>
+          steps:
+            - persist_to_workspace:
+                root: /tmp/nightly
+                paths:
+                  - docker/core-fips-preview-<< parameters.arch >>.tar
 
   # ── ClamAV scan ──────────────────────────────────────────────────────────────
   scan-packages:
@@ -1257,7 +1407,7 @@ jobs:
     # sccache bucket's) come from the clamav-aws-bucket context,
     # AWS_ACCOUNT_ID and AWS_DEFAULT_REGION from the project env settings.
     docker:
-      - image: << pipeline.parameters.build-docker-image >>
+      - image: << pipeline.parameters.pinned-build-docker-image >>
     resource_class: << parameters.resource-class >>
     parameters:
       resource-class:
@@ -1345,7 +1495,7 @@ jobs:
       arch:
         type: string
     docker:
-      - image: << pipeline.parameters.build-docker-image >>
+      - image: << pipeline.parameters.pinned-build-docker-image >>
     # medium suffices: the rootfs scan reads package metadata and the
     # build info embedded in Go binaries (no decompilation) and
     # secret-scans only small text files; extraction is I/O-bound.
@@ -1568,7 +1718,7 @@ jobs:
         type: string
       image:
         type: enum
-        enum: ["core-preview", "client-tools-preview"]
+        enum: ["core-preview", "client-tools-preview", "core-fips-preview"]
       gate-item-image:
         # The image part of the gate verdict item, matching the job's
         # workflow name (security-check-docker-<gate-item-image>-<arch>):
@@ -1576,7 +1726,7 @@ jobs:
         # names by the config generator, and the image parameter's
         # -preview suffix must not leak into the verdict file names.
         type: enum
-        enum: ["core", "client-tools"]
+        enum: ["core", "client-tools", "core-fips"]
       # Per-image scan-target assertions: without them an empty scan gates
       # green. The two images have disjoint contents, so each names its own
       # expected targets (plus the unnamed OS package database, which
@@ -1587,8 +1737,8 @@ jobs:
         type: integer
     docker:
       - image: cimg/base:current
-    # medium suffices: the image is Alpine-sized and the daemon runs on the
-    # separate remote-docker VM anyway.
+    # medium suffices: the daemon runs on the separate remote-docker VM
+    # anyway, and the Ubuntu base adds little next to the binaries.
     resource_class: medium
     steps:
       - attach_workspace:
@@ -1758,7 +1908,7 @@ jobs:
     # (base64-encoded read-only deploy key of
     # arangodb-helper/package-signing) for the keyring checkout.
     docker:
-      - image: << pipeline.parameters.build-docker-image >>
+      - image: << pipeline.parameters.pinned-build-docker-image >>
     resource_class: << parameters.resource-class >>
     parameters:
       resource-class:
@@ -1960,6 +2110,12 @@ jobs:
             # commit phase promotes with fast server-side copies) but outside
             # of it, so it is neither indexed nor linked from anywhere.
             STAGE_GCS="${DST}-staging/${CIRCLE_WORKFLOW_ID}"
+            PR_RUN="<< pipeline.parameters.pr-run >>"
+            PUBLISHED_TO="Packages published to"
+            if [ "${PR_RUN}" = "true" ]; then
+              echo "pr-run: DRY RUN, staging only to ${STAGE_GCS} (not visible, deleted again by the commit step); nothing goes to ${DST}"
+              PUBLISHED_TO="Packages that would be published to (dry run, NOT published)"
+            fi
 
             # Stage with the historical layout (uname -m arch dirs):
             # nightly/<major.minor>/Linux/{x86_64,aarch64}/ — plus
@@ -2005,7 +2161,7 @@ jobs:
             VERSION="$(cat /tmp/nightly/nightly-version.txt)"
             SECTION=/tmp/package-publish-section.txt
             {
-              printf 'Packages published to %s/%s/Linux/:\n' "${DST}" "${PACKAGES}"
+              printf '%s %s/%s/Linux/:\n' "${PUBLISHED_TO}" "${DST}" "${PACKAGES}"
               for arch in amd64 arm64; do
                 printf '\n%s:\n' "${GCS_ARCH[$arch]}"
                 printf '  %-84s %9s  %s\n' "FILE" "SIZE (MB)" "SHA256"
@@ -2024,6 +2180,9 @@ jobs:
               echo "Version:   ${VERSION}"
               echo "Published: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
               echo "Workflow:  ${CIRCLE_WORKFLOW_ID}"
+              if [ "${PR_RUN}" = "true" ]; then
+                echo "Mode:      PR TEST RUN - dry run, NOTHING was actually published"
+              fi
               cat /tmp/gate-status-line.txt
               echo
               cat "${SECTION}"
@@ -2058,12 +2217,17 @@ jobs:
             # workspace artifacts) but never logs in or pushes.
             PR_RUN="<< pipeline.parameters.pr-run >>"
             REPORT=/tmp/docker-publish-report.txt
-            # Both Alpine-based images (core-preview: server only;
+            # Both Ubuntu-based images (core-preview: server only;
             # client-tools-preview: client tools only) share one
-            # pipeline parameter and one tag scheme (suffix-less).
+            # pipeline parameter and one tag scheme (suffix-less); the
+            # FIPS server image (core-fips-preview) has its own parameter and
+            # the same tag scheme.
             IMAGES=()
-            if [ "<< pipeline.parameters.build-alpine-images >>" = "true" ]; then
+            if [ "<< pipeline.parameters.build-ubuntu-images >>" = "true" ]; then
               IMAGES=("core-preview" "client-tools-preview")
+            fi
+            if [ "<< pipeline.parameters.build-fips-image >>" = "true" ]; then
+              IMAGES+=("core-fips-preview")
             fi
             if [ ${#IMAGES[@]} -eq 0 ]; then
               echo "Docker images not selected, nothing was pushed." > "${REPORT}"
@@ -2076,7 +2240,8 @@ jobs:
             # the multi-arch manifests.
             VERSION="$(cat /tmp/nightly/nightly-version.txt)"
             # The image names are always arangodb/core-preview and
-            # arangodb/client-tools-preview; the registry prefix selects
+            # arangodb/client-tools-preview (plus arangodb/core-fips-preview with
+            # build-fips-image); the registry prefix selects
             # where they are pushed (docker.io always, GCR when
             # push-images-to-gcr-also is set).
             REG_PREFIXES=("docker.io/")
@@ -2217,8 +2382,11 @@ jobs:
             fi
 
             IMAGES=()
-            if [ "<< pipeline.parameters.build-alpine-images >>" = "true" ]; then
+            if [ "<< pipeline.parameters.build-ubuntu-images >>" = "true" ]; then
               IMAGES=("core-preview" "client-tools-preview")
+            fi
+            if [ "<< pipeline.parameters.build-fips-image >>" = "true" ]; then
+              IMAGES+=("core-fips-preview")
             fi
             if [ "${PR_RUN}" = "true" ] && [ ${#IMAGES[@]} -gt 0 ]; then
               # dry run: the dated per-arch tags were never pushed, so there
@@ -2284,7 +2452,8 @@ jobs:
           name: Publish per-image Docker reports (Docker/ directory)
           command: |
             # One <image>.txt per published image name — arangodb/
-            # {core,client-tools}-preview:<VERSION> with / and : mapped to
+            # {core,client-tools,core-fips}-preview:<VERSION> (the FIPS
+            # one with build-fips-image) with / and : mapped to
             # _ — carrying that image's slice of nightly-publish-report.txt:
             # the dated per-arch pushes and the multi-arch manifest tags,
             # each with digests. The per-arch Trivy scan reports and SBOMs
@@ -2301,8 +2470,11 @@ jobs:
             mkdir -p "${OUT}"
 
             IMAGES=()
-            if [ "<< pipeline.parameters.build-alpine-images >>" = "true" ]; then
+            if [ "<< pipeline.parameters.build-ubuntu-images >>" = "true" ]; then
               IMAGES=("core-preview" "client-tools-preview")
+            fi
+            if [ "<< pipeline.parameters.build-fips-image >>" = "true" ]; then
+              IMAGES+=("core-fips-preview")
             fi
             if [ ${#IMAGES[@]} -eq 0 ]; then
               echo "Docker images not selected, skipping Docker reports"
@@ -2312,6 +2484,9 @@ jobs:
             VERSION="$(cat /tmp/nightly/nightly-version.txt)"
             PACKAGES="$(cat /tmp/nightly/nightly-major-minor.txt)"
             DST="${NIGHTLY_GCS_DEST:-gs://download.arangodb.com/nightly}"
+            PINS=/home/circleci/project/scripts/ci/image-pins.sh
+            PIN="$(bash "${PINS}" base product)"
+            BASE="$(bash "${PINS}" base-ref product)@${PIN% *}, Ubuntu archive snapshot ${PIN#* }"
 
             for IMG in "${IMAGES[@]}"; do
               NAME="arangodb_${IMG}_${VERSION}"
@@ -2319,7 +2494,10 @@ jobs:
                 echo "ArangoDB nightly Docker image publish report"
                 echo "============================================"
                 echo "Image:     arangodb/${IMG}:${VERSION}"
-                echo "Base:      alpine:3.24"
+                echo "Base:      ${BASE}"
+                if [ "${IMG}" = "core-fips-preview" ]; then
+                  echo "FIPS:      arangod built with USE_FIPS, OpenSSL FIPS provider in /opt/lib/ossl-modules"
+                fi
                 echo "Published: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
                 echo "Workflow:  ${CIRCLE_WORKFLOW_ID}"
                 if [ "${PR_RUN}" = "true" ]; then
@@ -2375,7 +2553,11 @@ jobs:
               echo "ArangoDB nightly publish report"
               echo "==============================="
               echo "Version:   ${VERSION}"
-              echo "Published: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+              if [ "${PR_RUN}" = "true" ]; then
+                echo "Dry run:   $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+              else
+                echo "Published: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+              fi
               echo "Workflow:  ${CIRCLE_WORKFLOW_ID}"
               if [ "${PR_RUN}" = "true" ]; then
                 echo "Mode:      PR TEST RUN - dry run, NOTHING was actually published"
@@ -2406,7 +2588,8 @@ jobs:
             # always has a path to store.
             mkdir -p /tmp/nightly-index
             if [ "<< pipeline.parameters.build-tarballs >>" = "false" ] && \
-               [ "<< pipeline.parameters.build-alpine-images >>" = "false" ]; then
+               [ "<< pipeline.parameters.build-ubuntu-images >>" = "false" ] && \
+               [ "<< pipeline.parameters.build-fips-image >>" = "false" ]; then
               echo "Nothing was published to GCS, skipping index regeneration"
               exit 0
             fi
@@ -2432,6 +2615,136 @@ jobs:
       - store_artifacts:
           path: /tmp/nightly-index
           destination: reports/nightly-index
+      - run:
+          name: Update the download hub feed (arango.ai/downloads)
+          command: |
+            # Replaces this branch's nightly in download-hub-v2.json with the
+            # tree just published (names, sizes, SHA256 from the publish
+            # report, .asc/SBOM presence, Docker images). The tool writes with
+            # if-generation-match and keeps exactly one .backup. Needs a full
+            # nightly (packages and images); a failure here is reported but
+            # does not fail the published nightly. The feed object comes from
+            # DOWNLOAD_HUB_URL (coredb-nightly-packages context).
+            mkdir -p /tmp/download-hub
+            if [ -z "${DOWNLOAD_HUB_URL:-}" ]; then
+              echo "DOWNLOAD_HUB_URL is not set in the context, download hub not updated"
+              exit 0
+            fi
+            if [ "<< pipeline.parameters.build-tarballs >>" = "false" ] || \
+               [ "<< pipeline.parameters.build-ubuntu-images >>" = "false" ]; then
+              echo "Not a full nightly (packages and images), download hub not updated"
+              exit 0
+            fi
+            DST="${NIGHTLY_GCS_DEST:-gs://download.arangodb.com/nightly}"
+            PACKAGES="$(cat /tmp/nightly/nightly-major-minor.txt)"
+            DRY=""
+            if [ "<< pipeline.parameters.pr-run >>" = "true" ]; then
+              DRY="--dry-run"
+              echo "pr-run: DRY RUN, the download hub feed is NOT updated; the feed it would"
+              echo "write is in the reports/download-hub artifact. It is computed from the live"
+              echo "${DST}/${PACKAGES} tree, i.e. from the last real nightly, since this run published nothing."
+            fi
+            if python3 /home/circleci/project/scripts/packaging/download-hub.py nightly \
+                 --from "${DST}/${PACKAGES}" ${DRY} > /tmp/download-hub/download-hub.log 2>&1; then
+              head -1 /tmp/download-hub/download-hub.log
+              tail -1 /tmp/download-hub/download-hub.log
+            else
+              cat /tmp/download-hub/download-hub.log
+              echo "WARNING: download hub feed NOT updated (see above)"
+            fi
+      - store_artifacts:
+          path: /tmp/download-hub
+          destination: reports/download-hub
+
+  trigger-benchmarks:
+    # Starts the benchmarks pipeline (benchmarks.yml) on this branch as an
+    # API-triggered pipeline, with the parameters the benchmark schedules
+    # used to pass, against the exact image this nightly just published,
+    # and run-origin=nightly (workflow ann-benchmark-docker-nightly).
+    # In the workflow only with run-benchmarks-on-success, outside pr-run
+    # and with build-ubuntu-images (generate_nightly_packages_config.py
+    # drops it otherwise), and it requires publish-nightly, so it runs only
+    # after a successful real publish.
+    #
+    # The version comes from prepare-nightly's sourceInfo.json artifact
+    # (a few bytes via the API) rather than attach_workspace, which would
+    # restore every upstream layer (object files, Docker image tarballs,
+    # packages) onto this small executor just to read one line.
+    #
+    # Needs the circleci-token context (CIRCLECI_TOKEN).
+    parameters:
+      benchmarks-definition-id:
+        # Project Settings -> Project Setup -> "benchmarks" pipeline.
+        type: string
+        default: "c2f6e37d-47eb-4ea0-81f1-7da9eef23c2f"
+    docker:
+      - image: cimg/base:current
+    resource_class: small
+    steps:
+      - run:
+          name: Trigger the benchmarks pipeline
+          command: |
+            set -euo pipefail
+            # Belt and braces: the generator never emits this job for pr-run.
+            if [ "<< pipeline.parameters.pr-run >>" = "true" ]; then
+              echo "ERROR: pr-run published nothing; not triggering benchmarks" >&2
+              exit 1
+            fi
+            API="https://circleci.com/api/v2"
+            auth_get() {
+              curl -sS --fail --retry 3 -H "Circle-Token: ${CIRCLECI_TOKEN}" "$@"
+            }
+            # prepare-nightly's job number in this workflow (paginated list).
+            JOB_NUMBER=""
+            PAGE=""
+            while :; do
+              RESP="$(auth_get "${API}/workflow/${CIRCLE_WORKFLOW_ID}/job${PAGE:+?page-token=${PAGE}}")"
+              JOB_NUMBER="$(printf '%s' "${RESP}" | jq -r '.items[] | select(.name == "prepare-nightly") | .job_number // empty')"
+              PAGE="$(printf '%s' "${RESP}" | jq -r '.next_page_token // empty')"
+              if [ -n "${JOB_NUMBER}" ] || [ -z "${PAGE}" ]; then
+                break
+              fi
+            done
+            if [ -z "${JOB_NUMBER}" ]; then
+              echo "ERROR: prepare-nightly not found in workflow ${CIRCLE_WORKFLOW_ID}" >&2
+              exit 1
+            fi
+            SOURCE_INFO_URL="$(auth_get "${API}/project/gh/arangodb/arangodb/${JOB_NUMBER}/artifacts" \
+              | jq -r '.items[] | select(.path == "sourceInfo.json") | .url' | head -n1)"
+            if [ -z "${SOURCE_INFO_URL}" ]; then
+              echo "ERROR: prepare-nightly (job ${JOB_NUMBER}) has no sourceInfo.json artifact" >&2
+              exit 1
+            fi
+            VERSION="$(auth_get -L "${SOURCE_INFO_URL}" | jq -r '.VERSION // empty')"
+            if [ -z "${VERSION}" ] || [ "${VERSION}" = "N/A" ]; then
+              echo "ERROR: no VERSION in sourceInfo.json of prepare-nightly (job ${JOB_NUMBER})" >&2
+              exit 1
+            fi
+            BRANCH="<< pipeline.git.branch >>"
+            IMAGE="arangodb/core-preview:${VERSION}"
+            BODY="$(jq -n \
+              --arg def "<< parameters.benchmarks-definition-id >>" \
+              --arg branch "${BRANCH}" \
+              --arg image "${IMAGE}" \
+              '{definition_id: $def,
+                config: {branch: $branch},
+                checkout: {branch: $branch},
+                parameters: {benchmark: "ann", "build-arango": false,
+                             "run-origin": "nightly",
+                             "arango-image": $image, "enterprise-branch": $branch}}')"
+            echo "Triggering benchmarks on ${BRANCH} against ${IMAGE}:"
+            echo "${BODY}"
+            HTTP="$(curl -sS --retry 3 -o /tmp/benchmarks-trigger.json -w '%{http_code}' \
+              -X POST \
+              -H "Circle-Token: ${CIRCLECI_TOKEN}" \
+              -H "Content-Type: application/json" \
+              -d "${BODY}" \
+              "https://circleci.com/api/v2/project/gh/arangodb/arangodb/pipeline/run")"
+            cat /tmp/benchmarks-trigger.json; echo
+            if [ "${HTTP}" != "201" ]; then
+              echo "ERROR: benchmarks pipeline was not created (HTTP ${HTTP})" >&2
+              exit 1
+            fi
 
 workflows:
   nightly-packages:
@@ -2482,6 +2795,41 @@ workflows:
           resource-class: arm.large
           context: [ circleci-token, coredb-workspace-aws-bucket ]
           requires: [compile-enterprise-arm64]
+
+      # ── FIPS server image (build-fips-image) ─────────────────────────────────────────
+      - compile-nightly:
+          name: compile-enterprise-fips-amd64
+          arch: amd64
+          preset: nightly-package-x64-fips
+          fips: true
+          resource-class: arangodb/xlarge-amd64
+          context: [ sccache-aws-bucket ]
+          requires: [prepare-nightly]
+
+      - build-nightly-docker-image:
+          name: docker-enterprise-fips-amd64
+          arch: amd64
+          fips: true
+          resource-class: large
+          context: [ circleci-token, coredb-workspace-aws-bucket ]
+          requires: [compile-enterprise-fips-amd64]
+
+      - compile-nightly:
+          name: compile-enterprise-fips-arm64
+          arch: arm64
+          preset: nightly-package-arm64-fips
+          fips: true
+          resource-class: arangodb/xlarge-arm64
+          context: [ sccache-aws-bucket ]
+          requires: [prepare-nightly]
+
+      - build-nightly-docker-image:
+          name: docker-enterprise-fips-arm64
+          arch: arm64
+          fips: true
+          resource-class: arm.large
+          context: [ circleci-token, coredb-workspace-aws-bucket ]
+          requires: [compile-enterprise-fips-arm64]
 
       # ── Scan, sign, publish ───────────────────────────────────────────────────────────────
       - scan-packages:
@@ -2548,6 +2896,24 @@ workflows:
           min-targets: 2
           requires: [docker-enterprise-arm64]
 
+      - security-check-docker-image:
+          name: security-check-docker-core-fips-amd64
+          arch: amd64
+          image: core-fips-preview
+          gate-item-image: core-fips
+          expect-targets: "usr/bin/arangodb,usr/sbin/rclone-arangodb"
+          min-targets: 3
+          requires: [docker-enterprise-fips-amd64]
+
+      - security-check-docker-image:
+          name: security-check-docker-core-fips-arm64
+          arch: arm64
+          image: core-fips-preview
+          gate-item-image: core-fips
+          expect-targets: "usr/bin/arangodb,usr/sbin/rclone-arangodb"
+          min-targets: 3
+          requires: [docker-enterprise-fips-arm64]
+
       - publish-nightly:
           context: [ coredb-nightly-packages ]
           # One item per tolerated security-check job below; the config
@@ -2557,6 +2923,7 @@ workflows:
             tar-amd64 tar-arm64
             docker-core-amd64 docker-client-tools-amd64
             docker-core-arm64 docker-client-tools-arm64
+            docker-core-fips-amd64 docker-core-fips-arm64
           requires:
             # The packaging jobs are required DIRECTLY, not only transitively
             # via the scan/sign/security gates: all three gates can be
@@ -2593,5 +2960,20 @@ workflows:
             - security-check-docker-client-tools-arm64:
                 - success
                 - failed
+            - security-check-docker-core-fips-amd64:
+                - success
+                - failed
+            - security-check-docker-core-fips-arm64:
+                - success
+                - failed
             - docker-enterprise-amd64
             - docker-enterprise-arm64
+            - docker-enterprise-fips-amd64
+            - docker-enterprise-fips-arm64
+
+      # Only with run-benchmarks-on-success, outside pr-run and with the
+      # Ubuntu images built; the config generator drops it otherwise.
+      - trigger-benchmarks:
+          context: [ circleci-token ]
+          requires:
+            - publish-nightly

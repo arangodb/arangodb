@@ -25,13 +25,6 @@
 #include <ostream>
 #include <string>
 
-#include "Basics/operating-system.h"
-
-#ifdef TRI_HAVE_WINSOCK2_H
-#include <WS2tcpip.h>
-#include <WinSock2.h>
-#endif
-
 #include "Basics/socket-utils.h"
 
 namespace arangodb {
@@ -40,7 +33,7 @@ class Endpoint {
  public:
   enum class EndpointType { SERVER, CLIENT };
   enum class EncryptionType { NONE = 0, SSL };
-  enum class DomainType { UNKNOWN = 0, UNIX, IPV4, IPV6, SRV };
+  enum class DomainType { UNKNOWN = 0, IPV4, IPV6, SRV };
 
  protected:
   Endpoint(DomainType, EndpointType, EncryptionType, std::string const&, int);
@@ -48,21 +41,19 @@ class Endpoint {
  public:
   virtual ~Endpoint() = default;
 
- public:
   static std::string uriForm(std::string const&);
   static std::string unifiedForm(std::string const&);
+  static bool hasSslPrefix(std::string const& endpoint);
   static Endpoint* serverFactory(std::string const&, int, bool reuseAddress);
   static Endpoint* clientFactory(std::string const&);
   static Endpoint* factory(EndpointType type, std::string const&, int, bool);
   static std::string defaultEndpoint();
 
- public:
   bool operator==(Endpoint const&) const;
   EndpointType type() const { return _type; }
   EncryptionType encryption() const { return _encryption; }
   std::string specification() const { return _specification; }
 
- public:
   virtual TRI_socket_t connect(double, double) = 0;
   virtual void disconnect() = 0;
 
@@ -79,7 +70,6 @@ class Endpoint {
 
   int listenBacklog() const { return _listenBacklog; }
 
- public:
   std::string _errorMessage;
 
  protected:
@@ -114,7 +104,6 @@ auto inspect(Inspector& f, Endpoint::DomainType& x) {
   return f.enumeration(x).values(Endpoint::DomainType::SRV, "SRV",    //
                                  Endpoint::DomainType::IPV4, "IPV4",  //
                                  Endpoint::DomainType::IPV6, "IPV6",  //
-                                 Endpoint::DomainType::UNIX, "UNIX",  //
                                  Endpoint::DomainType::UNKNOWN, "UNKNOWN");
 }
 

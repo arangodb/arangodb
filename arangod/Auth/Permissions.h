@@ -23,13 +23,12 @@
 #pragma once
 
 #include "Basics/Meta/TypeList.h"
+#include "Basics/ApiVersion.h"
 
-#include <cstdint>
 #include <iosfwd>
 #include <span>
 #include <string>
 #include <string_view>
-#include <variant>
 #include <vector>
 
 namespace arangodb {
@@ -113,6 +112,7 @@ struct AdminDump {};
 struct AdminRestore {};
 struct AdminWalAccess {};
 struct AdminReadAgency {};
+struct AdminReadOnlyMode {};
 struct AdminQueryCache {};
 
 namespace detail {
@@ -124,7 +124,7 @@ using AdminList = meta::TypeList<
     AdminOptions, AdminSupervisionState, AdminRemoveServer, AdminClusterInfo,
     AdminMaintenance, AdminRebalance, AdminLicense, AdminBackup,
     AdminReadReplicatedLog, AdminWriteReplicatedLog, AdminDump, AdminRestore,
-    AdminWalAccess, AdminReadAgency, AdminQueryCache>;
+    AdminWalAccess, AdminReadAgency, AdminReadOnlyMode, AdminQueryCache>;
 }
 
 template<typename T>
@@ -155,6 +155,11 @@ struct DropDatabase {
 struct UseDatabase {
   std::string name;
   DatabaseAccessLevel level;
+};
+
+// Update the AQL query tracking properties of database `db`
+struct UpdateQueryProperties {
+  std::string db;
 };
 
 // ---------------------------------------------------------------------------
@@ -356,8 +361,14 @@ struct GrantUserPermissions {
 
 // Grant permission to a specific api version
 struct UseApiVersion {
-  uint32_t version;
+  ApiVersion version;
 };
+
+// ---------------------------------------------------------------------------
+// Superuser only
+// ---------------------------------------------------------------------------
+
+struct FullCompaction {};
 
 namespace detail {
 // Currently there's no need to subdivide this list, but feel free to
@@ -365,6 +376,7 @@ namespace detail {
 using NonAdminList = meta::TypeList<
     // database permissions
     SeeDatabase, CreateDatabase, DropDatabase, UseDatabase,
+    UpdateQueryProperties,
     // collection permissions
     SeeCollection, CreateCollection, DropCollection, UseCollection,
     DumpCollection, RestoreCollection, RestoreCreateIndex, RestoreCreateView,
@@ -378,7 +390,9 @@ using NonAdminList = meta::TypeList<
     // user permissions
     ReadUser, CreateUser, DropUser, ModifyUserProfile, GrantUserPermissions,
     // api version permissions
-    UseApiVersion>;
+    UseApiVersion,
+    // superuser-only permissions
+    FullCompaction>;
 
 using CompleteList = meta::detail::Union<AdminList, NonAdminList>::type;
 }  // namespace detail

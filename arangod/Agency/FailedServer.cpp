@@ -32,6 +32,7 @@
 #include "Basics/StaticStrings.h"
 #include "Basics/TimeString.h"
 #include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 
 using namespace arangodb::velocypack;
 
@@ -288,7 +289,7 @@ bool FailedServer::start(bool& aborts) {
 }
 
 bool FailedServer::create(std::shared_ptr<VPackBuilder> envelope) {
-  LOG_TOPIC("352fa", DEBUG, Logger::SUPERVISION)
+  LOG_SECURITY("352fa", DEBUG, Logger::SUPERVISION, LogSecurity::SystemErrors)
       << "Todo: Handle failover for db server " << _server;
 
   using namespace std::chrono;
@@ -324,7 +325,9 @@ bool FailedServer::create(std::shared_ptr<VPackBuilder> envelope) {
       }
       // FailedServers entry []
       _jb->add(VPackValue(failedServersPrefix + "/" + _server));
-      { VPackArrayBuilder failedServers(_jb.get()); }
+      {
+        VPackArrayBuilder failedServers(_jb.get());
+      }
     }  // Operations
 
     // Preconditions

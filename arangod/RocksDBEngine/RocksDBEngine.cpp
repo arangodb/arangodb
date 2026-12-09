@@ -22,6 +22,7 @@
 
 #include "RocksDBEngine.h"
 
+#include <algorithm>
 #include <atomic>
 #include <filesystem>
 
@@ -50,6 +51,7 @@
 #include "Inspection/VPack.h"
 #include "FeaturePhases/BasicFeaturePhaseServer.h"
 #include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "Logger/Logger.h"
 #include "Logger/LoggerStream.h"
 #include "Metrics/CounterBuilder.h"
@@ -292,9 +294,11 @@ RocksDBEngine::RocksDBEngine(
     IIndexCacheRefill& indexCacheRefill,
     ICacheManagerProvider& cacheManagerProvider,
     ISortingPolicy const& sortingPolicy, RocksDBEngineOptions options)
-    : StorageEngine(server, kEngineName, name(),
-                    std::make_unique<RocksDBIndexFactory>(server),
-                    databaseProvider, databaseBootstrap),
+    : StorageEngine(
+          server, kEngineName, name(), databaseProvider, databaseBootstrap,
+          [&server](IndexTypeCatalog const& catalog) {
+            return std::make_unique<RocksDBIndexFactory>(server, catalog);
+          }),
       _databasePathProvider(databasePathProvider),
       _flushControl(flushControl),
       _dumpLimitsProvider(dumpLimitsProvider),
@@ -492,10 +496,6 @@ void RocksDBEngine::verifySstFiles(rocksdb::Options const& options) const {
   int exitCode = static_cast<int>(TRI_ERROR_NO_ERROR);
   TRI_EXIT_FUNCTION(exitCode, nullptr);
   exit(exitCode);
-}
-
-bool RocksDBEngine::isTimeTravelEnabled() const {
-  return _optionsProvider.timeTravelEnabled();
 }
 
 void RocksDBEngine::start() {
@@ -729,9 +729,6 @@ void RocksDBEngine::start() {
   addFamily(RocksDBColumnFamilyManager::Family::MdiIndex);
   addFamily(RocksDBColumnFamilyManager::Family::MdiVPackIndex);
   addFamily(RocksDBColumnFamilyManager::Family::VectorIndex);
-  if (isTimeTravelEnabled()) {
-    addFamily(RocksDBColumnFamilyManager::Family::PrimaryIndex_TT);
-  }
 
   bool dbExisted = checkExistingDB(cfFamilies);
 
@@ -1043,17 +1040,6 @@ std::shared_ptr<TransactionState> RocksDBEngine::createTransactionState(
                                                          trxType, manager);
 }
 
-void RocksDBEngine::addParametersForNewCollection(VPackBuilder& builder,
-                                                  VPackSlice info) {
-  if (!info.hasKey(StaticStrings::ObjectId)) {
-    builder.add(StaticStrings::ObjectId,
-                VPackValue(std::to_string(TRI_NewTickServer())));
-  }
-  if (!info.get(StaticStrings::CacheEnabled).isBool()) {
-    builder.add(StaticStrings::CacheEnabled, VPackValue(false));
-  }
-}
-
 uint64_t RocksDBEngine::resolveObjectId(
     CollectionStorageProperties const& storage) const {
   return storage.objectId != 0 ? storage.objectId : TRI_NewTickServer();
@@ -1174,15 +1160,13 @@ void RocksDBEngine::getCollectionInfo(TRI_vocbase_t& vocbase, DataSourceId cid,
   builder.close();
 }
 
-ErrorCode RocksDBEngine::getCollectionsAndIndexes(
-    TRI_vocbase_t& vocbase, arangodb::velocypack::Builder& result,
-    bool wasCleanShutdown, bool isUpgrade) {
+std::vector<CollectionDescriptor> RocksDBEngine::getCollectionsAndIndexes(
+    TRI_vocbase_t& vocbase) {
+  std::vector<CollectionDescriptor> collections;
   rocksdb::ReadOptions readOptions;
   std::unique_ptr<rocksdb::Iterator> iter(_db->NewIterator(
       readOptions, RocksDBColumnFamilyManager::get(
                        RocksDBColumnFamilyManager::Family::Definitions)));
-
-  result.openArray();
 
   auto rSlice = rocksDBSlice(RocksDBEntryType::Collection);
 
@@ -1195,17 +1179,26 @@ ErrorCode RocksDBEngine::getCollectionsAndIndexes(
     auto slice =
         VPackSlice(reinterpret_cast<uint8_t const*>(iter->value().data()));
 
-    if (arangodb::basics::VelocyPackHelper::getBooleanValue(
+    // a dropped collection may have left a stale marker behind, so skip it
+    // before parsing rather than fail the whole database
+    if (basics::VelocyPackHelper::getBooleanValue(
             slice, StaticStrings::DataSourceDeleted, false)) {
       continue;
     }
 
-    result.add(slice);
+    try {
+      collections.emplace_back(CollectionDescriptor::fromVelocyPack(slice));
+    } catch (basics::Exception const& ex) {
+      THROW_ARANGO_EXCEPTION_MESSAGE(
+          ex.code(),
+          absl::StrCat(ex.what(), " in collection '",
+                       basics::VelocyPackHelper::getStringValue(
+                           slice, StaticStrings::DataSourceName, "<unknown>"),
+                       "'"));
+    }
   }
 
-  result.close();
-
-  return TRI_ERROR_NO_ERROR;
+  return collections;
 }
 
 ErrorCode RocksDBEngine::getViews(TRI_vocbase_t& vocbase,
@@ -2656,31 +2649,22 @@ std::unique_ptr<TRI_vocbase_t> RocksDBEngine::openExistingDatabase(
 
   // scan the database path for collections
   try {
-    VPackBuilder builder;
-    auto res = getCollectionsAndIndexes(*vocbase, builder, wasCleanShutdown,
-                                        isUpgrade);
-
-    if (res != TRI_ERROR_NO_ERROR) {
-      THROW_ARANGO_EXCEPTION(res);
-    }
-
-    VPackSlice slice = builder.slice();
-    TRI_ASSERT(slice.isArray());
+    auto descriptors = getCollectionsAndIndexes(*vocbase);
 
     LOG_TOPIC("f1275", TRACE, arangodb::Logger::ENGINES)
-        << "processing collections metadata in database '" << vocbase->name()
-        << "': " << slice.toJson();
+        << "processing metadata of " << descriptors.size()
+        << " collections in database '" << vocbase->name() << "'";
 
-    for (VPackSlice it : VPackArrayIterator(slice)) {
+    for (auto& descriptor : descriptors) {
       // we found a collection that is still active
       LOG_TOPIC("b2ef2", TRACE, arangodb::Logger::ENGINES)
           << "processing collection metadata in database '" << vocbase->name()
-          << "': " << it.toJson();
+          << "': " << descriptor.mutableProps.name;
 
-      TRI_ASSERT(!it.get("id").isNone() || !it.get("cid").isNone());
-      TRI_ASSERT(!it.get("deleted").isTrue());
+      TRI_ASSERT(!descriptor.identity.id.empty());
 
-      auto collection = vocbase->createCollectionObject(it, /*isAStub*/ false);
+      auto collection = vocbase->createCollectionObject(std::move(descriptor),
+                                                        /*isAStub*/ false);
       TRI_ASSERT(collection != nullptr);
 
       auto phy = static_cast<RocksDBCollection*>(collection->getPhysical());
@@ -2915,11 +2899,10 @@ DECLARE_GAUGE(rocksdb_live_blob_file_garbage_size, uint64_t,
               "rocksdb_live_blob_file_garbage_size");
 DECLARE_GAUGE(rocksdb_num_blob_files, uint64_t, "rocksdb_num_blob_files");
 
-void RocksDBEngine::getCapabilities(velocypack::Builder& builder,
-                                    uint32_t apiVersion) const {
+void RocksDBEngine::getCapabilities(velocypack::Builder& builder) const {
   // get generic capabilities
   VPackBuilder main;
-  StorageEngine::getCapabilities(main, apiVersion);
+  StorageEngine::getCapabilities(main);
 
   VPackBuilder own;
   own.openObject();
@@ -3175,9 +3158,6 @@ void RocksDBEngine::getStatistics(VPackBuilder& builder) const {
   addCf(RocksDBColumnFamilyManager::Family::ReplicatedLogs);
   addCf(RocksDBColumnFamilyManager::Family::MdiVPackIndex);
   addCf(RocksDBColumnFamilyManager::Family::VectorIndex);
-  if (isTimeTravelEnabled()) {
-    addCf(RocksDBColumnFamilyManager::Family::PrimaryIndex_TT);
-  }
   builder.close();
 
   if (_throttleListener) {
@@ -3399,7 +3379,8 @@ HealthData RocksDBEngine::healthCheck() {
         bool lastLogWarningLongAgo =
             (now - _lastHealthLogWarningTimestamp >= std::chrono::minutes(15));
         if (lastLogWarningLongAgo) {
-          LOG_TOPIC("54e7f", WARN, Logger::ENGINES)
+          LOG_SECURITY("54e7f", WARN, Logger::ENGINES,
+                       LogSecurity::SystemErrors)
               << "free disk space capacity is low, "
               << "bytes free: " << freeSpace
               << ", % free: " << std::setprecision(1) << std::fixed
@@ -3414,7 +3395,8 @@ HealthData RocksDBEngine::healthCheck() {
   _lastHealthCheckSuccessful = _healthData.res.ok();
 
   if (_healthData.res.fail() && lastLogMessageLongAgo) {
-    LOG_TOPIC("ead1f", ERR, Logger::ENGINES) << _healthData.res.errorMessage();
+    LOG_SECURITY("ead1f", ERR, Logger::ENGINES, LogSecurity::SystemErrors)
+        << _healthData.res.errorMessage();
 
     // update timestamp of last log message
     _lastHealthLogMessageTimestamp = now;

@@ -46,7 +46,7 @@ namespace aql {
 struct AstNode;
 class Expression;
 class ExpressionContext;
-class QueryContext;
+class CalculationQueryContext;
 struct Variable;
 }  // namespace aql
 
@@ -80,13 +80,13 @@ class ComputedValuesExpressionContext final : public aql::ExpressionContext {
 
   void setName(std::string_view name) noexcept { _name = name; }
 
-  icu_64_64::RegexMatcher* buildRegexMatcher(std::string_view expr,
+  icu_utils::RegexMatcher* buildRegexMatcher(std::string_view expr,
                                              bool caseInsensitive) override;
 
-  icu_64_64::RegexMatcher* buildLikeMatcher(std::string_view expr,
+  icu_utils::RegexMatcher* buildLikeMatcher(std::string_view expr,
                                             bool caseInsensitive) override;
 
-  icu_64_64::RegexMatcher* buildSplitMatcher(aql::AqlValue splitExpression,
+  icu_utils::RegexMatcher* buildSplitMatcher(aql::AqlValue splitExpression,
                                              velocypack::Options const* opts,
                                              bool& isEmptyExpression) override;
 
@@ -155,7 +155,7 @@ class ComputedValues {
     bool _overwrite;
     bool _failOnWarning;
     bool _keepNull;
-    std::unique_ptr<aql::QueryContext> _queryContext;
+    std::unique_ptr<arangodb::aql::CalculationQueryContext> _queryContext;
 
     std::unique_ptr<aql::Expression> _expression;
     // temporary variable we will use for injecting the bind

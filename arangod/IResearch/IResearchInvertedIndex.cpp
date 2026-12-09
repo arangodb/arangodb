@@ -48,6 +48,7 @@
 #include "VocBase/LogicalCollection.h"
 
 #include "analysis/token_attributes.hpp"
+#include "error/error.hpp"
 #include "index/directory_reader.hpp"
 #include "index/index_writer.hpp"
 #include "index/heap_iterator.hpp"
@@ -278,7 +279,7 @@ class InvertedIndexExpressionContext final : public aql::ExpressionContext {
       transaction::Methods& trx, aql::AqlFunctionsInternalCache& cache) noexcept
       : _trx{trx}, _cache{cache} {}
 
-  icu_64_64::RegexMatcher* buildLikeMatcher(std::string_view expr,
+  icu_utils::RegexMatcher* buildLikeMatcher(std::string_view expr,
                                             bool caseInsensitive) final {
     return _cache.buildLikeMatcher(expr, caseInsensitive);
   }
@@ -299,12 +300,12 @@ class InvertedIndexExpressionContext final : public aql::ExpressionContext {
     TRI_ASSERT(false);
   }
 
-  icu_64_64::RegexMatcher* buildRegexMatcher(std::string_view expr,
+  icu_utils::RegexMatcher* buildRegexMatcher(std::string_view expr,
                                              bool caseInsensitive) final {
     TRI_ASSERT(false);
     return nullptr;
   }
-  icu_64_64::RegexMatcher* buildSplitMatcher(aql::AqlValue splitExpression,
+  icu_utils::RegexMatcher* buildSplitMatcher(aql::AqlValue splitExpression,
                                              velocypack::Options const* opts,
                                              bool& isEmptyExpression) final {
     TRI_ASSERT(false);

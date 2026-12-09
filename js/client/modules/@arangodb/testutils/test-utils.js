@@ -42,7 +42,7 @@ const RED = require('internal').COLORS.COLOR_RED;
 const RESET = require('internal').COLORS.COLOR_RESET;
 const YELLOW = require('internal').COLORS.COLOR_YELLOW;
 
-const testsecret = 'haxxmann';
+const testsecret = 'ThisIsAThirtyTwoByteJwtSecret123';
 const testServerAuthInfo = {
   'server.authentication': 'true',
   'server.jwt-secret': testsecret
@@ -101,6 +101,17 @@ function makePathUnix (path) {
 
 function makePathGeneric (path) {
   return fs.join.apply(null, path.split(fs.pathSeparator));
+}
+
+// //////////////////////////////////////////////////////////////////////////////
+// / @brief whether the servers under test run in FIPS mode
+// //////////////////////////////////////////////////////////////////////////////
+
+// FIPS mode is a runtime switch, not a build trait, so versionHas() cannot
+// tell; the CI passes it as --extraArgs:server.fips-enable true.
+function isFipsEnabled (options) {
+  const extraArgs = options.extraArgs || {};
+  return String(extraArgs['server.fips-enable']) === 'true';
 }
 
 // //////////////////////////////////////////////////////////////////////////////
@@ -217,8 +228,18 @@ function filterTestcaseByOptions (testname, options, whichFilter) {
     return false;
   }
 
+  if ((testname.indexOf('-nofips') !== -1) && isFipsEnabled(options)) {
+    whichFilter.filter = 'skip when running in FIPS mode';
+    return false;
+  }
+
   if ((testname.indexOf('-fp') !== -1) && (!options.haveFailAt)) {
     whichFilter.filter = 'skip when built without failurepoints';
+    return false;
+  }
+
+  if ((testname.indexOf('-mtm') !== -1) && (!options.haveMaintainerMode)) {
+    whichFilter.filter = 'skip when built without maintainer mode';
     return false;
   }
 
@@ -355,6 +376,7 @@ exports.testClientJwtAuthInfo = testClientJwtAuthInfo;
 
 exports.makePathUnix = makePathUnix;
 exports.makePathGeneric = makePathGeneric;
+exports.isFipsEnabled = isFipsEnabled;
 exports.filterTestcaseByOptions = filterTestcaseByOptions;
 exports.splitBuckets = splitBuckets;
 exports.doOnePathInner = doOnePathInner;

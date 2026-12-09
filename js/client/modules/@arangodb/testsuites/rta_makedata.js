@@ -181,6 +181,13 @@ function makeDataWrapper(options) {
         // Same filter the workload phases ran, normalised the same way.
         argv.push('--test', normalizeSuiteFilter(this.options.test));
       }
+      if (this.options.rbacLogLevel) {
+        String(this.options.rbacLogLevel).split(',').forEach(level => {
+          if (level !== '') {
+            argv.push('--log-level', level);
+          }
+        });
+      }
 
       print(`\n${(new Date()).toISOString()}${GREEN}[============] RBAC scenarios: ` +
             `${argv.join(' ')}${RESET}`);
@@ -464,7 +471,7 @@ function makeDataWrapper(options) {
       localOptions.dbServers = 3;
     }
     localOptions.password = "cluster";
-    localOptions.jwtSecret = "makedata_jwt_secret"; // cluster Waitdata needs JWT to access _users
+    localOptions.jwtSecret = "ThisIsAThirtyTwoByteJwtSecret123"; // cluster Waitdata needs JWT to access _users
   } else {
     localOptions.password = "single";
   }

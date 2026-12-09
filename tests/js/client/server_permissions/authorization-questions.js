@@ -52,7 +52,7 @@ const {
 } = require('@arangodb/testutils/permissions-observer');
 const { singleOnly } = require('@arangodb/testutils/apitest-fixtures');
 
-function authorizationQuestionsSuite () {
+function authorizationQuestionsSuite() {
   const cn = 'UnitTestsAuthzQuestions';
 
   return {
@@ -71,7 +71,7 @@ function authorizationQuestionsSuite () {
       beginObserve();
       arango.GET_RAW(`/_api/collection/${cn}/count`);
       assertPermissions([
-        "UseApiVersion version=1",
+        "UseApiVersion version=v1",
         "UseDatabase name=_system level=read",
         "UseCollection db=_system name=UnitTestsAuthzQuestions level=read"
       ], endObserve());
@@ -81,7 +81,7 @@ function authorizationQuestionsSuite () {
       beginObserve();
       arango.POST_RAW(`/_api/document/${cn}`, { value: 1 });
       assertPermissions([
-        "UseApiVersion version=1",
+        "UseApiVersion version=v1",
         "UseDatabase name=_system level=read",
         "IsReadOnly",
         "UseCollection db=_system name=UnitTestsAuthzQuestions level=writedata",
@@ -98,18 +98,16 @@ function authorizationQuestionsSuite () {
       beginObserve();
       arango.DELETE_RAW(`/_api/collection/${cn}`);
       assertPermissions([
-        "UseApiVersion version=1",
+        "UseApiVersion version=v1",
         "UseDatabase name=_system level=read",
         "IsReadOnly",
         "DropCollection db=_system name=UnitTestsAuthzQuestions",
         "UseCollection db=_system name=UnitTestsAuthzQuestions level=read",
         "UseCollection db=_system name=_graphs level=read",
-        // the single server also revokes the collection's permissions from all
-        // users; in the cluster that happens without an ExecContext
-        ...singleOnly([
-          "UseCollection db=_system name=_users level=read",
-          "UseCollection db=_system name=_users level=writedata"
-        ])
+        // dropping also revokes the collection's permissions from all users
+        // (on single server and coordinator alike), which writes to _users
+        "UseCollection db=_system name=_users level=read",
+        "UseCollection db=_system name=_users level=writedata"
       ], endObserve());
     },
 

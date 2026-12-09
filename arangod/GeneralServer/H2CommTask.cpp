@@ -36,6 +36,7 @@
 #include "GeneralServer/RequestTimingData.h"
 #include "Logger/LogContext.h"
 #include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "Rest/HttpRequest.h"
 #include "Rest/HttpResponse.h"
 
@@ -135,6 +136,9 @@ template<SocketType T>
   // prevent stream headers from becoming too large
   strm->headerBuffSize += namelen + valuelen;
   if (strm->headerBuffSize > 64 * 1024 * 1024) {
+    LOG_SECURITY("0fa97", DEBUG, Logger::REQUESTS, LogSecurity::Violations)
+        << "<http2> request headers on stream " << sid
+        << " exceed the allowed size, resetting the stream";
     return nghttp2_submit_rst_stream(me->_session, NGHTTP2_FLAG_NONE, sid,
                                      NGHTTP2_INTERNAL_ERROR);
   }
@@ -212,7 +216,7 @@ template<SocketType T>
     bool const overLimit = strm->bodySize + len > maxBodySize ||
                            me->_bufferedBodyBytes + len > maxBodySize;
     if (overLimit) {
-      LOG_TOPIC("2823d", WARN, Logger::REQUESTS)
+      LOG_SECURITY("2823d", WARN, Logger::REQUESTS, LogSecurity::Violations)
           << "<http2> request body on stream " << stream_id
           << " exceeds the allowed size, resetting the stream";
       strm->bodyLimitExceeded = true;
@@ -341,7 +345,7 @@ namespace {
 int on_error_callback(nghttp2_session* session, int lib_error_code,
                       const char* msg, size_t len, void*) try {
   // use INFO log level, its still hidden by default
-  LOG_TOPIC("bfcd0", INFO, Logger::REQUESTS)
+  LOG_SECURITY("bfcd0", INFO, Logger::REQUESTS, LogSecurity::Violations)
       << "http2 connection error: \"" << std::string_view(msg, len) << "\" ("
       << lib_error_code << ")";
   return HPE_OK;
@@ -353,7 +357,7 @@ int on_error_callback(nghttp2_session* session, int lib_error_code,
 
 int on_invalid_frame_recv(nghttp2_session* session, const nghttp2_frame* frame,
                           int lib_error_code, void* user_data) try {
-  LOG_TOPIC("b5de2", INFO, Logger::REQUESTS)
+  LOG_SECURITY("b5de2", INFO, Logger::REQUESTS, LogSecurity::Violations)
       << "received illegal data frame on stream " << frame->hd.stream_id
       << ": '" << nghttp2_strerror(lib_error_code) << "' (" << lib_error_code
       << ")";
@@ -448,7 +452,7 @@ void H2CommTask<T>::upgradeHttp1(std::unique_ptr<HttpRequest> req) {
 
   if (rv != 0) {
     // The settings_payload is badly formed.
-    LOG_TOPIC("0103c", INFO, Logger::REQUESTS)
+    LOG_SECURITY("0103c", INFO, Logger::REQUESTS, LogSecurity::Violations)
         << "error during HTTP2 upgrade: \"" << nghttp2_strerror((int)rv)
         << "\" (" << rv << ")";
     this->close();
@@ -514,20 +518,19 @@ bool H2CommTask<T>::readCallback(asio_ns::error_code ec) {
   }
 
   size_t parsedBytes = 0;
-  for (auto const& buffer : this->_protocol->buffer.data()) {
-    const uint8_t* data = reinterpret_cast<const uint8_t*>(buffer.data());
+  auto const buffer = this->_protocol->buffer.data();
+  const uint8_t* data = reinterpret_cast<const uint8_t*>(buffer.data());
 
-    auto rv = nghttp2_session_mem_recv(_session, data, buffer.size());
-    if (rv < 0 || static_cast<size_t>(rv) != buffer.size()) {
-      LOG_TOPIC("43942", INFO, Logger::REQUESTS)
-          << "HTTP2 parsing error: \"" << nghttp2_strerror((int)rv) << "\" ("
-          << rv << ")";
-      this->close(ec);
-      return false;  // stop read loop
-    }
-
-    parsedBytes += static_cast<size_t>(rv);
+  auto rv = nghttp2_session_mem_recv(_session, data, buffer.size());
+  if (rv < 0 || static_cast<size_t>(rv) != buffer.size()) {
+    LOG_SECURITY("43942", INFO, Logger::REQUESTS, LogSecurity::Violations)
+        << "HTTP2 parsing error: \"" << nghttp2_strerror((int)rv) << "\" ("
+        << rv << ")";
+    this->close(ec);
+    return false;  // stop read loop
   }
+
+  parsedBytes += static_cast<size_t>(rv);
 
   TRI_ASSERT(parsedBytes < std::numeric_limits<size_t>::max());
   // Remove consumed data from receive buffer.
@@ -706,10 +709,8 @@ void H2CommTask<T>::processRequest(Stream& stream,
 
   // gzip-uncompress / zlib-deflate / lz4-uncompress
   if (Result res = this->handleContentEncoding(*req); res.fail()) {
-    auto code = res.is(TRI_ERROR_RESOURCE_LIMIT)
-                    ? rest::ResponseCode::REQUEST_ENTITY_TOO_LARGE
-                    : rest::ResponseCode::BAD;
-    this->sendErrorResponse(code, req->contentTypeResponse(), 1,
+    this->sendErrorResponse(this->contentEncodingErrorCode(res),
+                            req->contentTypeResponse(), messageId,
                             res.errorNumber(), res.errorMessage());
     return;
   }
@@ -970,12 +971,12 @@ void H2CommTask<T>::queueHttp2Responses() {
 
 #ifdef USE_DTRACE
 // Moved out to avoid duplication by templates.
-static void __attribute__((noinline))
-DTraceH2CommTaskBeforeAsyncWrite(size_t th) {
+static void __attribute__((noinline)) DTraceH2CommTaskBeforeAsyncWrite(
+    size_t th) {
   DTRACE_PROBE1(arangod, H2CommTaskBeforeAsyncWrite, th);
 }
-static void __attribute__((noinline))
-DTraceH2CommTaskAfterAsyncWrite(size_t th) {
+static void __attribute__((noinline)) DTraceH2CommTaskAfterAsyncWrite(
+    size_t th) {
   DTRACE_PROBE1(arangod, H2CommTaskAfterAsyncWrite, th);
 }
 #else
@@ -1089,6 +1090,5 @@ bool H2CommTask<T>::shouldStop() const {
 
 template class arangodb::rest::H2CommTask<SocketType::Tcp>;
 template class arangodb::rest::H2CommTask<SocketType::Ssl>;
-template class arangodb::rest::H2CommTask<SocketType::Unix>;
 
 }  // namespace arangodb::rest

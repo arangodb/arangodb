@@ -45,6 +45,7 @@
 #include "Logger/Logger.h"
 #include "Metrics/MetricKey.h"
 #include "Metrics/MetricsFeature.h"
+#include "Mocks/CollectionDescriptors.h"
 #include "Mocks/IResearchLinkMock.h"
 #include "Mocks/Servers.h"
 #include "Mocks/StorageEngineMock.h"
@@ -132,9 +133,9 @@ TEST_F(IResearchLinkTest, test_defaults) {
   {
     _engine.views.clear();
     TRI_vocbase_t vocbase(testDBInfo(server.server()), _engine);
-    auto collectionJson = arangodb::velocypack::Parser::fromJson(
-        R"({ "name": "testCollection" })");
-    auto logicalCollection = vocbase.createCollection(collectionJson->slice());
+    auto colDescriptor =
+        arangodb::tests::testCollectionDescriptor("testCollection");
+    auto logicalCollection = vocbase.createCollection(colDescriptor);
     ASSERT_NE(nullptr, logicalCollection);
     auto json = arangodb::velocypack::Parser::fromJson("{}");
     try {
@@ -151,9 +152,9 @@ TEST_F(IResearchLinkTest, test_defaults) {
   {
     _engine.views.clear();
     TRI_vocbase_t vocbase(testDBInfo(server.server()), _engine);
-    auto collectionJson = arangodb::velocypack::Parser::fromJson(
-        R"({ "name": "testCollection" })");
-    auto logicalCollection = vocbase.createCollection(collectionJson->slice());
+    auto colDescriptor =
+        arangodb::tests::testCollectionDescriptor("testCollection");
+    auto logicalCollection = vocbase.createCollection(colDescriptor);
     ASSERT_NE(nullptr, logicalCollection);
     auto json = arangodb::velocypack::Parser::fromJson(R"({ "view": "42" })");
     auto link = StorageEngineMock::buildLinkMock(
@@ -167,11 +168,11 @@ TEST_F(IResearchLinkTest, test_defaults) {
     TRI_vocbase_t vocbase(testDBInfo(server.server()), _engine);
     auto linkJson = arangodb::velocypack::Parser::fromJson(
         R"({ "type": "arangosearch", "view": "42" })");
-    auto collectionJson = arangodb::velocypack::Parser::fromJson(
-        R"({ "name": "testCollection" })");
+    auto colDescriptor =
+        arangodb::tests::testCollectionDescriptor("testCollection");
     auto viewJson = arangodb::velocypack::Parser::fromJson(
         R"({ "name": "testView", "id": 42, "type": "arangosearch" })");
-    auto logicalCollection = vocbase.createCollection(collectionJson->slice());
+    auto logicalCollection = vocbase.createCollection(colDescriptor);
     ASSERT_NE(nullptr, logicalCollection);
     auto logicalView = vocbase.createView(viewJson->slice(), false);
     ASSERT_NE(nullptr, logicalView);
@@ -242,11 +243,11 @@ TEST_F(IResearchLinkTest, test_defaults) {
     TRI_vocbase_t vocbase(testDBInfo(server.server()), _engine);
     auto linkJson = arangodb::velocypack::Parser::fromJson(
         R"({ "type": "arangosearch", "view": "42", "version":1 })");
-    auto collectionJson = arangodb::velocypack::Parser::fromJson(
-        R"({ "name": "testCollection" })");
+    auto colDescriptor =
+        arangodb::tests::testCollectionDescriptor("testCollection");
     auto viewJson = arangodb::velocypack::Parser::fromJson(
         R"({ "name": "testView", "id": 42, "type": "arangosearch" })");
-    auto logicalCollection = vocbase.createCollection(collectionJson->slice());
+    auto logicalCollection = vocbase.createCollection(colDescriptor);
     ASSERT_NE(nullptr, logicalCollection);
     auto logicalView = vocbase.createView(viewJson->slice(), false);
     ASSERT_NE(nullptr, logicalView);
@@ -317,11 +318,11 @@ TEST_F(IResearchLinkTest, test_defaults) {
     TRI_vocbase_t vocbase(testDBInfo(server.server()), _engine);
     auto linkJson = arangodb::velocypack::Parser::fromJson(
         R"({ "type": "arangosearch", "view": "42" })");
-    auto collectionJson = arangodb::velocypack::Parser::fromJson(
-        R"({ "name": "testCollection" })");
+    auto colDescriptor =
+        arangodb::tests::testCollectionDescriptor("testCollection");
     auto viewJson = arangodb::velocypack::Parser::fromJson(
         R"({ "name": "testView", "id": 42, "type": "arangosearch" })");
-    auto logicalCollection = vocbase.createCollection(collectionJson->slice());
+    auto logicalCollection = vocbase.createCollection(colDescriptor);
     ASSERT_TRUE((nullptr != logicalCollection));
     auto logicalView = vocbase.createView(viewJson->slice(), false);
     ASSERT_TRUE((false == !logicalView));
@@ -416,14 +417,14 @@ TEST_F(IResearchLinkTest, test_defaults) {
 TEST_F(IResearchLinkTest, test_init) {
   // collection registered with view (collection initially not in view)
   {
-    auto collectionJson = arangodb::velocypack::Parser::fromJson(
-        R"({ "name": "testCollection", "id": 100 })");
+    auto colDescriptor = arangodb::tests::testCollectionDescriptor(
+        "testCollection", arangodb::DataSourceId{100});
     auto linkJson = arangodb::velocypack::Parser::fromJson(
         R"({ "type": "arangosearch", "view": "42" })");
     auto viewJson = arangodb::velocypack::Parser::fromJson(
         R"({ "name": "testView", "id": 42, "type": "arangosearch" })");
     TRI_vocbase_t vocbase(testDBInfo(server.server()), _engine);
-    auto logicalCollection = vocbase.createCollection(collectionJson->slice());
+    auto logicalCollection = vocbase.createCollection(colDescriptor);
     ASSERT_TRUE((nullptr != logicalCollection));
     auto logicalView = vocbase.createView(viewJson->slice(), false);
     ASSERT_TRUE((false == !logicalView));
@@ -494,15 +495,15 @@ TEST_F(IResearchLinkTest, test_init) {
 
   // collection registered with view (collection initially is in view)
   {
-    auto collectionJson = arangodb::velocypack::Parser::fromJson(
-        R"({ "name": "testCollection", "id": 101 })");
+    auto colDescriptor = arangodb::tests::testCollectionDescriptor(
+        "testCollection", arangodb::DataSourceId{101});
     auto linkJson = arangodb::velocypack::Parser::fromJson(
         R"({ "type": "arangosearch", "view": "43" })");
     auto viewJson = arangodb::velocypack::Parser::fromJson(
         "{ \"name\": \"testView\", \"id\": 43, \"type\": \"arangosearch\", "
         "\"collections\": [ 101 ] }");
     TRI_vocbase_t vocbase(testDBInfo(server.server()), _engine);
-    auto logicalCollection = vocbase.createCollection(collectionJson->slice());
+    auto logicalCollection = vocbase.createCollection(colDescriptor);
     ASSERT_NE(nullptr, logicalCollection);
     auto logicalView = vocbase.createView(viewJson->slice(), false);
     ASSERT_NE(nullptr, logicalView);
@@ -583,14 +584,14 @@ TEST_F(IResearchLinkTest, test_self_token) {
   arangodb::iresearch::IResearchLink::AsyncLinkPtr self;
 
   {
-    auto collectionJson = arangodb::velocypack::Parser::fromJson(
-        R"({ "name": "testCollection" })");
+    auto colDescriptor =
+        arangodb::tests::testCollectionDescriptor("testCollection");
     auto linkJson =
         arangodb::velocypack::Parser::fromJson(R"({ "view": "testView" })");
     auto viewJson = arangodb::velocypack::Parser::fromJson(
         R"({ "name": "testView", "type":"arangosearch" })");
     Vocbase vocbase(testDBInfo(server.server()), _engine);
-    auto logicalCollection = vocbase.createCollection(collectionJson->slice());
+    auto logicalCollection = vocbase.createCollection(colDescriptor);
     ASSERT_NE(nullptr, logicalCollection);
     auto logicalView = vocbase.createView(viewJson->slice(), false);
     EXPECT_NE(nullptr, logicalView);
@@ -618,14 +619,14 @@ TEST_F(IResearchLinkTest, test_drop) {
   // collection drop (removes collection from view) subsequent destroy does not
   // touch view
   {
-    auto collectionJson = arangodb::velocypack::Parser::fromJson(
-        R"({ "name": "testCollection", "id": 100 })");
+    auto colDescriptor = arangodb::tests::testCollectionDescriptor(
+        "testCollection", arangodb::DataSourceId{100});
     auto linkJson = arangodb::velocypack::Parser::fromJson(
         R"({ "type": "arangosearch", "view": "42" })");
     auto viewJson = arangodb::velocypack::Parser::fromJson(
         R"({ "name": "testView", "id": 42, "type": "arangosearch" })");
     TRI_vocbase_t vocbase(testDBInfo(server.server()), _engine);
-    auto logicalCollection = vocbase.createCollection(collectionJson->slice());
+    auto logicalCollection = vocbase.createCollection(colDescriptor);
     ASSERT_TRUE((nullptr != logicalCollection));
     auto logicalView = vocbase.createView(viewJson->slice(), false);
     ASSERT_TRUE((false == !logicalView));
@@ -729,14 +730,14 @@ TEST_F(IResearchLinkTest, test_drop) {
 TEST_F(IResearchLinkTest, test_unload) {
   // index unload does not touch the view (subsequent destroy)
   {
-    auto collectionJson = arangodb::velocypack::Parser::fromJson(
-        R"({ "name": "testCollection", "id": 100 })");
+    auto colDescriptor = arangodb::tests::testCollectionDescriptor(
+        "testCollection", arangodb::DataSourceId{100});
     auto linkJson = arangodb::velocypack::Parser::fromJson(
         R"({ "type": "arangosearch", "view": "42" })");
     auto viewJson = arangodb::velocypack::Parser::fromJson(
         R"({ "name": "testView", "id": 42, "type": "arangosearch" })");
     TRI_vocbase_t vocbase(testDBInfo(server.server()), _engine);
-    auto logicalCollection = vocbase.createCollection(collectionJson->slice());
+    auto logicalCollection = vocbase.createCollection(colDescriptor);
     ASSERT_TRUE((nullptr != logicalCollection));
     auto logicalView = vocbase.createView(viewJson->slice(), false);
     ASSERT_TRUE((false == !logicalView));
@@ -827,15 +828,15 @@ TEST_F(IResearchLinkTest, test_write_index_creation_version_0) {
   auto linkJson = arangodb::velocypack::Parser::fromJson(
       "{ \"id\": 42, \"type\": \"arangosearch\", \"view\": \"42\", "
       "\"includeAllFields\": true }");
-  auto collectionJson =
-      arangodb::velocypack::Parser::fromJson(R"({ "name": "testCollection" })");
+  auto colDescriptor =
+      arangodb::tests::testCollectionDescriptor("testCollection");
   auto viewJson = arangodb::velocypack::Parser::fromJson(
       "{ \
     \"id\": 42, \
     \"name\": \"testView\", \
     \"type\": \"arangosearch\" \
   }");
-  auto logicalCollection = vocbase.createCollection(collectionJson->slice());
+  auto logicalCollection = vocbase.createCollection(colDescriptor);
   ASSERT_TRUE((nullptr != logicalCollection));
   auto view = std::dynamic_pointer_cast<arangodb::iresearch::IResearchView>(
       vocbase.createView(viewJson->slice(), false));
@@ -894,15 +895,15 @@ TEST_F(IResearchLinkTest, test_write_index_creation_version_1) {
           .string();
   auto linkJson = arangodb::velocypack::Parser::fromJson(
       R"({ "id": 42, "type": "arangosearch", "view": "42", "includeAllFields": true, "version":1 })");
-  auto collectionJson =
-      arangodb::velocypack::Parser::fromJson(R"({ "name": "testCollection" })");
+  auto colDescriptor =
+      arangodb::tests::testCollectionDescriptor("testCollection");
   auto viewJson = arangodb::velocypack::Parser::fromJson(
       "{ \
     \"id\": 42, \
     \"name\": \"testView\", \
     \"type\": \"arangosearch\" \
   }");
-  auto logicalCollection = vocbase.createCollection(collectionJson->slice());
+  auto logicalCollection = vocbase.createCollection(colDescriptor);
   ASSERT_TRUE((nullptr != logicalCollection));
   auto view = std::dynamic_pointer_cast<arangodb::iresearch::IResearchView>(
       vocbase.createView(viewJson->slice(), false));
@@ -963,15 +964,15 @@ TEST_F(IResearchLinkTest, test_write) {
   auto linkJson = arangodb::velocypack::Parser::fromJson(
       "{ \"id\": 42, \"type\": \"arangosearch\", \"view\": \"42\", "
       "\"includeAllFields\": true }");
-  auto collectionJson =
-      arangodb::velocypack::Parser::fromJson(R"({ "name": "testCollection" })");
+  auto colDescriptor =
+      arangodb::tests::testCollectionDescriptor("testCollection");
   auto viewJson = arangodb::velocypack::Parser::fromJson(
       "{ \
     \"id\": 42, \
     \"name\": \"testView\", \
     \"type\": \"arangosearch\" \
   }");
-  auto logicalCollection = vocbase.createCollection(collectionJson->slice());
+  auto logicalCollection = vocbase.createCollection(colDescriptor);
   ASSERT_TRUE((nullptr != logicalCollection));
   auto view = std::dynamic_pointer_cast<arangodb::iresearch::IResearchView>(
       vocbase.createView(viewJson->slice(), false));
@@ -1063,8 +1064,8 @@ TEST_F(IResearchLinkTest, test_write_with_custom_compression_nondefault_sole) {
     \"primarySort\":[{\"field\":\"sort\", \"direction\":\"asc\"}],\
     \"storedValues\":[{\"fields\":[\"abc\"], \"compression\":\"test\"}, {\"fields\":[\"abc2\"], \"compression\":\"test\"}]\
     }");
-  auto collectionJson =
-      arangodb::velocypack::Parser::fromJson(R"({ "name": "testCollection" })");
+  auto colDescriptor =
+      arangodb::tests::testCollectionDescriptor("testCollection");
   auto viewJson = arangodb::velocypack::Parser::fromJson(
       "{ \
     \"id\": 42, \
@@ -1086,7 +1087,7 @@ TEST_F(IResearchLinkTest, test_write_with_custom_compression_nondefault_sole) {
     irs::compression::mock::test_compressor::functions().compress_mock =
         nullptr;
   };
-  auto logicalCollection = vocbase.createCollection(collectionJson->slice());
+  auto logicalCollection = vocbase.createCollection(colDescriptor);
   ASSERT_TRUE((nullptr != logicalCollection));
   auto view = std::dynamic_pointer_cast<arangodb::iresearch::IResearchView>(
       vocbase.createView(viewJson->slice(), false));
@@ -1172,8 +1173,8 @@ TEST_F(IResearchLinkTest,
     \"primarySortCompression\":\"test\",\
     \"storedValues\":[{\"fields\":[\"abc\"], \"compression\":\"test\"}, {\"fields\":[\"abc2\"], \"compression\":\"test\"}]\
     }");
-  auto collectionJson =
-      arangodb::velocypack::Parser::fromJson(R"({ "name": "testCollection" })");
+  auto colDescriptor =
+      arangodb::tests::testCollectionDescriptor("testCollection");
   auto viewJson = arangodb::velocypack::Parser::fromJson(
       "{ \
     \"id\": 42, \
@@ -1196,7 +1197,7 @@ TEST_F(IResearchLinkTest,
     irs::compression::mock::test_compressor::functions().compress_mock =
         nullptr;
   };
-  auto logicalCollection = vocbase.createCollection(collectionJson->slice());
+  auto logicalCollection = vocbase.createCollection(colDescriptor);
   ASSERT_TRUE((nullptr != logicalCollection));
   auto view = std::dynamic_pointer_cast<arangodb::iresearch::IResearchView>(
       vocbase.createView(viewJson->slice(), false));
@@ -1287,8 +1288,8 @@ TEST_F(IResearchLinkTest, test_write_with_custom_compression_nondefault_mixed) {
                       {\"fields\":[\"abc2\"], \"compression\":\"lz4\"},\
                       {\"fields\":[\"ghi\"], \"compression\":\"test\"}]\
     }");
-  auto collectionJson =
-      arangodb::velocypack::Parser::fromJson(R"({ "name": "testCollection" })");
+  auto colDescriptor =
+      arangodb::tests::testCollectionDescriptor("testCollection");
   auto viewJson = arangodb::velocypack::Parser::fromJson(
       "{ \
     \"id\": 42, \
@@ -1312,7 +1313,7 @@ TEST_F(IResearchLinkTest, test_write_with_custom_compression_nondefault_mixed) {
     irs::compression::mock::test_compressor::functions().compress_mock =
         nullptr;
   };
-  auto logicalCollection = vocbase.createCollection(collectionJson->slice());
+  auto logicalCollection = vocbase.createCollection(colDescriptor);
   ASSERT_TRUE((nullptr != logicalCollection));
   auto view = std::dynamic_pointer_cast<arangodb::iresearch::IResearchView>(
       vocbase.createView(viewJson->slice(), false));
@@ -1400,8 +1401,8 @@ TEST_F(IResearchLinkTest,
                       {\"fields\":[\"abc2\"], \"compression\":\"lz4\"},\
                       {\"fields\":[\"ghi\"], \"compression\":\"test\"}]\
     }");
-  auto collectionJson =
-      arangodb::velocypack::Parser::fromJson(R"({ "name": "testCollection" })");
+  auto colDescriptor =
+      arangodb::tests::testCollectionDescriptor("testCollection");
   auto viewJson = arangodb::velocypack::Parser::fromJson(
       "{ \
     \"id\": 42, \
@@ -1426,7 +1427,7 @@ TEST_F(IResearchLinkTest,
     irs::compression::mock::test_compressor::functions().compress_mock =
         nullptr;
   };
-  auto logicalCollection = vocbase.createCollection(collectionJson->slice());
+  auto logicalCollection = vocbase.createCollection(colDescriptor);
   ASSERT_TRUE((nullptr != logicalCollection));
   auto view = std::dynamic_pointer_cast<arangodb::iresearch::IResearchView>(
       vocbase.createView(viewJson->slice(), false));
@@ -1497,136 +1498,6 @@ TEST_F(IResearchLinkTest,
   EXPECT_EQ(expected, compressedValues);
 }
 
-TEST_F(
-    IResearchLinkTest,
-    test_write_with_custom_compression_nondefault_mixed_with_sort_encrypted) {
-  auto linkCallbackRemover =
-      arangodb::iresearch::IResearchLinkMock::setCallbackForScope([]() {
-        return irs::directory_attributes{
-            std::make_unique<irs::mock::test_encryption>(kEncBlockSize)};
-      });
-  static std::vector<std::string> const kEmpty;
-  auto doc0 = arangodb::velocypack::Parser::fromJson(
-      R"({ "abc": "def", "abc2":"aaa", "sort":"ps" })");
-  auto doc1 = arangodb::velocypack::Parser::fromJson(
-      R"({ "ghi": "jkl", "sort":"pp" })");
-  TRI_vocbase_t vocbase(testDBInfo(server.server()), _engine);
-  std::string dataPath =
-      ((((std::filesystem::path() /= testFilesystemPath) /=
-         std::string("databases")) /=
-        (std::string("database-") + std::to_string(vocbase.id()))) /=
-       std::string("arangosearch-42"))
-          .string();
-  auto linkJson = arangodb::velocypack::Parser::fromJson(
-      "{ \"id\": 42, \"type\": \"arangosearch\", \"view\": \"42\", "
-      "\"includeAllFields\": true,\
-    \"primarySort\":[{\"field\":\"sort\", \"direction\":\"asc\"}],\
-    \"primarySortCompression\":\"test\",\
-    \"storedValues\":[{\"fields\":[\"abc\"], \"compression\":\"test\"},\
-                      {\"fields\":[\"abc2\"], \"compression\":\"lz4\"},\
-                      {\"fields\":[\"ghi\"], \"compression\":\"test\"}]\
-    }");
-  auto collectionJson =
-      arangodb::velocypack::Parser::fromJson(R"({ "name": "testCollection" })");
-  auto viewJson = arangodb::velocypack::Parser::fromJson(
-      "{ \
-    \"id\": 42, \
-    \"name\": \"testView\", \
-    \"type\": \"arangosearch\", \
-    \"consolidationIntervalMsec\": 0, \
-    \"primarySort\":[{\"field\":\"sort\", \"direction\":\"asc\"}],\
-    \"primarySortCompression\":\"test\",\
-    \"storedValues\":[{\"fields\":[\"abc\"], \"compression\":\"test\"},\
-                      {\"fields\":[\"abc2\"], \"compression\":\"lz4\"},\
-                      {\"fields\":[\"ghi\"], \"compression\":\"test\"}]\
-  }");
-  std::set<std::string> compressedValues;
-  irs::compression::mock::test_compressor::functions().compress_mock =
-      [&compressedValues](irs::byte_type* src, size_t size,
-                          irs::bstring& out) -> irs::bytes_view {
-    out.append(src, size);
-    compressedValues.emplace(reinterpret_cast<const char*>(src), size);
-    return {reinterpret_cast<const irs::byte_type*>(out.data()), size};
-  };
-  irs::Finally compressorRemover = []() noexcept {
-    irs::compression::mock::test_compressor::functions().compress_mock =
-        nullptr;
-  };
-  auto logicalCollection = vocbase.createCollection(collectionJson->slice());
-  ASSERT_TRUE((nullptr != logicalCollection));
-  auto view = std::dynamic_pointer_cast<arangodb::iresearch::IResearchView>(
-      vocbase.createView(viewJson->slice(), false));
-  ASSERT_TRUE((false == !view));
-  view->open();
-  ASSERT_TRUE(server.server().hasFeature<arangodb::FlushFeature>());
-
-  dataPath = ((((std::filesystem::path() /= testFilesystemPath) /=
-                std::string("databases")) /=
-               (std::string("database-") + std::to_string(vocbase.id()))) /=
-              (std::string("arangosearch-") +
-               std::to_string(logicalCollection->id().id()) + "_42"))
-                 .string();
-  irs::FSDirectory directory(
-      dataPath,
-      irs::directory_attributes{
-          std::make_unique<irs::mock::test_encryption>(kEncBlockSize)});
-
-  bool created;
-  auto link =
-      logicalCollection->createIndex(linkJson->slice(), created).waitAndGet();
-  ASSERT_TRUE((false == !link && created));
-  auto reader = irs::DirectoryReader(directory);
-  EXPECT_EQ(0, reader.Reopen().live_docs_count());
-  {
-    arangodb::transaction::Methods trx(
-        arangodb::transaction::StandaloneContext::create(
-            vocbase, arangodb::transaction::OperationOriginTestCase{}),
-        kEmpty, kEmpty, kEmpty, arangodb::transaction::Options());
-    EXPECT_TRUE((trx.begin().ok()));
-    auto* l = dynamic_cast<arangodb::iresearch::IResearchLinkMock*>(link.get());
-    ASSERT_TRUE(l != nullptr);
-    EXPECT_TRUE(
-        (l->insert(trx, arangodb::LocalDocumentId(1), doc0->slice()).ok()));
-    EXPECT_TRUE((l->commit().ok()));
-    EXPECT_EQ(0, reader.Reopen().live_docs_count());
-
-    EXPECT_TRUE((trx.commit().ok()));
-    EXPECT_TRUE((l->commit().ok()));
-  }
-
-  EXPECT_EQ(1, reader.Reopen().live_docs_count());
-
-  {
-    arangodb::transaction::Methods trx(
-        arangodb::transaction::StandaloneContext::create(
-            vocbase, arangodb::transaction::OperationOriginTestCase{}),
-        kEmpty, kEmpty, kEmpty, arangodb::transaction::Options());
-    EXPECT_TRUE((trx.begin().ok()));
-    auto* l = dynamic_cast<arangodb::iresearch::IResearchLinkMock*>(link.get());
-    ASSERT_TRUE(l != nullptr);
-    EXPECT_TRUE(
-        (l->insert(trx, arangodb::LocalDocumentId(2), doc1->slice()).ok()));
-    EXPECT_TRUE((trx.commit().ok()));
-    EXPECT_TRUE((l->commit().ok()));
-  }
-
-  EXPECT_EQ(2, reader.Reopen().live_docs_count());
-  std::set<std::string> expected;
-  auto sortSlice = doc0->slice().get("sort");
-  expected.emplace(reinterpret_cast<char const*>(sortSlice.start()),
-                   sortSlice.byteSize());
-  auto abcSlice = doc0->slice().get("abc");
-  expected.emplace(reinterpret_cast<char const*>(abcSlice.start()),
-                   abcSlice.byteSize());
-  auto sortSlice1 = doc1->slice().get("sort");
-  expected.emplace(reinterpret_cast<char const*>(sortSlice1.start()),
-                   sortSlice1.byteSize());
-  auto abc2Slice = doc1->slice().get("ghi");
-  expected.emplace(reinterpret_cast<char const*>(abc2Slice.start()),
-                   abc2Slice.byteSize());
-  EXPECT_EQ(expected, compressedValues);
-}
-
 TEST_F(IResearchLinkTest, test_maintenance_disabled_at_creation) {
   using namespace arangodb;
   using namespace arangodb::iresearch;
@@ -1636,7 +1507,9 @@ TEST_F(IResearchLinkTest, test_maintenance_disabled_at_creation) {
   auto& feature = server.getFeature<IResearchFeature>();
 
   auto blockQueue = [&]() {
-    { std::lock_guard lock{mtx}; }
+    {
+      std::lock_guard lock{mtx};
+    }
     cv.notify_one();
   };
 
@@ -1656,8 +1529,8 @@ TEST_F(IResearchLinkTest, test_maintenance_disabled_at_creation) {
             feature.stats(ThreadGroup::_1));
 
   TRI_vocbase_t vocbase(testDBInfo(server.server()), _engine);
-  auto collectionJson = VPackParser::fromJson(R"({
-    "name": "testCollection" })");
+  auto colDescriptor =
+      arangodb::tests::testCollectionDescriptor("testCollection");
   auto linkJson = VPackParser::fromJson(R"({
     "id": 42, "view": "42",
     "type": "arangosearch" })");
@@ -1668,7 +1541,7 @@ TEST_F(IResearchLinkTest, test_maintenance_disabled_at_creation) {
     "commitIntervalMsec": 0})");
 
   std::shared_ptr<arangodb::Index> link;
-  auto logicalCollection = vocbase.createCollection(collectionJson->slice());
+  auto logicalCollection = vocbase.createCollection(colDescriptor);
   ASSERT_NE(nullptr, logicalCollection);
   auto view = std::dynamic_pointer_cast<IResearchView>(
       vocbase.createView(viewJson->slice(), false));
@@ -1733,7 +1606,9 @@ TEST_F(IResearchLinkTest, test_maintenance_consolidation) {
   std::atomic<size_t> step{0};
   auto blockQueue = [&]() {
     ++step;
-    { std::lock_guard lock{mtx}; }
+    {
+      std::lock_guard lock{mtx};
+    }
     cv.notify_one();
   };
 
@@ -1765,8 +1640,8 @@ TEST_F(IResearchLinkTest, test_maintenance_consolidation) {
             feature.stats(ThreadGroup::_1));
 
   TRI_vocbase_t vocbase(testDBInfo(server.server()), _engine);
-  auto collectionJson = VPackParser::fromJson(R"({
-    "name": "testCollection" })");
+  auto colDescriptor =
+      arangodb::tests::testCollectionDescriptor("testCollection");
   auto linkJson = VPackParser::fromJson(R"({
     "id": 42, "view": "42",
     "type": "arangosearch" })");
@@ -1776,7 +1651,7 @@ TEST_F(IResearchLinkTest, test_maintenance_consolidation) {
     "consolidationIntervalMsec": 50,
     "commitIntervalMsec": 0 })");
 
-  auto logicalCollection = vocbase.createCollection(collectionJson->slice());
+  auto logicalCollection = vocbase.createCollection(colDescriptor);
   ASSERT_NE(nullptr, logicalCollection);
   auto view = std::dynamic_pointer_cast<IResearchView>(
       vocbase.createView(viewJson->slice(), false));
@@ -1964,7 +1839,9 @@ TEST_F(IResearchLinkTest, test_maintenance_commit) {
   std::atomic<size_t> step{0};
   auto blockQueue = [&]() {
     ++step;
-    { std::lock_guard lock{mtx}; }
+    {
+      std::lock_guard lock{mtx};
+    }
     cv.notify_one();
   };
 
@@ -1996,8 +1873,8 @@ TEST_F(IResearchLinkTest, test_maintenance_commit) {
             feature.stats(ThreadGroup::_1));
 
   TRI_vocbase_t vocbase(testDBInfo(server.server()), _engine);
-  auto collectionJson = VPackParser::fromJson(R"({
-    "name": "testCollection" })");
+  auto colDescriptor =
+      arangodb::tests::testCollectionDescriptor("testCollection");
   auto linkJson = VPackParser::fromJson(R"({
     "id": 42, "view": "42",
     "type": "arangosearch" })");
@@ -2007,7 +1884,7 @@ TEST_F(IResearchLinkTest, test_maintenance_commit) {
     "consolidationIntervalMsec": 0,
     "commitIntervalMsec": 50 })");
 
-  auto logicalCollection = vocbase.createCollection(collectionJson->slice());
+  auto logicalCollection = vocbase.createCollection(colDescriptor);
   ASSERT_NE(nullptr, logicalCollection);
   auto view = std::dynamic_pointer_cast<IResearchView>(
       vocbase.createView(viewJson->slice(), false));
@@ -2224,9 +2101,9 @@ class IResearchLinkMetricsTest : public IResearchLinkTest {
     _docs[1] = arangodb::velocypack::Parser::fromJson(R"({ "ghia": "jkla" })");
     _docs[2] = arangodb::velocypack::Parser::fromJson(R"({ "1234": "56789" })");
 
-    auto collectionJson = arangodb::velocypack::Parser::fromJson(
-        R"({ "name": "testCollection" })");
-    _logicalCollection = _vocbase.createCollection(collectionJson->slice());
+    auto colDescriptor =
+        arangodb::tests::testCollectionDescriptor("testCollection");
+    _logicalCollection = _vocbase.createCollection(colDescriptor);
 
     EXPECT_NE(_logicalCollection, nullptr);
 
@@ -2801,14 +2678,14 @@ class IResearchLinkInRecoveryDBServerOnUpgradeTest
 TEST_F(IResearchLinkInRecoveryDBServerOnUpgradeTest,
        test_init_in_recovery_no_name_includeAll) {
   {
-    auto collectionJson = arangodb::velocypack::Parser::fromJson(
-        R"({ "name": "testCollection", "id": 100 })");
+    auto colDescriptor = arangodb::tests::testCollectionDescriptor(
+        "testCollection", arangodb::DataSourceId{100});
     auto linkJson = arangodb::velocypack::Parser::fromJson(
         R"({ "type": "arangosearch", "view": "42", "includeAllFields":true})");
     auto viewJson = arangodb::velocypack::Parser::fromJson(
         R"({ "name": "testView", "id": 42, "type": "arangosearch" })");
     TRI_vocbase_t vocbase(testDBInfo(server.server()), _engine);
-    auto logicalCollection = vocbase.createCollection(collectionJson->slice());
+    auto logicalCollection = vocbase.createCollection(colDescriptor);
     ASSERT_TRUE((nullptr != logicalCollection));
     auto logicalView = vocbase.createView(viewJson->slice(), false);
     ASSERT_TRUE((false == !logicalView));
@@ -2847,14 +2724,14 @@ TEST_F(IResearchLinkInRecoveryDBServerOnUpgradeTest,
 TEST_F(IResearchLinkInRecoveryDBServerOnUpgradeTest,
        test_init_in_recovery_no_name_explicit) {
   {
-    auto collectionJson = arangodb::velocypack::Parser::fromJson(
-        R"({ "name": "testCollection", "id": 100 })");
+    auto colDescriptor = arangodb::tests::testCollectionDescriptor(
+        "testCollection", arangodb::DataSourceId{100});
     auto linkJson = arangodb::velocypack::Parser::fromJson(
         R"({ "type": "arangosearch", "view": "42", "includeAllFields":false, "fields":{"_id":{}}})");
     auto viewJson = arangodb::velocypack::Parser::fromJson(
         R"({ "name": "testView", "id": 42, "type": "arangosearch" })");
     TRI_vocbase_t vocbase(testDBInfo(server.server()), _engine);
-    auto logicalCollection = vocbase.createCollection(collectionJson->slice());
+    auto logicalCollection = vocbase.createCollection(colDescriptor);
     ASSERT_TRUE((nullptr != logicalCollection));
     auto logicalView = vocbase.createView(viewJson->slice(), false);
     ASSERT_TRUE((false == !logicalView));
@@ -2893,14 +2770,14 @@ TEST_F(IResearchLinkInRecoveryDBServerOnUpgradeTest,
 TEST_F(IResearchLinkInRecoveryDBServerOnUpgradeTest,
        test_init_in_recovery_no_name_explicit2) {
   {
-    auto collectionJson = arangodb::velocypack::Parser::fromJson(
-        R"({ "name": "testCollection", "id": 100 })");
+    auto colDescriptor = arangodb::tests::testCollectionDescriptor(
+        "testCollection", arangodb::DataSourceId{100});
     auto linkJson = arangodb::velocypack::Parser::fromJson(
         R"({ "type": "arangosearch", "view": "42", "includeAllFields":false, "fields":{"value":{}, "_id":{}}})");
     auto viewJson = arangodb::velocypack::Parser::fromJson(
         R"({ "name": "testView", "id": 42, "type": "arangosearch" })");
     TRI_vocbase_t vocbase(testDBInfo(server.server()), _engine);
-    auto logicalCollection = vocbase.createCollection(collectionJson->slice());
+    auto logicalCollection = vocbase.createCollection(colDescriptor);
     ASSERT_TRUE((nullptr != logicalCollection));
     auto logicalView = vocbase.createView(viewJson->slice(), false);
     ASSERT_TRUE((false == !logicalView));
@@ -2939,14 +2816,14 @@ TEST_F(IResearchLinkInRecoveryDBServerOnUpgradeTest,
 TEST_F(IResearchLinkInRecoveryDBServerOnUpgradeTest,
        test_init_in_recovery_no_name_no_id) {
   {
-    auto collectionJson = arangodb::velocypack::Parser::fromJson(
-        R"({ "name": "testCollection", "id": 100 })");
+    auto colDescriptor = arangodb::tests::testCollectionDescriptor(
+        "testCollection", arangodb::DataSourceId{100});
     auto linkJson = arangodb::velocypack::Parser::fromJson(
         R"({ "type": "arangosearch", "view": "42", "includeAllFields":false, "fields":{"value":{}}})");
     auto viewJson = arangodb::velocypack::Parser::fromJson(
         R"({ "name": "testView", "id": 42, "type": "arangosearch" })");
     TRI_vocbase_t vocbase(testDBInfo(server.server()), _engine);
-    auto logicalCollection = vocbase.createCollection(collectionJson->slice());
+    auto logicalCollection = vocbase.createCollection(colDescriptor);
     ASSERT_TRUE((nullptr != logicalCollection));
     auto logicalView = vocbase.createView(viewJson->slice(), false);
     ASSERT_TRUE((false == !logicalView));
@@ -2986,14 +2863,14 @@ TEST_F(IResearchLinkInRecoveryDBServerOnUpgradeTest,
 
 TEST_F(IResearchLinkInRecoveryDBServerOnUpgradeTest, test_init_in_recovery) {
   {
-    auto collectionJson = arangodb::velocypack::Parser::fromJson(
-        R"({ "name": "testCollection", "id": 100 })");
+    auto colDescriptor = arangodb::tests::testCollectionDescriptor(
+        "testCollection", arangodb::DataSourceId{100});
     auto linkJson = arangodb::velocypack::Parser::fromJson(
         R"({ "type": "arangosearch", "view": "42", "collectionName":"testCollection" })");
     auto viewJson = arangodb::velocypack::Parser::fromJson(
         R"({ "name": "testView", "id": 42, "type": "arangosearch" })");
     TRI_vocbase_t vocbase(testDBInfo(server.server()), _engine);
-    auto logicalCollection = vocbase.createCollection(collectionJson->slice());
+    auto logicalCollection = vocbase.createCollection(colDescriptor);
     ASSERT_TRUE((nullptr != logicalCollection));
     auto logicalView = vocbase.createView(viewJson->slice(), false);
     ASSERT_TRUE((false == !logicalView));

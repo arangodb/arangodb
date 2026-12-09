@@ -230,13 +230,12 @@ Result fillIndexSingleThreaded(
 RocksDBBuilderIndex::RocksDBBuilderIndex(std::shared_ptr<RocksDBIndex> wp,
                                          uint64_t numDocsHint,
                                          size_t numThreads)
-    : RocksDBIndex{wp->id(), wp->collection(), wp->name(), wp->fields(),
-                   wp->unique(), wp->sparse(), wp->columnFamily(),
-                   wp->objectId(), /*useCache*/ false,
-                   /*cacheManager*/ nullptr,
-                   /*engine*/
-                   static_cast<RocksDBEngine&>(
-                       wp->collection().vocbase().engine())},
+    : RocksDBIndex{
+          wp->id(), wp->collection(), wp->name(), wp->fields(), wp->unique(),
+          wp->sparse(), wp->columnFamily(), wp->objectId(), /*useCache*/ false,
+          /*cacheManager*/ nullptr,
+          /*engine*/
+          static_cast<RocksDBEngine&>(wp->collection().vocbase().engine())},
       _wrapped{std::move(wp)},
       _docsProcessed{0},
       _numDocsHint{numDocsHint},
@@ -276,6 +275,11 @@ Result RocksDBBuilderIndex::insert(transaction::Methods& trx,
                                    velocypack::Slice slice,
                                    OperationOptions const& /*options*/,
                                    bool /*performChecks*/) {
+  // WAL catch-up replays this insert into the wrapped index, so reject now
+  // what the wrapped index would reject later.
+  if (auto res = _wrapped->validateDocument(slice); res.fail()) {
+    return res;
+  }
   RocksDBLogValue val =
       RocksDBLogValue::TrackedDocumentInsert(documentId, slice);
   mthd->PutLogData(val.slice());

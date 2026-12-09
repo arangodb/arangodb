@@ -27,7 +27,7 @@
 #include "Basics/StringUtils.h"
 #include "FeaturePhases/ClusterFeaturePhase.h"
 #include "RestServer/AqlFeature.h"
-#include "VectorIndex/Feature.h"
+#include "VectorIndex/Feature/Feature.h"
 
 namespace arangodb::aql {
 

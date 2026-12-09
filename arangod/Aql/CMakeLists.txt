@@ -25,7 +25,6 @@ add_library(arango_aql STATIC
   AttributeNamePath.cpp
   BindParameters.cpp
   BlocksWithClients.cpp
-  CalculationNodeVarFinder.cpp
   ClusterQuery.cpp
   CollectOptions.cpp
   Collection.cpp
@@ -33,8 +32,6 @@ add_library(arango_aql STATIC
   Collections.cpp
   Condition.cpp
   ConditionPart.cpp
-  ConditionCoverage.cpp
-  ConditionFinder.cpp
   ConstFetcher.cpp
   CostEstimate.cpp
   DependencyProxy.cpp
@@ -115,7 +112,6 @@ add_library(arango_aql STATIC
   SortedRowsStorageBackendMemory.cpp
   SortedRowsStorageBackendStaged.cpp
   Timing.cpp
-  TraversalConditionFinder.cpp
   TraverserEngineShardLists.cpp
   UpdateReplaceModifier.cpp
   UpsertModifier.cpp
@@ -152,6 +148,7 @@ add_subdirectory(Optimizer)
 target_link_libraries(arango_aql
   arango_geo
   arango_graph
+  arango_icu
   arango_indexes
   arango_iresearch
   arango_network

@@ -61,11 +61,11 @@ struct Registry {
   auto garbageCollectAll() -> void;
 
   static auto currentlyExecutingActivity() noexcept -> ActivityHandle {
-    return _currentlyExecutingActivity.activity;
+    return _currentlyExecutingActivity.activity();
   }
   static auto setCurrentlyExecutingActivity(ActivityHandle activity) noexcept
       -> void {
-    _currentlyExecutingActivity = CurrentlyExecuting{std::move(activity)};
+    _currentlyExecutingActivity.switchTo(std::move(activity));
   }
 
   template<typename T, typename... Args>
@@ -85,7 +85,7 @@ struct Registry {
   }
   template<typename T, typename... Args>
   auto makeActivity(Args&&... args) -> T::HandleType {
-    return makeActivityWithParent<T>(_currentlyExecutingActivity.activity,
+    return makeActivityWithParent<T>(_currentlyExecutingActivity.activity(),
                                      std::forward<Args>(args)...);
   }
 
@@ -120,12 +120,11 @@ struct [[nodiscard]] Registry::ScopedCurrentlyExecutingActivity {
 
 template<typename Func>
 auto withCurrentlyExecutingActivity(Func&& func) {
-  return [
-    func = std::forward<Func>(func),
-    activity = Registry::currentlyExecutingActivity()
-  ]<typename... Args,
-    typename = std::enable_if_t<std::is_invocable_v<Func, Args...>>>(
-      Args && ... args) mutable {
+  return [func = std::forward<Func>(func),
+          activity = Registry::currentlyExecutingActivity()]<
+             typename... Args,
+             typename = std::enable_if_t<std::is_invocable_v<Func, Args...>>>(
+             Args&&... args) mutable {
     Registry::ScopedCurrentlyExecutingActivity guard(activity);
     return std::forward<Func>(func)(std::forward<Args>(args)...);
   };

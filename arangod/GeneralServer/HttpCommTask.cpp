@@ -32,6 +32,7 @@
 #include "GeneralServer/RequestTimingData.h"
 #include "Logger/LogContext.h"
 #include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "Rest/HttpRequest.h"
 #include "Rest/HttpResponse.h"
 
@@ -81,6 +82,9 @@ bool HttpCommTask<T>::transferEncodingContainsChunked(
     HttpCommTask<T>& commTask, std::string const& encoding) {
   if (basics::StringUtils::tolower(encoding).find("chunked") !=
       std::string::npos) {
+    LOG_SECURITY("d065c", DEBUG, Logger::REQUESTS, LogSecurity::Violations)
+        << "request rejected because of unsupported 'Transfer-Encoding: "
+           "chunked'";
     commTask.sendErrorResponse(
         rest::ResponseCode::NOT_IMPLEMENTED, rest::ContentType::UNSET, 1,
         TRI_ERROR_NOT_IMPLEMENTED,
@@ -123,6 +127,9 @@ int HttpCommTask<T>::on_url(llhttp_t* p, const char* at, size_t len) try {
   HttpCommTask<T>* me = static_cast<HttpCommTask<T>*>(p->data);
   me->_request->setRequestType(llhttpToRequestType(p));
   if (me->_request->requestType() == RequestType::ILLEGAL) {
+    LOG_SECURITY("e9717", DEBUG, Logger::REQUESTS, LogSecurity::Violations)
+        << "request rejected because of unsupported HTTP method '"
+        << llhttp_method_name(static_cast<llhttp_method_t>(p->method)) << "'";
     me->sendSimpleResponse(rest::ResponseCode::METHOD_NOT_ALLOWED,
                            rest::ContentType::UNSET, 1, VPackBuffer<uint8_t>());
     return HPE_USER;
@@ -199,11 +206,19 @@ int HttpCommTask<T>::on_header_complete(llhttp_t* p) try {
 
   if ((p->http_major != 1 || p->http_minor != 0) &&
       (p->http_major != 1 || p->http_minor != 1)) {
+    LOG_SECURITY("6cc5b", DEBUG, Logger::REQUESTS, LogSecurity::Violations)
+        << "request rejected because of unsupported HTTP version "
+        << static_cast<int>(p->http_major) << "."
+        << static_cast<int>(p->http_minor);
     me->sendSimpleResponse(rest::ResponseCode::HTTP_VERSION_NOT_SUPPORTED,
                            rest::ContentType::UNSET, 1, VPackBuffer<uint8_t>());
     return HPE_USER;
   }
   if (p->content_length > GeneralCommTask<T>::MaximalBodySize) {
+    LOG_SECURITY("1be82", DEBUG, Logger::REQUESTS, LogSecurity::Violations)
+        << "request rejected because its Content-Length " << p->content_length
+        << " exceeds the maximum of " << GeneralCommTask<T>::MaximalBodySize
+        << " bytes";
     me->sendSimpleResponse(rest::ResponseCode::REQUEST_ENTITY_TOO_LARGE,
                            rest::ContentType::UNSET, 1, VPackBuffer<uint8_t>());
     return HPE_USER;
@@ -316,35 +331,34 @@ bool HttpCommTask<T>::readCallback(asio_ns::error_code ec) {
   if (!ec) {
     // Inspect the received data
     size_t nparsed = 0;
-    for (auto const& buffer : this->_protocol->buffer.data()) {
-      char const* data = reinterpret_cast<char const*>(buffer.data());
-      char const* end = data + buffer.size();
-      do {
-        size_t datasize = end - data;
+    auto const buffer = this->_protocol->buffer.data();
+    char const* data = reinterpret_cast<char const*>(buffer.data());
+    char const* end = data + buffer.size();
+    do {
+      size_t datasize = end - data;
 
-        TRI_IF_FAILURE("HttpCommTask<T>::readCallback_in_small_chunks") {
-          // we had an issue that URLs were cut off because the url data was
-          // handed in in multiple buffers. To cover this case, we simulate that
-          // data fed to the parser in small chunks.
-          constexpr size_t chunksize = 5;
-          datasize = std::min<size_t>(datasize, chunksize);
-        }
+      TRI_IF_FAILURE("HttpCommTask<T>::readCallback_in_small_chunks") {
+        // we had an issue that URLs were cut off because the url data was
+        // handed in in multiple buffers. To cover this case, we simulate that
+        // data fed to the parser in small chunks.
+        constexpr size_t chunksize = 5;
+        datasize = std::min<size_t>(datasize, chunksize);
+      }
 
-        err = llhttp_execute(&_parser, data, datasize);
-        if (err != HPE_OK) {
-          if (err == HPE_INVALID_HEADER_TOKEN || err == HPE_INVALID_URL ||
-              err == HPE_UNEXPECTED_CONTENT_LENGTH) {
-            _headerCorrupt = true;
-          }
-          ptrdiff_t diff = llhttp_get_error_pos(&_parser) - data;
-          TRI_ASSERT(diff >= 0);
-          nparsed += static_cast<size_t>(diff);
-          break;
+      err = llhttp_execute(&_parser, data, datasize);
+      if (err != HPE_OK) {
+        if (err == HPE_INVALID_HEADER_TOKEN || err == HPE_INVALID_URL ||
+            err == HPE_UNEXPECTED_CONTENT_LENGTH) {
+          _headerCorrupt = true;
         }
-        nparsed += datasize;
-        data += datasize;
-      } while (ADB_UNLIKELY(data < end));
-    }
+        ptrdiff_t diff = llhttp_get_error_pos(&_parser) - data;
+        TRI_ASSERT(diff >= 0);
+        nparsed += static_cast<size_t>(diff);
+        break;
+      }
+      nparsed += datasize;
+      data += datasize;
+    } while (ADB_UNLIKELY(data < end));
 
     TRI_ASSERT(nparsed < std::numeric_limits<size_t>::max());
     // Remove consumed data from receive buffer.
@@ -354,7 +368,7 @@ bool HttpCommTask<T>::readCallback(asio_ns::error_code ec) {
     td.receivedBytes += nparsed;
 
     if (_headerCorrupt) {
-      LOG_TOPIC("33324", WARN, Logger::REQUESTS)
+      LOG_SECURITY("33324", WARN, Logger::REQUESTS, LogSecurity::Violations)
           << "request failed because of a corrupt header";
       auto msgId = _request->messageId();
       auto respContentType = _request->contentTypeResponse();
@@ -369,7 +383,7 @@ bool HttpCommTask<T>::readCallback(asio_ns::error_code ec) {
       TRI_ASSERT(err == HPE_PAUSED);
       _messageDone = false;
       if (_urlCorrupt) {
-        LOG_TOPIC("33323", WARN, Logger::REQUESTS)
+        LOG_SECURITY("33323", WARN, Logger::REQUESTS, LogSecurity::Violations)
             << "request failed because of a corrupt URL";
         auto msgId = _request->messageId();
         auto respContentType = _request->contentTypeResponse();
@@ -399,7 +413,7 @@ bool HttpCommTask<T>::readCallback(asio_ns::error_code ec) {
       LOG_TOPIC("595fd", TRACE, Logger::REQUESTS)
           << "Connection closed by peer, with ptr " << this;
     } else {
-      LOG_TOPIC("595fe", TRACE, Logger::REQUESTS)
+      LOG_SECURITY("595fe", TRACE, Logger::REQUESTS, LogSecurity::Violations)
           << "HTTP parse failure: '" << llhttp_get_error_reason(&_parser)
           << "'";
 
@@ -488,6 +502,8 @@ void HttpCommTask<T>::checkProtocolUpgrade() {
         (std::equal(::vst10, ::vst10 + vstLen, bg, bg + ptrdiff_t(vstLen)) ||
          std::equal(::vst11, ::vst11 + vstLen, bg, bg + ptrdiff_t(vstLen)))) {
       // attempt to use VST 1.0 or VST 1.1
+      LOG_SECURITY("a5ae8", DEBUG, Logger::REQUESTS, LogSecurity::Violations)
+          << "connection rejected because of unsupported protocol VST";
       me.close(ec);
       return;
     }
@@ -503,8 +519,8 @@ void HttpCommTask<T>::checkProtocolUpgrade() {
 
 #ifdef USE_DTRACE
 // Moved here to prevent multiplicity by template
-static void __attribute__((noinline))
-DTraceHttpCommTaskProcessRequest(size_t th) {
+static void __attribute__((noinline)) DTraceHttpCommTaskProcessRequest(
+    size_t th) {
   DTRACE_PROBE1(arangod, HttpCommTaskProcessRequest, th);
 }
 #else
@@ -618,10 +634,8 @@ void HttpCommTask<T>::doProcessRequest() {
 
   // gzip-uncompress / zlib-deflate / lz4-uncompress
   if (Result res = this->handleContentEncoding(*_request); res.fail()) {
-    auto code = res.is(TRI_ERROR_RESOURCE_LIMIT)
-                    ? rest::ResponseCode::REQUEST_ENTITY_TOO_LARGE
-                    : rest::ResponseCode::BAD;
-    this->sendErrorResponse(code, _request->contentTypeResponse(), 1,
+    this->sendErrorResponse(this->contentEncodingErrorCode(res),
+                            _request->contentTypeResponse(), 1,
                             res.errorNumber(), res.errorMessage());
     return;
   }
@@ -645,8 +659,8 @@ void HttpCommTask<T>::doProcessRequest() {
 
 #ifdef USE_DTRACE
 // Moved here to prevent multiplicity by template
-static void __attribute__((noinline))
-DTraceHttpCommTaskSendResponse(size_t th) {
+static void __attribute__((noinline)) DTraceHttpCommTaskSendResponse(
+    size_t th) {
   DTRACE_PROBE1(arangod, HttpCommTaskSendResponse, th);
 }
 #else
@@ -821,12 +835,12 @@ void HttpCommTask<T>::sendResponse(std::unique_ptr<GeneralResponse> baseRes,
 
 #ifdef USE_DTRACE
 // Moved here to prevent multiplicity by template
-static void __attribute__((noinline))
-DTraceHttpCommTaskWriteResponse(size_t th) {
+static void __attribute__((noinline)) DTraceHttpCommTaskWriteResponse(
+    size_t th) {
   DTRACE_PROBE1(arangod, HttpCommTaskWriteResponse, th);
 }
-static void __attribute__((noinline))
-DTraceHttpCommTaskResponseWritten(size_t th) {
+static void __attribute__((noinline)) DTraceHttpCommTaskResponseWritten(
+    size_t th) {
   DTRACE_PROBE1(arangod, HttpCommTaskResponseWritten, th);
 }
 #else
@@ -885,4 +899,3 @@ std::unique_ptr<GeneralResponse> HttpCommTask<T>::createResponse(
 
 template class arangodb::rest::HttpCommTask<SocketType::Tcp>;
 template class arangodb::rest::HttpCommTask<SocketType::Ssl>;
-template class arangodb::rest::HttpCommTask<SocketType::Unix>;
