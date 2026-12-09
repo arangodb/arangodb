@@ -559,7 +559,12 @@ Result UserManagerImpl::storeUser(bool const replace,
     return fail(TRI_ERROR_USER_INVALID_NAME);
   }
 
-  checkIfUserDataIsAvailable();
+  try {  // Catch exceptions so that we cannot forget to security log!
+    checkIfUserDataIsAvailable();
+  } catch (std::exception& e) {
+    return fail(TRI_ERROR_STARTING_UP);
+  }
+
   READ_LOCKER(readGuard, _userCacheLock);
   UserMap::iterator const& it = _userCache.find(username);
 
