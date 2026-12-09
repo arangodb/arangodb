@@ -52,6 +52,16 @@ function assertNoDuplicates(keys) {
   assertEqual(keys.length, new Set(keys).size, JSON.stringify(keys));
 }
 
+function assertSamplesEveryEdgeOnce(en, expectedKeys) {
+  const all = sampleOk(en, { count: 1000, seed: '1' });
+  assertEqual(expectedKeys.length, all.count);
+  assertEqual(expectedKeys, sorted(all.result));
+
+  const some = sampleOk(en, { count: 10, seed: '1' });
+  assertEqual(10, some.result.length);
+  assertNoDuplicates(some.result);
+}
+
 function CollectionSampleShardingSuite() {
   const cn = 'UnitTestsSampleSharding';
 
@@ -146,9 +156,8 @@ function CollectionSampleEnterpriseSuite() {
   return {
     tearDown: function () {
       db._drop(satellite);
-      const graphs = require('@arangodb/smart-graph');
       try {
-        graphs._drop(gn, true);
+        require('@arangodb/general-graph')._drop(gn, true);
       } catch (err) {}
       db._drop(en);
       db._drop(vn);
@@ -189,19 +198,55 @@ function CollectionSampleEnterpriseSuite() {
           edges.push({ _from: vn + '/' + vertices[i]._key, _to: vn + '/' + vertices[j]._key });
         }
       }
-      const inserted = db[en].insert(edges);
-      const expectedKeys = inserted.map((meta) => meta._key).sort();
-
-      const all = sampleOk(en, { count: 1000, seed: '1' });
-      assertEqual(edges.length, all.count);
-      assertEqual(expectedKeys, sorted(all.result));
-
-      const some = sampleOk(en, { count: 10, seed: '1' });
-      assertEqual(10, some.result.length);
-      assertNoDuplicates(some.result);
+      const expectedKeys = db[en].insert(edges).map((meta) => meta._key).sort();
+      assertSamplesEveryEdgeOnce(en, expectedKeys);
 
       const vertexSample = sampleOk(vn, { count: 20, seed: '1' });
       assertEqual(sortedKeys(vertices), sorted(vertexSample.result));
+    },
+
+    // A disjoint SmartGraph has no edges between groups, so it stores every
+    // edge once, in the hidden _local_ collection.
+    testDisjointSmartGraphEdgeCollection: function () {
+      const graphs = require('@arangodb/smart-graph');
+      graphs._create(gn, [graphs._relation(en, vn, vn)], null,
+                     { numberOfShards: 4, smartGraphAttribute: 'sga', isDisjoint: true });
+
+      const vertices = [];
+      for (let i = 0; i < 20; ++i) {
+        vertices.push({ _key: `g${i % 4}:v${i}`, sga: `g${i % 4}` });
+      }
+      db[vn].insert(vertices);
+
+      const edges = [];
+      for (let i = 0; i < 20; ++i) {
+        for (const j of [(i + 4) % 20, (i + 8) % 20]) {
+          edges.push({ _from: vn + '/' + vertices[i]._key, _to: vn + '/' + vertices[j]._key });
+        }
+      }
+      const expectedKeys = db[en].insert(edges).map((meta) => meta._key).sort();
+      assertSamplesEveryEdgeOnce(en, expectedKeys);
+    },
+
+    // An EnterpriseGraph places vertices by their keys. Most edges connect
+    // vertices on different shards and are stored twice, like the edges
+    // between groups of a SmartGraph.
+    testEnterpriseGraphEdgeCollection: function () {
+      const graphs = require('@arangodb/enterprise-graph');
+      graphs._create(gn, [graphs._relation(en, vn, vn)], null, { numberOfShards: 4, isSmart: true });
+
+      const vertexIds = db[vn].insert(Array.from({ length: 20 }, () => ({})))
+        .map((meta) => meta._id);
+      const edges = [];
+      for (let i = 0; i < 20; ++i) {
+        for (const j of [(i + 1) % 20, (i + 4) % 20]) {
+          edges.push({ _from: vertexIds[i], _to: vertexIds[j] });
+        }
+      }
+      const expectedKeys = db[en].insert(edges).map((meta) => meta._key).sort();
+      assertTrue(db._collection('_to_' + en).count() > 0,
+                 'no edge is stored twice, so the test checks nothing');
+      assertSamplesEveryEdgeOnce(en, expectedKeys);
     },
   };
 }
