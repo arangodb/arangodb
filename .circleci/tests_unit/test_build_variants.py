@@ -373,6 +373,7 @@ class TestVariantSelection:
             test_image="img",
             arangosh_args="",
             extra_args="",
+            run_upgrade_tests=False,
             arangod_without_v8=False,
             gtest=False,
             full=False,
