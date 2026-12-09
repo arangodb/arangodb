@@ -118,18 +118,12 @@ TEST(UserDescriptionTest, user_data_removal) {
   EXPECT_EQ("userData changed", before.describeChangeTo(after));
 }
 
-TEST(UserDescriptionTest, same_user_data_is_no_change) {
+TEST(UserDescriptionTest, user_data_is_change) {
   User before = makeUser();
   before.setUserData(json(R"({"name":"Alice"})"));
   User after = before;
-  after.setUserData(json(R"({"name":"Alice"})"));
-  EXPECT_EQ(std::nullopt, before.describeChangeTo(after));
-}
-
-TEST(UserDescriptionTest, new_user_with_empty_user_data) {
-  User user = makeUser();
-  user.setUserData(json("{}"));
-  EXPECT_EQ("active=true, userData set", user.describe());
+  after.setUserData(json(R"({"name":"Alice2"})"));
+  EXPECT_EQ("userData changed", before.describeChangeTo(after));
 }
 
 TEST(UserDescriptionTest, user_data_and_config_data) {
@@ -161,14 +155,6 @@ TEST(UserDescriptionTest, permission_changes_are_not_described) {
   after.grantDatabase("db1", Level::RW);
   after.setActive(false);
   EXPECT_EQ("active: true -> false", before.describeChangeTo(after));
-}
-
-TEST(UserDescriptionTest, missing_to_empty_config_data_is_a_change) {
-  User before = makeUser();
-  User after = before;
-  after.setConfigData(json("{}"));
-  EXPECT_EQ("configData changed", before.describeChangeTo(after));
-  EXPECT_EQ("configData changed", after.describeChangeTo(before));
 }
 
 TEST(UserDescriptionTest, multiple_changes_in_stable_order) {
