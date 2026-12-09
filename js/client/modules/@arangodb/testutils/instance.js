@@ -1241,7 +1241,7 @@ class instance {
   // the exit status ends up in the failure summary, so the reason
   // for a non-zero exit should travel with it.
   _addFatalLogLines(exitStatus) {
-    if (exitStatus.status === 'TERMINATED' && exitStatus.exit !== 0) {
+    if (exitStatus.hasOwnProperty('exit') && exitStatus.exit !== 0) {
       exitStatus.fatalLines = this.readFatalLogLines();
     }
     return exitStatus;
