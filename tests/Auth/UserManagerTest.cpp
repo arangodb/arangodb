@@ -178,9 +178,9 @@ TEST_F(UserManagerImplTest, usermanager_should_throw_if_called_too_early) {
 
   using namespace ::testing;
 
-  EXPECT_THAT([&] { um.storeUser(true, "username", "password", true, {}); },
-              Throws<basics::Exception>(
-                  Property(&basics::Exception::code, TRI_ERROR_STARTING_UP)));
+  // storeUser reports the error as a Result so that it is security-logged
+  EXPECT_TRUE(um.storeUser(true, "username", "password", true, {})
+                  .is(TRI_ERROR_STARTING_UP));
   EXPECT_THAT(
       [&] {
         um.enumerateUsers([](auto&) { return true; },
