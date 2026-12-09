@@ -366,7 +366,7 @@ class testRunner {
         setup: {
           status: false,
           message: 'failed to start server!\n' +
-            yaml.safeDump(this.instanceManager.readImportantLogLines())
+            yaml.safeDump(this.instanceManager.readFatalLogLines())
         }
       };
     }
