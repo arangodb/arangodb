@@ -43,12 +43,12 @@ function testSuite() {
     },
     
     testQueryAboveGlobalLimit: function() {
-      let tasks = require("@arangodb/tasks");
       // start a background query that will allocate some memory and then goes to sleep
-      let id = tasks.register({ 
-        id: "background-query",
-        command: function() { require("@arangodb").db._query("LET testi = (FOR i IN 1..100000 RETURN CONCAT('testmann-der-fuxx', i)) LET s = SLEEP(9000) RETURN { s, testi }"); }
-      });
+      const job = arango.POST_RAW("/_api/cursor",
+        { query: "LET testi = (FOR i IN 1..100000 RETURN CONCAT('testmann-der-fuxx', i)) LET s = SLEEP(9000) RETURN { s, testi }" },
+        { "x-arango-async": "store" });
+      assertEqual(202, job.code, job);
+      const jobId = job.headers["x-arango-async-id"];
       // wait until this query has started
       let queries = require("@arangodb/aql/queries");
       let current = [];
@@ -77,6 +77,12 @@ function testSuite() {
       } finally {
         // kill the other long-running query
         queries.kill(current[0].id);
+        // drop the stored job result so it does not leak into later tests
+        let jobTries = 0;
+        while (arango.PUT_RAW(`/_api/job/${jobId}`, {}).code === 204) {
+          assertTrue(++jobTries < 300, "background query did not finish after kill");
+          require("internal").sleep(0.1);
+        }
       }
       
       const currentValue = IM.getMetric("arangodb_aql_global_query_memory_limit_reached_total");
