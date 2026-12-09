@@ -65,7 +65,7 @@ namespace {
 /// enabled, so any attempt to use it is suspicious. logged regardless of
 /// whether the credentials are valid.
 void logBasicAuthWithRbac(bool credentialsValid) {
-  LOG_SECURITY_IF("cb025", DEBUG, Logger::AUTHENTICATION,
+  LOG_SECURITY_IF("cb025", INFO, Logger::AUTHENTICATION,
                   LogSecurity::Authentication | LogSecurity::Violations,
                   ServerState::instance()->isSingleServerOrCoordinator())
       << "basic authentication used although RBAC is enabled: credentials "
