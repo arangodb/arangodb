@@ -28,7 +28,7 @@ const isEnterprise = require("internal").isEnterprise();
 if (getOptions === true) {
   return {
     'server.authentication': 'true',
-    'server.jwt-secret': 'haxxmann',
+    'server.jwt-secret': 'ThisIsAThirtyTwoByteJwtSecret123',
   };
 }
 

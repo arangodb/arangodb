@@ -23,6 +23,7 @@
 #include "RocksDBBackgroundErrorListener.h"
 
 #include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "Logger/Logger.h"
 #include "Logger/LoggerStream.h"
 
@@ -72,7 +73,7 @@ void RocksDBBackgroundErrorListener::OnBackgroundError(
       }
     }
 
-    LOG_TOPIC("fae2c", ERR, Logger::ROCKSDB)
+    LOG_SECURITY("fae2c", ERR, Logger::ROCKSDB, LogSecurity::SystemErrors)
         << "RocksDB encountered a background error during a " << operation
         << " operation: "
         << (status != nullptr ? status->ToString() : "unknown error")
@@ -86,7 +87,7 @@ void RocksDBBackgroundErrorListener::OnErrorRecoveryCompleted(
     rocksdb::Status /* old_bg_error */) {
   _called.store(false, std::memory_order_relaxed);
 
-  LOG_TOPIC("8ff56", INFO, Logger::ROCKSDB)
+  LOG_SECURITY("8ff56", INFO, Logger::ROCKSDB, LogSecurity::SystemErrors)
       << "RocksDB resuming operations after background error";
 }
 

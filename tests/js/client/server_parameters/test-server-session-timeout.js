@@ -34,7 +34,7 @@ if (getOptions === true) {
   return {
     'server.session-timeout': '5',
     'server.authentication': 'true',
-    'server.jwt-secret': 'haxxmann',
+    'server.jwt-secret': 'ThisIsAThirtyTwoByteJwtSecret123',
   };
 }
 
