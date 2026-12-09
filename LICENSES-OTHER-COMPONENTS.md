@@ -405,11 +405,12 @@ _Enterprise Edition only_
 ### OpenSSL
 
 * Name: OpenSSL
-* Version: 1.1.1
-* Date: 2021-08-24
-* License: https://spdx.org/licenses/OpenSSL.html
-* License Name: Apache Style License
-* License Id: OpenSSL
+* Version: 3.5.10
+* Date: 2026-12-01
+* Project Home: https://www.openssl.org/
+* License: https://github.com/openssl/openssl/blob/master/LICENSE.txt
+* License Name: Apache License 2.0
+* License Id: Apache-2.0
 
 ### RocksDB
 
@@ -1004,7 +1005,7 @@ License Id: -
 #### @xmldom/xmldom
 
 * Name: @xmldom/xmldom
-* Version: 0.8.13
+* Version: 0.8.15
 * Project Home: <https://github.com/xmldom/xmldom>
 * License: <https://raw.githubusercontent.com/xmldom/xmldom/master/LICENSE>
 * License Name: MIT License

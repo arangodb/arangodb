@@ -101,11 +101,13 @@ RUN curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.7/install.sh | b
 
 FROM nodejs AS node_modules
 
-RUN cd / ; git clone -n --depth=1 --filter=tree:0 https://github.com/arangodb/arangodb && \
-  cd /arangodb && git sparse-checkout set --no-cone js/apps/system/_admin/aardvark/APP/react && \
-  git checkout && \
-  cd /arangodb/js/apps/system/_admin/aardvark/APP/react && yarn install && mv node_modules / && \
-  cd / && rm -rf /arangodb && tar -cvJf /root/node_modules.tar.xz node_modules && rm -rf /node_modules
+# The web UI's package.json, yarn.lock and patch-package patches come from the
+# source tree being built (the named build context "react", see Makefile), so
+# the node_modules always match that tree, including uncommitted UI changes.
+COPY --from=react package.json yarn.lock /react/
+COPY --from=react patches /react/patches
+RUN cd /react && yarn install && mv node_modules / && \
+  cd / && rm -rf /react && tar -cvJf /root/node_modules.tar.xz node_modules && rm -rf /node_modules
 
 # Finally, build the actual build image based on the above preparation:
 
@@ -159,7 +161,7 @@ COPY --from=openmp /opt/omp /opt/omp
 
 COPY ./tools/* /tools/
 
-RUN [ "/tools/install.sh", "3.5", "9" ]
+RUN [ "/tools/install.sh", "3.5", "10" ]
 
 COPY ./scripts /scripts
 

@@ -62,7 +62,6 @@ const {
   tearDownApiTestData,
   DB,
   DOC_COLLECTION,
-  singleOnly,
   clusterOnly
 } = require('@arangodb/testutils/apitest-fixtures');
 
@@ -87,9 +86,7 @@ function adminApiAuthzSuite () {
         "UseApiVersion version=v0",
         "UseDatabase name=_system level=read",
         "AdminAuthReload",
-        ...singleOnly([
-          "UseCollection db=_system name=_users level=read"
-        ])
+        "UseCollection db=_system name=_users level=read"
       ], endObserve());
     },
 
@@ -416,15 +413,16 @@ function adminApiAuthzSuite () {
       ], endObserve());
     },
 
-    // PUT /_admin/compact - RestCompactHandler gates on isSuperuserOrDisabled()
-    // (execute:46, no observed question); base only.
+    // PUT /_admin/compact - RestCompactHandler asks can(FullCompaction)
+    // (execute:46), which only superusers pass.
     // AUDIT: triggers a full RocksDB compaction (safe/idempotent, small test DB).
     testCompact: function () {
       beginObserve();
       arango.PUT_RAW(`/_db/_system/_admin/compact`, {});
       assertPermissions([
         "UseApiVersion version=v0",
-        "UseDatabase name=_system level=read"
+        "UseDatabase name=_system level=read",
+        "FullCompaction"
       ], endObserve());
     },
 

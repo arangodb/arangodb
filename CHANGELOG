@@ -1,5 +1,64 @@
-3.12.14 (XXXX-XX-XX)
+3.12.15 (XXXX-XX-XX)
 --------------------
+
+* COR-1016: Added query time budgeting to NFA to DFA pattern determinization.
+
+* COR-1113: Fix a hang when `fullCount` is enabled for
+  `FOR [k, v] IN ENTRIES(obj)` with a LIMIT. The object iterator skipped
+  entries already consumed instead of the entries still left in the object.
+
+* Upgraded OpenSSL to 3.5.10.
+
+* COR-1112: Count the single row of a COLLECT AGGREGATE without group keys
+  when that row is skipped. `fullCount` was 0 for `LIMIT 1, 1` and `LIMIT 0, 0`.
+
+* When a full node is lost we must not leave behind stale transactions.
+
+* BTS-2511: arangod sets up its temporary directory once, in a thread-safe
+  way. Operations that need it at the same time, such as a hot backup upload
+  and download that start right after server start, all use the same
+  directory.
+
+* BTS-2542: Fix `/_admin/cluster/shardDistribution` reporting the shards of
+  SmartGraph edge collections as never in sync, because their `Current` entries
+  were looked up under the virtual collection instead of its shadow collections.
+
+* COR-1287: Documents with a missing or malformed vector attribute are now
+  rejected while a vector index is ingesting, instead of being accepted and
+  making the index build fail. Addresses GitHub issue #23696.
+
+* Updated ArangoDB Starter to v0.19.34.
+
+* BTS-2480: Fixed LogicalCollection cleanup on errors in openExistingDatabase().
+
+* Updated node modules:
+ - @xmldom/xmldom to 0.8.15 to resolve CVE-2026-83605, CVE-2026-83607,
+   CVE-2026-83608, CVE-2026-83610, CVE-2026-83611, CVE-2026-83613,
+   CVE-2026-83614, CVE-2026-83615, CVE-2026-83616 and CVE-2026-83619
+ - minimatch 10.2.5 patched with the upstream fix to resolve CVE-2026-118764
+
+* Rebuilt included rclone v1.75.1 with go1.26.11 and non-vulnerable
+  dependencies.
+
+* BTS-2543: Fix memory and file handle leaks in the zip file functions when a
+  path access check failed or threw an exception.
+
+* COR-1108: Fixed an issue where AQL modification queries (such as INSERT) 
+  combined with    LIMIT 1 could cause the server to abort during query 
+  execution when processing multiple batches of documents
+
+3.12.14 (2026-11-19)
+--------------------
+
+* FE-1318: bump moment from 2.30.1 to 2.31.0 to resolve CVE-2026-17495.
+
+* Updated ArangoDB Starter to v0.19.33.
+
+* BTS-2098: Fix arangorestore failing with "duplicate value for `id` or `name`"
+  when restoring a dump that contains arangosearch views into a single server.
+  The view links could get the same id as an index from the dump.
+  arangorestore now also reports the first failed collection job instead of a
+  follow-up error from creating search-alias views.
 
 * Fixed a data race in the bundled ICU 64 library when several threads ran their
   first AQL string search (e.g. `CONTAINS`) concurrently.
@@ -8,12 +67,12 @@
 
 * Updated FAISS to v1.16.0.
 
-* Fix a cluster crash for vector search queries that filter on or return only
-  the vector attribute of a vector index without `storedValues`.
+* COR-1276: Fix a cluster crash for vector search queries that filter on or
+  return only the vector attribute of a vector index without `storedValues`.
 
 * COR-1177: Fix AQL REPEAT() separators bypassing the 16MB output limit, and
-  REPEAT() with an empty value and no separator taking time proportional to
-  the repetition count.
+  REPEAT() with an empty value and no separator taking time proportional to the
+  repetition count.
 
 * COR-1263 / github issue #23383:
   - Fixed the extra counting issue in NGRAM_MATCH
@@ -25,12 +84,10 @@
 * COR-1259, BTS-2196: Fix silent out-of-sync shards if a query is aborted and
   the leader had intermediate commits while the follower didn't.
 
-* Updated ArangoDB Starter to v0.19.31.
-
 * BTS-2523: AQL range filters on `_key` and `_id` treat floating-point numbers
   like any other number. Numbers sort before strings, so `doc._key < 1.5`
-  matches no document and `doc._key > 1.5` matches every document. Both
-  queries use the primary index.
+  matches no document and `doc._key > 1.5` matches every document. Both queries
+  use the primary index.
 
 * Build faiss with runtime-dispatched SIMD kernels (AVX2/AVX-512 on x86-64,
   NEON/SVE on aarch64), speeding up vector index operations.
@@ -39,29 +96,31 @@
  - fast-uri to 3.1.9 to resolve CVE-2026-110180, CVE-2026-110306,
    CVE-2026-110095 and CVE-2026-110725
  - qs to 6.16.1 to resolve CVE-2026-110816
- 
- * Rebuilt included rclone v1.75.1 with go1.26.10 and non-vulnerable
+
+* Rebuilt included rclone v1.75.1 with go1.26.10 and non-vulnerable
   dependencies.
 
 * COR-966 Improve foxx installer url matching.
 
-* Fixed an issue where AQL COLLECT WITH COUNT reported fullCount one too high 
+* Fixed an issue where AQL COLLECT WITH COUNT reported fullCount one too high
   when used with LIMIT and {fullCount: true}. The single result row was counted
   twice: once when produced and again during the fullCount skip phase.
 
 * Fixed an issue where AQL COLLECT AGGREGATE without group keys reported an
-  incorrect fullCount for empty input when used with LIMIT and {fullCount: true}.
+  incorrect fullCount for empty input when used with LIMIT and
+  {fullCount: true}.
   The single result row was counted twice: once when produced and again during
   the fullCount phase.
 
 * The AQL optimizer lets a sorted COLLECT reuse a preceding SORT only if the
-  group variables are the leading keys of that SORT. Otherwise it adds a SORT
-  on the group variables, so a query such as `SORT d.a, d.b COLLECT b = d.b`
+  group variables are the leading keys of that SORT. Otherwise it adds a SORT on
+  the group variables, so a query such as `SORT d.a, d.b COLLECT b = d.b`
   returns each group once.
 
 * Add `--http.decompressed-request-body-global-memory-limit` startup option,
-  which limits the combined size of all decompressed request bodies. Requests that 
-  would exceed it are rejected with 503. The default is 10% of the physical memory.
+  which limits the combined size of all decompressed request bodies. Requests
+  that would exceed it are rejected with 503. The default is 10% of the physical
+  memory.
 
 
 3.12.13 (2026-10-28)
@@ -807,15 +866,15 @@
 
 * Add support to access the JWT token and the list of roles in the ExecContext.
 
-* Add switch `--server.external-rbac-service` to enable role-based access control.
-  For now, it does not do the actual authorization change.
+* Add switch `--server.external-rbac-service` to enable role-based access
+  control. For now, it does not do the actual authorization change.
 
 * Updated ArangoDB Starter to v0.19.17.
 
-* Added activities API which shows currently on-going high-level processes in the
-  database and their possible dependencies on each other. Until now only a couple
-  of activities are implemented, e.g. a rest handler is called, an aql query is
-  executed, a collection or an index is created or a dump is on-going.
+* Added activities API which shows currently on-going high-level processes in
+  the database and their possible dependencies on each other. Until now only a
+  couple of activities are implemented, e.g. a rest handler is called, an aql
+  query is executed, a collection or an index is created or a dump is on-going.
 
 * BTS-2316: List broken hotbackups and report, why they are broken.
 
@@ -830,19 +889,20 @@
   `arangodb_metadata_number_not_replicated_shards`, and
   `arangodb_metadata_shard_followers_out_of_sync_number`.
 
-* Add flag `supportsRBAC` to collections. This is in preparation for RBAC support.
-  Collections which have `supportsRBAC` set to `false` will not be subject to RBAC
-  policies and will always follow the old permission model.
+* Add flag `supportsRBAC` to collections. This is in preparation for RBAC
+  support. Collections which have `supportsRBAC` set to `false` will not be
+  subject to RBAC policies and will always follow the old permission model.
 
-* Fixes BTS-2296: Introduces a backoff and max retry count for the initial loading of the _user collection.
-  Will now try for ~2min before FATAL_ERROR_EXIT.
+* Fixes BTS-2296: Introduces a backoff and max retry count for the initial
+  loading of the _user collection. Will now try for ~2min before
+  FATAL_ERROR_EXIT.
 
 * Added functionality for the ES256 signature scheme for JWT tokens.
   Moved JWT handling code from fuerte to core libs and removed code
   duplication.
 
-* Fixed BTS-2160: Introduced the proper log message when read-only state is reached
-  because of disk-usage and not because of an expired license.
+* Fixed BTS-2160: Introduced the proper log message when read-only state is
+  reached because of disk-usage and not because of an expired license.
 
 * OASIS-26699: Fixed a bug in arangosearch that returned incorrect
   results when condition optimization is turned off.
@@ -851,8 +911,8 @@
 
 * FE-954: make view validation on UI less strict.
 
-* COR-139: Fixed `arangodb_vocbase_shards_read_only_by_write_concern` metric not being
-  decremented when dropping a collection.
+* COR-139: Fixed `arangodb_vocbase_shards_read_only_by_write_concern` metric not
+  being decremented when dropping a collection.
 
 * FE-937: fix distribution tab getting stuck on loading.
 
@@ -873,15 +933,18 @@
 * Fixed changing writeConcern on a collection
   could cause subsequent writes to fail due to a stale internal write flag.
 
-* Fixed BTS-2298: Supervision cleanup job now correctly removes shadow collections
-  when deleting broken smart edge collections after a coordinator dies.
+* Fixed BTS-2298: Supervision cleanup job now correctly removes shadow
+  collections when deleting broken smart edge collections after a coordinator
+  dies.
 
-* Fixed BTS-2288, ES-2763, COR-51: When an executor with side effects was nested in
-  least three levels of subqueries it could happen that the executor ended up in a
-  state it could not handle and the query would throw an error.
-  The effect seen by the customer was a hanging database because a lock was held.
+* Fixed BTS-2288, ES-2763, COR-51: When an executor with side effects was nested
+  in least three levels of subqueries it could happen that the executor ended up
+  in a state it could not handle and the query would throw an error.
+  The effect seen by the customer was a hanging database because a lock was
+  held.
 
-* Fixed MDS-1307, BTS-2283, BTS-2265: Fix arangosearch constrained sort optimization
+* Fixed MDS-1307, BTS-2283, BTS-2265: Fix arangosearch constrained sort
+  optimization
   - corrected the sorting order of records when using SORT LIMIT expressions
   - enabled sorting using attribute sub objects of a primarySort field
 
@@ -896,8 +959,9 @@
 * COR-8: Improved the accuracy of shard metrics on DBservers by updating only
   metrics for databases with changes, rather than recalculating all metrics.
   Added new metrics `arangodb_shards_follower_number` to track the number of
-  follower shards on each DBserver and `arangodb_shard_followers_out_of_sync_number`
-  to track follower shards that are out of sync with their leader.
+  follower shards on each DBserver and
+  `arangodb_shard_followers_out_of_sync_number` to track follower shards that
+  are out of sync with their leader.
 
 * FE-929, BTS-2289: bump qs from 6.11.2 to 6.14.1 for node_modules and core UI.
 
@@ -2806,11 +2870,11 @@
   AQL queries to use up all async prefetching capacity on their own.
 
 * Fix BTS-1807: transactions are bound to the user who started it, and the
-  database they were started for. However, there was a code path that was missing
-  the database check, which allowed the transaction id to be used in a request
-  to a different database. The request would not return an error, but it would
-  actually be executed in the context of the original database, and not the one
-  specified in the request.
+  database they were started for. However, there was a code path that was
+  missing the database check, which allowed the transaction id to be used in a
+  request to a different database. The request would not return an error, but it
+  would actually be executed in the context of the original database, and not
+  the one specified in the request.
   With this fix, such a request will now return an ERROR_TRANSACTION_NOT_FOUND.
 
 

@@ -64,7 +64,10 @@ version: 2.1
 #                       prepare-nightly): .circleci/trivy-gate-waivers.json,
 #                       entries {id, package (optional), severity (optional
 #                       only for class design-acceptance), detected,
-#                       expires, reason, approved-by, class (optional)},
+#                       expires, reason, approved-by, class (optional),
+#                       requires (optional: [{file, contains}] that must
+#                       hold in the checkout, e.g. a local patch the waiver
+#                       relies on, or validation fails)},
 #                       matched on id, package and severity. Expiry is
 #                       end-of-day, inside the FedRAMP High window from
 #                       "detected" (CRITICAL/HIGH/UNKNOWN 30d, MEDIUM 90d,
@@ -206,7 +209,7 @@ parameters:
     description: "Nightly date (YYYYMMDD), pinned once by the setup config so all jobs derive the same version even when the workflow runs across midnight. Cannot be set at trigger time (the setup config does not declare it)."
   build-docker-image:
     type: string
-    default: "public.ecr.aws/b0b8h2r4/arangodb/ubuntubuildarangodb-312:24.04-b6c8a8886"
+    default: "public.ecr.aws/b0b8h2r4/arangodb/ubuntubuildarangodb-312:24.04-d4daaede5"
     description: "Ubuntu build image (compiler toolchain + packaging/scan tools) the compile, packaging, scan, and sign jobs run in. The tag is bumped automatically by the infrastructure pipeline's build-image rebuild; override only to try a new build image."
   build-debian-packages:
     type: boolean
@@ -811,7 +814,9 @@ jobs:
                    elif $sev == "UNKNOWN" then 30
                    else null
                    end;
-                 ["id", "package", "severity", "detected", "expires", "reason", "approved-by", "class"] as $allowed
+                 def relpath: nonempty and (startswith("/") | not)
+                   and ((split("/") | index("..")) == null);
+                 ["id", "package", "severity", "detected", "expires", "reason", "approved-by", "class", "requires"] as $allowed
                  | ["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"] as $sevs
                  | ["remediation-pending", "design-acceptance"] as $classes
                  | if (type != "object") or (has("waivers") | not) or ((.waivers | type) != "array")
@@ -844,6 +849,12 @@ jobs:
                                  else "\($at): approved-by is required and must be a non-empty string" end ),
                                ( if ($w | has("package") | not) or ($w.package | nonempty) then empty
                                  else "\($at): package, when given, must be a non-empty string" end ),
+                               ( if ($w | has("requires") | not) then empty
+                                 elif (($w.requires | type) == "array") and ($w.requires | length > 0)
+                                      and all($w.requires[];
+                                        (type == "object") and ((keys - ["contains", "file"]) == [])
+                                        and (.file | relpath) and (.contains | nonempty)) then empty
+                                 else "\($at): requires, when given, must be a non-empty array of {file, contains}, file relative to the checkout without .., contains a non-empty string" end ),
                                ( if ($w.detected // null | isdate) then empty
                                  else "\($at): detected is required and must be a real YYYY-MM-DD date (the window runs from it)" end ),
                                ( if ($w.detected // null | isdate)
@@ -874,6 +885,31 @@ jobs:
             if [ -s /tmp/waiver-problems.txt ]; then
               echo "ERROR: ${W} failed validation:" >&2
               sed -e "s/^/  /" /tmp/waiver-problems.txt >&2
+              exit 1
+            fi
+            # A waiver for a fix Trivy cannot see (a local patch, same
+            # version) lists the evidence under "requires". Trivy matches
+            # on the version only, so if the patched code is ever replaced
+            # (re-vendored, upgraded without the patch), the waiver would
+            # silently keep hiding the finding: fail instead. The files are
+            # read from the commit, not the working tree: this checkout is
+            # sparse, and its blob filter fetches them on demand.
+            jq -r --arg today "${TODAY}" '.waivers[] | select(.expires >= $today)
+                 | .id as $id | .requires[]?
+                 | [$id, .file, .contains] | map(@base64) | join(" ")' "${W}" \
+              | while read -r ID FILE TEXT; do
+                  ID=$(printf '%s' "${ID}" | base64 -d)
+                  FILE=$(printf '%s' "${FILE}" | base64 -d)
+                  TEXT=$(printf '%s' "${TEXT}" | base64 -d)
+                  if ! git cat-file -e "HEAD:${FILE}" 2>/dev/null; then
+                    echo "${ID}: required file ${FILE} is missing"
+                  elif ! git show "HEAD:${FILE}" | grep -qF -- "${TEXT}"; then
+                    echo "${ID}: ${FILE} no longer contains: ${TEXT}"
+                  fi
+                done > /tmp/waiver-requires.txt
+            if [ -s /tmp/waiver-requires.txt ]; then
+              echo "ERROR: ${W} waives findings whose fix is no longer in the checkout; restore the fix or remove the waiver:" >&2
+              sed -e "s/^/  /" /tmp/waiver-requires.txt >&2
               exit 1
             fi
             # KEV-listed ids get the BOD 26-04 clock (14 days from
@@ -1969,6 +2005,12 @@ jobs:
             # commit phase promotes with fast server-side copies) but outside
             # of it, so it is neither indexed nor linked from anywhere.
             STAGE_GCS="${DST}-staging/${CIRCLE_WORKFLOW_ID}"
+            PR_RUN="<< pipeline.parameters.pr-run >>"
+            PUBLISHED_TO="Packages published to"
+            if [ "${PR_RUN}" = "true" ]; then
+              echo "pr-run: DRY RUN, staging only to ${STAGE_GCS} (not visible, deleted again by the commit step); nothing goes to ${DST}"
+              PUBLISHED_TO="Packages that would be published to (dry run, NOT published)"
+            fi
 
             # Stage with the historical layout (uname -m arch dirs):
             # nightly/<major.minor>/Linux/{x86_64,aarch64}/ — plus
@@ -2014,7 +2056,7 @@ jobs:
             VERSION="$(cat /tmp/nightly/nightly-version.txt)"
             SECTION=/tmp/package-publish-section.txt
             {
-              printf 'Packages published to %s/%s/Linux/:\n' "${DST}" "${PACKAGES}"
+              printf '%s %s/%s/Linux/:\n' "${PUBLISHED_TO}" "${DST}" "${PACKAGES}"
               for arch in amd64 arm64; do
                 printf '\n%s:\n' "${GCS_ARCH[$arch]}"
                 printf '  %-84s %9s  %s\n' "FILE" "SIZE (MB)" "SHA256"
@@ -2035,6 +2077,9 @@ jobs:
               echo "Version:   ${VERSION}"
               echo "Published: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
               echo "Workflow:  ${CIRCLE_WORKFLOW_ID}"
+              if [ "${PR_RUN}" = "true" ]; then
+                echo "Mode:      PR TEST RUN - dry run, NOTHING was actually published"
+              fi
               cat /tmp/gate-status-line.txt
               echo
               cat "${SECTION}"
@@ -2391,7 +2436,11 @@ jobs:
               echo "ArangoDB nightly publish report"
               echo "==============================="
               echo "Version:   ${VERSION}"
-              echo "Published: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+              if [ "${PR_RUN}" = "true" ]; then
+                echo "Dry run:   $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+              else
+                echo "Published: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+              fi
               echo "Workflow:  ${CIRCLE_WORKFLOW_ID}"
               if [ "${PR_RUN}" = "true" ]; then
                 echo "Mode:      PR TEST RUN - dry run, NOTHING was actually published"
@@ -2451,6 +2500,46 @@ jobs:
       - store_artifacts:
           path: /tmp/nightly-index
           destination: reports/nightly-index
+      - run:
+          name: Update the download hub feed (arango.ai/downloads)
+          command: |
+            # Replaces this branch's nightly in download-hub-v2.json with the
+            # tree just published (names, sizes, SHA256 from the publish
+            # report, .asc/SBOM presence, Docker images). The tool writes with
+            # if-generation-match and keeps exactly one .backup. Needs a full
+            # nightly (packages and images); a failure here is reported but
+            # does not fail the published nightly. The feed object comes from
+            # DOWNLOAD_HUB_URL (coredb-nightly-packages context).
+            mkdir -p /tmp/download-hub
+            if [ -z "${DOWNLOAD_HUB_URL:-}" ]; then
+              echo "DOWNLOAD_HUB_URL is not set in the context, download hub not updated"
+              exit 0
+            fi
+            if [ "<< pipeline.parameters.build-tarballs >>" = "false" ] || \
+               [ "<< pipeline.parameters.build-alpine-images >>" = "false" ]; then
+              echo "Not a full nightly (packages and images), download hub not updated"
+              exit 0
+            fi
+            DST="${NIGHTLY_GCS_DEST:-gs://download.arangodb.com/nightly}"
+            PACKAGES="$(cat /tmp/nightly/nightly-major-minor.txt)"
+            DRY=""
+            if [ "<< pipeline.parameters.pr-run >>" = "true" ]; then
+              DRY="--dry-run"
+              echo "pr-run: DRY RUN, the download hub feed is NOT updated; the feed it would"
+              echo "write is in the reports/download-hub artifact. It is computed from the live"
+              echo "${DST}/${PACKAGES} tree, i.e. from the last real nightly, since this run published nothing."
+            fi
+            if python3 /home/circleci/project/scripts/packaging/download-hub.py nightly \
+                 --from "${DST}/${PACKAGES}" ${DRY} > /tmp/download-hub/download-hub.log 2>&1; then
+              head -1 /tmp/download-hub/download-hub.log
+              tail -1 /tmp/download-hub/download-hub.log
+            else
+              cat /tmp/download-hub/download-hub.log
+              echo "WARNING: download hub feed NOT updated (see above)"
+            fi
+      - store_artifacts:
+          path: /tmp/download-hub
+          destination: reports/download-hub
 
   trigger-benchmarks:
     # Starts the benchmarks pipeline (benchmarks.yml) on this branch as an
