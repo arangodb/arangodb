@@ -29,7 +29,7 @@ const crypto = require('@arangodb/crypto');
 const request = require('@arangodb/request');
 let IM = global.instanceManager;
 
-const jwtSecret = 'abc123';
+const jwtSecret = 'ThisIsAThirtyTwoByteJwtSecret123';
 
 if (getOptions === true) {
   return {

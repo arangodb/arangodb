@@ -160,6 +160,7 @@ setup_fips() {
     if [ ! -f "$FIPS_CNF" ]; then
         echo "Generating $FIPS_CNF via openssl fipsinstall..."
         openssl fipsinstall \
+            -pedantic \
             -out "$FIPS_CNF" \
             -module "$FIPS_MODULE" || exit 1
         echo "fipsmodule.cnf generated successfully."

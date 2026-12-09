@@ -51,6 +51,7 @@
 #include "Inspection/VPack.h"
 #include "FeaturePhases/BasicFeaturePhaseServer.h"
 #include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "Logger/Logger.h"
 #include "Logger/LoggerStream.h"
 #include "Metrics/CounterBuilder.h"
@@ -3378,7 +3379,8 @@ HealthData RocksDBEngine::healthCheck() {
         bool lastLogWarningLongAgo =
             (now - _lastHealthLogWarningTimestamp >= std::chrono::minutes(15));
         if (lastLogWarningLongAgo) {
-          LOG_TOPIC("54e7f", WARN, Logger::ENGINES)
+          LOG_SECURITY("54e7f", WARN, Logger::ENGINES,
+                       LogSecurity::SystemErrors)
               << "free disk space capacity is low, "
               << "bytes free: " << freeSpace
               << ", % free: " << std::setprecision(1) << std::fixed
@@ -3393,7 +3395,8 @@ HealthData RocksDBEngine::healthCheck() {
   _lastHealthCheckSuccessful = _healthData.res.ok();
 
   if (_healthData.res.fail() && lastLogMessageLongAgo) {
-    LOG_TOPIC("ead1f", ERR, Logger::ENGINES) << _healthData.res.errorMessage();
+    LOG_SECURITY("ead1f", ERR, Logger::ENGINES, LogSecurity::SystemErrors)
+        << _healthData.res.errorMessage();
 
     // update timestamp of last log message
     _lastHealthLogMessageTimestamp = now;

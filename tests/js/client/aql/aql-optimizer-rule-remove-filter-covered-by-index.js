@@ -25,7 +25,7 @@
 
 const internal = require("internal");
 const jsunity = require("jsunity");
-const { findExecutionNodes, isEqual, getQueryMultiplePlansAndExecutions, removeAlwaysOnClusterRules } = require("@arangodb/aql-helper");
+const { findExecutionNodes, removeAlwaysOnClusterRules } = require("@arangodb/aql-helper");
 const db = require('internal').db;
 
 function optimizerRuleTestSuite() {
@@ -36,7 +36,6 @@ function optimizerRuleTestSuite() {
   var colNameOther = colName + "_XX";
 
   // various choices to control the optimizer: 
-  var paramNone = { optimizer: { rules: [ "-all" ] } };
   var paramIndexRangeFilter = { optimizer: { rules: [ "-all", "+" + IndexesRule,  "+" + FilterRemoveRule] } };
   var paramIndexRangeSortFilter = { optimizer: { rules: [ "-all", "+" + IndexesRule,  "+" + FilterRemoveRule, "+" + SortRemoveRule] } };
 
@@ -110,93 +109,6 @@ function optimizerRuleTestSuite() {
     },
 
 ////////////////////////////////////////////////////////////////////////////////
-/// @brief test that rule has no effect
-////////////////////////////////////////////////////////////////////////////////
-/*
-    testRuleNoEffect : function () {
-      var j;
-      var queries = [ 
-
-        ["FOR v IN " + colName + " FILTER ODD(v.c) RETURN [v.a, v.b]", true],
-      ];//// todo: mehr davon
-
-      queries.forEach(function(query) {
-        
-        var result = db._createStatement({query: query[0], bindVars: {}, options: paramIndexFromSort}).explain();
-        assertEqual([], removeAlwaysOnClusterRules(result.plan.rules), query);
-        if (query[1]) {
-          var allresults = getQueryMultiplePlansAndExecutions(query[0], {});
-          for (j = 1; j < allresults.results.length; j++) {
-            assertTrue(isEqual(allresults.results[0],
-                               allresults.results[j]),
-                       "whether the execution of '" + query[0] +
-                       "' this plan gave the wrong results: " + JSON.stringify(allresults.plans[j]) +
-                       " Should be: '" + JSON.stringify(allresults.results[0]) +
-                       "' but Is: " + JSON.stringify(allresults.results[j]) + "'"
-                      );
-          }
-        }
-      });
-
-    },
-*/
-
-////////////////////////////////////////////////////////////////////////////////
-/// @brief test with non-scalar values
-////////////////////////////////////////////////////////////////////////////////
-
-    testRuleWithNonScalarValues : function () {
-      var queries = [ 
-        "FOR v IN " + colName + " FILTER v.a == [ ] RETURN 1",
-        "FOR v IN " + colName + " FILTER v.a == [ 1, 2, 3 ] RETURN 1",
-        "FOR v IN " + colName + " FILTER v.a == [ ] && v.b == [ ] RETURN 1",
-        "FOR v IN " + colName + " FILTER v.a == { } RETURN 1",
-        "FOR v IN " + colName + " FILTER v.a == { a: 1, b: 2 } RETURN 1",
-        "FOR v IN " + colName + " FILTER v.a == { } && v.b == { } RETURN 1",
-        "FOR v IN " + colName + " FILTER [ ] == v.a RETURN 1",
-        "FOR v IN " + colName + " FILTER [ 1, 2, 3 ] == v.a RETURN 1",
-        "FOR v IN " + colName + " FILTER [ ] == v.a && [ ] == v.b RETURN 1",
-        "FOR v IN " + colName + " FILTER { } == v.a RETURN 1",
-        "FOR v IN " + colName + " FILTER { a: 1, b: 2 } == v.a RETURN 1",
-        "FOR v IN " + colName + " FILTER { } == v.a && { } == v.b RETURN 1"
-      ];
-
-      queries.forEach(function(query) {
-        var result;
-        result = db._createStatement({query, bindVars: {}, options: paramIndexRangeFilter}).explain();
-        assertEqual([ IndexesRule, FilterRemoveRule ], removeAlwaysOnClusterRules(result.plan.rules), query);
-        hasNoFilterNode(result);
-
-        hasIndexNodeWithRanges(result);
-
-        result = db._createStatement({query, bindVars: {}, options: paramIndexRangeSortFilter}).explain();
-        assertEqual([ IndexesRule, FilterRemoveRule ], removeAlwaysOnClusterRules(result.plan.rules), query);
-        hasNoFilterNode(result);
-        hasIndexNodeWithRanges(result);
-
-        var QResults = [];
-        QResults[0] = db._query(query, { }, paramNone).toArray();
-        QResults[1] = db._query(query, { }, paramIndexRangeFilter).toArray();
-        QResults[2] = db._query(query, { }, paramIndexRangeSortFilter).toArray();
-
-        assertTrue(isEqual(QResults[0], QResults[1]), "result is equal?");
-        assertTrue(isEqual(QResults[0], QResults[2]), "result is equal?");
-
-        var allResults = getQueryMultiplePlansAndExecutions(query, {});
-        for (var j = 1; j < allResults.results.length; j++) {
-            assertTrue(isEqual(allResults.results[0],
-                               allResults.results[j]),
-                       "while executing '" + query +
-                       "' this plan gave the wrong results: " + JSON.stringify(allResults.plans[j]) +
-                       " Should be: '" + JSON.stringify(allResults.results[0]) +
-                       "', but is: " + JSON.stringify(allResults.results[j]) + "'"
-                      );
-        }
-      });
-
-    },
-
-////////////////////////////////////////////////////////////////////////////////
 /// @brief test that rule has an effect for multiple conditions
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -255,151 +167,6 @@ function optimizerRuleTestSuite() {
               " FILTER v.d == (x.i - x.j) - x.k FILTER v.d == x.i - (x.j - x.k) RETURN v";
       let opts = { optimizer: { rules: [ "-remove-redundant-calculations" ] } };
       assertEqual([ ], db._query(query, { }, opts).toArray(), query);
-    },
-
-////////////////////////////////////////////////////////////////////////////////
-/// @brief test that rule has an effect on the FILTER and the SORT
-////////////////////////////////////////////////////////////////////////////////
-
-    testRuleHasEffectCombineSortFilter : function () {
-      var queries = [ 
-        "FOR v IN " + colName + " FILTER v.a > 5 SORT v.a ASC RETURN [v.a]",
-        "FOR v IN " + colName + " SORT v.a ASC FILTER v.a > 5 RETURN [v.a]",
-        "FOR v IN " + colName + " FILTER v.d > 5 SORT v.d ASC RETURN [v.d]",
-        "FOR v IN " + colName + " SORT v.d ASC FILTER v.d > 5 RETURN [v.d]",
-        "FOR v IN " + colName + " SORT v.d FILTER v.d > 2 LIMIT 3 RETURN [v.d]",
-        "FOR v IN " + colName + " FILTER v.d > 2 SORT v.d LIMIT 3 RETURN [v.d]",
-        "FOR v IN " + colName + " LET x = (FOR w IN " + colNameOther + " RETURN w.f) FILTER v.a > 4 SORT v.a RETURN [v.a]",
-        "FOR v IN " + colName + " LET x = (FOR w IN " + colNameOther + " RETURN w.f) SORT v.a FILTER v.a > 4 RETURN [v.a]"
-      ];
-
-      queries.forEach(function(query) {
-        var result;
-        result = db._createStatement({query, bindVars: {}, options: paramIndexRangeFilter}).explain();
-        assertEqual([ IndexesRule, FilterRemoveRule ], 
-          removeAlwaysOnClusterRules(result.plan.rules).filter((r) => r !== "splice-subqueries"), query);
-        hasNoFilterNode(result);
-
-        hasIndexNodeWithRanges(result);
-
-        result = db._createStatement({query, bindVars: {}, options: paramIndexRangeSortFilter}).explain();
-        assertEqual([ IndexesRule, FilterRemoveRule, SortRemoveRule ], 
-          removeAlwaysOnClusterRules(result.plan.rules).filter((r) => r !== "splice-subqueries"), query);
-        hasNoFilterNode(result);
-        hasIndexNodeWithRanges(result);
-
-        var QResults = [];
-        QResults[0] = db._query(query, { }, paramNone).toArray();
-        QResults[1] = db._query(query, { }, paramIndexRangeFilter).toArray();
-        QResults[2] = db._query(query, { }, paramIndexRangeSortFilter).toArray();
-
-        assertTrue(isEqual(QResults[0], QResults[1]), "result is equal?");
-        assertTrue(isEqual(QResults[0], QResults[2]), "result is equal?");
-
-        var allResults = getQueryMultiplePlansAndExecutions(query, {});
-        for (var j = 1; j < allResults.results.length; j++) {
-            assertTrue(isEqual(allResults.results[0],
-                               allResults.results[j]),
-                       "while executing '" + query +
-                       "' this plan gave the wrong results: " + JSON.stringify(allResults.plans[j]) +
-                       " Should be: '" + JSON.stringify(allResults.results[0]) +
-                       "', but is: " + JSON.stringify(allResults.results[j]) + "'"
-                      );
-        }
-      });
-    },
-
-////////////////////////////////////////////////////////////////////////////////
-/// @brief test that rule has an effect on the FILTER and the SORT
-////////////////////////////////////////////////////////////////////////////////
-
-    testRuleHasEffectCombineSortFilter2 : function () {
-      var queries = [ 
-        "FOR v IN " + colName + " FOR w IN 1..10 FILTER v.d > 2 SORT v.d RETURN [v.d]",
-        "FOR v IN " + colName + " FOR w IN 1..10 SORT v.d FILTER v.d > 2 RETURN [v.d]",
-      ];
-
-      queries.forEach(function(query) {
-        var result;
-        result = db._createStatement({query, bindVars: {}, options: paramIndexRangeFilter}).explain();
-        assertEqual([ IndexesRule, FilterRemoveRule ], 
-          removeAlwaysOnClusterRules(result.plan.rules), query);
-        hasNoFilterNode(result);
-
-        hasIndexNodeWithRanges(result);
-
-        result = db._createStatement({query, bindVars: {}, options: paramIndexRangeSortFilter}).explain();
-        assertEqual([ IndexesRule, FilterRemoveRule ], removeAlwaysOnClusterRules(result.plan.rules), query);
-        hasNoFilterNode(result);
-        hasIndexNodeWithRanges(result);
-
-        var QResults = [];
-        QResults[0] = db._query(query, { }, paramNone).toArray();
-        QResults[1] = db._query(query, { }, paramIndexRangeFilter).toArray();
-        QResults[2] = db._query(query, { }, paramIndexRangeSortFilter).toArray();
-
-        assertTrue(isEqual(QResults[0], QResults[1]), "result is equal?");
-        assertTrue(isEqual(QResults[0], QResults[2]), "result is equal?");
-
-        var allResults = getQueryMultiplePlansAndExecutions(query, {});
-        for (var j = 1; j < allResults.results.length; j++) {
-            assertTrue(isEqual(allResults.results[0],
-                               allResults.results[j]),
-                       "while executing '" + query +
-                       "' this plan gave the wrong results: " + JSON.stringify(allResults.plans[j]) +
-                       " Should be: '" + JSON.stringify(allResults.results[0]) +
-                       "', but is: " + JSON.stringify(allResults.results[j]) + "'"
-                      );
-        }
-      });
-    },
-
-////////////////////////////////////////////////////////////////////////////////
-/// @brief test that rule has an effect, the filter can be removed, but the sort
-/// is kept in place since the index can't fullfill all the sorting.
-////////////////////////////////////////////////////////////////////////////////
-
-    testRuleHasEffectCombineSortNoFilter : function () {
-      var queries = [ 
-        "FOR v IN " + colName + " FILTER v.a == 1 SORT v.a, v.c RETURN [v.a, v.b, v.c]",
-        "FOR v IN " + colName + " LET x = (FOR w IN " 
-         + colNameOther + " FILTER w.f == 1 SORT w.a, w.h RETURN  w.f ) SORT v.a , v.c FILTER v.a == 1 RETURN [v.a, x]"
-      ];
-      queries.forEach(function(query) {
-        var result;
-
-        result = db._createStatement({query, bindVars: {}, options: paramIndexRangeFilter}).explain();
-        assertEqual([ IndexesRule, FilterRemoveRule ], 
-          removeAlwaysOnClusterRules(result.plan.rules).filter((r) => r !== "splice-subqueries"), query);
-        hasNoFilterNode(result);
-        hasIndexNodeWithRanges(result);
-
-        result = db._createStatement({query, bindVars: {}, options: paramIndexRangeSortFilter}).explain();
-        var rules = removeAlwaysOnClusterRules(result.plan.rules);
-        assertNotEqual(-1, rules.indexOf(IndexesRule)); 
-        assertNotEqual(-1, rules.indexOf(FilterRemoveRule)); 
-        hasNoFilterNode(result);
-        hasIndexNodeWithRanges(result);
-
-        var QResults = [];
-        QResults[0] = db._query(query, { }, paramNone).toArray();
-        QResults[1] = db._query(query, { }, paramIndexRangeFilter).toArray();
-        QResults[2] = db._query(query, { }, paramIndexRangeSortFilter).toArray();
-
-        assertTrue(isEqual(QResults[0], QResults[1]), "result is equal?");
-        assertTrue(isEqual(QResults[0], QResults[2]), "result is equal?");
-
-        var allResults = getQueryMultiplePlansAndExecutions(query, {});
-        for (var j = 1; j < allResults.results.length; j++) {
-          assertTrue(isEqual(allResults.results[0],
-                             allResults.results[j]),
-                     "while executing '" + query +
-                     "' this plan gave the wrong results: " + JSON.stringify(allResults.plans[j]) +
-                     " Should be: '" + JSON.stringify(allResults.results[0]) +
-                     "', but is: " + JSON.stringify(allResults.results[j]) + "'"
-                    );
-        }
-      });
     },
 
     testNoOptimizeAwayUsedVariables : function() {

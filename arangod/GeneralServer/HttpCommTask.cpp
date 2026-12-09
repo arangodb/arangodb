@@ -32,6 +32,7 @@
 #include "GeneralServer/RequestTimingData.h"
 #include "Logger/LogContext.h"
 #include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "Rest/HttpRequest.h"
 #include "Rest/HttpResponse.h"
 
@@ -81,6 +82,9 @@ bool HttpCommTask<T>::transferEncodingContainsChunked(
     HttpCommTask<T>& commTask, std::string const& encoding) {
   if (basics::StringUtils::tolower(encoding).find("chunked") !=
       std::string::npos) {
+    LOG_SECURITY("d065c", DEBUG, Logger::REQUESTS, LogSecurity::Violations)
+        << "request rejected because of unsupported 'Transfer-Encoding: "
+           "chunked'";
     commTask.sendErrorResponse(
         rest::ResponseCode::NOT_IMPLEMENTED, rest::ContentType::UNSET, 1,
         TRI_ERROR_NOT_IMPLEMENTED,
@@ -123,6 +127,9 @@ int HttpCommTask<T>::on_url(llhttp_t* p, const char* at, size_t len) try {
   HttpCommTask<T>* me = static_cast<HttpCommTask<T>*>(p->data);
   me->_request->setRequestType(llhttpToRequestType(p));
   if (me->_request->requestType() == RequestType::ILLEGAL) {
+    LOG_SECURITY("e9717", DEBUG, Logger::REQUESTS, LogSecurity::Violations)
+        << "request rejected because of unsupported HTTP method '"
+        << llhttp_method_name(static_cast<llhttp_method_t>(p->method)) << "'";
     me->sendSimpleResponse(rest::ResponseCode::METHOD_NOT_ALLOWED,
                            rest::ContentType::UNSET, 1, VPackBuffer<uint8_t>());
     return HPE_USER;
@@ -199,11 +206,19 @@ int HttpCommTask<T>::on_header_complete(llhttp_t* p) try {
 
   if ((p->http_major != 1 || p->http_minor != 0) &&
       (p->http_major != 1 || p->http_minor != 1)) {
+    LOG_SECURITY("6cc5b", DEBUG, Logger::REQUESTS, LogSecurity::Violations)
+        << "request rejected because of unsupported HTTP version "
+        << static_cast<int>(p->http_major) << "."
+        << static_cast<int>(p->http_minor);
     me->sendSimpleResponse(rest::ResponseCode::HTTP_VERSION_NOT_SUPPORTED,
                            rest::ContentType::UNSET, 1, VPackBuffer<uint8_t>());
     return HPE_USER;
   }
   if (p->content_length > GeneralCommTask<T>::MaximalBodySize) {
+    LOG_SECURITY("1be82", DEBUG, Logger::REQUESTS, LogSecurity::Violations)
+        << "request rejected because its Content-Length " << p->content_length
+        << " exceeds the maximum of " << GeneralCommTask<T>::MaximalBodySize
+        << " bytes";
     me->sendSimpleResponse(rest::ResponseCode::REQUEST_ENTITY_TOO_LARGE,
                            rest::ContentType::UNSET, 1, VPackBuffer<uint8_t>());
     return HPE_USER;
@@ -353,7 +368,7 @@ bool HttpCommTask<T>::readCallback(asio_ns::error_code ec) {
     td.receivedBytes += nparsed;
 
     if (_headerCorrupt) {
-      LOG_TOPIC("33324", WARN, Logger::REQUESTS)
+      LOG_SECURITY("33324", WARN, Logger::REQUESTS, LogSecurity::Violations)
           << "request failed because of a corrupt header";
       auto msgId = _request->messageId();
       auto respContentType = _request->contentTypeResponse();
@@ -368,7 +383,7 @@ bool HttpCommTask<T>::readCallback(asio_ns::error_code ec) {
       TRI_ASSERT(err == HPE_PAUSED);
       _messageDone = false;
       if (_urlCorrupt) {
-        LOG_TOPIC("33323", WARN, Logger::REQUESTS)
+        LOG_SECURITY("33323", WARN, Logger::REQUESTS, LogSecurity::Violations)
             << "request failed because of a corrupt URL";
         auto msgId = _request->messageId();
         auto respContentType = _request->contentTypeResponse();
@@ -398,7 +413,7 @@ bool HttpCommTask<T>::readCallback(asio_ns::error_code ec) {
       LOG_TOPIC("595fd", TRACE, Logger::REQUESTS)
           << "Connection closed by peer, with ptr " << this;
     } else {
-      LOG_TOPIC("595fe", TRACE, Logger::REQUESTS)
+      LOG_SECURITY("595fe", TRACE, Logger::REQUESTS, LogSecurity::Violations)
           << "HTTP parse failure: '" << llhttp_get_error_reason(&_parser)
           << "'";
 
@@ -487,6 +502,8 @@ void HttpCommTask<T>::checkProtocolUpgrade() {
         (std::equal(::vst10, ::vst10 + vstLen, bg, bg + ptrdiff_t(vstLen)) ||
          std::equal(::vst11, ::vst11 + vstLen, bg, bg + ptrdiff_t(vstLen)))) {
       // attempt to use VST 1.0 or VST 1.1
+      LOG_SECURITY("a5ae8", DEBUG, Logger::REQUESTS, LogSecurity::Violations)
+          << "connection rejected because of unsupported protocol VST";
       me.close(ec);
       return;
     }
