@@ -742,8 +742,9 @@ function ahuacatlRemoveSuite () {
       db._drop("UnitTestsAhuacatlEdge");
     },
 
-    // Silent REMOVE with ignoreErrors returns a row for every operation,
-    // even if the document does not exist. fullCount should count all rows.
+    // A silent modification with ignoreErrors returns one row per input,
+    // including a failed write. fullCount must count those rows. RETURN OLD
+    // or NEW is not silent, so an ignored error is not a result row.
     testRemoveIgnoreErrorsSilentFullCount : function () {
       const cn = "UnitTestsAhuacatlRemoveFullCount";
       db._drop(cn);
@@ -756,27 +757,42 @@ function ahuacatlRemoveSuite () {
           }
         };
 
-        fill();
-        let cur = db._query("FOR i IN 0..9 REMOVE CONCAT('k', i) IN " + cn +
-                            " OPTIONS { ignoreErrors: true } RETURN i",
-                            {}, {fullCount: true});
-        assertEqual(10, cur.toArray().length);
-        assertEqual(10, cur.getExtra().stats.fullCount);
+        // k0..k4 exist and k5..k9 do not. Each operation fails for one half
+        // of 0..9 and succeeds for the other.
+        const operations = [
+          // k0..k4 are duplicate keys.
+          ["INSERT { _key: CONCAT('k', i) } IN " + cn, "NEW"],
+          // k5..k9 are missing.
+          ["UPDATE { _key: CONCAT('k', i) } WITH { n: 1 } IN " + cn, "OLD"],
+          ["REPLACE { _key: CONCAT('k', i) } WITH { _key: CONCAT('k', i), n: 1 } IN " + cn, "OLD"],
+          ["REMOVE CONCAT('k', i) IN " + cn, "OLD"],
+          // k0..k4 are updated. new5..new9 are inserted as _key k0 and fail.
+          ["UPSERT { _key: i < 5 ? CONCAT('k', i) : CONCAT('new', i) } INSERT { _key: 'k0' } UPDATE { n: i } IN " + cn, "NEW"],
+        ];
 
-        fill();
-        cur = db._query("FOR i IN 0..9 REMOVE CONCAT('k', i) IN " + cn +
-                        " OPTIONS { ignoreErrors: true } LIMIT 2, 3 RETURN i",
-                        {}, {fullCount: true});
-        assertEqual([2, 3, 4], cur.toArray());
-        assertEqual(10, cur.getExtra().stats.fullCount);
+        const run = (operation, limit, returnExpr) => {
+          const limitClause = limit ? " LIMIT 2, 3" : "";
+          return db._query("FOR i IN 0..9 " + operation +
+                           " OPTIONS { ignoreErrors: true }" + limitClause +
+                           " RETURN " + returnExpr, {}, {fullCount: true});
+        };
 
-        // Returning OLD is not silent: ignored errors are not result rows.
-        fill();
-        cur = db._query("FOR i IN 0..9 REMOVE CONCAT('k', i) IN " + cn +
-                        " OPTIONS { ignoreErrors: true } LIMIT 2, 3 RETURN OLD",
-                        {}, {fullCount: true});
-        assertEqual(3, cur.toArray().length);
-        assertEqual(5, cur.getExtra().stats.fullCount);
+        for (const [operation, returning] of operations) {
+          fill();
+          let cur = run(operation, false, "i");
+          assertEqual(10, cur.toArray().length, operation);
+          assertEqual(10, cur.getExtra().stats.fullCount, operation);
+
+          fill();
+          cur = run(operation, true, "i");
+          assertEqual([2, 3, 4], cur.toArray(), operation);
+          assertEqual(10, cur.getExtra().stats.fullCount, operation);
+
+          fill();
+          cur = run(operation, true, returning);
+          assertEqual(3, cur.toArray().length, operation + " RETURN " + returning);
+          assertEqual(5, cur.getExtra().stats.fullCount, operation + " RETURN " + returning);
+        }
       } finally {
         db._drop(cn);
       }
