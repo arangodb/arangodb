@@ -28,6 +28,7 @@
 #include "Cluster/ServerState.h"
 #include "Indexes/IndexTypeCatalog.h"
 #include "Indexes/Index.h"
+#include "Indexes/Properties/IndexDescriptor.h"
 #include "IResearch/IResearchRocksDBInvertedIndex.h"
 #include "Logger/LogMacros.h"
 #include "RocksDBEngine/RocksDBEdgeIndex.h"
@@ -110,8 +111,19 @@ std::shared_ptr<Index> RocksDBIndexFactory::createIndex(
                                                        definition);
       }
       return std::make_shared<RocksDBMdiIndex>(id, collection, definition);
-    case IndexType::Vector:
-      return std::make_shared<RocksDBVectorIndex>(id, collection, definition);
+    case IndexType::Vector: {
+      auto const* rules = _catalog.definitionFor(Index::oldtypeName(type));
+      TRI_ASSERT(rules != nullptr);
+      auto parsed = rules->parse(definition);
+      if (parsed.fail()) {
+        THROW_ARANGO_EXCEPTION(std::move(parsed).result());
+      }
+      auto descriptor = std::get<VectorIndexDescriptor>(std::move(*parsed));
+      // validateSlice may have generated it
+      descriptor.common.id = id;
+      return std::make_shared<RocksDBVectorIndex>(collection,
+                                                  std::move(descriptor));
+    }
     case IndexType::Inverted:
       return iresearch::createRocksDBInvertedIndex(ctx);
     case IndexType::Unknown:

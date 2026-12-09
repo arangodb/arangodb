@@ -13,6 +13,7 @@ add_library(arango_indexes STATIC
   MdiIndexDefinition.cpp
   MdiPrefixedIndexDefinition.cpp
   PrimaryIndexDefinition.cpp
+  Properties/IndexCommonProperties.cpp
   SecondaryIndexDefinition.cpp
   SimpleAttributeEqualityMatcher.cpp
   SortedIndexAttributeMatcher.cpp
