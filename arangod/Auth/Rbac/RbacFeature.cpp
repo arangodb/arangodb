@@ -181,10 +181,12 @@ auto RbacFeature::maintainCache() -> async<void> {
     LOG_TOPIC("7d3bb", WARN, Logger::AUTHORIZATION)
         << "RBAC cache maintenance failed";
   }
+  {
+    auto const guard = std::lock_guard{_cacheMaintenanceMutex};
+    _cacheMaintenanceRunning = false;
+    _cacheMaintenanceFinished.notify_all();
+  }
   queueCacheMaintenance();
-  auto const guard = std::lock_guard{_cacheMaintenanceMutex};
-  _cacheMaintenanceRunning = false;
-  _cacheMaintenanceFinished.notify_all();
 }
 
 rbac::Service* RbacFeature::service() const noexcept {

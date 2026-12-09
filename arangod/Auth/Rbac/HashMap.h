@@ -53,7 +53,7 @@ struct Key {
  */
 inline auto hashKey(std::string_view token, std::string_view action,
                     std::string_view resource) noexcept -> std::size_t {
-  auto seed = std::size_t{0};
+  auto seed = std::size_t{74329};
   boost::hash_combine(seed, std::hash<std::string_view>{}(token));
   boost::hash_combine(seed, std::hash<std::string_view>{}(action));
   boost::hash_combine(seed, std::hash<std::string_view>{}(resource));
