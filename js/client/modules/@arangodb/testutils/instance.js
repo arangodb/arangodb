@@ -33,6 +33,9 @@ const rp = require('@arangodb/testutils/result-processing');
 const pm = require('@arangodb/testutils/portmanager');
 const yaml = require('js-yaml');
 const internal = require('internal');
+// statusExternal() only reports the numeric exit code
+const exitCodeMessages = Object.fromEntries(
+  Object.values(internal.exitCodes).map(exitCode => [exitCode.code, exitCode.message]));
 const crypto = require('@arangodb/crypto');
 const {versionHas} = require("@arangodb/test-helper");
 const crashUtils = require('@arangodb/testutils/crash-utils');
@@ -1240,8 +1243,11 @@ class instance {
   // the exit status ends up in the failure summary, so the reason
   // for an abnormal exit should travel with it.
   _addFatalLogLines(exitStatus) {
-    if ((exitStatus.hasOwnProperty('exit') && exitStatus.exit !== 0) ||
-        exitStatus.hasOwnProperty('signal')) {
+    const nonZeroExit = exitStatus.hasOwnProperty('exit') && exitStatus.exit !== 0;
+    if (nonZeroExit && exitCodeMessages.hasOwnProperty(exitStatus.exit)) {
+      exitStatus.exitMessage = exitCodeMessages[exitStatus.exit];
+    }
+    if (nonZeroExit || exitStatus.hasOwnProperty('signal')) {
       exitStatus.fatalLines = this.readFatalLogLines();
     }
     return exitStatus;
