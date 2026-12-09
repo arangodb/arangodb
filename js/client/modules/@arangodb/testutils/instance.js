@@ -784,6 +784,7 @@ class instance {
       sleep(0.2);
       res = statusExternal(this.pid, false);
     }
+    res = this._addFatalLogLines(res);
     const running = res.status === 'RUNNING';
     if (!this.options.coreCheck && this.options.setInterruptable && !running) {
       print(`fatal exit of ${this.pid} arangod => ${JSON.stringify(res)}! Bye!`);
