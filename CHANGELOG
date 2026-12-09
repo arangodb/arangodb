@@ -5,6 +5,12 @@
   REPLACE, REMOVE, or UPSERT with `ignoreErrors`. Those operations return one
   row per input, including failed writes, so a LIMIT must report the same total.
 
+* COR-1016: Added query time budgeting to NFA to DFA pattern determinization.
+
+* COR-1113: Fix a hang when `fullCount` is enabled for
+  `FOR [k, v] IN ENTRIES(obj)` with a LIMIT. The object iterator skipped
+  entries already consumed instead of the entries still left in the object.
+
 * Upgraded OpenSSL to 3.5.10.
 
 * COR-1112: Count the single row of a COLLECT AGGREGATE without group keys
@@ -41,6 +47,9 @@
 * BTS-2543: Fix memory and file handle leaks in the zip file functions when a
   path access check failed or threw an exception.
 
+* COR-1108: Fixed an issue where AQL modification queries (such as INSERT) 
+  combined with    LIMIT 1 could cause the server to abort during query 
+  execution when processing multiple batches of documents
 
 3.12.14 (2026-11-19)
 --------------------

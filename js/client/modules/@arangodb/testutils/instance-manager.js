@@ -1105,6 +1105,9 @@ class instanceManager {
     this.addArgs = _.defaults(this.addArgs, moreArgs);
     if (moreArgs.hasOwnProperty('server.jwt-secret')) {
       this.jwt_secret = moreArgs['server.jwt-secret'];
+      // _.defaults() above won't replace a secret set by the first launch
+      // (e.g. the cluster default), but consumers read it from addArgs.
+      this.addArgs['server.jwt-secret'] = this.jwt_secret;
       this.arangods.forEach(arangod => {
         if (arangod.args.hasOwnProperty('server.jwt-secret-keyfile')) {
           delete arangod.args['server.jwt-secret-keyfile'];
@@ -1864,6 +1867,18 @@ class instanceManager {
         arangod.getMemProfSnapshot();
       });
     }
+  }
+
+  // //////////////////////////////////////////////////////////////////////////////
+  // / @brief sanitizer reports of all instances written since the previous call,
+  // /        or null if none
+  // //////////////////////////////////////////////////////////////////////////////
+
+  getNewSanitizerReports() {
+    const reports = this.arangods
+          .map(arangod => arangod.getNewSanitizerReports())
+          .filter(report => report !== null);
+    return reports.length > 0 ? reports : null;
   }
 
   // //////////////////////////////////////////////////////////////////////////////

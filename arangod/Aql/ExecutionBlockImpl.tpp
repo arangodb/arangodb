@@ -2055,8 +2055,27 @@ ExecutionBlockImpl<Executor>::executeWithoutTrace(
           } else {
             _execState = ExecState::SHADOWROWS;
           }
+        } else if (!executorNeedsCall(call)) {
+          // The executor returned HASMORE, but no upstream fetch is needed.
+          //
+          // For single-dependency executors, this means the current input
+          // range still contains unread data rows. This can happen
+          // when the ModificationExecutor fills a batch while
+          // _upstreamState is already DONE.
+          //
+          // For multi-dependency executors, it means the returned
+          // AqlCallSet is empty. In both cases, continue in FASTFORWARD
+          // rather than requesting upstream data.
+          //
+          // During a multi-dependency FETCHER fast-forward, processing may
+          // stop at the first dependency that still needs upstream data,
+          // while later dependencies may still contain buffered rows. If
+          // the call set is non-empty, an upstream request is still
+          // required. Checking only for buffered data rows could
+          // incorrectly suppress that request.
+          _execState = ExecState::FASTFORWARD;
         } else {
-          // We need to request more
+          // Need more input from upstream.
           _upstreamRequest = call;
           _execState = ExecState::UPSTREAM;
         }
