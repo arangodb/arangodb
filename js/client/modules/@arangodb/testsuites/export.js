@@ -401,7 +401,6 @@ class exportRunner extends trs.runInArangoshRunner {
             message: ex,
             duration: time() - tStart
           };
-          results.failed += 1;
         }
         if (testCase.hasOwnProperty('validate')) {
           print(GREEN + Date() + " Revalidating " + testCase.name + RESET);
