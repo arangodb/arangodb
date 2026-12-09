@@ -25,71 +25,18 @@
 // /
 // //////////////////////////////////////////////////////////////////////////////
 
-const {protoGraphs} = require('@arangodb/testutils/aql-graph-traversal-generic-graphs.js');
-const {testsByGraph, metaTests} = require('@arangodb/testutils/aql-graph-traversal-generic-tests.js');
+const {makeGraphTraversalSuite, metaTests} = require('@arangodb/testutils/aql-graph-traversal-generic-tests.js');
 
 const jsunity = require('jsunity');
-const console = require('console');
-const _ = require("lodash");
 const internal = require("internal");
 let IM = global.instanceManager;
 
 function graphTraversalGenericGeneralGraphClusterSuite() {
-  let testGraphs = _.fromPairs(_.keys(protoGraphs).map(x => [x, {}]));
-  _.each(protoGraphs, function (protoGraph) {
-    _.each(protoGraph.prepareGeneralGraphs(), function (testGraph) {
-      testGraphs[protoGraph.name()][testGraph.name()] = testGraph;
-    });
-  });
+  return makeGraphTraversalSuite(protoGraph => protoGraph.prepareGeneralGraphs());
+}
 
-  const suite = {
-    setUpAll: function () {
-      try {
-        const numGraphs = _.sumBy(_.values(testGraphs), g => _.keys(g).length);
-        console.info(`Creating ${numGraphs} graphs, this might take a few seconds.`);
-        _.each(testGraphs, function (graphs) {
-          _.each(graphs, function (graph) {
-            graph.create();
-          });
-        });
-      } catch (e) {
-        console.error(e);
-        console.error(e.stack);
-        throw(e);
-      }
-    },
-
-    tearDownAll: function () {
-      try {
-        _.each(testGraphs, function (graphs) {
-          _.each(graphs, function (graph) {
-            graph.drop();
-          });
-        });
-      } catch (e) {
-        console.error(e);
-        console.error(e.stack);
-        throw(e);
-      }
-    }
-  };
-
-  _.each(metaTests, (test, testName) => {
-    suite[testName] = test;
-  });
-
-  _.each(testsByGraph, function (localTests, graphName) {
-    let graphs = testGraphs[graphName];
-    _.each(localTests, function (test, testName) {
-      _.each(graphs, function (graph){
-        suite[testName + '_' + graph.name()] = function () {
-          test(graph);
-        };
-      });
-    });
-  });
-
-  return suite;
+function graphTraversalGenericMetaSuite() {
+  return Object.assign({}, metaTests);
 }
 
 let beforeQueries;
@@ -117,6 +64,7 @@ beforeQueries = IM.getMetric("arangodb_dirty_read_queries_total");
 beforeTrxs = IM.getMetric("arangodb_dirty_read_transactions_total");
 
 jsunity.run(graphTraversalGenericGeneralGraphClusterSuite);
+jsunity.run(graphTraversalGenericMetaSuite);
 
 jsunity.run(checkMetricsSuite);
 

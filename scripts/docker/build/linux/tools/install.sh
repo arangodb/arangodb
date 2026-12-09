@@ -55,12 +55,12 @@ build_openssl() (
 
 # Build the FIPS provider module
 build_fips() (
-  local version="3.1.2"
-  local sha256="a0ce69b8b97ea6a35b96875235aa453b966ba3cba8af2de23657d8b6767d6539"
+  local version="3.5.9"
+  local sha256="603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a"
   local tarball="openssl-${version}.tar.gz"
 
   cd /tmp || exit 1
-  curl -L --output "$tarball" "https://www.openssl.org/source/old/3.1/${tarball}" || exit 1
+  curl -L --output "$tarball" "https://www.openssl.org/source/old/3.5/${tarball}" || exit 1
   echo "${sha256}  ${tarball}" | sha256sum -c - || exit 1
   tar xzf "$tarball" || exit 1
   cd "openssl-${version}" || exit 1

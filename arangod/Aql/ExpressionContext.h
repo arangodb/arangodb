@@ -24,6 +24,7 @@
 
 #include "Basics/ICancellationToken.h"
 #include "Basics/ErrorCode.h"
+#include "Icu/RegexMatcher.h"
 
 #include <string_view>
 #include <unicode/regex.h>
@@ -55,11 +56,11 @@ class ExpressionContext : public arangodb::ICancellationToken {
   virtual void registerWarning(ErrorCode errorCode, std::string_view msg) = 0;
   virtual void registerError(ErrorCode errorCode, std::string_view msg) = 0;
 
-  virtual icu_64_64::RegexMatcher* buildRegexMatcher(std::string_view expr,
+  virtual icu_utils::RegexMatcher* buildRegexMatcher(std::string_view expr,
                                                      bool caseInsensitive) = 0;
-  virtual icu_64_64::RegexMatcher* buildLikeMatcher(std::string_view expr,
+  virtual icu_utils::RegexMatcher* buildLikeMatcher(std::string_view expr,
                                                     bool caseInsensitive) = 0;
-  virtual icu_64_64::RegexMatcher* buildSplitMatcher(
+  virtual icu_utils::RegexMatcher* buildSplitMatcher(
       AqlValue splitExpression, velocypack::Options const* opts,
       bool& isEmptyExpression) = 0;
   virtual arangodb::ValidatorBase* buildValidator(velocypack::Slice) = 0;
