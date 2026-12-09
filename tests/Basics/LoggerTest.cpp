@@ -659,7 +659,8 @@ struct RequestLogContext {
             LogContext::makeValue()
                 .with<structuredParams::UrlName>("/_api/user/alice")
                 .with<structuredParams::UserName>("bob")
-                .with<structuredParams::DatabaseName>("_system"))) {}
+                .with<structuredParams::DatabaseName>("_system")
+                .with<structuredParams::ClientAddress>("192.0.2.17"))) {}
   ~RequestLogContext() { LogContext::Current::popEntry(entry); }
   LogContext::EntryPtr entry;
 };
@@ -673,6 +674,7 @@ TEST_F(LoggerSecurityTest, security_message_shows_request_context_in_text) {
             std::vector<std::string>{
                 "{general} [arango-security-event-account-management] "
                 "[url: /_api/user/alice] [username: bob] "
+                "[client-address: 192.0.2.17] "
                 "security test message\n"});
 }
 
@@ -682,6 +684,23 @@ TEST_F(LoggerSecurityTest, plain_message_hides_request_context_in_text) {
   LOG_TOPIC("8d2c2", INFO, Logger::FIXME) << "plain test message";
   EXPECT_EQ(collect(),
             std::vector<std::string>{"{general} plain test message\n"});
+}
+
+TEST_F(LoggerSecurityTest, plain_message_shows_enabled_client_address) {
+  auto const oldParams = Logger::structuredLogParams();
+  auto restoreParams = scopeGuard([&]() noexcept {
+    Logger::setLogStructuredParams(
+        {{structuredParams::ClientAddress,
+          oldParams.contains(structuredParams::ClientAddress)}});
+  });
+  Logger::setLogStructuredParams({{structuredParams::ClientAddress, true}});
+
+  startCapturing(/*useJson*/ false);
+  RequestLogContext request;
+  LOG_TOPIC("8d2c5", INFO, Logger::FIXME) << "plain test message";
+  EXPECT_EQ(collect(),
+            std::vector<std::string>{"{general} [client-address: 192.0.2.17] "
+                                     "plain test message\n"});
 }
 
 TEST_F(LoggerSecurityTest, security_message_shows_request_context_in_json) {
@@ -697,6 +716,7 @@ TEST_F(LoggerSecurityTest, security_message_shows_request_context_in_json) {
   ASSERT_TRUE(slice.isObject()) << messages[0];
   EXPECT_EQ(slice.get("url").stringView(), "/_api/user/alice");
   EXPECT_EQ(slice.get("username").stringView(), "bob");
+  EXPECT_EQ(slice.get("client-address").stringView(), "192.0.2.17");
   EXPECT_TRUE(slice.get("database").isNone()) << messages[0];
 }
 
@@ -720,6 +740,7 @@ TEST_F(LoggerSecurityTest, request_context_enabled_as_structured_param_once) {
             std::vector<std::string>{
                 "{general} [arango-security-event-account-management] "
                 "[url: /_api/user/alice] [username: bob] "
+                "[client-address: 192.0.2.17] "
                 "security test message\n"});
 }
 

@@ -215,6 +215,8 @@ class RestHandler : public std::enable_shared_from_this<RestHandler> {
     return LogContext::makeValue()
         .with<structuredParams::UrlName>(_request->fullUrl())
         .with<structuredParams::UserName>(_request->user())
+        .with<structuredParams::ClientAddress>(
+            _request->connectionInfo().clientAddress)
         .share();
   }
 
