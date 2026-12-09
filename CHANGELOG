@@ -73,6 +73,12 @@
   Previously, it was treated as a variable-length traversal, causing the edge
   variable to hold a path object and undirected self-loops to be matched twice.
 
+* The AQL MATCH statement opens a loop scope, the same way FOR does.
+  `RETURN DISTINCT` can follow a MATCH, and a COLLECT after a MATCH ends the
+  scope of the pattern variables. Queries that used a pattern variable after
+  such a COLLECT got its value from an arbitrary row. They now fail with a
+  "collection or view not found" error.
+
 * COR-1016: Added query time budgeting to NFA to DFA pattern determinization.
 
 * COR-1234: Reject a MATCH variable-length relationship whose lower bound is
