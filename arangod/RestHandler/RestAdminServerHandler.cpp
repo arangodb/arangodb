@@ -278,8 +278,7 @@ void RestAdminServerHandler::handleMode() {
     LOG_SECURITY("d2222", INFO, Logger::CONFIG,
                  LogSecurity::ConfigurationChanges)
         << "server mode changed from '" << modeName(wasReadOnly) << "' to '"
-        << modeName(ServerState::readOnly()) << "' by user '"
-        << ExecContext::current().user() << "'";
+        << modeName(ServerState::readOnly()) << "'";
     writeModeResult(ServerState::readOnly());
   } else {
     generateError(rest::ResponseCode::METHOD_NOT_ALLOWED,
@@ -331,8 +330,7 @@ void RestAdminServerHandler::handleTLS() {
     sslServerFeature.dumpTLSData(builder);
     LOG_SECURITY("d984b", INFO, Logger::CONFIG,
                  LogSecurity::ConfigurationChanges)
-        << "TLS keyfile, CA and SNI data reloaded by user '"
-        << ExecContext::current().user() << "', old SHA256 hashes: "
+        << "TLS keyfile, CA and SNI data reloaded, old SHA256 hashes: "
         << tlsFingerprints(oldTLSData.slice()).slice().toJson()
         << ", new SHA256 hashes: "
         << tlsFingerprints(builder.slice()).slice().toJson();

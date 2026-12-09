@@ -427,8 +427,7 @@ void RestQueryHandler::replaceProperties() {
 
   LOG_SECURITY("b20a7", INFO, Logger::CONFIG, LogSecurity::ConfigurationChanges)
       << "query tracking properties of database '" << _vocbase.name()
-      << "' changed by user '" << ExecContext::current().user()
-      << "', old properties: " << oldProperties.slice().toJson()
+      << "' changed, old properties: " << oldProperties.slice().toJson()
       << ", new properties: "
       << queryTrackingProperties(*queryList).slice().toJson();
 
