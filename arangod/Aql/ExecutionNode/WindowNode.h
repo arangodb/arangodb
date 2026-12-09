@@ -148,6 +148,9 @@ class WindowNode : public ExecutionNode {
   // does this WINDOW need to look at rows following the current one
   bool needsFollowingRows() const;
 
+  // does this WINDOW need to look at rows preceding the current one
+  bool needsPrecedingRows() const;
+
  protected:
   /// @brief export to VelocyPack
   void doToVelocyPack(arangodb::velocypack::Builder&,

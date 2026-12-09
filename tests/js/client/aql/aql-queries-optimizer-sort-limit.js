@@ -1,5 +1,5 @@
 /*jshint globalstrict:false, strict:false, maxlen: 500 */
-/*global assertEqual */
+/*global assertEqual, assertTrue */
 
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
@@ -420,6 +420,76 @@ function ahuacatlQueryOptimizerLimitTestSuite () {
       assertEqual(sorts[0].strategy, "standard");
       assertEqual(sorts[1].limit, 10);
       assertEqual(sorts[1].strategy, "constrained-heap");
+    },
+
+////////////////////////////////////////////////////////////////////////////////
+/// @brief LIMIT must not move below a WINDOW that still needs context rows
+////////////////////////////////////////////////////////////////////////////////
+
+    testSortLimitDoesNotMoveBelowWindow : function () {
+      const nodeTypes = function (query) {
+        return db._createStatement({
+          query,
+          options: { optimizer: { rules: ["-all", "+use-indexes", "+use-index-for-sort", "+sort-limit"] } }
+        }).explain().plan.nodes.map(node => node.type);
+      };
+
+      const assertWindowBeforeLimit = function (query) {
+        const types = nodeTypes(query);
+        const windowPos = types.indexOf("WindowNode");
+        const limitPos = types.indexOf("LimitNode");
+        assertTrue(windowPos !== -1 && limitPos > windowPos, types.join(" -> "));
+      };
+
+      // values 0,1,2,3,4,... with preceding 1 and following 1:
+      // [1, 3, 6, 9, 12, ...]. LIMIT 3, 2 is [9, 12].
+      {
+        const query = `FOR c IN ${cn} SORT c.value WINDOW {preceding: 1, following: 1} AGGREGATE s = SUM(c.value) LIMIT 3, 2 RETURN s`;
+        const cursor = db._query(query, {}, {fullCount: true});
+        assertEqual([9, 12], cursor.toArray());
+        assertEqual(1000, cursor.getExtra().stats.fullCount);
+        assertWindowBeforeLimit(query);
+        const sorts = getSorts(query);
+        assertEqual(1, sorts.length);
+        assertEqual(0, sorts[0].limit);
+        assertEqual("standard", sorts[0].strategy);
+      }
+
+      // following rows, no offset. LIMIT 2 must still see value 2.
+      {
+        const query = `FOR c IN ${cn} SORT c.value WINDOW {preceding: 0, following: 1} AGGREGATE s = SUM(c.value) LIMIT 2 RETURN s`;
+        assertEqual([1, 3], getQueryResults(query));
+        assertWindowBeforeLimit(query);
+      }
+
+      // offset plus preceding rows. LIMIT 3, 2 is 2+3 and 3+4.
+      {
+        const query = `FOR c IN ${cn} SORT c.value WINDOW {preceding: 1, following: 0} AGGREGATE s = SUM(c.value) LIMIT 3, 2 RETURN s`;
+        assertEqual([5, 7], getQueryResults(query));
+        assertWindowBeforeLimit(query);
+      }
+
+      // no offset and no following rows: the limit can still move under the window
+      {
+        const query = `FOR c IN ${cn} SORT c.value WINDOW {preceding: 1, following: 0} AGGREGATE s = SUM(c.value) LIMIT 2 RETURN s`;
+        assertEqual([0, 1], getQueryResults(query));
+        if (!isCluster) {
+          const types = nodeTypes(query);
+          const windowPos = types.indexOf("WindowNode");
+          const limitPos = types.indexOf("LimitNode");
+          assertTrue(limitPos !== -1 && windowPos > limitPos, types.join(" -> "));
+          const sorts = getSorts(query);
+          assertEqual(1, sorts.length);
+          assertEqual(2, sorts[0].limit);
+          assertEqual("constrained-heap", sorts[0].strategy);
+        }
+      }
+
+      // fewer than 100 rows: the rule does not fire, and the window still skips
+      {
+        const query = "FOR i IN 0..9 SORT i WINDOW {preceding: 1, following: 1} AGGREGATE s = SUM(i) LIMIT 3, 2 RETURN s";
+        assertEqual([9, 12], getQueryResults(query));
+      }
     },
 
   };

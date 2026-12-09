@@ -516,3 +516,12 @@ std::vector<Variable const*> WindowNode::getVariablesSetHere() const {
 bool WindowNode::needsFollowingRows() const {
   return _bounds.needsFollowingRows();
 }
+<<<<<<< HEAD
+=======
+
+bool WindowNode::needsPrecedingRows() const {
+  return _bounds.needsPrecedingRows();
+}
+
+}  // namespace arangodb::aql
+>>>>>>> 1503cade71d (Keep a LIMIT after a WINDOW that still needs neighboring rows)
