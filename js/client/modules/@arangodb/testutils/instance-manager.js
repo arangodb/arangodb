@@ -689,6 +689,7 @@ class instanceManager {
       } else {
         print(`${RED}${Date()} Startup failed! Forcefully shutting down:\n${e.message}\n${e.stack}\n${RESET}`);
       }
+      this._stopAliveMonitoring();
       this.arangods.forEach(arangod => {
         try {
           arangod.shutdownArangod(true);
@@ -698,6 +699,28 @@ class instanceManager {
       });
       print(e, e.stack);
       return false;
+    }
+  }
+
+  // Each monitored arangod that dies re-arms the global deadline, which makes
+  // the cleanup of all remaining instances throw. Stop watching all of them
+  // first; retry if one dies while we are doing so.
+  _stopAliveMonitoring() {
+    if (!this.options.enableAliveMonitor) {
+      return;
+    }
+    while (true) {
+      SetGlobalExecutionDeadlineTo(0.0);
+      try {
+        this.arangods
+          .filter(arangod => arangod.pid !== null)
+          .forEach(arangod => internal.removePidFromMonitor(arangod.pid));
+        return;
+      } catch (e) {
+        if (!(e instanceof ArangoError && e.errorNum === errors.ERROR_DISABLED.code)) {
+          throw e;
+        }
+      }
     }
   }
 
