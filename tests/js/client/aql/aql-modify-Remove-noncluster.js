@@ -740,6 +740,46 @@ function ahuacatlRemoveSuite () {
       assertEqual(90, edge.count());
       assertEqual(expected, sanitizeStats(actual.getExtra().stats));
       db._drop("UnitTestsAhuacatlEdge");
+    },
+
+    // Silent REMOVE with ignoreErrors returns a row for every operation,
+    // even if the document does not exist. fullCount should count all rows.
+    testRemoveIgnoreErrorsSilentFullCount : function () {
+      const cn = "UnitTestsAhuacatlRemoveFullCount";
+      db._drop(cn);
+      const c = db._create(cn);
+      try {
+        const fill = () => {
+          c.truncate();
+          for (let i = 0; i < 5; ++i) {
+            c.save({_key: "k" + i});
+          }
+        };
+
+        fill();
+        let cur = db._query("FOR i IN 0..9 REMOVE CONCAT('k', i) IN " + cn +
+                            " OPTIONS { ignoreErrors: true } RETURN i",
+                            {}, {fullCount: true});
+        assertEqual(10, cur.toArray().length);
+        assertEqual(10, cur.getExtra().stats.fullCount);
+
+        fill();
+        cur = db._query("FOR i IN 0..9 REMOVE CONCAT('k', i) IN " + cn +
+                        " OPTIONS { ignoreErrors: true } LIMIT 2, 3 RETURN i",
+                        {}, {fullCount: true});
+        assertEqual([2, 3, 4], cur.toArray());
+        assertEqual(10, cur.getExtra().stats.fullCount);
+
+        // Returning OLD is not silent: ignored errors are not result rows.
+        fill();
+        cur = db._query("FOR i IN 0..9 REMOVE CONCAT('k', i) IN " + cn +
+                        " OPTIONS { ignoreErrors: true } LIMIT 2, 3 RETURN OLD",
+                        {}, {fullCount: true});
+        assertEqual(3, cur.toArray().length);
+        assertEqual(5, cur.getExtra().stats.fullCount);
+      } finally {
+        db._drop(cn);
+      }
     }
 
   };

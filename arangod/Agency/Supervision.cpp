@@ -40,6 +40,7 @@
 #include "Basics/overload.h"
 #include "Cluster/ClusterHelpers.h"
 #include "Cluster/ServerState.h"
+#include "Logger/LogSecurity.h"
 #include "Metrics/CounterBuilder.h"
 #include "Metrics/HistogramBuilder.h"
 #include "Metrics/LogScale.h"
@@ -712,7 +713,8 @@ std::vector<check_t> Supervision::check(std::string const& type) {
       // Take necessary actions if any
       std::shared_ptr<VPackBuilder> envelope;
       if (changed) {
-        LOG_TOPIC("bbbde", DEBUG, Logger::SUPERVISION)
+        LOG_SECURITY("bbbde", DEBUG, Logger::SUPERVISION,
+                     LogSecurity::SystemErrors)
             << "Status of server " << serverID << " has changed from "
             << persist.status << " to " << transist.status;
         handleOnStatus(_agent, snapshot(), persist, transist, serverID, _jobId,
