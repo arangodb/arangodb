@@ -1,5 +1,5 @@
 /*jshint globalstrict:false, strict:false */
-/* global getOptions */
+/* global getOptions, arango */
 
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
@@ -32,10 +32,9 @@ if (getOptions === true) {
 }
 const jsunity = require('jsunity');
 const {assertEqual, assertTrue, assertFalse, assertNotEqual, assertMatch} = jsunity.jsUnity.assertions;
-const crypto = require('@arangodb/crypto');
-const request = require('@arangodb/request');
 const internal = require('internal');
 const fs = require("fs");
+const db = require('@arangodb').db;
 let IM = global.instanceManager;
 
 const jwtRoot = () => {
@@ -59,13 +58,10 @@ function HandleContentEncodingSuite() {
         {"Content-Encoding": "piffpaff"},
       ];
       headers.forEach((h) => {
-        let res = request.post({
-          url: IM.url + "/_open/auth",
-          body: "piff",
-          headers: h
-        });
-        assertEqual(400, res.status);
-        assertMatch(/handling Content-Encoding.*turned off.*unauthenticated requests/, res.json.errorMessage);
+        let res = arango.POST_RAW("/_open/auth", "piff",
+          Object.assign({"Authorization": "bearer not-a-real-token"}, h));
+        assertEqual(400, res.code, res);
+        assertMatch(/handling Content-Encoding.*turned off.*unauthenticated requests/, res.parsedBody.errorMessage);
       });
     },
     
@@ -77,16 +73,11 @@ function HandleContentEncodingSuite() {
         {"Content-Encoding": "deflate"},
       ];
       headers.forEach((h) => {
-        let res = request.post({
-          url: IM.url + "/_open/auth",
-          body: "piff",
-          headers: h,
-          auth: { bearer: jwtRoot() },
-        });
+        let res = arango.POST_RAW("/_open/auth", "piff", h);
         // this is still supposed to fail, because we are not sending any
         // valid content
-        assertEqual(400, res.status, res);
-        assertMatch(new RegExp(`a decoding error occurred while handling Content-Encoding: ${h["Content-Encoding"]}`), res.json.errorMessage);
+        assertEqual(400, res.code, res);
+        assertMatch(new RegExp(`a decoding error occurred while handling Content-Encoding: ${h["Content-Encoding"]}`), res.parsedBody.errorMessage);
       });
     },
     
@@ -98,43 +89,42 @@ function HandleContentEncodingSuite() {
         {"Content-Encoding": "deflate"},
       ];
       headers.forEach((h) => {
-        let res = request.post({
-          url: IM.url + "/_api/version",
-          body: "piff",
-          headers: h,
-          auth: { bearer: jwtRoot() },
-        });
+        let res = arango.POST_RAW("/_api/version", "piff", h);
         // this is still supposed to fail, because we are not sending any
         // valid content
-        assertEqual(400, res.status);
-        assertMatch(new RegExp(`decoding error occurred while handling Content-Encoding: ${h["Content-Encoding"]}`), res.json.errorMessage);
+        assertEqual(400, res.code, res);
+        assertMatch(new RegExp(`decoding error occurred while handling Content-Encoding: ${h["Content-Encoding"]}`), res.parsedBody.errorMessage);
       });
     },
 
     testPrivateAPISendGzipData: function() {
-      let compressedFile = fs.makeAbsolute(fs.join(internal.pathForTesting('common'), 'test-data', 'import', 'import-1.json.gz'));
-      let compressedBuffer = fs.readFileSync(compressedFile);
-      let uncompressedBuffer = fs.readGzip(compressedFile);
-
-      let res = request.post({
-        url: IM.url + "/_admin/echo",
-        body: compressedBuffer,
-        headers: {"Content-Encoding": "gzip"},
-        auth: { bearer: jwtRoot() },
-      });
-      if (res.status === 200) {
-        assertEqual(res.json.requestBody, uncompressedBuffer.toString());
-      } else {
-        assertEqual(400, res.status);
-        let count = 0;
-        ['support for handling Content-Encoding headers is turned off for unauthenticated requests', 
-         'decoding error occurred while handling Content-Encoding'].forEach(msg => {
-           if (res.json.errorMessage.search(msg) >= 0) {
-             count += 1;
-           }
-         });
-        assertTrue(count > 0, `error message not one of the wanted: ${JSON.stringify(res)}`);
-      }        
+      const cn = "UnitTestsContentEncoding";
+      const compressedFile = fs.makeAbsolute(fs.join(internal.pathForTesting('common'), 'test-data', 'import', 'import-4.json.gz'));
+      const expected = JSON.parse(fs.readGzip(compressedFile).toString());
+      db._drop(cn);
+      db._create(cn);
+      try {
+        const res = arango.POST_RAW("/_api/document/" + cn,
+          fs.readFileSync(compressedFile),
+          {"content-encoding": "gzip", "content-type": "application/json"});
+        if (res.code === 202) {
+          const stored = db._query(
+            "FOR d IN @@c SORT d.id RETURN UNSET(d, '_key', '_id', '_rev')", {"@c": cn}).toArray();
+          assertEqual(expected, stored);
+        } else {
+          assertEqual(400, res.code, res);
+          let count = 0;
+          ['support for handling Content-Encoding headers is turned off for unauthenticated requests',
+           'decoding error occurred while handling Content-Encoding'].forEach(msg => {
+             if (res.parsedBody.errorMessage.search(msg) >= 0) {
+               count += 1;
+             }
+           });
+          assertTrue(count > 0, `error message not one of the wanted: ${JSON.stringify(res)}`);
+        }
+      } finally {
+        db._drop(cn);
+      }
     },
 
   };
