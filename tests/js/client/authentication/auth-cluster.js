@@ -190,8 +190,8 @@ function AuthSuite() {
       });
     },
 
-    // only single servers and coordinators know users, so logging in is
-    // not implemented on DB-servers and agents
+    // only single servers and coordinators know users, so the login
+    // endpoint is not mounted on DB-servers and agents
     testOpenAuthOnlyOnCoordinators: function () {
       const login = function (server) {
         return request.post({
@@ -211,8 +211,8 @@ function AuthSuite() {
         assertTrue(servers.length > 0);
         servers.forEach(server => {
           let res = login(server);
-          assertEqual(res.statusCode, 501, server.Endpoint);
-          assertEqual(res.json.errorNum, errors.ERROR_HTTP_NOT_IMPLEMENTED.code,
+          assertEqual(res.statusCode, 404, server.Endpoint);
+          assertEqual(res.json.errorNum, errors.ERROR_HTTP_NOT_FOUND.code,
                       server.Endpoint);
         });
       });

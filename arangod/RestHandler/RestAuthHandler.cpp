@@ -26,7 +26,6 @@
 #include "Auth/UserManager.h"
 #include "Basics/ResultT.h"
 #include "Basics/system-functions.h"
-#include "Cluster/ServerState.h"
 #include "GeneralServer/AuthenticationFeature.h"
 #include "Logger/LogMacros.h"
 #include "Logger/Logger.h"
@@ -121,16 +120,8 @@ RestAuthHandler::RestAuthHandler(
     GeneralResponse* response)
     : RestVocbaseBaseHandler(server, request, response) {}
 
-// Mounted at /_open/auth (prefix)
+// Mounted at /_open/auth (prefix), on single servers and coordinators only
 RestStatus RestAuthHandler::execute() {
-  // users exist only on single servers and coordinators
-  if (!ServerState::instance()->isSingleServerOrCoordinator()) {
-    generateError(
-        Result(TRI_ERROR_HTTP_NOT_IMPLEMENTED,
-               "API only available on single servers and coordinators"));
-    return RestStatus::DONE;
-  }
-
   auto const type = _request->requestType();
   if (type != rest::RequestType::POST) {
     generateError(rest::ResponseCode::METHOD_NOT_ALLOWED,
