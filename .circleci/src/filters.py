@@ -33,6 +33,7 @@ class FilterCriteria:
 
     # Build configuration
     architecture: Optional[Architecture] = None  # Current build architecture
+    run_upgrade_tests: bool = False  # whether to run the rta upgrade tests
     build_variant: Optional[BuildVariant] = None  # Build variant (for instrumentation)
 
     # Deployment type filter (None = accept all deployment types)
@@ -123,6 +124,9 @@ def _check_requirements_match(requires: TestRequirements, criteria: FilterCriter
         return False  # Requires instrumented build, but we're in regular mode
     if requires.instrumentation is False and criteria.is_instrumented_build:
         return False  # Regular-build-only, but we're in instrumented mode
+
+    if requires.run_upgrade_tests is True and not criteria.run_upgrade_tests:
+        return False
 
     return True
 

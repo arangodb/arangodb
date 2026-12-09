@@ -176,6 +176,7 @@ class TestRequirements:
         None  # Include/exclude for instrumented builds (TSAN/ALUBSAN/COVERAGE)
     )
     coverage: Optional[bool] = None  # Include/exclude for coverage builds only
+    run_upgrade_tests: Optional[bool] = None
     architecture: Optional[Architecture] = None  # Allowed architecture (None = all)
 
     @classmethod
@@ -201,6 +202,8 @@ class TestRequirements:
             kwargs["instrumentation"] = data["instrumentation"]
         if "coverage" in data:
             kwargs["coverage"] = data["coverage"]
+        if "run-upgrade-tests" in data:
+            kwargs["run_upgrade_tests"] = data["run-upgrade-tests"]
 
         # Handle arch field
         if "arch" in data and data["arch"] is not None:
@@ -223,6 +226,7 @@ class TestRequirements:
                 full=self.full,
                 instrumentation=self.instrumentation,
                 coverage=self.coverage,
+                run_upgrade_tests=self.run_upgrade_tests,
                 architecture=self.architecture,
             )
 
@@ -233,6 +237,9 @@ class TestRequirements:
             full=merge_field(override.full, self.full),
             instrumentation=merge_field(override.instrumentation, self.instrumentation),
             coverage=merge_field(override.coverage, self.coverage),
+            run_upgrade_tests=merge_field(
+                override.run_upgrade_tests, self.run_upgrade_tests
+            ),
             architecture=merge_field(override.architecture, self.architecture),
         )
 

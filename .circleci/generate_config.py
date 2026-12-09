@@ -149,6 +149,7 @@ def create_generator_config(
     test_image: str,
     arangosh_args: str,
     extra_args: str,
+    run_upgrade_tests: bool,
     gtest: bool,
     full: bool,
     clang_tidy: bool,
@@ -187,6 +188,7 @@ def create_generator_config(
         gtest=gtest,
         full=full,
         clang_tidy=clang_tidy,
+        run_upgrade_tests=run_upgrade_tests,
         test_suite=test_suite,
     )
 
@@ -266,6 +268,11 @@ def create_generator_config(
     help="Additional arguments to append to testing.js",
 )
 @click.option(
+    "--run-upgrade-tests",
+    is_flag=True,
+    help="whether to run the upgrade tests or not",
+)
+@click.option(
     "--gtest",
     is_flag=True,
     help="Only run gtest tests",
@@ -323,6 +330,7 @@ def main(
     driver_branch_overrides: str,
     arangosh_args: str,
     extra_args: str,
+    run_upgrade_tests: bool,
     gtest: bool,
     full: bool,
     clang_tidy: bool,
@@ -358,6 +366,7 @@ def main(
             test_image=test_image,
             arangosh_args=arangosh_args,
             extra_args=extra_args,
+            run_upgrade_tests=run_upgrade_tests,
             gtest=gtest,
             full=full,
             clang_tidy=clang_tidy,

@@ -6,7 +6,8 @@ tests:
     job: run-rta-tests
     options:
       buckets: 1
+    requires:
+      run-upgrade-tests: true
     args:
-      old-version: 3.12.0-nightly
       checkdata: true
       run-upgrade: true
