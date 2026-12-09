@@ -31,7 +31,6 @@
 #include "Basics/WriteLocker.h"
 #include "Cluster/ClusterFeature.h"
 #include "Cluster/ClusterMethods.h"
-#include "ClusterEngine/ClusterCollectionSample.h"
 #include "ClusterEngine/ClusterEngine.h"
 #include "ClusterEngine/ClusterIndex.h"
 #include "Futures/Utilities.h"
@@ -141,13 +140,6 @@ futures::Future<OperationResult> ClusterCollection::figures(
   return figuresOnCoordinator(feature, _logicalCollection.vocbase().name(),
                               std::to_string(_logicalCollection.id().id()),
                               details, options);
-}
-
-auto ClusterCollection::sample(transaction::Methods& trx,
-                               CollectionSampleOptions const& options,
-                               CollectionSampleMemory& memory) const
-    -> async<ResultT<CollectionSample>> {
-  return sampleOnCoordinator(trx, _logicalCollection, options, memory);
 }
 
 void ClusterCollection::figuresSpecific(bool /*details*/,

@@ -1319,14 +1319,14 @@ bool RocksDBCollection::hasDocuments() {
       /*snapshot*/ nullptr, true);
 }
 
-/// @brief return engine-specific figures
 auto RocksDBCollection::sample(transaction::Methods& trx,
                                CollectionSampleOptions const& options,
                                CollectionSampleMemory& memory) const
-    -> async<ResultT<CollectionSample>> {
-  co_return sampleCollection(trx, _logicalCollection, options, memory);
+    -> ResultT<CollectionSample> {
+  return sampleCollection(trx, _logicalCollection, options, memory);
 }
 
+/// @brief return engine-specific figures
 void RocksDBCollection::figuresSpecific(
     bool details, arangodb::velocypack::Builder& builder) {
   rocksdb::TransactionDB* db =

@@ -1,5 +1,6 @@
 add_library(arango_cluster_methods STATIC
   ClusterAdminOperations.cpp
+  ClusterCollectionSample.cpp
   ClusterHotBackup.cpp
   ClusterMethods.cpp
   ClusterCollectionMethods.cpp
@@ -8,7 +9,9 @@ add_library(arango_cluster_methods STATIC
 
 target_link_libraries(arango_cluster_methods
   arango
+  arango_collection_sample_request
   arango_network
+  arango_sampling
   zlib_interface)
 
 if(USE_ENTERPRISE)

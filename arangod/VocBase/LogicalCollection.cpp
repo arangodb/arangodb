@@ -1185,13 +1185,6 @@ futures::Future<OperationResult> LogicalCollection::figures(
   return getPhysical()->figures(details, options);
 }
 
-auto LogicalCollection::sample(transaction::Methods& trx,
-                               CollectionSampleOptions const& options,
-                               CollectionSampleMemory& memory) const
-    -> async<ResultT<CollectionSample>> {
-  return getPhysical()->sample(trx, options, memory);
-}
-
 /// SECTION Indexes
 
 std::shared_ptr<Index> LogicalCollection::lookupIndex(IndexId idxId) const {

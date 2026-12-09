@@ -37,7 +37,9 @@
 #include "Basics/encoding.h"
 #include "Basics/system-compiler.h"
 #include "Basics/voc-errors.h"
+#include "Async/async.h"
 #include "Cluster/AgencyCache.h"
+#include "Cluster/ClusterCollectionSample.h"
 #include "Cluster/ClusterFeature.h"
 #include "Cluster/ClusterInfo.h"
 #include "Cluster/ClusterMethods.h"
@@ -3161,6 +3163,50 @@ futures::Future<OperationResult> Methods::countLocal(
   resultBuilder.add(VPackValue(num));
 
   co_return OperationResult(Result(), resultBuilder.steal(), options);
+}
+
+auto Methods::sampleAsync(std::string const& collectionName,
+                          CollectionSampleOptions const& options,
+                          CollectionSampleMemory& memory)
+    -> async<ResultT<CollectionSample>> {
+  TRI_ASSERT(_state->status() == Status::RUNNING);
+
+  if (Result res =
+          checkCollectionPermission(collectionName, AccessMode::Type::READ);
+      res.fail()) {
+    co_return res;
+  }
+
+  if (_state->isCoordinator()) {
+    co_return co_await sampleCoordinator(collectionName, options, memory);
+  }
+  co_return co_await sampleLocal(collectionName, options, memory);
+}
+
+auto Methods::sampleCoordinator(std::string const& collectionName,
+                                CollectionSampleOptions const& options,
+                                CollectionSampleMemory& memory)
+    -> async<ResultT<CollectionSample>> {
+  auto collection = resolver()->getCollectionStructCluster(collectionName);
+  if (collection == nullptr) {
+    co_return Result{TRI_ERROR_ARANGO_DATA_SOURCE_NOT_FOUND};
+  }
+  co_return co_await sampleOnCoordinator(*this, *collection, options, memory);
+}
+
+auto Methods::sampleLocal(std::string const& collectionName,
+                          CollectionSampleOptions const& options,
+                          CollectionSampleMemory& memory)
+    -> async<ResultT<CollectionSample>> {
+  DataSourceId cid =
+      co_await addCollectionAtRuntime(collectionName, AccessMode::Type::READ);
+  TransactionCollection* trxColl = trxCollection(cid);
+  if (trxColl == nullptr || trxColl->collection() == nullptr) {
+    co_return Result{TRI_ERROR_ARANGO_DATA_SOURCE_NOT_FOUND};
+  }
+  auto const& collection = trxColl->collection();
+  TRI_ASSERT(isLocked(collection.get(), AccessMode::Type::READ));
+  co_return collection->getPhysical()->sample(*this, options, memory);
 }
 
 /// @brief factory for IndexIterator objects from AQL

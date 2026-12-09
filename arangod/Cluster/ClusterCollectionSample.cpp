@@ -19,10 +19,12 @@
 /// Copyright holder is ArangoDB GmbH, Cologne, Germany
 ///
 ////////////////////////////////////////////////////////////////////////////////
-#include "ClusterEngine/ClusterCollectionSample.h"
+#include "Cluster/ClusterCollectionSample.h"
 
 #include "ApplicationFeatures/ApplicationServer.h"
+#include "Basics/Exceptions.h"
 #include "Basics/debugging.h"
+#include "Cluster/ClusterTrxMethods.h"
 #include "Cluster/Utils/ShardID.h"
 #include "Futures/Utilities.h"
 #include "Logger/LogMacros.h"
@@ -42,9 +44,9 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <ranges>
 #include <span>
 #include <string>
-#include <utility>
 #include <vector>
 
 namespace arangodb {
@@ -78,35 +80,43 @@ auto determineShardCounts(transaction::Methods& trx,
                      TRI_errno_string(countResult.result.errorNumber()))};
   }
 
-  auto sizeByShard = std::vector<std::pair<ShardID, std::uint64_t>>{};
+  auto counts = DetailedShardCounts{};
   for (auto const [shard, size] :
        velocypack::ObjectIterator(countResult.slice(), true)) {
-    sizeByShard.emplace_back(ShardID{shard.stringView()},
-                             size.getNumber<std::uint64_t>());
+    counts.shards.emplace_back(shard.stringView());
+    counts.sizes.push_back(size.getNumber<std::uint64_t>());
   }
-  std::ranges::sort(sizeByShard);
-
-  auto counts = DetailedShardCounts{};
-  counts.shards.reserve(sizeByShard.size());
-  counts.sizes.reserve(sizeByShard.size());
-  for (auto const& [shard, size] : sizeByShard) {
-    counts.shards.push_back(shard);
-    counts.sizes.push_back(size);
-  }
+  std::ranges::sort(std::views::zip(counts.shards, counts.sizes));
   co_return counts;
+}
+
+auto buildTransactionHeaders(transaction::Methods const& trx,
+                             ShardMap const& shardMap, ShardID const& shard)
+    -> network::Headers {
+  auto headers = network::Headers{};
+  if (!ClusterTrxMethods::isElCheapo(trx)) {
+    return headers;
+  }
+  auto const servers = shardMap.find(shard);
+  if (servers == shardMap.end() || servers->second.empty()) {
+    THROW_ARANGO_EXCEPTION(TRI_ERROR_CLUSTER_BACKEND_UNAVAILABLE);
+  }
+  ClusterTrxMethods::addTransactionHeader(trx, servers->second.front(),
+                                          headers);
+  return headers;
 }
 
 auto sendShardRequest(network::ConnectionPool* pool,
                       network::RequestOptions const& options,
-                      CollectionSampleFormat format, ShardID shard,
-                      std::uint64_t count, std::uint64_t seed)
+                      network::Headers headers, CollectionSampleFormat format,
+                      ShardID shard, std::uint64_t count, std::uint64_t seed)
     -> network::FutureRes {
   auto body = buildShardSampleBody(format, count, seed);
   auto const name = std::string{shard};
   return network::sendRequestRetry(
       pool, absl::StrCat("shard:", name), fuerte::RestVerb::Post,
       absl::StrCat("/_api/collection/", name, "/sample"),
-      std::move(*body.steal()), options);
+      std::move(*body.steal()), options, std::move(headers));
 }
 
 auto toClientError(Result const& shardError, ShardID shard) -> Result {
@@ -220,6 +230,7 @@ auto sampleOnCoordinator(transaction::Methods& trx,
   auto requestOptions = network::RequestOptions{};
   requestOptions.database = collection.vocbase().name();
   requestOptions.retryNotFound = true;
+  auto const shardMap = collection.shardIds();
 
   auto requestedShards = std::vector<ShardID>{};
   auto requestedEntries = std::uint64_t{0};
@@ -233,9 +244,10 @@ auto sampleOnCoordinator(transaction::Methods& trx,
     }
     requestedShards.push_back(counts->shards[i]);
     requestedEntries += shardCounts[i];
-    futures.push_back(sendShardRequest(pool, requestOptions, options.format,
-                                       counts->shards[i], shardCounts[i],
-                                       seed));
+    futures.push_back(sendShardRequest(
+        pool, requestOptions,
+        buildTransactionHeaders(trx, *shardMap, counts->shards[i]),
+        options.format, counts->shards[i], shardCounts[i], seed));
   }
   auto responses = co_await futures::collectAll(std::move(futures));
   co_return mergeShardSamples(requestedShards, responses, requestedEntries, rng,

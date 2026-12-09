@@ -22,7 +22,6 @@
 
 #pragma once
 
-#include "Async/async.h"
 #include "Basics/ReadWriteLock.h"
 #include "Basics/ResultT.h"
 #include "VocBase/CollectionSample.h"
@@ -152,9 +151,11 @@ class PhysicalCollection {
   virtual futures::Future<OperationResult> figures(
       bool details, OperationOptions const& options);
 
-  virtual async<ResultT<CollectionSample>> sample(
-      transaction::Methods& trx, CollectionSampleOptions const& options,
-      CollectionSampleMemory& memory) const;
+  // The transaction must already contain the collection.
+  virtual auto sample(transaction::Methods& trx,
+                      CollectionSampleOptions const& options,
+                      CollectionSampleMemory& memory) const
+      -> ResultT<CollectionSample>;
 
   using Replication2Callback =
       fu2::unique_function<futures::Future<ResultT<replication2::LogIndex>>()>;

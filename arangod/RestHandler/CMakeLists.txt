@@ -1,5 +1,5 @@
-# Shared by the REST handler, which parses sample requests, and the cluster
-# engine, which sends them to the DB servers.
+# Shared by the REST handler, which parses sample requests, and the
+# coordinator, which sends them to the DB servers.
 add_library(arango_collection_sample_request STATIC
   CollectionSampleRequest.cpp)
 

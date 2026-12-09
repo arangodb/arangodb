@@ -319,8 +319,8 @@ void PhysicalCollection::getIndexesVPack(
 auto PhysicalCollection::sample(transaction::Methods& /*trx*/,
                                 CollectionSampleOptions const& /*options*/,
                                 CollectionSampleMemory& /*memory*/) const
-    -> async<ResultT<CollectionSample>> {
-  co_return Result{TRI_ERROR_NOT_IMPLEMENTED};
+    -> ResultT<CollectionSample> {
+  return Result{TRI_ERROR_NOT_IMPLEMENTED};
 }
 
 /// @brief return the figures for a collection

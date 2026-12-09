@@ -105,7 +105,7 @@ auto drawSample(transaction::Methods& trx, LogicalCollection const& coll,
                 CollectionSampleOptions options, CollectionSampleMemory& memory)
     -> async<ResultT<CollectionSample>> {
   try {
-    auto sample = co_await coll.sample(trx, options, memory);
+    auto sample = co_await trx.sampleAsync(coll.name(), options, memory);
     if (sample.ok()) {
       memory.increase(sample->entries.byteSize());
     }

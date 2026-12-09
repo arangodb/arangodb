@@ -194,9 +194,9 @@ class RocksDBCollection final : public RocksDBMetaCollection {
   /// @brief return engine-specific figures
   void figuresSpecific(bool details, velocypack::Builder&) override;
 
-  async<ResultT<CollectionSample>> sample(
-      transaction::Methods& trx, CollectionSampleOptions const& options,
-      CollectionSampleMemory& memory) const override;
+  auto sample(transaction::Methods& trx, CollectionSampleOptions const& options,
+              CollectionSampleMemory& memory) const
+      -> ResultT<CollectionSample> override;
 
   Result insertDocument(transaction::Methods* trx,
                         IndexesSnapshot const& indexesSnapshot,

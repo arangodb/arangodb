@@ -175,11 +175,12 @@ struct sampling::SampleCursorTraits<PrimaryKeyCursor> {
 
 namespace {
 
-// A key of up to 254 bytes needs one header byte in VelocyPack.
+// VelocyPack stores strings of up to 126 bytes with a one-byte header and
+// longer ones with a nine-byte header. Keys can be up to 254 bytes long.
 auto calcArraySize(std::vector<std::string> const& keys) -> std::uint64_t {
   auto size = std::uint64_t{0};
   for (auto const& key : keys) {
-    size += key.size() + 1;
+    size += key.size() + (key.size() <= 126 ? 1 : 9);
   }
   return size;
 }

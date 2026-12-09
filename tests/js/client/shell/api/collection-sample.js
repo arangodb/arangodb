@@ -41,12 +41,12 @@ function sampleUrl(cn) {
   return `/_db/${encodeURIComponent(db._name())}/_api/collection/${encodeURIComponent(cn)}/sample`;
 }
 
-function sample(cn, body) {
-  return arango.POST_RAW(sampleUrl(cn), body);
+function sample(cn, body, headers = {}) {
+  return arango.POST_RAW(sampleUrl(cn), body, headers);
 }
 
-function sampleOk(cn, body) {
-  const res = sample(cn, Object.assign({ format: 'keys' }, body));
+function sampleOk(cn, body, headers = {}) {
+  const res = sample(cn, Object.assign({ format: 'keys' }, body), headers);
   assertEqual(200, res.code, JSON.stringify(res.parsedBody));
   assertFalse(res.parsedBody.error);
   return res.parsedBody;
@@ -523,6 +523,79 @@ function CollectionSampleConcurrentWritesSuite() {
   };
 }
 
+function CollectionSampleStreamingTransactionSuite() {
+  const cn = 'UnitTestsSampleTrx';
+  const other = 'UnitTestsSampleTrxOther';
+  let trx = null;
+
+  function trxHeader() {
+    return { 'x-arango-trx-id': trx._id };
+  }
+
+  return {
+    setUp: function () {
+      db._drop(cn);
+      db._drop(other);
+      db._create(cn, collectionOptions);
+      db._create(other, collectionOptions);
+    },
+
+    tearDown: function () {
+      if (trx !== null) {
+        trx.abort();
+        trx = null;
+      }
+      db._drop(cn);
+      db._drop(other);
+    },
+
+    testSeesUncommittedInserts: function () {
+      trx = db._createTransaction({ collections: { write: [cn] } });
+      const docs = [];
+      for (let i = 0; i < 20; ++i) {
+        docs.push({ _key: 't' + i });
+      }
+      trx.collection(cn).insert(docs);
+
+      const inside = sampleOk(cn, { count: 100 }, trxHeader());
+      assertEqual(20, inside.count);
+      assertEqual(docs.map((d) => d._key).sort(), inside.result.sort());
+
+      assertEqual(0, sampleOk(cn, { count: 100 }).count);
+    },
+
+    testDoesNotSeeUncommittedRemovals: function () {
+      insertKeyed(cn, 'd', 10);
+      trx = db._createTransaction({ collections: { write: [cn] } });
+      trx.collection(cn).remove('d0');
+
+      const inside = sampleOk(cn, { count: 100 }, trxHeader());
+      assertEqual(9, inside.count);
+      assertFalse(inside.result.includes('d0'));
+
+      assertEqual(10, sampleOk(cn, { count: 100 }).count);
+    },
+
+    testImplicitCollection: function () {
+      insertKeyed(cn, 'd', 10);
+      trx = db._createTransaction({ collections: { read: [other] } });
+      assertEqual(10, sampleOk(cn, { count: 100 }, trxHeader()).count);
+    },
+
+    testUndeclaredCollectionWithoutImplicit: function () {
+      insertKeyed(cn, 'd', 10);
+      trx = db._createTransaction({
+        collections: { read: [other] },
+        allowImplicit: false,
+      });
+      const res = sample(cn, { format: 'keys', count: 100 }, trxHeader());
+      assertTrue(res.parsedBody.error, JSON.stringify(res.parsedBody));
+      assertEqual(errors.ERROR_TRANSACTION_UNREGISTERED_COLLECTION.code,
+                  res.parsedBody.errorNum, JSON.stringify(res.parsedBody));
+    },
+  };
+}
+
 db._useDatabase('_system');
 try {
   db._dropDatabase(testDb);
@@ -535,6 +608,7 @@ try {
   jsunity.run(CollectionSampleReproducibilitySuite);
   jsunity.run(CollectionSampleDistributionSuite);
   jsunity.run(CollectionSampleConcurrentWritesSuite);
+  jsunity.run(CollectionSampleStreamingTransactionSuite);
 } finally {
   db._useDatabase('_system');
   db._dropDatabase(testDb);
