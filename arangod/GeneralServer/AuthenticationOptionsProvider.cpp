@@ -160,7 +160,7 @@ use RBAC if you run ArangoDB standalone.
                   new StringParameter(&options.jwtSecretKeyfileProgramOption))
       .setLongDescription(R"(ArangoDB uses JSON Web Tokens to authenticate
 requests. Using this option lets you specify a JWT secret stored in a file.
-The secret must be at most 64 bytes long.
+The secret must be between 32 and 64 bytes long.
 
 **Warning**: Avoid whitespace characters in the secret because they may get
 trimmed, leading to authentication problems:
