@@ -1414,7 +1414,6 @@ jobs:
             done
             set -x
             pwd
-            export SRC_VER=$(sed -e "s;-devel;;" "$(pwd)/../ArangoDB/ARANGO-VERSION")-src
             export FROM_VERSION='<< parameters.upgrade_from >>'
             export TO_VERSION='<< parameters.upgrade_to >>'
             export SOURCE=nightlypublic
