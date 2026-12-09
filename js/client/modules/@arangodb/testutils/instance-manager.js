@@ -674,6 +674,7 @@ class instanceManager {
       } else {
         print(`${RED}${Date()} Startup failed! Forcefully shutting down:\n${e.message}${e.stack}\n${RESET}`);
       }
+      this._stopAliveMonitoring();
       this.arangods.forEach(arangod => {
         try {
           arangod.shutdownArangod(true);
@@ -683,6 +684,28 @@ class instanceManager {
       });
       print(e, e.stack);
       return false;
+    }
+  }
+
+  // Each monitored arangod that dies re-arms the global deadline, which makes
+  // the cleanup of all remaining instances throw. Stop watching all of them
+  // first; retry if one dies while we are doing so.
+  _stopAliveMonitoring() {
+    if (!this.options.enableAliveMonitor) {
+      return;
+    }
+    while (true) {
+      SetGlobalExecutionDeadlineTo(0.0);
+      try {
+        this.arangods
+          .filter(arangod => arangod.pid !== null)
+          .forEach(arangod => internal.removePidFromMonitor(arangod.pid));
+        return;
+      } catch (e) {
+        if (!(e instanceof ArangoError && e.errorNum === errors.ERROR_DISABLED.code)) {
+          throw e;
+        }
+      }
     }
   }
 
@@ -703,14 +726,20 @@ class instanceManager {
     this.expectAsserts = true;
   }
   readImportantLogLines (logPath) {
-    let importantLines = {};
+    return this._collectLogLines(arangod => arangod.readImportantLogLines([]));
+  }
+  readFatalLogLines () {
+    return this._collectLogLines(arangod => arangod.readFatalLogLines());
+  }
+  _collectLogLines (readLines) {
+    let linesByInstance = {};
     this.arangods.forEach(arangod => {
-      let lines = arangod.readImportantLogLines([]);
+      let lines = readLines(arangod);
       if (lines.length > 0) {
-        importantLines[arangod.name] = lines;
+        linesByInstance[arangod.name] = lines;
       }
     });
-    return importantLines;
+    return linesByInstance;
   }
 
   // //////////////////////////////////////////////////////////////////////////////
