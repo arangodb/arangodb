@@ -57,6 +57,12 @@ class RegexMatcher {
 
   std::unique_ptr<icu_64_64::RegexMatcher> _matcher;
   icu_64_64::UnicodeString _input;
+
+  struct MatchCallbackContext {
+    ICancellationToken const* cancellationToken{nullptr};
+    int64_t stepLimit{1000000};  // TODO: optional?
+  };
+  MatchCallbackContext _callbackContext;
 };
 
 }  // namespace icu_utils
