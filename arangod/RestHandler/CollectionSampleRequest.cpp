@@ -75,32 +75,21 @@ auto inspect(Inspector& f, CollectionSampleFormat& x) {
 }
 
 template<class Inspector>
-auto inspect(Inspector& f, CollectionSampleMethod& x) {
-  return f.enumeration(x).values(CollectionSampleMethod::kBottomK, "bottomK",
-                                 CollectionSampleMethod::kReservoir,
-                                 "reservoir");
-}
-
-template<class Inspector>
 auto inspect(Inspector& f, CollectionSampleOptions& x) {
   if constexpr (Inspector::isLoading) {
     auto const& limits = f.getContext();
     return f.object(x).fields(
         f.field("format", x.format),
-        f.field("method", x.method).fallback(CollectionSampleMethod::kBottomK),
         f.field("count", x.count).invariant([&limits](std::uint64_t count) {
           return checkCountLimit(count, limits);
         }),
         f.field("seed", x.seed)
             .fallback(f.keep())
-            .transformWith(DecimalUint64Transformer{}),
-        f.field("shuffle", x.shuffle));
+            .transformWith(DecimalUint64Transformer{}));
   } else {
     return f.object(x).fields(
-        f.field("format", x.format), f.field("method", x.method),
-        f.field("count", x.count),
-        f.field("seed", x.seed).transformWith(DecimalUint64Transformer{}),
-        f.field("shuffle", x.shuffle));
+        f.field("format", x.format), f.field("count", x.count),
+        f.field("seed", x.seed).transformWith(DecimalUint64Transformer{}));
   }
 }
 
@@ -122,28 +111,13 @@ auto parseCollectionSampleRequest(velocypack::Slice body,
             : absl::StrCat("attribute '", status.path(), "': ", status.error());
     return Result{TRI_ERROR_BAD_PARAMETER, std::move(message)};
   }
-  if (request.method == CollectionSampleMethod::kBottomK &&
-      request.shuffle.has_value()) {
-    return Result{TRI_ERROR_BAD_PARAMETER,
-                  "attribute 'shuffle': only applies to method 'reservoir'; "
-                  "a bottomK sample is already in random order"};
-  }
   return request;
 }
 
-auto buildShardSampleBody(CollectionSampleOptions const& options,
-                          std::uint64_t count, std::uint64_t seed)
+auto buildShardSampleBody(CollectionSampleOptions const& options)
     -> velocypack::Builder {
-  // The Coordinator shuffles the merged result of all shards, which makes a
-  // shuffle on the DB-Servers redundant.
-  auto shard = options;
-  shard.count = count;
-  shard.seed = seed;
-  if (options.method == CollectionSampleMethod::kReservoir) {
-    shard.shuffle = false;
-  }
   auto body = velocypack::Builder{};
-  velocypack::serialize(body, shard);
+  velocypack::serialize(body, options);
   return body;
 }
 

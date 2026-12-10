@@ -1,5 +1,5 @@
 /* jshint globalstrict:false, strict:false, maxlen: 200 */
-/* global arango, assertTrue, assertFalse, assertEqual, assertNotEqual */
+/* global arango, assertTrue, assertFalse, assertEqual */
 
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
@@ -53,15 +53,13 @@ function assertNoDuplicates(keys) {
 }
 
 function assertSamplesEveryEdgeOnce(en, expectedKeys) {
-  for (const method of ['bottomK', 'reservoir']) {
-    const all = sampleOk(en, { method, count: 1000, seed: '1' });
-    assertEqual(expectedKeys.length, all.count, method);
-    assertEqual(expectedKeys, sorted(all.result), method);
+  const all = sampleOk(en, { count: 1000, seed: '1' });
+  assertEqual(expectedKeys.length, all.count);
+  assertEqual(expectedKeys, sorted(all.result));
 
-    const some = sampleOk(en, { method, count: 10, seed: '1' });
-    assertEqual(10, some.result.length, method);
-    assertNoDuplicates(some.result);
-  }
+  const some = sampleOk(en, { count: 10, seed: '1' });
+  assertEqual(10, some.result.length);
+  assertNoDuplicates(some.result);
 }
 
 function CollectionSampleShardingSuite() {
@@ -136,17 +134,15 @@ function CollectionSampleShardingSuite() {
       const smallKeys = new Set(c.insert(smallDocs).map((meta) => meta._key));
 
       const numSeeds = 500;
-      for (const method of ['bottomK', 'reservoir']) {
-        let picksSmall = 0;
-        for (let seed = 1; seed <= numSeeds; ++seed) {
-          const body = sampleOk(cn, { method, count: 10, seed: String(seed) });
-          assertEqual(10, body.result.length);
-          assertNoDuplicates(body.result);
-          picksSmall += body.result.filter((key) => smallKeys.has(key)).length;
-        }
-        // Expected 500 of 5000 picks, standard deviation about 21.
-        assertTrue(Math.abs(picksSmall - 500) < 130, `${method}: picks from small shard: ${picksSmall}`);
+      let picksSmall = 0;
+      for (let seed = 1; seed <= numSeeds; ++seed) {
+        const body = sampleOk(cn, { count: 10, seed: String(seed) });
+        assertEqual(10, body.result.length);
+        assertNoDuplicates(body.result);
+        picksSmall += body.result.filter((key) => smallKeys.has(key)).length;
       }
+      // Expected 500 of 5000 picks, standard deviation about 21.
+      assertTrue(Math.abs(picksSmall - 500) < 130, `picks from small shard: ${picksSmall}`);
     },
   };
 }

@@ -1,5 +1,5 @@
 /* jshint globalstrict:false, strict:false, maxlen: 200 */
-/* global arango, assertTrue, assertFalse, assertEqual, assertNotEqual */
+/* global arango, assertTrue, assertFalse, assertEqual */
 
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
@@ -30,7 +30,6 @@ const arangodb = require('@arangodb');
 const db = arangodb.db;
 const errors = arangodb.errors;
 const internal = require('internal');
-const { deriveTestSuite } = require('@arangodb/test-helper');
 
 // The single-server run ignores numberOfShards, so the same suites also
 // cover the multi-shard path in the cluster run.
@@ -172,24 +171,9 @@ function CollectionSampleValidationSuite() {
       }
     },
 
-    testInvalidShuffle: function () {
-      for (const shuffle of ['false', 0, 1, [true], {}]) {
-        assertBadParameter(sample(cn, { format: 'keys', method: 'reservoir', count: 1, shuffle }));
-      }
-    },
-
-    testShuffleOnlyAppliesToReservoir: function () {
-      for (const body of [{ shuffle: true }, { shuffle: false }, { method: 'bottomK', shuffle: true }]) {
-        const res = sample(cn, Object.assign({ format: 'keys', count: 1 }, body));
-        assertBadParameter(res);
-        assertTrue(res.parsedBody.errorMessage.includes("only applies to method 'reservoir'"),
-                   res.parsedBody.errorMessage);
-      }
-    },
-
-    testInvalidMethod: function () {
-      for (const method of ['BottomK', 'random', 1, null, true, ['bottomK']]) {
-        assertBadParameter(sample(cn, { format: 'keys', count: 1, method }));
+    testMethodAndShuffleAreUnknownAttributes: function () {
+      for (const body of [{ method: 'bottomK' }, { method: 'reservoir' }, { shuffle: true }]) {
+        assertBadParameter(sample(cn, Object.assign({ format: 'keys', count: 1 }, body)));
       }
     },
 
@@ -250,7 +234,7 @@ function CollectionSampleValidationSuite() {
   };
 }
 
-function CollectionSampleResultsSuite(method) {
+function CollectionSampleResultsSuite() {
   const cn = 'UnitTestsSampleResults';
 
   return {
@@ -264,14 +248,14 @@ function CollectionSampleResultsSuite(method) {
     },
 
     testEmptyCollection: function () {
-      const body = sampleOk(cn, { method, count: 10 });
+      const body = sampleOk(cn, { count: 10 });
       assertEqual([], body.result);
       assertEqual(0, body.count);
     },
 
     testCountZero: function () {
       insertKeyed(cn, 'd', 10);
-      const body = sampleOk(cn, { method, count: 0 });
+      const body = sampleOk(cn, { count: 0 });
       assertEqual([], body.result);
       assertEqual(0, body.count);
       assertEqual('string', typeof body.seed);
@@ -279,7 +263,7 @@ function CollectionSampleResultsSuite(method) {
 
     testResponseShape: function () {
       insertKeyed(cn, 'd', 10);
-      const body = sampleOk(cn, { method, count: 4 });
+      const body = sampleOk(cn, { count: 4 });
       assertTrue(Array.isArray(body.result));
       assertEqual(body.result.length, body.count);
       assertEqual('string', typeof body.seed);
@@ -291,14 +275,14 @@ function CollectionSampleResultsSuite(method) {
 
     testFewerThanAvailable: function () {
       insertKeyed(cn, 'd', 100);
-      const body = sampleOk(cn, { method, count: 10, seed: '7' });
+      const body = sampleOk(cn, { count: 10, seed: '7' });
       assertEqual(10, body.result.length);
       assertNoDuplicates(body.result);
     },
 
     testReturnsExistingKeys: function () {
       insertKeyed(cn, 'd', 100);
-      const body = sampleOk(cn, { method, count: 20, seed: '7' });
+      const body = sampleOk(cn, { count: 20, seed: '7' });
       body.result.forEach((key) => {
         assertTrue(db[cn].exists(key) !== false, key);
       });
@@ -306,13 +290,13 @@ function CollectionSampleResultsSuite(method) {
 
     testExactlyAllDocuments: function () {
       insertKeyed(cn, 'd', 50);
-      const body = sampleOk(cn, { method, count: 50, seed: '7' });
+      const body = sampleOk(cn, { count: 50, seed: '7' });
       assertEqual(db[cn].toArray().map((d) => d._key).sort(), body.result.slice().sort());
     },
 
     testMoreThanAvailable: function () {
       insertKeyed(cn, 'd', 50);
-      const body = sampleOk(cn, { method, count: 1000, seed: '7' });
+      const body = sampleOk(cn, { count: 1000, seed: '7' });
       assertEqual(50, body.count);
       assertEqual(db[cn].toArray().map((d) => d._key).sort(), body.result.slice().sort());
     },
@@ -328,7 +312,7 @@ function CollectionSampleResultsSuite(method) {
       for (let i = 1; i < 100; i += 2) {
         expected.push('d' + i);
       }
-      const body = sampleOk(cn, { method, count: 100, seed: '7' });
+      const body = sampleOk(cn, { count: 100, seed: '7' });
       assertEqual(expected.sort(), body.result.slice().sort());
     },
   };
@@ -363,22 +347,6 @@ function CollectionSampleReproducibilitySuite() {
       assertEqual(first.result, second.result);
     },
 
-    // The shuffle draws after all other draws, so it only changes the order.
-    testReservoirShuffleOnlyChangesOrder: function () {
-      const reservoir = { method: 'reservoir', count: 25, seed: '12345' };
-      const shuffled = sampleOk(cn, reservoir);
-      const unshuffled = sampleOk(cn, Object.assign({ shuffle: false }, reservoir));
-      assertEqual(shuffled.result.slice().sort(), unshuffled.result.slice().sort());
-      assertNotEqual(shuffled.result, unshuffled.result);
-      assertEqual(unshuffled.result, sampleOk(cn, Object.assign({ shuffle: false }, reservoir)).result);
-    },
-
-    testMethodsSelectDifferentSamples: function () {
-      const bottomK = sampleOk(cn, { method: 'bottomK', count: 25, seed: '12345' });
-      const reservoir = sampleOk(cn, { method: 'reservoir', count: 25, seed: '12345' });
-      assertNotEqual(bottomK.result.slice().sort(), reservoir.result.slice().sort());
-    },
-
     testWritesToOtherCollectionDoNotChangeResult: function () {
       db._drop(otherCn);
       db._create(otherCn, collectionOptions);
@@ -395,7 +363,7 @@ function CollectionSampleReproducibilitySuite() {
 // always passes or always fails for a given implementation. The bounds are
 // several standard deviations wide so that a correct implementation cannot
 // fail because of an unlucky fixed seed range.
-function CollectionSampleDistributionSuite(method) {
+function CollectionSampleDistributionSuite() {
   const cn = 'UnitTestsSampleDistribution';
   const n = 100;
   const k = 10;
@@ -404,7 +372,7 @@ function CollectionSampleDistributionSuite(method) {
   function pickCounts() {
     const counts = {};
     for (let seed = 1; seed <= numSeeds; ++seed) {
-      const body = sampleOk(cn, { method, count: k, seed: String(seed) });
+      const body = sampleOk(cn, { count: k, seed: String(seed) });
       assertEqual(k, body.result.length);
       assertNoDuplicates(body.result);
       body.result.forEach((key) => {
@@ -437,8 +405,7 @@ function CollectionSampleDistributionSuite(method) {
     },
 
     // With `count` equal to the collection size, every request returns all
-    // keys. Only a random order makes the first key uniform over them: the
-    // shuffle of a reservoir sample, or the rank order of a bottomK sample.
+    // keys. Only the rank order makes the first key uniform over them.
     testFirstEntryIsUniformOverDocuments: function () {
       db._drop(cn);
       db._create(cn, collectionOptions);
@@ -446,7 +413,7 @@ function CollectionSampleDistributionSuite(method) {
 
       const counts = {};
       for (let seed = 1; seed <= numSeeds; ++seed) {
-        const first = sampleOk(cn, { method, count: n, seed: String(seed) }).result[0];
+        const first = sampleOk(cn, { count: n, seed: String(seed) }).result[0];
         counts[first] = (counts[first] || 0) + 1;
       }
       const expected = numSeeds / n;
@@ -565,11 +532,6 @@ function CollectionSampleBottomKSuite() {
       db._drop(otherCn);
     },
 
-    testIsTheDefault: function () {
-      assertEqual(sampleOk(cn, { method: 'bottomK', count: 25, seed: '5' }).result,
-                  sampleOk(cn, { count: 25, seed: '5' }).result);
-    },
-
     testMatchesPinnedSample: function () {
       assertEqual(['d938', 'd895', 'd359', 'd363', 'd993', 'd513', 'd717', 'd4', 'd98', 'd105'],
                   sampleOk(cn, { count: 10, seed: '12345' }).result);
@@ -598,28 +560,6 @@ function CollectionSampleBottomKSuite() {
       assertTrue(kept >= 40, `kept ${kept} of 50`);
     },
   };
-}
-
-function forMethod(suite, method, suffix) {
-  const derived = {};
-  deriveTestSuite(suite(method), derived, suffix);
-  return derived;
-}
-
-function CollectionSampleResultsBottomKSuite() {
-  return forMethod(CollectionSampleResultsSuite, 'bottomK', '_BottomK');
-}
-
-function CollectionSampleResultsReservoirSuite() {
-  return forMethod(CollectionSampleResultsSuite, 'reservoir', '_Reservoir');
-}
-
-function CollectionSampleDistributionBottomKSuite() {
-  return forMethod(CollectionSampleDistributionSuite, 'bottomK', '_BottomK');
-}
-
-function CollectionSampleDistributionReservoirSuite() {
-  return forMethod(CollectionSampleDistributionSuite, 'reservoir', '_Reservoir');
 }
 
 function CollectionSampleStreamingTransactionSuite() {
@@ -703,12 +643,10 @@ db._createDatabase(testDb);
 db._useDatabase(testDb);
 try {
   jsunity.run(CollectionSampleValidationSuite);
-  jsunity.run(CollectionSampleResultsBottomKSuite);
-  jsunity.run(CollectionSampleResultsReservoirSuite);
+  jsunity.run(CollectionSampleResultsSuite);
   jsunity.run(CollectionSampleReproducibilitySuite);
   jsunity.run(CollectionSampleBottomKSuite);
-  jsunity.run(CollectionSampleDistributionBottomKSuite);
-  jsunity.run(CollectionSampleDistributionReservoirSuite);
+  jsunity.run(CollectionSampleDistributionSuite);
   jsunity.run(CollectionSampleConcurrentWritesSuite);
   jsunity.run(CollectionSampleStreamingTransactionSuite);
 } finally {

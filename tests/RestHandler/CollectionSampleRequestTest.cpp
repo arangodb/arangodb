@@ -103,6 +103,10 @@ TEST(CollectionSampleRequestTest, rejects_unknown_attributes) {
                      "'limit'");
   expectBadParameter(R"({"format": "keys", "count": 1, "Count": 1})",
                      "'Count'");
+  expectBadParameter(R"({"format": "keys", "count": 1, "method": "bottomK"})",
+                     "'method'");
+  expectBadParameter(R"({"format": "keys", "count": 1, "shuffle": true})",
+                     "'shuffle'");
 }
 
 TEST(CollectionSampleRequestTest, rejects_unsupported_formats) {
@@ -126,66 +130,6 @@ TEST(CollectionSampleRequestTest, truncates_fractional_count) {
   EXPECT_EQ(1U, result->count);
 }
 
-TEST(CollectionSampleRequestTest, uses_bottom_k_by_default) {
-  auto const result = parse(R"({"format": "keys", "count": 1})");
-  ASSERT_TRUE(result.ok()) << result.errorMessage();
-  EXPECT_EQ(CollectionSampleMethod::kBottomK, result->method);
-  EXPECT_FALSE(result->shuffle.has_value());
-}
-
-TEST(CollectionSampleRequestTest, accepts_methods) {
-  auto const bottomK =
-      parse(R"({"format": "keys", "count": 1, "method": "bottomK"})");
-  ASSERT_TRUE(bottomK.ok()) << bottomK.errorMessage();
-  EXPECT_EQ(CollectionSampleMethod::kBottomK, bottomK->method);
-
-  auto const reservoir =
-      parse(R"({"format": "keys", "count": 1, "method": "reservoir"})");
-  ASSERT_TRUE(reservoir.ok()) << reservoir.errorMessage();
-  EXPECT_EQ(CollectionSampleMethod::kReservoir, reservoir->method);
-}
-
-TEST(CollectionSampleRequestTest, rejects_unknown_methods) {
-  for (auto const* method :
-       {R"("BottomK")", R"("bottomk")", R"("random")", "1", "null"}) {
-    expectBadParameter(
-        std::string{R"({"format": "keys", "count": 1, "method": )"} + method +
-            "}",
-        "method");
-  }
-}
-
-TEST(CollectionSampleRequestTest, accepts_shuffle_flag_for_reservoir) {
-  for (auto const shuffle : {true, false}) {
-    auto const result = parse(
-        std::string{
-            R"({"format": "keys", "count": 1, "method": "reservoir", "shuffle": )"} +
-        (shuffle ? "true" : "false") + "}");
-    ASSERT_TRUE(result.ok()) << result.errorMessage();
-    EXPECT_EQ(shuffle, result->shuffle);
-  }
-}
-
-TEST(CollectionSampleRequestTest, rejects_shuffle_flag_for_bottom_k) {
-  for (
-      auto const* body :
-      {R"({"format": "keys", "count": 1, "shuffle": true})",
-       R"({"format": "keys", "count": 1, "shuffle": false})",
-       R"({"format": "keys", "count": 1, "method": "bottomK", "shuffle": true})"}) {
-    expectBadParameter(body, "'shuffle': only applies to method 'reservoir'");
-  }
-}
-
-TEST(CollectionSampleRequestTest, rejects_shuffle_that_is_not_a_boolean) {
-  for (auto const* shuffle : {R"("false")", "0", "1", "[true]"}) {
-    expectBadParameter(
-        std::string{
-            R"({"format": "keys", "count": 1, "method": "reservoir", "shuffle": )"} +
-            shuffle + "}",
-        "shuffle");
-  }
-}
-
 TEST(CollectionSampleRequestTest, rejects_invalid_seeds) {
   for (auto const* seed :
        {R"("")", R"("-1")", R"("1.5")", R"(" 1")", R"("0x10")",
@@ -196,38 +140,12 @@ TEST(CollectionSampleRequestTest, rejects_invalid_seeds) {
   }
 }
 
-TEST(CollectionSampleRequestTest, reservoir_shard_body_round_trips) {
-  auto const options =
-      CollectionSampleOptions{.method = CollectionSampleMethod::kReservoir,
-                              .seed = 1,
-                              .count = 100,
-                              .shuffle = true};
-  auto const body = buildShardSampleBody(options, 7, 1ULL << 63);
+TEST(CollectionSampleRequestTest, shard_body_round_trips) {
+  auto const options = CollectionSampleOptions{.seed = 1ULL << 63, .count = 7};
+  auto const body = buildShardSampleBody(options);
   EXPECT_EQ("9223372036854775808", body.slice().get("seed").copyString());
-  EXPECT_EQ("reservoir", body.slice().get("method").copyString());
-  EXPECT_FALSE(body.slice().get("shuffle").getBool());
   auto const result =
       parseCollectionSampleRequest(body.slice(), kLimits, kDefaultSeed);
   ASSERT_TRUE(result.ok()) << result.errorMessage();
-  EXPECT_EQ(
-      (CollectionSampleOptions{.format = CollectionSampleFormat::kKeys,
-                               .method = CollectionSampleMethod::kReservoir,
-                               .seed = 1ULL << 63,
-                               .count = 7,
-                               .shuffle = false}),
-      result.get());
-}
-
-TEST(CollectionSampleRequestTest, bottom_k_shard_body_round_trips) {
-  auto const options = CollectionSampleOptions{.seed = 3, .count = 100};
-  auto const body = buildShardSampleBody(options, 7, 3);
-  EXPECT_EQ("bottomK", body.slice().get("method").copyString());
-  auto const result =
-      parseCollectionSampleRequest(body.slice(), kLimits, kDefaultSeed);
-  ASSERT_TRUE(result.ok()) << result.errorMessage();
-  EXPECT_EQ((CollectionSampleOptions{.format = CollectionSampleFormat::kKeys,
-                                     .method = CollectionSampleMethod::kBottomK,
-                                     .seed = 3,
-                                     .count = 7}),
-            result.get());
+  EXPECT_EQ(options, result.get());
 }

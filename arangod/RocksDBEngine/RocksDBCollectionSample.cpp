@@ -70,11 +70,9 @@ class PrimaryKeyCursor {
   auto key() const -> std::string_view {
     return RocksDBKey::primaryKey(_iterator->key());
   }
-  auto skip(std::uint64_t count) -> void {
-    for (; count > 0 && _iterator->Valid(); --count) {
-      _iterator->Next();
-      ++_scannedEntries;
-    }
+  auto next() -> void {
+    _iterator->Next();
+    ++_scannedEntries;
   }
   auto scannedEntries() const -> std::uint64_t { return _scannedEntries; }
 
@@ -113,38 +111,32 @@ class PrimaryKeyCursor {
   std::uint64_t _scannedEntries = 0;
 };
 
-auto calcKeySize(std::string_view key) -> std::uint64_t { return key.size(); }
+using RankedKey = sampling::RankedKey<std::string>;
 
-template<typename Key>
-auto calcKeySize(sampling::RankedKey<Key> const& entry) -> std::uint64_t {
-  return calcKeySize(entry.key);
-}
-
-// The slots of a sample: keys, or ranked keys for bottom-k. The memory of
-// the keys is tracked for as long as the reservoir holds them, so that
-// replaced keys are released at once. An empty slot holds a key of size 0.
-template<typename Entry>
+// The slots of a bottom-k sample. The memory of the keys is tracked for as
+// long as the slots hold them, so that replaced keys are released at once. An
+// empty slot holds a key of size 0.
 class KeyReservoir {
  public:
   // The budget is charged before the slots are allocated. If the
   // allocation fails, the destructor of _memory releases the charge again.
   KeyReservoir(CollectionSampleMemory& memory, std::uint64_t count)
-      : _memory(memory, count * sizeof(Entry)), _slots(count) {}
+      : _memory(memory, count * sizeof(RankedKey)), _slots(count) {}
 
-  auto slots() noexcept -> std::span<Entry> { return _slots; }
+  auto slots() noexcept -> std::span<RankedKey> { return _slots; }
 
-  template<typename Value>
-  auto assign(std::size_t index, Value const& value) -> void {
-    _memory.increase(calcKeySize(value));
-    _memory.decrease(calcKeySize(_slots[index]));
-    _slots[index] = Entry(value);
+  auto assign(std::size_t index,
+              sampling::RankedKey<std::string_view> const& value) -> void {
+    _memory.increase(value.key.size());
+    _memory.decrease(_slots[index].key.size());
+    _slots[index] = RankedKey(value);
   }
 
  private:
   // Declared before the slots, so that it charges their memory before they
   // are allocated and releases it after they are freed.
   CollectionSampleMemoryScope _memory;
-  std::vector<Entry> _slots;
+  std::vector<RankedKey> _slots;
 };
 
 }  // namespace
@@ -159,9 +151,7 @@ struct sampling::SampleCursorTraits<PrimaryKeyCursor> {
   static auto current(PrimaryKeyCursor const& cursor) -> std::string_view {
     return cursor.key();
   }
-  static auto skip(PrimaryKeyCursor& cursor, std::uint64_t count) -> void {
-    cursor.skip(count);
-  }
+  static auto next(PrimaryKeyCursor& cursor) -> void { cursor.next(); }
 };
 
 namespace {
@@ -177,18 +167,6 @@ auto calcArraySize(Keys const& keys) -> std::uint64_t {
   return size;
 }
 
-// The first keys of a reservoir stay in index order until they are replaced.
-// The shuffle removes that order, so that every prefix of the result is a
-// uniform sample. It swaps views instead of the strings, because swapping a
-// std::string is far slower than swapping a std::string_view.
-auto shuffleKeys(sampling::SampleGenerator& rng,
-                 std::span<std::string const> keys)
-    -> std::vector<std::string_view> {
-  auto views = std::vector<std::string_view>(keys.begin(), keys.end());
-  sampling::shuffle(rng, std::span{views});
-  return views;
-}
-
 template<typename Keys>
 auto buildKeyArray(Keys const& keys) -> velocypack::Builder {
   auto array = velocypack::Builder{};
@@ -200,38 +178,14 @@ auto buildKeyArray(Keys const& keys) -> velocypack::Builder {
   return array;
 }
 
-auto sampleKeysByReservoir(transaction::Methods& trx,
-                           LogicalCollection const& collection,
-                           std::uint64_t seed, std::uint64_t count,
-                           bool shuffle, CollectionSampleMemory& memory)
-    -> CollectionSample {
-  auto rng = sampling::SampleGenerator{seed};
-  auto cursor = PrimaryKeyCursor{trx, collection};
-  auto reservoir = KeyReservoir<std::string>{memory, count};
-  auto const filled = sampling::fillReservoir(rng, cursor, reservoir);
-  cursor.throwOnError();
-
-  auto const keys = reservoir.slots().first(filled);
-  auto builderMemory = CollectionSampleMemoryScope{memory};
-  builderMemory.increase(calcArraySize(keys));
-  if (shuffle) {
-    builderMemory.increase(keys.size() * sizeof(std::string_view));
-  }
-  auto const entries =
-      shuffle ? buildKeyArray(shuffleKeys(rng, keys)) : buildKeyArray(keys);
-  // The returned copy stays tracked until the request ends.
-  memory.increase(entries.size());
-  return CollectionSample{.entries = VPackString{entries.slice()},
-                          .scannedEntries = cursor.scannedEntries()};
-}
-
+// Returns the keys sorted by rank: the coordinator merges the shards' samples
+// with sampling::mergeBottomK, which relies on that order.
 auto sampleKeysByRank(transaction::Methods& trx,
                       LogicalCollection const& collection, std::uint64_t seed,
                       std::uint64_t count, CollectionSampleMemory& memory)
     -> CollectionSample {
   auto cursor = PrimaryKeyCursor{trx, collection};
-  using Entry = sampling::RankedKey<std::string>;
-  auto reservoir = KeyReservoir<Entry>{memory, count};
+  auto reservoir = KeyReservoir{memory, count};
   auto const filled = sampling::fillBottomK(
       cursor,
       [seed](std::string_view key) {
@@ -241,7 +195,7 @@ auto sampleKeysByRank(transaction::Methods& trx,
   cursor.throwOnError();
 
   auto const keys =
-      reservoir.slots().first(filled) | std::views::transform(&Entry::key);
+      reservoir.slots().first(filled) | std::views::transform(&RankedKey::key);
   auto builderMemory = CollectionSampleMemoryScope{memory};
   builderMemory.increase(calcArraySize(keys));
   auto const entries = buildKeyArray(keys);
@@ -259,15 +213,8 @@ auto sampleCollection(transaction::Methods& trx,
                       CollectionSampleMemory& memory) -> CollectionSample {
   switch (options.format) {
     case CollectionSampleFormat::kKeys:
-      switch (options.method) {
-        case CollectionSampleMethod::kBottomK:
-          return sampleKeysByRank(trx, collection, options.seed, options.count,
-                                  memory);
-        case CollectionSampleMethod::kReservoir:
-          return sampleKeysByReservoir(trx, collection, options.seed,
-                                       options.count,
-                                       options.shuffle.value_or(true), memory);
-      }
+      return sampleKeysByRank(trx, collection, options.seed, options.count,
+                              memory);
   }
   ADB_UNREACHABLE;
 }

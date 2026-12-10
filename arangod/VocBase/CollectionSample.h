@@ -25,22 +25,16 @@
 #include <velocypack/velocypack-common.h>
 
 #include <cstdint>
-#include <optional>
 #include <string_view>
 
 namespace arangodb {
 
 enum class CollectionSampleFormat { kKeys };
 
-enum class CollectionSampleMethod { kBottomK, kReservoir };
-
 struct CollectionSampleOptions {
   CollectionSampleFormat format = CollectionSampleFormat::kKeys;
-  CollectionSampleMethod method = CollectionSampleMethod::kBottomK;
   std::uint64_t seed = 0;
   std::uint64_t count = 0;
-  // only for kReservoir, where default is true
-  std::optional<bool> shuffle;
 
   friend auto operator==(CollectionSampleOptions const&,
                          CollectionSampleOptions const&) -> bool = default;

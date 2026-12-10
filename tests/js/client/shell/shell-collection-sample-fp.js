@@ -28,7 +28,6 @@
 const jsunity = require('jsunity');
 const arangodb = require('@arangodb');
 const db = arangodb.db;
-const errors = arangodb.errors;
 const internal = require('internal');
 const IM = global.instanceManager;
 
@@ -77,18 +76,6 @@ function CollectionSampleFailuresSuite() {
         ? /^a DB-Server could not sample its documents: /
         : /^could not sample the collection: /;
       assertSanitizedError(sample(), expected);
-    },
-
-    testCountFailure: function () {
-      if (!internal.isCluster()) {
-        return;
-      }
-      IM.debugSetFailAtNonAgency('CollectionSample::countFails');
-      const res = sample();
-      assertEqual(errors.ERROR_CLUSTER_BACKEND_UNAVAILABLE.code, res.parsedBody.errorNum, JSON.stringify(res.parsedBody));
-      assertTrue(res.parsedBody.error);
-      assertMatch(/^could not count the documents of the collection: /, res.parsedBody.errorMessage);
-      assertFalse(/PRMR|s1 /.test(res.parsedBody.errorMessage), res.parsedBody.errorMessage);
     },
 
     testRecoversAfterFailure: function () {

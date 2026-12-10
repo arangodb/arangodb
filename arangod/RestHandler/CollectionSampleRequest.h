@@ -44,8 +44,7 @@ auto parseCollectionSampleRequest(velocypack::Slice body,
                                   std::uint64_t defaultSeed)
     -> ResultT<CollectionSampleOptions>;
 
-auto buildShardSampleBody(CollectionSampleOptions const& options,
-                          std::uint64_t count, std::uint64_t seed)
+auto buildShardSampleBody(CollectionSampleOptions const& options)
     -> velocypack::Builder;
 
 }  // namespace arangodb

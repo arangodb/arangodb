@@ -1,5 +1,5 @@
 /* jshint globalstrict:false, strict:false, maxlen: 200 */
-/* global assertTrue, assertEqual, assertNotEqual, fail */
+/* global assertTrue, assertEqual, fail */
 
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
@@ -82,20 +82,13 @@ function CollectionSampleShellSuite() {
                   collection.sample({ count: 20, seed: 42 }));
     },
 
-    testReservoirShuffleOnlyChangesOrder: function () {
-      const shuffled = collection.sample({ count: 20, seed: '7', method: 'reservoir' });
-      const unshuffled = collection.sample({ count: 20, seed: '7', method: 'reservoir', shuffle: false });
-      assertEqual(shuffled.slice().sort(), unshuffled.slice().sort());
-      assertNotEqual(shuffled, unshuffled);
-    },
-
     testInvalidArgumentsThrow: function () {
       assertBadParameter(() => collection.sample(-1));
       assertBadParameter(() => collection.sample({}));
       assertBadParameter(() => collection.sample({ count: 1, seed: 2 ** 60 }));
       assertBadParameter(() => collection.sample({ count: 1, limit: 1 }));
       assertBadParameter(() => collection.sample({ count: 1, format: 'documents' }));
-      assertBadParameter(() => collection.sample({ count: 1, method: 'random' }));
+      assertBadParameter(() => collection.sample({ count: 1, method: 'bottomK' }));
       assertBadParameter(() => collection.sample({ count: 1, shuffle: false }));
     },
   };
