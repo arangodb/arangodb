@@ -146,13 +146,13 @@ use RBAC if you run ArangoDB standalone.
   permission system is used.)");
 
   opts->addObsoleteOption(
-      "--server.local-authentication",
-      "Whether to use ArangoDB's built-in authentication system.", false);
-
-  opts->addObsoleteOption(
       "--server.authentication-unix-sockets",
       "Whether to use authentication for requests via UNIX domain sockets.",
       true);
+
+  opts->addObsoleteOption("--server.jwt-secret",
+                          "The secret to use when doing JWT authentication.",
+                          true);
 
   opts->addOption("--server.jwt-secret-keyfile",
                   "A file containing the JWT secret to use when doing JWT "

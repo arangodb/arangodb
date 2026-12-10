@@ -51,6 +51,18 @@ void LoggerOptionsProvider::declareOptionsImpl(
     std::shared_ptr<ProgramOptions> opts, LoggerOptions& options) {
   opts->addSection("log", "logging");
 
+  opts->addOldOption("log.tty", "log.foreground-tty");
+  opts->addOldOption("log.escape", "log.escape-control-chars");
+
+  opts->addObsoleteOption("--log.performance",
+                          "Shortcut for `--log.level performance=trace`.",
+                          false);
+  opts->addObsoleteOption("--log.use-local-time",
+                          "Use the local timezone instead of UTC.", false);
+  opts->addObsoleteOption(
+      "--log.use-microtime",
+      "Use Unix timestamps in seconds with microsecond precision.", false);
+
   opts->addOption("--log",
                   "Set the topic-specific log level, using `--log level` "
                   "for the general topic or `--log topic=level` for the "

@@ -107,6 +107,8 @@ To bind ArangoDB to it, start `arangod` with
 You can use `telnet` to test the connection.)");
 
   options->addSection("tcp", "TCP features");
+  options->addOldOption("server.backlog-size", "tcp.backlog-size");
+  options->addOldOption("server.reuse-address", "tcp.reuse-address");
 
   options
       ->addOption("--tcp.reuse-address", "Try to reuse TCP port(s).",

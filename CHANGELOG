@@ -1,6 +1,29 @@
 4.0.0-devel (2026-XX-XX)
 ------------------------
 
+* COR-1329: Removed the startup options that were already obsolete in 3.12.
+  Setting them now causes a startup error:
+  `--replication.active-failover-leader-grace-period`,
+  `--rocksdb.use-range-delete-in-wal`, `--server.local-authentication`,
+  `--query.enable-debug-apis`.
+
+  Options that still worked in 3.12 are accepted again as obsolete (ignored
+  with a warning): `--agency.pool-size`, `--arangosearch.threads`,
+  `--arangosearch.threads-limit`, `--console`, `--log.performance`,
+  `--log.use-local-time`, `--log.use-microtime`, `--network.protocol`,
+  `--query.allow-collections-in-expressions`, `--rocksdb.exclusive-writes`,
+  `--server.jwt-secret`, `--server.max-number-detached-threads`.
+
+  Former names of renamed options are accepted as alias: `--check-version`,
+  `--upgrade`, `--temp-path`, `--log.tty`, `--log.escape`, `--no-server`,
+  `--scheduler.threads`, `--rocksdb.delayed_write_rate`,
+  `--database.query-cache-mode`, `--database.query-cache-max-results`,
+  `--database.disable-query-tracking`, `--server.backlog-size`,
+  `--server.reuse-address`, `--server.keep-alive-timeout`, `--server.cafile`,
+  `--server.keyfile`, `--server.ssl-*`, `--server.disable-statistics`,
+  `--server.foxx-queues*`, `--frontend.*`, `--javascript.*-whitelist`,
+  `--javascript.*-blacklist`.
+
 * The API `POST /_api/cursor/json` is now only available in maintainer-mode
   builds.
 

@@ -64,6 +64,16 @@ void RocksDBOptionFeatureOptionsProvider::declareOptionsImpl(
     RocksDBOptionFeatureOptions& options) {
   opts->addSection("rocksdb", "RocksDB engine");
 
+  opts->addOldOption("rocksdb.delayed_write_rate",
+                     "rocksdb.delayed-write-rate");
+
+  opts->addObsoleteOption(
+      "--rocksdb.exclusive-writes",
+      "If enabled, writes are exclusive. This allows the RocksDB engine to "
+      "mimic the collection locking behavior of the now-removed MMFiles "
+      "storage engine, but inhibits concurrent write operations.",
+      false);
+
   opts->addOption("--rocksdb.wal-directory",
                   "Absolute path for RocksDB WAL files. If not set, a "
                   "subdirectory `journals` inside the database directory "

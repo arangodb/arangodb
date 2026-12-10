@@ -74,6 +74,16 @@ void IResearchOptionsProvider::declareOptionsImpl(
     std::shared_ptr<options::ProgramOptions> options, IResearchOptions& opts) {
   options->addSection("arangosearch", "ArangoSearch feature");
 
+  options->addObsoleteOption("--arangosearch.threads",
+                             "The exact number of threads to use for "
+                             "asynchronous tasks (0 = auto-detect).",
+                             true);
+  options->addObsoleteOption("--arangosearch.threads-limit",
+                             "The upper limit to the auto-detected number of "
+                             "threads to use for asynchronous tasks (0 = use "
+                             "default).",
+                             true);
+
   options
       ->addOption(
           CONSOLIDATION_THREADS_PARAM,

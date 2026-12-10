@@ -43,9 +43,14 @@ void QueryRegistryOptionsProvider::declareOptionsImpl(
     QueryRegistryFeatureOptions& opts) {
   options->addSection("query", "AQL queries");
 
-  // option obsoleted since 3.12.1, because the APIs are turned on by default.
-  options->addObsoleteOption("query.enable-debug-apis",
-                             "Whether to enable query debug APIs.", false);
+  options->addOldOption("database.query-cache-mode", "query.cache-mode");
+  options->addOldOption("database.query-cache-max-results",
+                        "query.cache-entries");
+  options->addOldOption("database.disable-query-tracking", "query.tracking");
+
+  options->addObsoleteOption(
+      "--query.allow-collections-in-expressions",
+      "Allow full collections to be used in AQL expressions.", false);
 
   options
       ->addOption("--query.global-memory-limit",

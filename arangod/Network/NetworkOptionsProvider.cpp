@@ -37,6 +37,10 @@ void NetworkOptionsProvider::declareOptionsImpl(
     std::shared_ptr<ProgramOptions> options, NetworkOptions& opts) {
   options->addSection("network", "cluster-internal networking");
 
+  options->addObsoleteOption(
+      "--network.protocol",
+      "The network protocol to use for cluster-internal communication.", true);
+
   options->addOption(
       "--network.io-threads",
       "The number of network I/O threads for cluster-internal "

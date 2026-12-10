@@ -35,10 +35,15 @@ void ServerOptionsProvider::declareOptionsImpl(
   options->addSection("server", "server features");
 
   options->addObsoleteOption(
+      "--console", "Start the server with a JavaScript emergency console.",
+      false);
+
+  options->addObsoleteOption(
       "--server.rest-server",
       "Has no effect; the REST API is always available except during "
       "database upgrade, initialization, and version check.",
       true);
+  options->addOldOption("no-server", "server.rest-server");
 
   options->addOption(
       "--server.validate-utf8-strings",

@@ -246,10 +246,6 @@ on the write rate.)");
                       arangodb::options::Flags::Enterprise));
 #endif
 
-  opts->addObsoleteOption(
-      "--rocksdb.use-range-delete-in-wal",
-      "Enable range delete markers in the write-ahead log (WAL).", false);
-
   opts->addOption("--rocksdb.debug-logging",
                   "Whether to enable RocksDB debug logging.",
                   new BooleanParameter(&options.debugLogging),
