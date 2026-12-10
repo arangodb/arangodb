@@ -306,9 +306,6 @@ auto failureMessage(std::span<ActionResource const> queries,
 
 }  // namespace
 
-ServiceImpl::ServiceImpl(std::unique_ptr<Backend> backend)
-    : _backend(std::move(backend)) {}
-
 auto ServiceImpl::check(JwtToken const& token,
                         std::span<ActionResource const> queries) -> Result {
   // An empty batch asks nothing, so it is trivially permitted; short-circuit to
@@ -317,32 +314,41 @@ auto ServiceImpl::check(JwtToken const& token,
     return {};
   }
 
-  Backend::RequestItems items;
+  RequestItems items;
   items.items.reserve(queries.size());
   for (auto const& query : queries) {
-    items.items.push_back(Backend::RequestItem{
-        .action = std::string{actionToWireString(query.action)},
-        .resource = resourceToWireString(query.resource),
-        .attributeValues = {}});
+    items.items.push_back(
+        RequestItem{.action = std::string{actionToWireString(query.action)},
+                    .resource = resourceToWireString(query.resource),
+                    .attributeValues = {}});
   }
 
-  // Service::check (and the whole IAuth::check chain) is synchronous for now,
-  // so we use the synchronous backend call directly.
-  auto result = _backend->evaluateTokenManySync(token, items);
+  auto result = _cache->lookup(token, items);
 
   if (!result.ok()) {
-    // transport or parse errors must be exceptions, the Result
-    // return value must reflect allow or deny.
+    // transport or parse errors must be exceptions
     THROW_ARANGO_EXCEPTION(std::move(result).result());
   }
   auto const& response = result.get();
-  if (response.effect == Backend::Effect::Allow) {
-    return {};
+  if (response.size() != queries.size()) {
+    THROW_ARANGO_EXCEPTION(
+        (Result{TRI_ERROR_INTERNAL, "too few responses from cache"}));
   }
-  return {TRI_ERROR_FORBIDDEN,
-          failureMessage(queries, response.message.empty()
-                                      ? "insufficient permissions"
-                                      : response.message)};
+  auto deniedRequests = std::vector<ActionResource>{};
+  auto count = size_t{0};
+  for (auto const& isAllowed : response) {
+    if (not isAllowed) {
+      deniedRequests.emplace_back(queries[count]);
+    }
+    count++;
+  }
+  if (not deniedRequests.empty()) {
+    // TODO return ActionResource error
+    return {TRI_ERROR_FORBIDDEN,
+            failureMessage(queries, std::format("insufficient permissions: {}",
+                                                describeAll(deniedRequests)))};
+  }
+  return {};
 }
 
 }  // namespace arangodb::rbac

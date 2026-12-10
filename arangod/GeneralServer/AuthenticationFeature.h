@@ -82,6 +82,13 @@ class AuthenticationFeature final
   /// verification only secrets
   auth::AuthInfo jwtSecrets() const;
 
+  /// @brief lifetime of an item in the RBAC cache, in seconds
+  double rbacCacheItemLifetime() const {
+    return _options.rbacCacheItemLifetime;
+  }
+  /// @brief maximal number of items in the RBAC cache
+  uint64_t rbacCacheMaxItems() const { return _options.rbacCacheMaxItems; }
+
   double sessionTimeout() const { return _options.sessionTimeout; }
   double minimalJwtExpiryTime() const { return _options.minimalJwtExpiryTime; }
   double maximalJwtExpiryTime() const { return _options.maximalJwtExpiryTime; }

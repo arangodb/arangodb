@@ -22,21 +22,22 @@
 
 #pragma once
 
-#include "Auth/Rbac/Backend.h"
 #include "Auth/Rbac/Service.h"
+#include "Auth/Rbac/Cache.h"
 
 #include <memory>
 
 namespace arangodb::rbac {
 
 struct ServiceImpl : Service {
-  explicit ServiceImpl(std::unique_ptr<Backend> backend);
+  explicit ServiceImpl(std::unique_ptr<Cache> cache)
+      : _cache{std::move(cache)} {}
 
   auto check(JwtToken const& token, std::span<ActionResource const> queries)
       -> Result override;
 
  private:
-  std::unique_ptr<Backend> _backend;
+  std::unique_ptr<Cache> _cache;
 };
 
 }  // namespace arangodb::rbac

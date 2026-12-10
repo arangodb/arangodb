@@ -133,6 +133,7 @@ struct ActionResource {
 // asynchronous path).
 struct JwtToken {
   std::string jwtToken;
+  auto operator==(JwtToken const&) const -> bool = default;
 };
 
 }  // namespace arangodb::rbac
