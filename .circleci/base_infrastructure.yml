@@ -34,11 +34,12 @@ version: 2.1
 #
 # Product base: the product-base jobs build the Ubuntu part of both product
 # images (the "os" stage of the scripts/docker/deploy Dockerfiles, no
-# ArangoDB) per architecture with the pins in VERSIONS and with the new
-# ones, and list their packages. New pins are committed only if they change
-# something: the base digest or any package version
-# (scripts/ci/product_base.py compare); a newer snapshot alone changes
-# nothing. With pr-run=false the product-base-pr job commits them to the
+# ArangoDB) per architecture with the new pins and list their packages; the
+# lists of the pins in VERSIONS are recorded with them
+# (scripts/docker/deploy/packages), or else built too, in parallel. New pins
+# are committed, with their package lists, only if they change something:
+# the base digest or any package version (scripts/ci/product_base.py
+# compare); a newer snapshot alone changes nothing. With pr-run=false the product-base-pr job commits them to the
 # branch chore/product-base-pins-<branch> (force-pushed) and opens a pull
 # request into <branch>, or updates the open one: from the template
 # .circleci/templates/product-base-pins-pr.md, milestone "devel" for a devel
@@ -377,7 +378,11 @@ commands:
             fi
             # shellcheck disable=SC2086 # "<digest> <snapshot>"
             bash scripts/ci/image-pins.sh set-base product ${NEW}
-            git add VERSIONS
+            # The new pins' package lists go with them: the next run compares
+            # against these instead of building the old pins again.
+            bash scripts/ci/product-base.sh record /tmp/workspace/product-base
+            git add VERSIONS scripts/docker/deploy/packages
+            git diff --cached --stat
             git diff --cached -- VERSIONS
             echo 'export PRODUCT_BASE_CHANGED=true' >> "$BASH_ENV"
       - store_artifacts:
@@ -1067,10 +1072,11 @@ jobs:
   # ── Product base ────────────────────────────────────────────────────────────
   # Builds the Ubuntu part of both product images (the os stage of the
   # scripts/docker/deploy Dockerfiles: base and packages, no ArangoDB) on
-  # the given architecture and lists its packages: with pin-product-base
-  # once with the pins in VERSIONS (old/) and once with the ones
-  # pin-ubuntu-bases chose (new/), otherwise (an audit) only with the pins
-  # in VERSIONS (new/). The committing job compares the lists;
+  # the given architecture, both images in parallel, and lists its packages:
+  # with pin-product-base for the pins pin-ubuntu-bases chose (new/), next
+  # to the lists of the pins in VERSIONS (old/), which come recorded with
+  # them or else are built in parallel; otherwise (an audit) only for the
+  # pins in VERSIONS (new/). The committing job compares the lists;
   # security-check-product-base scans the new/ stages, exported with
   # security-check.
   product-base:
@@ -1097,6 +1103,7 @@ jobs:
                 at: /tmp/workspace
       - run:
           name: List the packages of the product images' Ubuntu part
+          no_output_timeout: 30m
           command: |
             set -eu
             cd /home/circleci/project
@@ -1108,13 +1115,32 @@ jobs:
             OUT=/tmp/workspace/product-base/<< parameters.arch >>
             SAVE=""
             if [ "<< pipeline.parameters.security-check >>" = "true" ]; then SAVE="--save"; fi
-            if [ "<< pipeline.parameters.pin-product-base >>" = "true" ]; then
+            if [ "<< pipeline.parameters.pin-product-base >>" != "true" ]; then
               echo "Pins in VERSIONS: $(bash scripts/ci/image-pins.sh base product)"
-              bash scripts/ci/product-base.sh lists "${OUT}/old"
-              bash scripts/ci/image-pins.sh set-base product $(cat /tmp/workspace/base-pins/product)
+              bash scripts/ci/product-base.sh lists "${OUT}/new" ${SAVE}
+              exit 0
             fi
-            echo "Pins of this run: $(bash scripts/ci/image-pins.sh base product)"
-            bash scripts/ci/product-base.sh lists "${OUT}/new" ${SAVE}
+            OLD="$(bash scripts/ci/image-pins.sh base product)"
+            NEW="$(cat /tmp/workspace/base-pins/product)"
+            echo "Pins in VERSIONS: ${OLD}"
+            echo "Pins of this run: ${NEW}"
+            # The lists of the pins in VERSIONS normally come with them
+            # (scripts/docker/deploy/packages, recorded by the commit that
+            # set them), so only the new pins are built; else both, side by
+            # side.
+            if bash scripts/ci/product-base.sh recorded "${OUT}/old" << parameters.arch >>; then
+              bash scripts/ci/product-base.sh lists "${OUT}/new" --pins "${NEW}" ${SAVE}
+            else
+              echo "Building the stages of both pins"
+              bash scripts/ci/product-base.sh lists "${OUT}/old" --pins "${OLD}" &
+              OLD_BUILD=$!
+              bash scripts/ci/product-base.sh lists "${OUT}/new" --pins "${NEW}" ${SAVE} &
+              NEW_BUILD=$!
+              RC=0
+              wait "${OLD_BUILD}" || RC=1
+              wait "${NEW_BUILD}" || RC=1
+              test "${RC}" = 0
+            fi
       - persist_to_workspace:
           root: /tmp/workspace
           paths:

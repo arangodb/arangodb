@@ -8,6 +8,7 @@ Run from the .circleci directory: python -m pytest tests_unit/test_product_base.
 """
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -334,12 +335,84 @@ def test_product_base_scan_covers_both_images_and_architectures():
         assert item in staging, f"the commit does not wait for the verdict of {item}"
 
 
+PB_SCRIPT = CI / "product-base.sh"
+VERSIONS = ROOT / "VERSIONS"
+
+
+def product_base_sh(*args, versions, recorded):
+    env = dict(os.environ, VERSIONS_FILE=str(versions), PRODUCT_BASE_PACKAGES=str(recorded))
+    return subprocess.run(["bash", str(PB_SCRIPT), *args], capture_output=True, text=True, env=env)
+
+
+def test_read_list_skips_the_recorded_header(tmp_path):
+    path = tmp_path / "core.txt"
+    path.write_text("# pins sha256:x 20261210T120000Z dockerfile abc\nlibc6\t2.43\n", encoding="utf-8")
+    assert pb.read_list(path) == {"libc6": "2.43"}
+
+
+def test_recorded_lists_round_trip(tmp_path):
+    """record stores the new lists for the pins in VERSIONS; recorded hands
+    them out only for exactly those pins and Dockerfiles."""
+    versions = tmp_path / "VERSIONS"
+    versions.write_text(VERSIONS.read_text(encoding="utf-8"), encoding="utf-8")
+    store = tmp_path / "packages"
+    work = tmp_path / "work"
+    write_lists(work, BASE_PACKAGES, dict(BASE_PACKAGES, openssl="9"))
+    out = product_base_sh("record", str(work), versions=versions, recorded=store)
+    assert out.returncode == 0, out.stderr
+    assert sorted(p.name for p in store.iterdir()) == [
+        f"{image}-{arch}.txt" for image in sorted(pb.IMAGES) for arch in pb.ARCHES
+    ]
+    pins = subprocess.run(
+        ["bash", str(CI / "image-pins.sh"), "base", "product"], capture_output=True, text=True,
+        env=dict(os.environ, VERSIONS_FILE=str(versions)),
+    ).stdout.strip()
+    assert pb.parse_pins(pins)
+    header = (store / "core-amd64.txt").read_text(encoding="utf-8").splitlines()[0]
+    assert re.fullmatch(rf"# pins {re.escape(pins)} dockerfile [0-9a-f]{{40}}", header), header
+    old = tmp_path / "old"
+    out = product_base_sh("recorded", str(old), "arm64", versions=versions, recorded=store)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert pb.read_list(old / "core.txt") == dict(BASE_PACKAGES, openssl="9")
+    # other pins: the recorded lists do not apply
+    text = versions.read_text(encoding="utf-8")
+    versions.write_text(re.sub(r'^PRODUCT_BASE_SNAPSHOT "\S+"', 'PRODUCT_BASE_SNAPSHOT "20990101T000000Z"',
+                               text, flags=re.M), encoding="utf-8")
+    out = product_base_sh("recorded", str(tmp_path / "old2"), "arm64", versions=versions, recorded=store)
+    assert out.returncode != 0 and "other pins" in out.stdout
+    # missing list
+    versions.write_text(text, encoding="utf-8")
+    (store / "client-tools-amd64.txt").unlink()
+    out = product_base_sh("recorded", str(tmp_path / "old3"), "amd64", versions=versions, recorded=store)
+    assert out.returncode != 0 and "No recorded package list" in out.stdout
+
+
+def test_recorded_lists_in_the_repository_are_well_formed():
+    store = ROOT / "scripts" / "docker" / "deploy" / "packages"
+    for path in sorted(store.glob("*.txt")) if store.is_dir() else []:
+        lines = path.read_text(encoding="utf-8").splitlines()
+        assert re.fullmatch(r"# pins sha256:[0-9a-f]{64} \d{8}T\d{6}Z dockerfile [0-9a-f]{40}", lines[0]), path.name
+        assert pb.read_list(path), path.name
+
+
+def test_product_base_jobs_use_the_recorded_lists():
+    job = INFRA["jobs"]["product-base"]["steps"]
+    command = next(s["run"]["command"] for s in job if isinstance(s, dict) and "run" in s
+                   and s["run"]["name"].startswith("List the packages"))
+    assert "product-base.sh recorded" in command
+    assert re.search(r'lists "\$\{OUT\}/old" --pins "\$\{OLD\}" &', command)
+    assert re.search(r'lists "\$\{OUT\}/new" --pins "\$\{NEW\}" \$\{SAVE\} &', command)
+    staging = INFRA["commands"]["stage-product-base"]["steps"][0]["run"]["command"]
+    assert "product-base.sh record /tmp/workspace/product-base" in staging
+    assert "git add VERSIONS scripts/docker/deploy/packages" in staging
+
+
 def test_scripts_are_in_the_unit_test_checkout():
     """The testing pipeline runs these tests in a sparse checkout (its
     generate-config job): every script they run must be checked out."""
     config = (CIRCLECI / "config.yml").read_text(encoding="utf-8")
     sparse = re.search(r"git sparse-checkout set --no-cone ([^\n]*)", config)[1].split()
-    for script in ("product_base.py", "trivy-gate.sh", "image-pins.sh"):
+    for script in ("product_base.py", "trivy-gate.sh", "image-pins.sh", "product-base.sh"):
         assert f"/scripts/ci/{script}" in sparse, script
         assert re.search(rf"mv [^\n]*scripts/ci/{re.escape(script)}[^\n]* \.\./scripts/ci/", config), script
 

@@ -47,7 +47,8 @@ Change = Tuple[str, Optional[str], Optional[str]]
 def read_list(path: Path) -> Dict[str, str]:
     packages: Dict[str, str] = {}
     for line in path.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
+        # recorded lists (scripts/docker/deploy/packages) start with a comment
+        if not line.strip() or line.startswith("#"):
             continue
         name, sep, version = line.partition("\t")
         if not sep or not name or not version:
