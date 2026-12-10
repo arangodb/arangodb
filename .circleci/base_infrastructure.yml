@@ -480,21 +480,15 @@ jobs:
                       exit 1
                     fi
                   done
-                  # The key as scripts/ci/github-app-token.sh reads it: base64 of
-                  # the PEM file (whitespace ignored) or the PEM itself.
-                  KEY="$(mktemp)"
-                  case "${COREDB_INFRA_APP_PRIVATE_KEY_B64}" in
-                    *"-----BEGIN"*) printf '%s\n' "${COREDB_INFRA_APP_PRIVATE_KEY_B64}" | tr -d '\r' > "${KEY}" ;;
-                    *) printf '%s' "${COREDB_INFRA_APP_PRIVATE_KEY_B64}" | tr -d '[:space:]' | base64 -d > "${KEY}" 2> /dev/null || true ;;
-                  esac
-                  if ! openssl pkey -in "${KEY}" -noout 2> /dev/null; then
-                    rm -f "${KEY}"
-                    echo "ERROR: COREDB_INFRA_APP_PRIVATE_KEY_B64 does not hold a PEM private key"
-                    echo "(expected: the .pem file base64-encoded, or the PEM itself)."
+                  # The key as the pull request job reads it, by the same script
+                  # (a one-file sparse checkout of this pipeline's commit).
+                  git clone -q -n --depth=1 --filter=tree:0 https://github.com/arangodb/arangodb /tmp/app-check
+                  git -C /tmp/app-check sparse-checkout set --no-cone /scripts/ci/github-app-token.sh
+                  git -C /tmp/app-check checkout -q << pipeline.git.revision >>
+                  if ! bash /tmp/app-check/scripts/ci/github-app-token.sh --check; then
+                    echo "Expected: the .pem file base64-encoded (\"base64 -w0 key.pem\"), or the PEM itself."
                     exit 1
                   fi
-                  rm -f "${KEY}"
-                  echo "GitHub App credentials are present and hold a private key."
       # Seed the shared workspace so the manifest job's attach_workspace always
       # succeeds, even when every arch job skips (and thus persists nothing).
       - run:

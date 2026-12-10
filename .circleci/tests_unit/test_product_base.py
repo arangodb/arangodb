@@ -407,17 +407,27 @@ def test_product_base_jobs_use_the_recorded_lists():
     assert "git add VERSIONS scripts/docker/deploy/packages" in staging
 
 
-@pytest.fixture(scope="module")
-def app_key(tmp_path_factory):
+@pytest.fixture(scope="module", params=["pkcs8", "traditional"])
+def app_key(request, tmp_path_factory):
+    """A throwaway RSA key in both PEM forms (GitHub hands out the traditional
+    "BEGIN RSA PRIVATE KEY" one)."""
     path = tmp_path_factory.mktemp("app") / "key.pem"
-    subprocess.run(["openssl", "genrsa", "-out", str(path), "2048"], check=True, capture_output=True)
+    command = ["openssl", "genrsa", "-out", str(path), "2048"]
+    if request.param == "traditional":
+        command.insert(2, "-traditional")
+    subprocess.run(command, check=True, capture_output=True)
     return path.read_bytes()
 
 
-@pytest.mark.parametrize("encoding", ["base64", "base64 with CRLF", "base64 wrapped", "pem", "pem with CRLF"])
+@pytest.mark.parametrize(
+    "encoding",
+    ["base64", "base64 with CRLF", "base64 wrapped", "pem", "pem with CRLF",
+     "pem flattened with spaces", "pem flattened"],
+)
 def test_github_app_key_encodings(app_key, encoding):
     """The context variable may hold the key base64-encoded (clipboard line
-    endings and wrapping included) or as the PEM itself."""
+    endings and wrapping included) or as the PEM itself, also flattened to one
+    line by a single-line input field."""
     import base64
     b64 = base64.b64encode(app_key).decode()
     value = {
@@ -426,6 +436,8 @@ def test_github_app_key_encodings(app_key, encoding):
         "base64 wrapped": "\n".join(b64[i:i + 76] for i in range(0, len(b64), 76)),
         "pem": app_key.decode(),
         "pem with CRLF": app_key.decode().replace("\n", "\r\n"),
+        "pem flattened with spaces": app_key.decode().strip().replace("\n", " "),
+        "pem flattened": app_key.decode().replace("\n", ""),
     }[encoding]
     env = dict(os.environ, COREDB_INFRA_APP_ID="1", COREDB_INFRA_APP_PRIVATE_KEY_B64=value)
     out = subprocess.run(["bash", str(CI / "github-app-token.sh"), "--check"], capture_output=True, text=True, env=env)
@@ -433,7 +445,9 @@ def test_github_app_key_encodings(app_key, encoding):
     assert "-----" not in out.stdout + out.stderr
 
 
-@pytest.mark.parametrize("value", ["not a key", "bm90IGEga2V5"])
+@pytest.mark.parametrize(
+    "value", ["not a key", "bm90IGEga2V5", "-----BEGIN PRIVATE KEY----- abc", "-----BEGIN PRIVATE KEY----- abc -----END PRIVATE KEY-----"]
+)
 def test_github_app_key_rejected(value):
     env = dict(os.environ, COREDB_INFRA_APP_ID="1", COREDB_INFRA_APP_PRIVATE_KEY_B64=value)
     out = subprocess.run(["bash", str(CI / "github-app-token.sh"), "--check"], capture_output=True, text=True, env=env)
