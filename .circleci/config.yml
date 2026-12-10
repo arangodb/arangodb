@@ -171,7 +171,7 @@ jobs:
                 "https://circleci.com/api/v2/pipeline/${PIPE_ID}/workflow" | \
                 jq -r '.items[]
                        |select(.status == "running" or .status == "on_hold")
-                       |select(.name == "build-test-docker-images" or .name == "build-ubuntu-build-images" or .name == "build-all-docker-images")
+                       |select(.name | test("^build-(test-docker|ubuntu-build|all-docker)-images(-pr)?$"))
                        |[.id,.name]|@tsv' | \
                 while IFS=$'\t' read -r WF_ID WF_NAME; do
                   echo "Cancelling stale infrastructure workflow ${WF_NAME} (${WF_ID}) of pipeline ${PIPE_ID}"

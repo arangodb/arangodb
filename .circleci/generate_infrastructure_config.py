@@ -4,7 +4,7 @@
 Reads base_infrastructure.yml, keeps the workflow jobs the pipeline
 parameters select (dropping the others together with their entries in
 requires lists) and names the workflow after the selection, so the CircleCI
-UI shows what a run does. Invoked by the generate-infrastructure-config job
+UI and the GitHub checks show what a run does; pr-run=true runs end in -pr. Invoked by the generate-infrastructure-config job
 of infrastructure.yml (the setup config) with the pipeline parameters.
 
   rebuild-images test|build|all   the image set to rebuild and commit; none
@@ -98,16 +98,20 @@ def kept_jobs(rebuild: str, product: bool, pr_run: bool, security: bool) -> Set[
     return keep
 
 
-def workflow_name(rebuild: str, product: bool) -> str:
+def workflow_name(rebuild: str, product: bool, pr_run: bool) -> str:
+    """Named after the selection; a pr-run=true run (for a pull request
+    branch) ends in -pr, as in the nightly and benchmarks pipelines."""
     if rebuild == "test":
-        return "build-test-docker-images"
-    if rebuild == "build":
-        return "build-ubuntu-build-images"
-    if rebuild == "all":
-        return "build-all-docker-images"
-    if product:
-        return "pin-product-base-image"
-    return "security-check-images"
+        name = "build-test-docker-images"
+    elif rebuild == "build":
+        name = "build-ubuntu-build-images"
+    elif rebuild == "all":
+        name = "build-all-docker-images"
+    elif product:
+        name = "pin-product-base-image"
+    else:
+        name = "security-check-images"
+    return f"{name}-pr" if pr_run else name
 
 
 def entry_name(entry: JobEntry) -> str:
@@ -215,7 +219,7 @@ def generate(base: Dict[str, Any], args: argparse.Namespace) -> Tuple[Dict[str, 
     if unknown:
         raise ValueError(f"{WORKFLOW} in the base config has no jobs {unknown}")
     prune_workflow(base, keep)
-    name = workflow_name(args.rebuild_images, args.pin_product_base)
+    name = workflow_name(args.rebuild_images, args.pin_product_base, args.pr_run)
     base["workflows"] = {name: base["workflows"].pop(WORKFLOW)}
     check_workflow(base, name, args.pin_product_base)
     return base, name

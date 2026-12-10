@@ -82,6 +82,13 @@ jobs:
           configuration_path: infrastructure_continuation_config.yml
 
 workflows:
+  # Same job either way; a pr-run=true run (for a pull request branch) is
+  # named -pr from its first job on, like its generated workflow.
   setup-infrastructure:
-    jobs:
+    when:
+      not: << pipeline.parameters.pr-run >>
+    jobs: &setup-jobs
       - generate-infrastructure-config
+  setup-infrastructure-pr:
+    when: << pipeline.parameters.pr-run >>
+    jobs: *setup-jobs

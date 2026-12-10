@@ -11,6 +11,7 @@ Run from the .circleci directory:
 import argparse
 import copy
 import itertools
+import re
 from pathlib import Path
 
 import pytest
@@ -57,24 +58,24 @@ VALID = [
 @pytest.mark.parametrize(
     "combo, expected, name",
     [
-        (("test", False, True, False), ALWAYS | REBUILD | TEST, "build-test-docker-images"),
-        (("build", False, True, False), ALWAYS | REBUILD | BUILD, "build-ubuntu-build-images"),
-        (("all", False, True, False), ALWAYS | REBUILD | TEST | BUILD, "build-all-docker-images"),
-        (("all", True, True, False), ALWAYS | REBUILD | TEST | BUILD | PRODUCT, "build-all-docker-images"),
+        (("test", False, True, False), ALWAYS | REBUILD | TEST, "build-test-docker-images-pr"),
+        (("build", False, True, False), ALWAYS | REBUILD | BUILD, "build-ubuntu-build-images-pr"),
+        (("all", False, True, False), ALWAYS | REBUILD | TEST | BUILD, "build-all-docker-images-pr"),
+        (("all", True, True, False), ALWAYS | REBUILD | TEST | BUILD | PRODUCT, "build-all-docker-images-pr"),
         (
             ("all", True, True, True),
             ALWAYS | REBUILD | TEST | BUILD | PRODUCT | {gen.CI_SCAN, gen.PRODUCT_SCAN},
-            "build-all-docker-images",
+            "build-all-docker-images-pr",
         ),
-        (("test", False, True, True), ALWAYS | REBUILD | TEST | {gen.CI_SCAN}, "build-test-docker-images"),
-        (("none", True, True, False), ALWAYS | PRODUCT | {"pin-product-base"}, "pin-product-base-image"),
+        (("test", False, True, True), ALWAYS | REBUILD | TEST | {gen.CI_SCAN}, "build-test-docker-images-pr"),
+        (("none", True, True, False), ALWAYS | PRODUCT | {"pin-product-base"}, "pin-product-base-image-pr"),
         (("none", True, False, False), ALWAYS | PRODUCT | {"product-base-pr"}, "pin-product-base-image"),
         (
             ("none", True, False, True),
             ALWAYS | PRODUCT | {gen.PRODUCT_SCAN, "product-base-pr"},
             "pin-product-base-image",
         ),
-        (("none", False, True, True), PRODUCT | {gen.CI_SCAN, gen.PRODUCT_SCAN}, "security-check-images"),
+        (("none", False, True, True), PRODUCT | {gen.CI_SCAN, gen.PRODUCT_SCAN}, "security-check-images-pr"),
         (("none", False, False, True), PRODUCT | {gen.CI_SCAN, gen.PRODUCT_SCAN}, "security-check-images"),
     ],
 )
@@ -173,6 +174,29 @@ def test_setup_and_base_declare_the_same_parameters():
     assert params["pr-run"]["default"] is True
     assert params["security-check"]["default"] is False
     assert params["pin-product-base"]["default"] is False
+
+
+def test_setup_workflow_is_named_after_pr_run():
+    """Like the generated workflow, the setup workflow ends in -pr for a
+    pr-run=true run, from the first job on."""
+    workflows = SETUP["workflows"]
+    assert set(workflows) == {"setup-infrastructure", "setup-infrastructure-pr"}
+    assert workflows["setup-infrastructure"]["when"] == {"not": "<< pipeline.parameters.pr-run >>"}
+    assert workflows["setup-infrastructure-pr"]["when"] == "<< pipeline.parameters.pr-run >>"
+    assert workflows["setup-infrastructure"]["jobs"] == workflows["setup-infrastructure-pr"]["jobs"]
+
+
+def test_stale_rebuilds_are_still_cancelled():
+    """The testing pipeline cancels the rebuild workflows of a branch that got
+    a new push; it has to know their names, with and without -pr."""
+    config = (CIRCLECI / "config.yml").read_text(encoding="utf-8")
+    pattern = re.search(r'select\(\.name \| test\("([^"]+)"\)\)', config)[1]
+    for rebuild in ("test", "build", "all"):
+        for pr_run in (True, False):
+            name = gen.workflow_name(rebuild, False, pr_run)
+            assert re.fullmatch(pattern, name), name
+    for other in ("pin-product-base-image-pr", "security-check-images"):
+        assert not re.fullmatch(pattern, other), other
 
 
 def test_setup_passes_every_selector_to_the_generator():

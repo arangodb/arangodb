@@ -1378,7 +1378,9 @@ workflows:
   # build-ubuntu-build-images, build-all-docker-images (rebuild-images test,
   # build, all; one commit lands the tag bumps, with pin-product-base also
   # the product base pins), pin-product-base-image (rebuild-images none) or
-  # security-check-images (security-check alone).
+  # security-check-images (security-check alone); with pr-run=true (a run for
+  # a pull request branch) each name ends in -pr, as in the nightly and
+  # benchmarks pipelines.
   infrastructure:
     jobs:
       - verify-push-access:
