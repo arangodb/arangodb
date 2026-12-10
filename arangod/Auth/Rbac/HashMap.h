@@ -44,6 +44,12 @@ struct Key {
            token == other.token;
   }
 };
+template<typename Inspector>
+auto inspect(Inspector& f, Key& x) {
+  return f.object(x).fields(f.field("token", x.token),
+                            f.field("action", x.action),
+                            f.field("resource", x.resource));
+}
 
 /**
  * Hashes the components of a key
