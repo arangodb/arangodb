@@ -686,18 +686,22 @@ Result UserManagerImpl::enumerateUsers(std::function<bool(User&)>&& func,
 
 Result UserManagerImpl::updateUser(std::string_view name, UserCallback&& func,
                                    RetryOnConflict const retryOnConflict) {
+  auto fail = [&](Result r) {
+    logAccountManagement("update", name, r, {});
+    return r;
+  };
+
   if (name.empty()) {
-    return TRI_ERROR_USER_NOT_FOUND;
+    return fail(TRI_ERROR_USER_NOT_FOUND);
   }
 
   if (Result r = userDataAvailable(); r.fail()) {
-    logAccountManagement("update", name, r, {});
-    return r;
+    return fail(std::move(r));
   }
 
   Result r;
-  // only known once the callback has run; attempts which fail earlier, or
-  // which change nothing relevant, are not logged
+  // only known once the callback has run; successful attempts which change
+  // nothing relevant are not logged
   std::optional<std::string> change;
   do {
     auto const currentInternalVersion =
@@ -707,7 +711,8 @@ Result UserManagerImpl::updateUser(std::string_view name, UserCallback&& func,
 
     UserMap::iterator it = _userCache.find(name);
     if (it == _userCache.end()) {
-      return TRI_ERROR_USER_NOT_FOUND;
+      readGuard.unlock();
+      return fail(TRI_ERROR_USER_NOT_FOUND);
     }
 
     LOG_TOPIC("574c5", DEBUG, Logger::AUTHENTICATION)
@@ -716,7 +721,8 @@ Result UserManagerImpl::updateUser(std::string_view name, UserCallback&& func,
     TRI_ASSERT(!user.key().empty() && user.rev().isSet());
     r = func(user);
     if (r.fail()) {
-      return r;
+      readGuard.unlock();
+      return fail(std::move(r));
     }
     change = it->second.describeChangeTo(user);
     r = storeUserInternal(user, /*replace*/ true);

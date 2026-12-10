@@ -245,6 +245,18 @@ TEST_F(UserManagerImplLoggingTest, failed_creation_is_logged) {
                            "error=1700, reason='invalid user name'\n"});
 }
 
+TEST_F(UserManagerImplLoggingTest, failed_update_is_logged) {
+  auto res = um.updateUser(
+      "", [](auto&) { return Result(); },
+      auth::UserManager::RetryOnConflict::No);
+  EXPECT_TRUE(res.is(TRI_ERROR_USER_NOT_FOUND));
+  EXPECT_EQ(collect(), std::vector<std::string>{
+                           "{authentication} "
+                           "[arango-security-event-account-management] "
+                           "account management: update user '' failed: "
+                           "error=1703, reason='user not found'\n"});
+}
+
 TEST_F(UserManagerImplLoggingTest, failed_removal_is_logged) {
   auto res = um.removeUser("root");
   EXPECT_TRUE(res.is(TRI_ERROR_FORBIDDEN));
