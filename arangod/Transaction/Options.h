@@ -24,10 +24,11 @@
 
 #include <cstdint>
 
-#include "Basics/Result.h"
 #include "Cluster/RebootTracker.h"
 
 namespace arangodb {
+class Result;
+
 namespace velocypack {
 class Builder;
 class Slice;
