@@ -1,0 +1,87 @@
+version: 2.1
+# Infrastructure pipeline — setup config: rebuild the CI Docker images,
+# re-pin the product images' Ubuntu base, scan images with Trivy.
+#
+# Like the testing and nightly pipelines this is a dynamic-config setup
+# stage: generate-infrastructure-config keeps the jobs the parameters select
+# from base_infrastructure.yml (see generate_infrastructure_config.py), names
+# the workflow after the selection and continues the pipeline with it, so
+# unselected jobs never occupy an executor. Combinations that make no sense
+# fail here already.
+#
+# The jobs, the flows and the required contexts are documented in
+# base_infrastructure.yml, which declares the same parameters with the same
+# defaults: trigger-time values carry over into the continued pipeline.
+
+setup: true
+
+orbs:
+  continuation: circleci/continuation@0.4.0
+
+parameters:
+  rebuild-images:
+    type: enum
+    enum: ["test", "build", "all", "none"]
+    default: "all"
+    description: "Image set to rebuild: 'test' (test runner + driver images), 'build' (Ubuntu compiler image), 'all' (both), each on the current Ubuntu base and package snapshot, or 'none'."
+  pin-product-base:
+    type: boolean
+    default: false
+    description: "Also re-pin the product images' Ubuntu base digest and package snapshot in VERSIONS (the nightly and release pipelines build these images), if that changes the base or any package version. The pins go into the commit of the rebuilt images, or alone with rebuild-images 'none'."
+  pr-run:
+    type: boolean
+    default: true
+    description: "true: commit the updates to the branch this pipeline runs on. false, for branches that take no direct pushes (devel, release branches): commit the product base pins to the branch chore/product-base-pins-<branch> and open a pull request into <branch>, or update the open one; only with rebuild-images 'none' and pin-product-base."
+  security-check:
+    type: boolean
+    default: false
+    description: "Trivy scan (CVEs and secrets) of the images this run rebuilds and of the product images' Ubuntu part (base and packages, without ArangoDB) with the new pins; with nothing else selected, of all current images. Findings at or above security-check-fail-level red the scan job; a red product base scan also stops a commit that would change the product base pins."
+  security-check-fail-level:
+    type: enum
+    enum: ["NONE", "LOW", "MEDIUM", "HIGH", "CRITICAL", "ALL"]
+    default: "HIGH"
+    description: "Minimum Trivy finding severity that fails a security-check job, as in the nightly: NONE = report only, ALL = any finding incl. UNKNOWN severity. The reports always contain all severities."
+
+jobs:
+  generate-infrastructure-config:
+    docker:
+      - image: cimg/python:3.11.1
+    executor: continuation/default
+    resource_class: small
+    steps:
+      - run:
+          name: Checkout .circleci
+          command: |
+            git clone -n --depth=1 --filter=tree:0 https://github.com/arangodb/arangodb
+            cd arangodb
+            git sparse-checkout set --no-cone .circleci
+            git checkout $CIRCLE_SHA1
+            mv .circleci ..
+      - run:
+          name: Install dependencies
+          command: pip install pyyaml pytest
+      - run:
+          name: Run generator unit tests
+          command: |
+            cd .circleci
+            python -m pytest tests_unit/test_generate_infrastructure_config.py -q
+      - run:
+          name: Generate continuation config
+          command: |
+            python3 .circleci/generate_infrastructure_config.py \
+              --base .circleci/base_infrastructure.yml \
+              --rebuild-images "<< pipeline.parameters.rebuild-images >>" \
+              --pin-product-base "<< pipeline.parameters.pin-product-base >>" \
+              --pr-run "<< pipeline.parameters.pr-run >>" \
+              --security-check "<< pipeline.parameters.security-check >>" \
+              -o infrastructure_continuation_config.yml
+      # Parameters set at trigger time carry over into the continued
+      # pipeline; passing them again is rejected ("Conflicting pipeline
+      # parameters."), and none is computed here.
+      - continuation/continue:
+          configuration_path: infrastructure_continuation_config.yml
+
+workflows:
+  setup-infrastructure:
+    jobs:
+      - generate-infrastructure-config
