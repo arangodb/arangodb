@@ -155,6 +155,11 @@ def test_apt_retries_and_fails_on_a_missing_index(path):
         assert re.search(r'APT="apt-get [^"]*-o Acquire::Retries=10 ', text)
         assert "$APT update --error-on=any" in text
         assert not re.search(r"\$APT update(?! --error-on=any)", text)
+        # the whole sequence is retried: a download can fail after the update
+        loop = re.search(r"for attempt in 1 2 3; do \\\n(.*?)done && \\\n", text, re.S)
+        assert loop, "no retry loop"
+        for step in ("$APT update", "$APT upgrade", "$APT install", "break;"):
+            assert step in loop[1], step
     else:
         # kept in the image: later stages and the images built on it inherit it
         assert (
