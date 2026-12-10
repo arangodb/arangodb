@@ -155,9 +155,8 @@ void RestQueryCacheHandler::replaceProperties() {
   VPackBuilder newProperties;
   queryCache->toVelocyPack(newProperties);
   LOG_SECURITY("d6729", INFO, Logger::CONFIG, LogSecurity::ConfigurationChanges)
-      << "AQL query results cache properties changed by user '"
-      << ExecContext::current().user()
-      << "', old properties: " << oldProperties.slice().toJson()
+      << "AQL query results cache properties changed, old properties: "
+      << oldProperties.slice().toJson()
       << ", new properties: " << newProperties.slice().toJson();
   generateResult(rest::ResponseCode::OK, newProperties.slice());
 }

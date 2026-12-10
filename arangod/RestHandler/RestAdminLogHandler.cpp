@@ -476,14 +476,13 @@ auto RestAdminLogHandler::handleLogLevel() -> async<void> {
       if (r.fail()) {
         generateError(r.combinedResult());
       } else {
-        // the target server only sees the cluster-internal user, so this is
-        // the only place where the requesting user can be recorded. The old
-        // levels are only known there and are logged by the target server.
+        // the target server only sees the cluster-internal request, so the
+        // originating request is only known here. The old levels are only
+        // known there and are logged by the target server.
         LOG_SECURITY_IF("59cae", INFO, Logger::CONFIG,
                         LogSecurity::ConfigurationChanges,
                         _request->requestType() != rest::RequestType::GET)
-            << "log levels of server '" << serverId << "' changed by user '"
-            << ExecContext::current().user() << "' via "
+            << "log levels of server '" << serverId << "' changed via "
             << GeneralRequest::translateMethod(_request->requestType()) << " "
             << _request->fullUrl()
             << ", new log levels: " << r.slice().toJson();
@@ -569,8 +568,7 @@ auto RestAdminLogHandler::handleLogLevel() -> async<void> {
     VPackBuilder builder = getLogLevels();
     LOG_SECURITY("205fc", INFO, Logger::CONFIG,
                  LogSecurity::ConfigurationChanges)
-        << "log levels changed by user '" << ExecContext::current().user()
-        << "', requested: " << slice.toJson()
+        << "log levels changed, requested: " << slice.toJson()
         << ", old log levels: " << oldLogLevels.slice().toJson()
         << ", new log levels: " << builder.slice().toJson();
     generateResult(rest::ResponseCode::OK, builder.slice());
@@ -584,9 +582,8 @@ auto RestAdminLogHandler::handleLogLevel() -> async<void> {
     VPackBuilder builder = getLogLevels();
     LOG_SECURITY("095e0", INFO, Logger::CONFIG,
                  LogSecurity::ConfigurationChanges)
-        << "log levels reset to defaults by user '"
-        << ExecContext::current().user()
-        << "', old log levels: " << oldLogLevels.slice().toJson()
+        << "log levels reset to defaults, old log levels: "
+        << oldLogLevels.slice().toJson()
         << ", new log levels: " << builder.slice().toJson();
     generateResult(rest::ResponseCode::OK, builder.slice());
   } else {
@@ -687,8 +684,7 @@ void RestAdminLogHandler::handleLogStructuredParams() {
 
     LOG_SECURITY("2a576", INFO, Logger::CONFIG,
                  LogSecurity::ConfigurationChanges)
-        << "structured log parameters changed by user '"
-        << ExecContext::current().user() << "', requested: " << slice.toJson()
+        << "structured log parameters changed, requested: " << slice.toJson()
         << ", old parameters: " << oldParams.slice().toJson()
         << ", new parameters: " << builder.slice().toJson();
 

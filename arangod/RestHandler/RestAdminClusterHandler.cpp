@@ -940,11 +940,10 @@ async<void> RestAdminClusterHandler::createMoveShard(
   if (result.ok() && result.statusCode() == fuerte::StatusOK) {
     LOG_SECURITY("e81d0", INFO, Logger::CLUSTER,
                  LogSecurity::ConfigurationChanges)
-        << "moveShard job '" << jobId << "' created by user '"
-        << ExecContext::current().user() << "' for shard '" << ctx->database
-        << "/" << ctx->collection << "/" << ctx->shard << "' from server '"
-        << ctx->fromServer << "' to server '" << ctx->toServer
-        << "', isLeader: " << isLeader;
+        << "moveShard job '" << jobId << "' created for shard '"
+        << ctx->database << "/" << ctx->collection << "/" << ctx->shard
+        << "' from server '" << ctx->fromServer << "' to server '"
+        << ctx->toServer << "', isLeader: " << isLeader;
     VPackBuilder builder;
     {
       VPackObjectBuilder ob(&builder);
@@ -1647,8 +1646,7 @@ async<void> RestAdminClusterHandler::setMaintenance(bool wantToActivate,
                    LogSecurity::ConfigurationChanges)
           << "cluster supervision maintenance mode "
           << (wantToActivate ? "activated until " : "deactivated")
-          << reactivationTime << " by user '" << ExecContext::current().user()
-          << "', old value: " << oldValue.slice().toJson();
+          << reactivationTime << ", old value: " << oldValue.slice().toJson();
       co_await waitForSupervisionState(wantToActivate, reactivationTime,
                                        std::chrono::steady_clock::now());
       co_return;
@@ -1776,8 +1774,7 @@ async<void> RestAdminClusterHandler::setDBServerMaintenance(
                    LogSecurity::ConfigurationChanges)
           << "maintenance mode of DB-Server '" << serverId << "' set to '"
           << mode << "'" << (isMaintenanceMode ? " until " : "")
-          << reactivationTime << " by user '" << ExecContext::current().user()
-          << "', old value: " << oldValue.slice().toJson();
+          << reactivationTime << ", old value: " << oldValue.slice().toJson();
       VPackBuilder builder;
       {
         VPackObjectBuilder obj(&builder);
@@ -2081,10 +2078,8 @@ async<void> RestAdminClusterHandler::handlePutNumberOfServers() {
     if (result.ok() && result.statusCode() == fuerte::StatusOK) {
       LOG_SECURITY("260e2", INFO, Logger::CONFIG,
                    LogSecurity::ConfigurationChanges)
-          << "cluster server targets changed by user '"
-          << ExecContext::current().user()
-          << "', old targets: " << oldTargets.slice().toJson()
-          << ", new targets: " << body.toJson();
+          << "cluster server targets changed, old targets: "
+          << oldTargets.slice().toJson() << ", new targets: " << body.toJson();
       generateOk(rest::ResponseCode::OK, VPackSlice::noneSlice());
     } else {
       generateError(result.asResult());
@@ -2477,13 +2472,12 @@ void theSimpleStupidOne(
 
 // The individual shard moves show up on the DB-Servers as leadership
 // changes and follower synchronizations, so one line per request suffices.
-void logRebalanceJobsCreated(std::string_view user,
-                             GeneralRequest const& request,
+void logRebalanceJobsCreated(GeneralRequest const& request,
                              std::size_t numberOfMoves) {
   LOG_SECURITY("3b9f6", INFO, Logger::CLUSTER,
                LogSecurity::ConfigurationChanges)
       << "shard rebalancing with " << numberOfMoves
-      << " moveShard jobs started by user '" << user << "' via "
+      << " moveShard jobs started via "
       << GeneralRequest::translateMethod(request.requestType()) << " "
       << request.fullUrl();
 }
@@ -2541,15 +2535,13 @@ RestAdminClusterHandler::handlePostRebalanceShards(
     std::move(write).end().done();
   }
 
-  // the continuation may run on another thread with another ExecContext
   return AsyncAgencyComm()
       .sendWriteTransaction(20s, std::move(trx))
       .thenValue(
           [this, resBuilder = std::move(responseBuilder),
-           user = ExecContext::current().user(),
            numberOfMoves = moves.size()](AsyncAgencyCommResult&& result) {
             if (result.ok() && result.statusCode() == 200) {
-              logRebalanceJobsCreated(user, *_request, numberOfMoves);
+              logRebalanceJobsCreated(*_request, numberOfMoves);
               generateOk(rest::ResponseCode::ACCEPTED, resBuilder.slice());
             } else {
               generateError(result.asResult());
@@ -2771,8 +2763,7 @@ async<void> RestAdminClusterHandler::handleRebalanceExecute() {
 
   auto result = co_await executeMoveShardOperations(opts.moves, ci, idMapper);
   if (result.ok()) {
-    logRebalanceJobsCreated(ExecContext::current().user(), *_request,
-                            opts.moves.size());
+    logRebalanceJobsCreated(*_request, opts.moves.size());
     generateOk(rest::ResponseCode::ACCEPTED, VPackSlice::noneSlice());
   } else {
     generateError(result);
@@ -2886,8 +2877,7 @@ async<void> RestAdminClusterHandler::handleRebalancePlan() {
           co_await executeMoveShardOperations(moves, ci, moveShardConverter);
       if (result.ok()) {
         if (!moves.empty()) {
-          logRebalanceJobsCreated(ExecContext::current().user(), *_request,
-                                  moves.size());
+          logRebalanceJobsCreated(*_request, moves.size());
         }
       } else {
         generateError(result);
