@@ -76,8 +76,7 @@ void logAuditTopicLevelChanges(TopicLevels const& before,
         << " changed from '"
         << (it == before.end() ? std::string_view{"unknown"}
                                : Logger::translateLogLevel(it->second))
-        << "' to '" << Logger::translateLogLevel(level) << "' by user '"
-        << ExecContext::current().user() << "'";
+        << "' to '" << Logger::translateLogLevel(level) << "'";
   }
 }
 
