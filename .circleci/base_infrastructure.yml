@@ -1185,6 +1185,7 @@ jobs:
               --changes /tmp/workspace/product-base/changes.md \
               --diff /tmp/workspace/product-base/versions.diff \
               --version-file ARANGO-VERSION \
+              --new-pins "$(bash scripts/ci/image-pins.sh base product)" \
               --run-url "https://app.circleci.com/pipelines/workflows/${CIRCLE_WORKFLOW_ID}"
 
   # ── Security checks ─────────────────────────────────────────────────────────

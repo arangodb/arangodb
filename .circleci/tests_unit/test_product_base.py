@@ -111,12 +111,19 @@ def test_milestone_rejects_garbage():
         pb.milestone("devel")
 
 
+VALUES = {
+    "changes": "CHANGES\n",
+    "diff": "-A\n+B\n",
+    "run_url": "https://ci/run",
+    "branch": "devel",
+    "version": "4.0.0",
+    "snapshot_date": "2026-12-13",
+}
+
+
 def test_template():
-    title, labels, body = pb.render(
-        TEMPLATE.read_text(encoding="utf-8"),
-        {"changes": "CHANGES\n", "diff": "-A\n+B\n", "run_url": "https://ci/run", "branch": "devel"},
-    )
-    assert title == "chore: update product image base pins"
+    title, labels, body = pb.render(TEMPLATE.read_text(encoding="utf-8"), VALUES)
+    assert title == "[4.0.0] Update the product image base pins to the 2026-12-13 snapshot"
     assert labels == ["3 Build"]
     assert "CHANGES" in body and "-A\n+B\n```" in body and "https://ci/run" in body
     assert "`devel`" in body
@@ -124,8 +131,40 @@ def test_template():
 
 
 def test_template_needs_every_value():
-    with pytest.raises(ValueError, match="no value"):
-        pb.render(TEMPLATE.read_text(encoding="utf-8"), {"changes": "", "diff": ""})
+    for missing in ("version", "changes"):
+        values = {k: v for k, v in VALUES.items() if k != missing}
+        with pytest.raises(ValueError, match=f"no value for .*{missing}"):
+            pb.render(TEMPLATE.read_text(encoding="utf-8"), values)
+
+
+@pytest.mark.parametrize(
+    "version, plain",
+    [("4.0.0-devel\n", "4.0.0"), ("4.0.1", "4.0.1"), ("4.0.0-rc.1", "4.0.0"), ("3.12.10.1", "3.12.10")],
+)
+def test_title_version(version, plain):
+    assert pb.parse_version(version)[0] == plain
+
+
+def test_snapshot_date():
+    assert pb.snapshot_date(NEW_SNAPSHOT) == "2026-12-15"
+    with pytest.raises(ValueError):
+        pb.snapshot_date("sha256:abc 20261215T220000Z")
+
+
+def test_render_command(tmp_path):
+    (tmp_path / "changes.md").write_text("CHANGES\n", encoding="utf-8")
+    (tmp_path / "diff").write_text("-A\n+B\n", encoding="utf-8")
+    (tmp_path / "ARANGO-VERSION").write_text("4.0.0-devel\n", encoding="utf-8")
+    out = subprocess.run(
+        [sys.executable, str(CI / "product_base.py"), "render", "--template", str(TEMPLATE),
+         "--changes", str(tmp_path / "changes.md"), "--diff", str(tmp_path / "diff"),
+         "--base", "devel", "--run-url", "https://ci/run",
+         "--version-file", str(tmp_path / "ARANGO-VERSION"), "--new-pins", NEW_SNAPSHOT],
+        capture_output=True, text=True,
+    )
+    assert out.returncode == 0, out.stderr
+    rendered = json.loads(out.stdout)
+    assert rendered["title"] == "[4.0.0] Update the product image base pins to the 2026-12-15 snapshot"
 
 
 @pytest.mark.parametrize(

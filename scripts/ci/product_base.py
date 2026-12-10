@@ -139,19 +139,29 @@ def compare(
     return changed, changes_markdown(base_ref, old_pins, new_pins, changes)
 
 
-def milestone(version: str) -> str:
-    match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(\S*)", version.strip())
+def parse_version(version: str) -> Tuple[str, str]:
+    """(MAJOR.MINOR.PATCH, the rest) of an ARANGO-VERSION."""
+    match = re.fullmatch(r"(\d+\.\d+\.\d+)(\S*)", version.strip())
     if not match:
         raise ValueError(f"not an ArangoDB version: {version!r}")
-    if re.match(r"[-.]?devel\b", match[4]):
-        return "devel"
-    return f"{match[1]}.{match[2]}.{match[3]}"
+    return match[1], match[2]
+
+
+def milestone(version: str) -> str:
+    plain, rest = parse_version(version)
+    return "devel" if re.match(r"[-.]?devel\b", rest) else plain
+
+
+def snapshot_date(pins: str) -> str:
+    """YYYY-MM-DD of the snapshot in '<digest> <snapshot>'."""
+    snapshot = parse_pins(pins)[1]
+    return f"{snapshot[0:4]}-{snapshot[4:6]}-{snapshot[6:8]}"
 
 
 def render(template: str, values: Dict[str, str]) -> Tuple[str, List[str], str]:
     """(title, labels, body) of a template: a front matter with "title:" and
-    "labels:" (comma-separated) between two "---" lines, then the body with
-    {{name}} placeholders, each of which must have a value."""
+    "labels:" (comma-separated) between two "---" lines, then the body. Title
+    and body take {{name}} placeholders, each of which must have a value."""
     match = re.match(r"---\n(.*?)\n---\n(.*)\Z", template, re.S)
     if not match:
         raise ValueError("the template starts with no front matter between two '---' lines")
@@ -165,9 +175,14 @@ def render(template: str, values: Dict[str, str]) -> Tuple[str, List[str], str]:
     if not title:
         raise ValueError("the template has no title")
     labels = [label.strip() for label in meta.get("labels", "").split(",") if label.strip()]
-    missing = sorted({name for name in PLACEHOLDER.findall(match[2]) if name not in values})
+    missing = sorted(
+        {name for name in PLACEHOLDER.findall(title + match[2]) if name not in values}
+    )
     if missing:
         raise ValueError(f"no value for {missing}")
+    title = PLACEHOLDER.sub(lambda m: values[m[1]].strip(), title)
+    if "\n" in title:
+        raise ValueError(f"the title spans lines: {title!r}")
     body = PLACEHOLDER.sub(lambda m: values[m[1]].rstrip("\n"), match[2])
     return title, labels, body
 
@@ -241,6 +256,7 @@ def open_pr(args: argparse.Namespace) -> str:
     if labels:
         github.call("POST", f"/issues/{number}/labels", {"labels": labels})
     wanted = milestone(Path(args.version_file).read_text(encoding="utf-8"))
+    print(f"{title}\nmilestone {wanted}, labels {labels}")
     milestone_number = find_milestone(github, wanted)
     if milestone_number is None:
         print(f"WARNING: no open milestone {wanted!r}, the pull request gets none", file=sys.stderr)
@@ -271,6 +287,8 @@ def template_values(args: argparse.Namespace) -> Dict[str, str]:
         "diff": Path(args.diff).read_text(encoding="utf-8"),
         "run_url": args.run_url,
         "branch": args.base,
+        "version": parse_version(Path(args.version_file).read_text(encoding="utf-8"))[0],
+        "snapshot_date": snapshot_date(args.new_pins),
     }
 
 
@@ -292,10 +310,11 @@ def main(argv: List[str]) -> int:
         pr.add_argument("--diff", required=True)
         pr.add_argument("--base", required=True, help="the branch the pull request goes into")
         pr.add_argument("--run-url", required=True)
+        pr.add_argument("--version-file", required=True, help="ARANGO-VERSION")
+        pr.add_argument("--new-pins", required=True, help="'<digest> <snapshot>' proposed")
         if name == "open-pr":
             pr.add_argument("--repo", required=True)
             pr.add_argument("--head", required=True)
-            pr.add_argument("--version-file", required=True)
     args = parser.parse_args(argv)
     try:
         if args.command == "compare":
