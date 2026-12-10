@@ -54,14 +54,6 @@ struct IssuedJwt {
   double expirySeconds;
 };
 
-std::string generateJwt(std::string const& username,
-                        std::chrono::seconds expiryTime) {
-  AuthenticationFeature* af = AuthenticationFeature::instance();
-  TRI_ASSERT(af != nullptr);
-  return auth::generateUserToken(af->tokenCache().jwtSecret(), username,
-                                 expiryTime);
-}
-
 ResultT<IssuedJwt> issueJwt(auth::UserManager& um, VPackSlice body,
                             std::string const& username) {
   if (!body.isObject()) {
@@ -108,7 +100,8 @@ ResultT<IssuedJwt> issueJwt(auth::UserManager& um, VPackSlice body,
   }
 
   std::chrono::seconds expiry(static_cast<uint64_t>(expiryTimeSeconds));
-  std::string jwt = generateJwt(resolvedUser, expiry);
+  std::string jwt = auth::generateUserToken(af->tokenCache().jwtSecret(),
+                                            resolvedUser, expiry);
   return IssuedJwt{.user = std::move(resolvedUser),
                    .jwt = std::move(jwt),
                    .expirySeconds = expiryTimeSeconds};
@@ -174,8 +167,9 @@ RestStatus RestAuthHandler::execute() {
           AuthenticationFeature* af = AuthenticationFeature::instance();
           std::chrono::seconds expiry(
               static_cast<uint64_t>(af->sessionTimeout()));
-          resultBuilder.add("jwt",
-                            VPackValue(generateJwt(_request->user(), expiry)));
+          resultBuilder.add("jwt", VPackValue(auth::generateUserToken(
+                                       af->tokenCache().jwtSecret(),
+                                       _request->user(), expiry)));
         }
         // otherwise we will send an empty body back. callers must handle
         // this case!
