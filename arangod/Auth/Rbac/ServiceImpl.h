@@ -23,7 +23,7 @@
 #pragma once
 
 #include "Auth/Rbac/Service.h"
-#include "Auth/Rbac/Cache.h"
+#include "Auth/Rbac/Cache/Cache.h"
 
 #include <memory>
 

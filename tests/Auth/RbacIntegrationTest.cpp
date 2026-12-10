@@ -20,11 +20,11 @@
 ///
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "Auth/Rbac/ShardedHashMap.h"
 #include "gtest/gtest.h"
 
 #include "Auth/Rbac/BackendImpl.h"
-#include "Auth/Rbac/CacheImpl.h"
+#include "Auth/Rbac/Cache/CacheImpl.h"
+#include "Auth/Rbac/Cache/ShardedHashMap.h"
 #include "Auth/Rbac/ServiceImpl.h"
 #include "Auth/SmockerClient.h"
 #include "Network/ConnectionPool.h"

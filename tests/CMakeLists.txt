@@ -190,18 +190,6 @@ set(ARANGODB_TESTS_SOURCES
   Aql/SplicedSubqueryIntegrationTest.cpp
   Aql/WaitingExecutionBlockMock.cpp
   AsyncAgencyComm/AsyncAgencyCommTest.cpp
-  Auth/ClassicAuthModeTest.cpp
-  Auth/RbacAuthModeTest.cpp
-  Auth/RbacCacheTest.cpp
-  Auth/RbacHashMapTest.cpp
-  Auth/RbacBackendTest.cpp
-  # Disabled for now, since this needs docker and does not work in CI:
-  Auth/RbacIntegrationTest.cpp
-  Auth/RbacSerializationTest.cpp
-  Auth/SmockerClient.cpp
-  Auth/RbacServiceImplTest.cpp
-  Auth/UserManagerClusterTest.cpp
-  Auth/UserManagerTest.cpp
   Cache/BucketState.cpp
   Cache/CachedValue.cpp
   Cache/FrequencyBuffer.cpp
@@ -438,6 +426,7 @@ endforeach()
 add_subdirectory(Activities)
 add_subdirectory(Actor)
 add_subdirectory(Async)
+add_subdirectory(Auth)
 add_subdirectory(Containers)
 add_subdirectory(RocksDBEngine)
 add_subdirectory(sepp)

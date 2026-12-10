@@ -22,9 +22,9 @@
 #pragma once
 
 #include "Auth/Rbac/Backend.h"
-#include "Auth/Rbac/Cache.h"
-#include "Auth/Rbac/HashMap.h"
-#include "Auth/Rbac/Clock.h"
+#include "Auth/Rbac/Cache/Cache.h"
+#include "Auth/Rbac/Cache/HashMap.h"
+#include "Auth/Rbac/Cache/Clock.h"
 
 namespace arangodb::rbac {
 

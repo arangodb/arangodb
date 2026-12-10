@@ -20,9 +20,9 @@
 ///
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "Auth/Rbac/CacheImpl.h"
 #include "Auth/Rbac/Backend.h"
-#include "Auth/Rbac/HashMap.h"
+#include "Auth/Rbac/Cache/CacheImpl.h"
+#include "Auth/Rbac/Cache/HashMap.h"
 #include "Auth/Rbac/RequestItem.h"
 #include "Futures/Promise.h"
 

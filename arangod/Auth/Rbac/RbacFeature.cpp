@@ -23,10 +23,10 @@
 #include "RbacFeature.h"
 
 #include "Auth/Rbac/BackendImpl.h"
-#include "Auth/Rbac/CacheImpl.h"
-#include "Auth/Rbac/NoHashMap.h"
+#include "Auth/Rbac/Cache/CacheImpl.h"
+#include "Auth/Rbac/Cache/ShardedHashMap.h"
+#include "Auth/Rbac/Cache/NoHashMap.h"
 #include "Auth/Rbac/ServiceImpl.h"
-#include "Auth/Rbac/ShardedHashMap.h"
 #include "GeneralServer/AuthenticationFeature.h"
 #include "GeneralServer/GeneralServerFeature.h"
 #include "Logger/LogMacros.h"

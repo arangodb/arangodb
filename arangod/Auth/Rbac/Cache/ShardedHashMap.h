@@ -21,7 +21,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 #pragma once
 
-#include "Auth/Rbac/HashMap.h"
+#include "Auth/Rbac/Cache/HashMap.h"
 
 #include <array>
 #include <atomic>

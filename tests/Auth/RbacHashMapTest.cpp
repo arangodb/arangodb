@@ -20,16 +20,14 @@
 ///
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "Auth/Rbac/NoHashMap.h"
-#include "Auth/Rbac/ShardedHashMap.h"
-#include "Auth/Rbac/SimpleHashMap.h"
-#include "Inspection/Format.h"
-
-#include <gtest/gtest.h>
+#include "Auth/Rbac/Cache/NoHashMap.h"
+#include "Auth/Rbac/Cache/ShardedHashMap.h"
+#include "Auth/Rbac/Cache/SimpleHashMap.h"
 
 #include <algorithm>
 #include <atomic>
 #include <concepts>
+#include <gtest/gtest.h>
 #include <string>
 #include <thread>
 #include <unordered_set>

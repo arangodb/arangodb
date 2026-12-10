@@ -21,33 +21,31 @@
 ////////////////////////////////////////////////////////////////////////////////
 #pragma once
 
-#include "Auth/Rbac/HashMap.h"
-#include "Basics/Guarded.h"
+#include "Auth/Rbac/Cache/HashMap.h"
+
+#include <optional>
+#include <vector>
 
 namespace arangodb::rbac {
 
-struct SimpleHashMap : HashMap {
- public:
-  SimpleHashMap(clock::IClock& clock, Timings timings, size_t maxItems)
-      : _clock{clock}, _timings{timings}, _maxItems{maxItems} {}
-  auto get(KeyView const& key) -> std::optional<bool> override;
-  auto put(KeyView const& key, bool value) -> void override;
-  auto allRefreshableKeys() -> std::vector<Key> override;
-  auto gc() -> size_t override;
-  auto size() -> size_t override;
-
- private:
-  struct Entry {
-    bool value;
-    clock::TimePoint created;
-    clock::TimePoint lastUsed;
-  };
-  using Map = std::unordered_map<Key, Entry>;
-
-  Guarded<Map> _map;
-  clock::IClock& _clock;
-  HashMap::Timings _timings;
-  size_t _maxItems;
+/**
+ * Hash map that never stores anything
+ *
+ * Used to switch off caching: a cache with this hash map asks the backend on
+ * every lookup.
+ *
+ *   auto hashMap = NoHashMap{};
+ *   hashMap.put(Key{"token", "db:read", "db:collection"}, true);
+ *   hashMap.get(Key{"token", "db:read", "db:collection"});  // std::nullopt
+ */
+struct NoHashMap : HashMap {
+  auto get(KeyView const&) -> std::optional<bool> override {
+    return std::nullopt;
+  }
+  auto put(KeyView const&, bool) -> void override {}
+  auto allRefreshableKeys() -> std::vector<Key> override { return {}; }
+  auto size() -> size_t override { return 0; }
+  auto gc() -> size_t override { return 0; }
 };
 
 }  // namespace arangodb::rbac

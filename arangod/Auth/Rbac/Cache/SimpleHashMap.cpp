@@ -20,7 +20,7 @@
 ///
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "Auth/Rbac/SimpleHashMap.h"
+#include "Auth/Rbac/Cache/SimpleHashMap.h"
 
 namespace arangodb::rbac {
 

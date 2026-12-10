@@ -20,7 +20,7 @@
 ///
 ////////////////////////////////////////////////////////////////////////////////
 
-#include "Auth/Rbac/CacheImpl.h"
+#include "Auth/Rbac/Cache/CacheImpl.h"
 
 namespace arangodb::rbac {
 

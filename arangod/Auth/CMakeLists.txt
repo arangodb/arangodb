@@ -2,13 +2,6 @@ add_library(arango_auth STATIC
   AuthMode.cpp
   Common.cpp
   Permissions.cpp
-  Rbac/Backend.cpp
-  Rbac/RbacFeature.cpp
-  Rbac/ServiceImpl.cpp
-  Rbac/Service.cpp
-  Rbac/BackendImpl.cpp
-  Rbac/CacheImpl.cpp
-  Rbac/SimpleHashMap.cpp
   TokenCache.cpp
   User.cpp
   UserManagerBase.cpp
@@ -24,3 +17,5 @@ target_link_libraries(arango_auth
 target_include_directories(arango_auth PRIVATE
   "${PROJECT_SOURCE_DIR}/arangod"
   "${PROJECT_SOURCE_DIR}/${ENTERPRISE_INCLUDE_DIR}")
+
+add_subdirectory(Rbac)
