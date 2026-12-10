@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 CIRCLECI = Path(__file__).parent.parent
 ROOT = CIRCLECI.parent
@@ -212,13 +213,86 @@ def test_gate_refuses_a_malformed_report(tmp_path, data):
     assert verdict == ""
 
 
-def test_trivy_is_pinned():
-    versions = (ROOT / "VERSIONS").read_text(encoding="utf-8")
-    assert re.search(r'^TRIVY_VERSION "\d+\.\d+\.\d+"$', versions, re.M)
-    for arch in ("AMD64", "ARM64"):
-        assert re.search(rf'^TRIVY_SHA256_{arch} "[0-9a-f]{{64}}"$', versions, re.M), arch
-    install = (CI / "install-trivy.sh").read_text(encoding="utf-8")
-    assert "sha256sum -c" in install and "TRIVY_SHA256_AMD64" in install
+def test_gate_fixable_counts_only_findings_with_a_fix(tmp_path):
+    data = report([("CVE-1", "linux-libc-dev", "HIGH"), ("CVE-2", "dbus", "HIGH")],
+                  secrets=[("aws-access-key-id", "CRITICAL")])
+    data["Results"][0]["Vulnerabilities"][1]["FixedVersion"] = "1.16.2-2ubuntu2"
+    path = tmp_path / "report.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    (tmp_path / "w.json").write_text('{"waivers": []}', encoding="utf-8")
+    verdicts = tmp_path / "v.txt"
+    for mode, count in (("all", 3), ("fixable", 2)):
+        out = subprocess.run(
+            ["bash", str(GATE), str(path), "HIGH", str(tmp_path / "w.json"), mode, str(verdicts), mode],
+            capture_output=True, text=True,
+        )
+        assert out.returncode == 0, out.stderr
+        assert verdicts.read_text(encoding="utf-8").splitlines()[-1] == f"FAIL {mode} {count}"
+    out = subprocess.run(
+        ["bash", str(GATE), str(path), "HIGH", str(tmp_path / "w.json"), "x", str(verdicts), "some"],
+        capture_output=True, text=True,
+    )
+    assert out.returncode != 0
+
+
+INFRA = yaml.safe_load((CIRCLECI / "base_infrastructure.yml").read_text(encoding="utf-8"))
+
+
+def steps_of(steps):
+    """Every step of a list, with the steps of when/unless blocks."""
+    for step in steps:
+        if isinstance(step, dict) and next(iter(step)) in ("when", "unless"):
+            yield from steps_of(next(iter(step.values()))["steps"])
+        else:
+            yield step
+
+
+def invocations(job, command):
+    return [
+        next(iter(step.values()))
+        for step in steps_of(INFRA["jobs"][job]["steps"])
+        if isinstance(step, dict) and next(iter(step)) == command
+    ]
+
+
+def test_scans_use_the_trivy_orb():
+    """Every scan goes through the trivy-scan orb (as in the nightly), and
+    every one is gated."""
+    assert INFRA["orbs"]["trivy-scan"].startswith("arangodb/trivy-scan@")
+    scan = INFRA["commands"]["scan-image"]["steps"]
+    assert next(iter(scan[0])) == "trivy-scan/scan"
+    assert scan[0]["trivy-scan/scan"]["ignore-unfixed"] is False
+    assert "trivy-gate.sh" in scan[1]["run"]["command"]
+    text = (CIRCLECI / "base_infrastructure.yml").read_text(encoding="utf-8")
+    assert not re.search(r"^\s+trivy image ", text, re.M), "a scan bypasses the orb"
+
+
+def test_ci_image_scan_covers_every_ci_image():
+    pins = (CI / "image-pins.sh").read_text(encoding="utf-8")
+    derived = re.search(r'TEST_DERIVED="([^"]*)"', pins)[1].split()
+    expected = {"ubuntubuildarangodb", "test-ubuntu", *derived}
+    items = {i["item"] for i in invocations("security-check-ci-images", "scan-ci-image")}
+    assert items == expected
+    resolve = next(
+        s["run"]["command"] for s in steps_of(INFRA["jobs"]["security-check-ci-images"]["steps"])
+        if isinstance(s, dict) and "run" in s and s["run"].get("name") == "Resolve the images to scan"
+    )
+    for i in invocations("security-check-ci-images", "scan-ci-image"):
+        assert i["variable"] in resolve or i["variable"].startswith("SCAN_REF_TEST_"), i
+    for arch_scan in INFRA["commands"]["scan-ci-image"]["steps"]:
+        params = arch_scan["scan-image"]
+        assert params["counted"] == "fixable" and params["image-src"] == "remote"
+        assert params["waivers"] == ".circleci/trivy-gate-waivers-ci.json"
+
+
+def test_product_base_scan_covers_both_images_and_architectures():
+    items = {i["item"] for i in invocations("security-check-product-base", "scan-product-base")}
+    assert items == {f"{image}-{arch}" for image in pb.IMAGES for arch in pb.ARCHES}
+    scan = INFRA["commands"]["scan-product-base"]["steps"][0]["scan-image"]
+    assert scan["counted"] == "all" and scan["waivers"] == ".circleci/trivy-gate-waivers.json"
+    staging = INFRA["commands"]["stage-product-base"]["steps"][0]["run"]["command"]
+    for item in items:
+        assert item in staging, f"the commit does not wait for the verdict of {item}"
 
 
 def test_scripts_are_in_the_unit_test_checkout():
@@ -226,7 +300,7 @@ def test_scripts_are_in_the_unit_test_checkout():
     generate-config job): every script they run must be checked out."""
     config = (CIRCLECI / "config.yml").read_text(encoding="utf-8")
     sparse = re.search(r"git sparse-checkout set --no-cone ([^\n]*)", config)[1].split()
-    for script in ("product_base.py", "trivy-gate.sh", "install-trivy.sh"):
+    for script in ("product_base.py", "trivy-gate.sh", "image-pins.sh"):
         assert f"/scripts/ci/{script}" in sparse, script
         assert re.search(rf"mv [^\n]*scripts/ci/{re.escape(script)}[^\n]* \.\./scripts/ci/", config), script
 

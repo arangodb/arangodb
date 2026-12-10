@@ -45,13 +45,16 @@ version: 2.1
 # ARANGO-VERSION, else its MAJOR.MINOR.PATCH (none if that milestone does
 # not exist).
 #
-# security-check: two scan jobs, each only when it has something to scan.
+# security-check: two scan jobs, each only when it has something to scan,
+# both with the trivy-scan orb the nightly uses.
 #   security-check-ci-images      the rebuilt images (the build image; the
 #                                 test image with its suite images and the
-#                                 RTA image), both architectures, waivers in
+#                                 RTA image), both architectures, only
+#                                 fixable findings count, waivers in
 #                                 .circleci/trivy-gate-waivers-ci.json
 #   security-check-product-base   the product images' Ubuntu part with the
-#                                 new pins, both architectures, waivers in
+#                                 new pins, both architectures, all findings
+#                                 count, waivers in
 #                                 .circleci/trivy-gate-waivers.json (the
 #                                 product's, shared with the nightly)
 # With nothing else selected (rebuild-images none, pin-product-base false)
@@ -78,6 +81,9 @@ version: 2.1
 orbs:
   aws-cli: circleci/aws-cli@4.1.1
   aws-ecr: circleci/aws-ecr@9.0.1
+  # The same scanner as the nightly's security checks (see
+  # base_nightly_packages.yml): floats on 1.x, a breaking change ships as 2.0.
+  trivy-scan: arangodb/trivy-scan@1
 
 parameters:
   rebuild-images:
@@ -233,11 +239,102 @@ commands:
               echo "Nothing pushed by this job; nothing to clean up."
             fi
 
-  install-trivy:
+  # One image scan with the trivy-scan orb, as the nightly runs it (report-only
+  # over all severities, unfixed findings included, EOL base OS fails the
+  # scan), then scripts/ci/trivy-gate.sh appends the item's verdict to
+  # <verdicts>. Several scans share a job through output-prefix: the report
+  # is /tmp/<item>-trivy-results.json, the orb stores it as an artifact.
+  # image-ref may name an environment variable set by an earlier step
+  # ("${VAR}"): the orb expands it when it runs the scan.
+  scan-image:
+    parameters:
+      item:
+        type: string
+      image-ref:
+        type: string
+      image-src:
+        type: string
+        default: ""
+      platform:
+        type: string
+        default: ""
+      waivers:
+        type: string
+      counted:
+        type: enum
+        enum: ["all", "fixable"]
+      verdicts:
+        type: string
     steps:
+      - trivy-scan/scan:
+          scan-type: image
+          image-ref: << parameters.image-ref >>
+          image-src: << parameters.image-src >>
+          platform: << parameters.platform >>
+          output-prefix: << parameters.item >>-
+          scanners: "vuln,secret"
+          severity: "CRITICAL,HIGH"
+          report-severity: "CRITICAL,HIGH,MEDIUM,LOW,UNKNOWN"
+          fail-on-findings: false
+          ignore-unfixed: false
+          exit-on-eol: "1"
+          timeout: "30m"
       - run:
-          name: Install Trivy (VERSIONS TRIVY_*)
-          command: bash /home/circleci/project/scripts/ci/install-trivy.sh
+          name: Gate << parameters.item >> at << pipeline.parameters.security-check-fail-level >>
+          command: |
+            set -eu
+            mkdir -p "$(dirname "<< parameters.verdicts >>")"
+            bash /home/circleci/project/scripts/ci/trivy-gate.sh \
+              /tmp/<< parameters.item >>-trivy-results.json \
+              "<< pipeline.parameters.security-check-fail-level >>" \
+              "/home/circleci/project/<< parameters.waivers >>" \
+              "<< parameters.item >>" "<< parameters.verdicts >>" << parameters.counted >>
+
+  # Both platforms of a CI image, scanned from the registry, gated on fixable
+  # findings only. <variable> holds <image>@<digest> (security-check-ci-images
+  # sets it).
+  scan-ci-image:
+    parameters:
+      item:
+        type: string
+      variable:
+        type: string
+    steps:
+      - scan-image:
+          item: << parameters.item >>-amd64
+          image-ref: "${<< parameters.variable >>}"
+          image-src: remote
+          platform: linux/amd64
+          waivers: .circleci/trivy-gate-waivers-ci.json
+          counted: fixable
+          verdicts: /tmp/security-check/ci-images.txt
+      - scan-image:
+          item: << parameters.item >>-arm64
+          image-ref: "${<< parameters.variable >>}"
+          image-src: remote
+          platform: linux/arm64
+          waivers: .circleci/trivy-gate-waivers-ci.json
+          counted: fixable
+          verdicts: /tmp/security-check/ci-images.txt
+
+  # One loaded export of the product images' Ubuntu part
+  # (infra-security-scan:<item>), all findings counted, with the nightly's
+  # KEV/EPSS correlation (report-only).
+  scan-product-base:
+    parameters:
+      item:
+        type: string
+    steps:
+      - scan-image:
+          item: << parameters.item >>
+          image-ref: infra-security-scan:<< parameters.item >>
+          waivers: .circleci/trivy-gate-waivers.json
+          counted: all
+          verdicts: /tmp/workspace/security-check/product-base.txt
+      - trivy-scan/kev-epss-check:
+          report-path: /tmp/<< parameters.item >>-trivy-results.json
+          fail-on-match: false
+          strict-feeds: false
 
   # Compares the product base pins this run chose (pin-ubuntu-bases) with the
   # ones in VERSIONS, from the package lists of the product-base jobs, and
@@ -1091,14 +1188,17 @@ jobs:
               --run-url "https://app.circleci.com/pipelines/workflows/${CIRCLE_WORKFLOW_ID}"
 
   # ── Security checks ─────────────────────────────────────────────────────────
-  # Trivy scans (vulnerabilities and secrets, report-only) gated by
+  # Trivy scans through the trivy-scan orb (scan-image), gated by
   # scripts/ci/trivy-gate.sh at security-check-fail-level. Every item gets a
-  # verdict line "<PASS|FAIL|SKIP|ERROR> <item> <count>"; the job goes red
-  # after its reports are stored if any item did not pass.
+  # verdict line "<PASS|FAIL|SKIP> <item> <count>"; a scan the orb cannot
+  # complete (EOL base OS, scan error) fails the job at once. After the last
+  # scan the job goes red if any item did not pass.
 
   # The images this run rebuilt, or with rebuild-images none (an audit) the
-  # ones the pipelines use now, by the digests VERSIONS pins. Each image of a
-  # multi-arch manifest is scanned from the registry for both platforms.
+  # ones the pipelines use now, by the digests VERSIONS pins, each scanned
+  # from the registry for both platforms. Only fixable findings count: every
+  # Ubuntu-based CI image carries hundreds of unfixed kernel header CVEs
+  # (linux-libc-dev) nobody here can act on; the reports keep them.
   security-check-ci-images:
     docker:
       - image: cimg/base:current
@@ -1115,17 +1215,12 @@ jobs:
           steps:
             - attach_workspace:
                 at: /tmp/workspace
-      - install-trivy
       - run:
-          name: Scan the CI images
-          no_output_timeout: 60m
+          name: Resolve the images to scan
           command: |
             set -eu
             cd /home/circleci/project
             ECR=public.ecr.aws/b0b8h2r4
-            TEST_REPOS="test-ubuntu test-ubuntu-go test-ubuntu-js test-ubuntu-python test-ubuntu-java
-              test-ubuntu-spark test-ubuntu-tinkerpop test-ubuntu-spring test-ubuntu-cp-schema-registry
-              release-test-automation-tar-oskarnew"
             TEST_TAG="" BUILD_REF=""
             case "<< pipeline.parameters.rebuild-images >>" in
               none)
@@ -1137,44 +1232,46 @@ jobs:
                 TEST_TAG="$(cat /tmp/workspace/tag-updates/test-tag.txt)"
                 BUILD_REF="$(cat /tmp/workspace/tag-updates/build-tag.txt)" ;;
             esac
-            REFS=""
-            if [ -n "${BUILD_REF}" ]; then REFS="${BUILD_REF}"; fi
-            if [ -n "${TEST_TAG}" ]; then
-              for repo in ${TEST_REPOS}; do REFS="${REFS} ${ECR}/${repo}:${TEST_TAG}"; done
-            fi
-            VERDICTS=/tmp/security-check/ci-images.txt
-            REPORTS=/tmp/security-check/reports
-            mkdir -p "${REPORTS}"
-            : > "${VERDICTS}"
-            for ref in ${REFS}; do
+            # pin <variable> <image:tag>: exports <variable>=<image>@<digest>
+            pin() {
+              local digest
               if [ "<< pipeline.parameters.rebuild-images >>" = "none" ]; then
                 # what the pipelines run: the tag must resolve to its VERSIONS pin
-                bash scripts/ci/image-pins.sh check "${ref}"
-                DIGEST="$(bash scripts/ci/image-pins.sh get "$(bash scripts/ci/image-pins.sh key "${ref}")")"
+                bash scripts/ci/image-pins.sh check "$2"
+                digest="$(bash scripts/ci/image-pins.sh get "$(bash scripts/ci/image-pins.sh key "$2")")"
               else
-                DIGEST="$(bash scripts/ci/image-pins.sh digest "${ref}")"
+                digest="$(bash scripts/ci/image-pins.sh digest "$2")"
               fi
-              name="${ref%:*}"
-              name="${name##*/}"
-              for arch in amd64 arm64; do
-                item="${name}-${arch}"
-                echo "=== ${item}: ${ref%:*}@${DIGEST} (${ref##*:})"
-                if ! trivy image --quiet --cache-dir /tmp/trivy-cache --image-src remote \
-                       --platform "linux/${arch}" --scanners vuln,secret --exit-on-eol 1 \
-                       --timeout 30m --format json --output "${REPORTS}/${item}.json" \
-                       "${ref%:*}@${DIGEST}"; then
-                  echo "ERROR ${item} 0" >> "${VERDICTS}"
-                  continue
-                fi
-                trivy convert --format table --output "${REPORTS}/${item}.txt" "${REPORTS}/${item}.json" || true
-                bash scripts/ci/trivy-gate.sh "${REPORTS}/${item}.json" \
-                  "<< pipeline.parameters.security-check-fail-level >>" \
-                  .circleci/trivy-gate-waivers-ci.json "${item}" "${VERDICTS}" \
-                  || echo "ERROR ${item} 0" >> "${VERDICTS}"
+              echo "export $1=${2%:*}@${digest}" >> "$BASH_ENV"
+              echo "$1=${2%:*}@${digest} (${2##*:})"
+            }
+            if [ -n "${BUILD_REF}" ]; then pin SCAN_REF_BUILD "${BUILD_REF}"; fi
+            if [ -n "${TEST_TAG}" ]; then
+              pin SCAN_REF_TEST "${ECR}/test-ubuntu:${TEST_TAG}"
+              for suite in go js python java spark tinkerpop spring cp-schema-registry; do
+                pin "SCAN_REF_TEST_$(echo "${suite}" | tr 'a-z-' 'A-Z_')" "${ECR}/test-ubuntu-${suite}:${TEST_TAG}"
               done
-            done
-            echo "Verdicts:"
-            cat "${VERDICTS}"
+              pin SCAN_REF_RTA "${ECR}/release-test-automation-tar-oskarnew:${TEST_TAG}"
+            fi
+      - unless:
+          condition:
+            equal: [ "test", << pipeline.parameters.rebuild-images >> ]
+          steps:
+            - scan-ci-image: { item: ubuntubuildarangodb, variable: SCAN_REF_BUILD }
+      - unless:
+          condition:
+            equal: [ "build", << pipeline.parameters.rebuild-images >> ]
+          steps:
+            - scan-ci-image: { item: test-ubuntu, variable: SCAN_REF_TEST }
+            - scan-ci-image: { item: test-ubuntu-go, variable: SCAN_REF_TEST_GO }
+            - scan-ci-image: { item: test-ubuntu-js, variable: SCAN_REF_TEST_JS }
+            - scan-ci-image: { item: test-ubuntu-python, variable: SCAN_REF_TEST_PYTHON }
+            - scan-ci-image: { item: test-ubuntu-java, variable: SCAN_REF_TEST_JAVA }
+            - scan-ci-image: { item: test-ubuntu-spark, variable: SCAN_REF_TEST_SPARK }
+            - scan-ci-image: { item: test-ubuntu-tinkerpop, variable: SCAN_REF_TEST_TINKERPOP }
+            - scan-ci-image: { item: test-ubuntu-spring, variable: SCAN_REF_TEST_SPRING }
+            - scan-ci-image: { item: test-ubuntu-cp-schema-registry, variable: SCAN_REF_TEST_CP_SCHEMA_REGISTRY }
+            - scan-ci-image: { item: release-test-automation-tar-oskarnew, variable: SCAN_REF_RTA }
       - store_artifacts:
           path: /tmp/security-check
           destination: security-check
@@ -1182,16 +1279,19 @@ jobs:
           name: Fail on the recorded verdicts
           command: |
             test -s /tmp/security-check/ci-images.txt || { echo "ERROR: no verdicts recorded"; exit 1; }
-            if grep -v -E '^(PASS|SKIP) ' /tmp/security-check/ci-images.txt; then
-              echo "The items above did not pass (reports in the job artifacts). Fix them or add a"
-              echo "time-boxed waiver to .circleci/trivy-gate-waivers-ci.json."
+            cat /tmp/security-check/ci-images.txt
+            if grep -v -E '^(PASS|SKIP) ' /tmp/security-check/ci-images.txt > /dev/null; then
+              echo "Items did not pass (reports in the job artifacts). Rebuild the images, fix the"
+              echo "findings or add a time-boxed waiver to .circleci/trivy-gate-waivers-ci.json."
               exit 1
             fi
 
   # The product images' Ubuntu part as the product-base jobs built it for
   # both architectures (new/: the pins this run commits, or in an audit the
-  # pins in VERSIONS). The committing job reads the verdicts: a pin change
-  # is committed only if every item passed.
+  # pins in VERSIONS), loaded into the remote Docker daemon and scanned there
+  # as the nightly scans the product images. Unfixed findings count, as in the
+  # nightly. The committing job reads the verdicts: a pin change is committed
+  # only if every item passed.
   security-check-product-base:
     docker:
       - image: cimg/base:current
@@ -1204,38 +1304,26 @@ jobs:
           destination: /home/circleci/project
       - attach_workspace:
           at: /tmp/workspace
-      - install-trivy
+      - setup_remote_docker
       - run:
-          name: Scan the product images' Ubuntu part
-          no_output_timeout: 30m
+          name: Load the product images' Ubuntu part
           command: |
             set -eu
-            cd /home/circleci/project
-            VERDICTS=/tmp/workspace/security-check/product-base.txt
-            REPORTS=/tmp/security-check/reports
-            mkdir -p "$(dirname "${VERDICTS}")" "${REPORTS}"
-            : > "${VERDICTS}"
+            mkdir -p /tmp/workspace/security-check
+            : > /tmp/workspace/security-check/product-base.txt
+            # The orb's image-ref is static here, so each export is tagged
+            # to a fixed name right after it is loaded (both architectures'
+            # exports carry the same tag).
             for arch in amd64 arm64; do
               for image in core client-tools; do
-                item="${image}-${arch}"
-                echo "=== ${item}"
-                if ! trivy image --quiet --cache-dir /tmp/trivy-cache \
-                       --input "/tmp/workspace/product-base/${arch}/new/${image}.tar" \
-                       --scanners vuln,secret --exit-on-eol 1 \
-                       --format json --output "${REPORTS}/${item}.json"; then
-                  echo "ERROR ${item} 0" >> "${VERDICTS}"
-                  continue
-                fi
-                trivy convert --format table --output "${REPORTS}/${item}.txt" "${REPORTS}/${item}.json" || true
-                bash scripts/ci/trivy-gate.sh "${REPORTS}/${item}.json" \
-                  "<< pipeline.parameters.security-check-fail-level >>" \
-                  .circleci/trivy-gate-waivers.json "${item}" "${VERDICTS}" \
-                  || echo "ERROR ${item} 0" >> "${VERDICTS}"
+                LOADED="$(docker load -i "/tmp/workspace/product-base/${arch}/new/${image}.tar" | sed -n 's/^Loaded image: //p')"
+                docker tag "${LOADED}" "infra-security-scan:${image}-${arch}"
               done
             done
-            cp "${VERDICTS}" /tmp/security-check/
-            echo "Verdicts:"
-            cat "${VERDICTS}"
+      - scan-product-base: { item: core-amd64 }
+      - scan-product-base: { item: client-tools-amd64 }
+      - scan-product-base: { item: core-arm64 }
+      - scan-product-base: { item: client-tools-arm64 }
       # Persisted before the job can go red: the committing job decides from
       # the verdicts.
       - persist_to_workspace:
@@ -1243,15 +1331,16 @@ jobs:
           paths:
             - security-check
       - store_artifacts:
-          path: /tmp/security-check
+          path: /tmp/workspace/security-check
           destination: security-check
       - run:
           name: Fail on the recorded verdicts
           command: |
-            if grep -v -E '^(PASS|SKIP) ' /tmp/workspace/security-check/product-base.txt; then
-              echo "The items above did not pass (reports in the job artifacts). A commit that"
-              echo "changes the product base pins is stopped. Fix the findings or add a time-boxed"
-              echo "waiver to .circleci/trivy-gate-waivers.json."
+            cat /tmp/workspace/security-check/product-base.txt
+            if grep -v -E '^(PASS|SKIP) ' /tmp/workspace/security-check/product-base.txt > /dev/null; then
+              echo "Items did not pass (reports in the job artifacts). A commit that changes the"
+              echo "product base pins is stopped. Fix the findings or add a time-boxed waiver to"
+              echo ".circleci/trivy-gate-waivers.json."
               exit 1
             fi
 
