@@ -362,13 +362,20 @@ uint64_t UserManagerImpl::loadFromDB() noexcept {
   return 0u;
 }
 
-void UserManagerImpl::checkIfUserDataIsAvailable() const {
+Result UserManagerImpl::userDataAvailable() const noexcept {
   bool const noDataYetLoaded =
       _internalVersion.load(std::memory_order_relaxed) == 0;
   if (noDataYetLoaded) {
-    THROW_ARANGO_EXCEPTION_MESSAGE(TRI_ERROR_STARTING_UP,
-                                   "Cannot load users because the _users "
-                                   "collection is not yet available");
+    return {TRI_ERROR_STARTING_UP,
+            "Cannot load users because the _users collection is not yet "
+            "available"};
+  }
+  return {};
+}
+
+void UserManagerImpl::checkIfUserDataIsAvailable() const {
+  if (Result r = userDataAvailable(); r.fail()) {
+    THROW_ARANGO_EXCEPTION(r);
   }
 }
 
@@ -559,10 +566,8 @@ Result UserManagerImpl::storeUser(bool const replace,
     return fail(TRI_ERROR_USER_INVALID_NAME);
   }
 
-  try {  // Catch exceptions so that we cannot forget to security log!
-    checkIfUserDataIsAvailable();
-  } catch (std::exception& e) {
-    return fail(TRI_ERROR_STARTING_UP);
+  if (Result r = userDataAvailable(); r.fail()) {
+    return fail(std::move(r));
   }
 
   READ_LOCKER(readGuard, _userCacheLock);
@@ -612,7 +617,11 @@ Result UserManagerImpl::storeUser(bool const replace,
 
 Result UserManagerImpl::enumerateUsers(std::function<bool(User&)>&& func,
                                        RetryOnConflict const retryOnConflict) {
-  checkIfUserDataIsAvailable();
+  if (Result r = userDataAvailable(); r.fail()) {
+    // the affected users are unknown before the cache is loaded
+    logAccountManagement("update", "*", r, {});
+    return r;
+  }
 
   auto const currentInternalVersion =
       _internalVersion.load(std::memory_order::relaxed);
@@ -681,7 +690,10 @@ Result UserManagerImpl::updateUser(std::string_view name, UserCallback&& func,
     return TRI_ERROR_USER_NOT_FOUND;
   }
 
-  checkIfUserDataIsAvailable();
+  if (Result r = userDataAvailable(); r.fail()) {
+    logAccountManagement("update", name, r, {});
+    return r;
+  }
 
   Result r;
   // only known once the callback has run; attempts which fail earlier, or
@@ -784,7 +796,9 @@ Result UserManagerImpl::removeUser(std::string const& user) {
     return fail(TRI_ERROR_FORBIDDEN);
   }
 
-  checkIfUserDataIsAvailable();
+  if (Result r = userDataAvailable(); r.fail()) {
+    return fail(std::move(r));
+  }
 
   READ_LOCKER(readGuard, _userCacheLock);
   UserMap::iterator const& it = _userCache.find(user);
@@ -807,7 +821,11 @@ Result UserManagerImpl::removeUser(std::string const& user) {
 }
 
 Result UserManagerImpl::removeAllUsers() {
-  checkIfUserDataIsAvailable();
+  if (Result r = userDataAvailable(); r.fail()) {
+    // the affected users are unknown before the cache is loaded
+    logAccountManagement("remove", "*", r, {});
+    return r;
+  }
 
   Result res;
   {

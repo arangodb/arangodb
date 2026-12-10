@@ -34,6 +34,8 @@
 #include "Mocks/TestLogger.h"
 #include "RestServer/DatabaseFeature.h"
 
+#include <absl/strings/str_cat.h>
+
 using namespace arangodb;
 using namespace arangodb::aql;
 
@@ -178,24 +180,19 @@ TEST_F(UserManagerImplTest, usermanager_should_throw_if_called_too_early) {
 
   using namespace ::testing;
 
-  // storeUser reports the error as a Result so that it is security-logged
+  // functions changing users report the error as a Result so that it is
+  // security-logged
   EXPECT_TRUE(um.storeUser(true, "username", "password", true, {})
                   .is(TRI_ERROR_STARTING_UP));
-  EXPECT_THAT(
-      [&] {
-        um.enumerateUsers([](auto&) { return true; },
-                          auth::UserManager::RetryOnConflict::Yes);
-      },
-      Throws<basics::Exception>(
-          Property(&basics::Exception::code, TRI_ERROR_STARTING_UP)));
-  EXPECT_THAT(
-      [&] {
-        um.updateUser(
-            "username", [](auto&) { return Result(); },
-            auth::UserManager::RetryOnConflict::No);
-      },
-      Throws<basics::Exception>(
-          Property(&basics::Exception::code, TRI_ERROR_STARTING_UP)));
+  EXPECT_TRUE(um.enumerateUsers([](auto&) { return true; },
+                                auth::UserManager::RetryOnConflict::Yes)
+                  .is(TRI_ERROR_STARTING_UP));
+  EXPECT_TRUE(um.updateUser(
+                    "username", [](auto&) { return Result(); },
+                    auth::UserManager::RetryOnConflict::No)
+                  .is(TRI_ERROR_STARTING_UP));
+  EXPECT_TRUE(um.removeUser("username").is(TRI_ERROR_STARTING_UP));
+  EXPECT_TRUE(um.removeAllUsers().is(TRI_ERROR_STARTING_UP));
   EXPECT_THAT(
       [&] { um.accessUser("username", [](auto&) { return Result(); }); },
       Throws<basics::Exception>(
@@ -204,12 +201,6 @@ TEST_F(UserManagerImplTest, usermanager_should_throw_if_called_too_early) {
               Throws<basics::Exception>(
                   Property(&basics::Exception::code, TRI_ERROR_STARTING_UP)));
   EXPECT_THAT([&] { um.serializeUser("username"); },
-              Throws<basics::Exception>(
-                  Property(&basics::Exception::code, TRI_ERROR_STARTING_UP)));
-  EXPECT_THAT([&] { um.removeUser("username"); },
-              Throws<basics::Exception>(
-                  Property(&basics::Exception::code, TRI_ERROR_STARTING_UP)));
-  EXPECT_THAT([&] { um.removeAllUsers(); },
               Throws<basics::Exception>(
                   Property(&basics::Exception::code, TRI_ERROR_STARTING_UP)));
   EXPECT_THAT([&] { um.databaseAuthLevel("username", "dbname", true); },
@@ -262,6 +253,49 @@ TEST_F(UserManagerImplLoggingTest, failed_removal_is_logged) {
                            "[arango-security-event-account-management] "
                            "account management: remove user 'root' failed: "
                            "error=11, reason='forbidden'\n"});
+}
+
+namespace {
+std::string startingUpLine(std::string_view activity, std::string_view user) {
+  return absl::StrCat(
+      "{authentication} [arango-security-event-account-management] "
+      "account management: ",
+      activity, " user '", user,
+      "' failed: error=38, reason='Cannot load users because the _users "
+      "collection is not yet available'\n");
+}
+}  // namespace
+
+TEST_F(UserManagerImplLoggingTest, creation_too_early_is_logged) {
+  EXPECT_TRUE(um.storeUser(/*replace*/ false, "username", "password", true,
+                           velocypack::Slice::noneSlice())
+                  .is(TRI_ERROR_STARTING_UP));
+  EXPECT_EQ(collect(), std::vector{startingUpLine("create", "username")});
+}
+
+TEST_F(UserManagerImplLoggingTest, update_too_early_is_logged) {
+  EXPECT_TRUE(um.updateUser(
+                    "username", [](auto&) { return Result(); },
+                    auth::UserManager::RetryOnConflict::No)
+                  .is(TRI_ERROR_STARTING_UP));
+  EXPECT_EQ(collect(), std::vector{startingUpLine("update", "username")});
+}
+
+TEST_F(UserManagerImplLoggingTest, enumeration_too_early_is_logged) {
+  EXPECT_TRUE(um.enumerateUsers([](auto&) { return true; },
+                                auth::UserManager::RetryOnConflict::No)
+                  .is(TRI_ERROR_STARTING_UP));
+  EXPECT_EQ(collect(), std::vector{startingUpLine("update", "*")});
+}
+
+TEST_F(UserManagerImplLoggingTest, removal_too_early_is_logged) {
+  EXPECT_TRUE(um.removeUser("username").is(TRI_ERROR_STARTING_UP));
+  EXPECT_EQ(collect(), std::vector{startingUpLine("remove", "username")});
+}
+
+TEST_F(UserManagerImplLoggingTest, removal_of_all_users_too_early_is_logged) {
+  EXPECT_TRUE(um.removeAllUsers().is(TRI_ERROR_STARTING_UP));
+  EXPECT_EQ(collect(), std::vector{startingUpLine("remove", "*")});
 }
 
 }  // namespace arangodb::tests::auth_info_test
