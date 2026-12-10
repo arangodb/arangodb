@@ -10,10 +10,13 @@ ARG LLVM_VERSION="1:22.1.8~++20260714015917+ca7933e47d3a-1~exp1~20260714135927.1
 
 # Build only: a CA bundle to fetch the snapshot over HTTPS (the base has none).
 FROM ubuntu:26.04@${UBUNTU_DIGEST} AS snapshot-ca
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
+RUN apt-get -o Acquire::Retries=10 update --error-on=any && \
+    apt-get -o Acquire::Retries=10 install -y --no-install-recommends ca-certificates
 
 # The base of all stages: apt fetches from the pinned snapshot, also later in
-# the image and in images built on it.
+# the image and in images built on it. It retries failed downloads, and an
+# update fails when an index could not be fetched: by default it only warns,
+# and the packages would then silently come from an incomplete index.
 FROM ubuntu:26.04@${UBUNTU_DIGEST} AS base
 ARG UBUNTU_DIGEST
 ARG UBUNTU_SNAPSHOT
@@ -22,6 +25,7 @@ LABEL com.arangodb.ubuntu.digest="${UBUNTU_DIGEST}" \
       com.arangodb.ubuntu.snapshot="${UBUNTU_SNAPSHOT}"
 RUN --mount=type=bind,from=snapshot-ca,source=/etc/ssl/certs/ca-certificates.crt,target=/run/snapshot-ca.crt \
     echo "APT::Snapshot \"${UBUNTU_SNAPSHOT:?}\";" > /etc/apt/apt.conf.d/50snapshot && \
+    printf 'Acquire::Retries "10";\nAPT::Update::Error-Mode "any";\n' > /etc/apt/apt.conf.d/51retries && \
     apt-get -o Acquire::https::CaInfo=/run/snapshot-ca.crt update && \
     apt-get -o Acquire::https::CaInfo=/run/snapshot-ca.crt install -y --no-install-recommends ca-certificates && \
     rm -rf /var/lib/apt/lists/*
