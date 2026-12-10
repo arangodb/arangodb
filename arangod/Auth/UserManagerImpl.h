@@ -73,6 +73,10 @@ class UserManagerImpl final : public UserManagerBase {
   // Basically guards most of the functions from being called too early.
   void checkIfUserDataIsAvailable() const override final;
 
+  // Non-throwing variant of checkIfUserDataIsAvailable(), for functions which
+  // change users and must security-log every attempt.
+  [[nodiscard]] Result userDataAvailable() const noexcept;
+
   // Translate a numeric collection ID to a name using DatabaseFeature.
   std::string translateCollectionName(std::string_view dbname,
                                       std::string_view coll) override;

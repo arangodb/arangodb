@@ -177,6 +177,13 @@ LogGroup& Logger::defaultLogGroup() { return ::defaultLogGroupInstance; }
 
 LogLevel Logger::logLevel() { return _level.load(std::memory_order_relaxed); }
 
+// must be called with _structuredParamsLock held
+bool Logger::showLogContextParam(std::string_view key, bool isSecurityEvent) {
+  return _structuredLogParams.contains({key.data(), key.size()}) ||
+         (isSecurityEvent && securityEventParams.count(
+                                 frozen::string(key.data(), key.size())) > 0);
+}
+
 std::unordered_set<std::string> Logger::structuredLogParams() {
   READ_LOCKER(guard, _structuredParamsLock);
   return _structuredLogParams;
@@ -849,8 +856,8 @@ void Logger::buildJsonLogMessage(std::string& out, std::string_view logid,
     READ_LOCKER(guard, _structuredParamsLock);
     // meta data from log context
     LogContext::OverloadVisitor visitor(
-        [&out, &dumper](std::string_view const& key, auto&& value) {
-          if (!_structuredLogParams.contains({key.data(), key.size()})) {
+        [&out, &dumper, &security](std::string_view const& key, auto&& value) {
+          if (!showLogContextParam(key, security.has_value())) {
             return;
           }
           out.push_back(',');
@@ -987,9 +994,9 @@ void Logger::buildTextLogMessage(std::string& out, std::string_view logid,
     READ_LOCKER(guard, _structuredParamsLock);
     //  meta data from log
     LogContext::OverloadVisitor visitor(
-        [&out, writerFn = _writerFn](std::string_view const& key,
-                                     auto&& value) {
-          if (!_structuredLogParams.contains({key.data(), key.size()})) {
+        [&out, writerFn = _writerFn, &security](std::string_view const& key,
+                                                auto&& value) {
+          if (!showLogContextParam(key, security.has_value())) {
             return;
           }
           absl::StrAppend(&out, "[", key, ": ");

@@ -34,4 +34,9 @@ static constexpr char UrlName[] = "url";
 static constexpr char UserName[] = "username";
 constexpr auto allowList = frozen::make_unordered_set<frozen::string>(
     {DatabaseName, QueryId, UserName, UrlName});
+// shown in every security event whenever present, independent of the
+// parameters enabled above, so that security events always say on whose
+// behalf and for which request they happened
+constexpr auto securityEventParams =
+    frozen::make_unordered_set<frozen::string>({UserName, UrlName});
 }  // namespace arangodb::structuredParams
