@@ -528,8 +528,10 @@ auto RestReplicationHandler::executeAsync() -> futures::Future<futures::Unit> {
       LOG_SECURITY_IF("c6e18", DEBUG, Logger::REPLICATION,
                       LogSecurity::DataAccess,
                       ServerState::instance()->isSingleServerOrCoordinator())
-          << "ddl-read: replication inventory requested, database '"
-          << _vocbase.name() << "', user '" << _context.user() << "'";
+          << "ddl-read: "
+          << (_request->parsedValue("global", false) ? "global " : "")
+          << "replication inventory requested, database '" << _vocbase.name()
+          << "', user '" << _context.user() << "'";
       if (ServerState::instance()->isCoordinator()) {
         handleUnforwardedTrampolineCoordinator();
       } else {
@@ -795,6 +797,14 @@ RestReplicationHandler::forwardingTarget() {
           << "': " << res.errorMessage();
       return res;
     }
+    auto const& suffixes = _request->suffixes();
+    LOG_SECURITY_IF("8b3f2", DEBUG, Logger::REPLICATION,
+                    LogSecurity::DataAccess,
+                    !suffixes.empty() && suffixes[0] == Dump &&
+                        _request->requestType() == rest::RequestType::GET)
+        << "dml: replication dump batch requested, collection '"
+        << _request->value("collection") << "', database '" << _vocbase.name()
+        << "', user '" << _request->user() << "'";
     // if DBserver property present, remove auth header
     return std::make_pair(DBserver, true);
   }
@@ -1617,7 +1627,6 @@ futures::Future<Result> RestReplicationHandler::processRestoreUsersBatch() {
   auto query = arangodb::aql::Query::create(
       transaction::StandaloneContext::create(_vocbase, origin),
       arangodb::aql::QueryString(aql), std::move(bindVars));
-  query->queryOptions().skipAudit = true;
   aql::QueryResult queryResult = query->executeSync();
 
   // neither agency nor dbserver should get here

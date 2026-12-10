@@ -1161,7 +1161,6 @@ futures::Future<OperationResult> GraphOperations::removeEdgeOrVertex(
 
       auto query =
           arangodb::aql::Query::create(ctx(), queryString, std::move(bindVars));
-      query->queryOptions().skipAudit = true;
       auto queryResult = query->executeSync();
 
       if (queryResult.result.fail()) {

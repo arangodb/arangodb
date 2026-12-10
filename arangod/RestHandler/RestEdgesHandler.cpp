@@ -130,7 +130,6 @@ aql::QueryResult queryEdges(Database& vocbase, std::string const& cname,
   auto origin = transaction::OperationOriginREST{"querying connected edges"};
   auto ctx = transaction::StandaloneContext::create(vocbase, origin);
   aql::QueryOptions options;
-  options.skipAudit = true;
   if (allowDirtyReads) {
     options.transactionOptions.allowDirtyReads = true;
   }
