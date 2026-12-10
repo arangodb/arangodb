@@ -56,4 +56,32 @@ struct CacheImpl : Cache {
   std::unique_ptr<HashMap<bool>> _map;
 };
 
+struct CacheImplFuture : Cache {
+ public:
+  CacheImplFuture(std::unique_ptr<Backend> backend,
+                  std::unique_ptr<HashMap<futures::Future<bool>>> map)
+      : _backend{std::move(backend)}, _map{std::move(map)} {}
+  auto lookup(JwtToken const& token, RequestItems const& items)
+      -> ResultT<std::vector<bool>> override;
+  auto refresh() -> async<size_t> override;
+  auto gc() -> size_t override { return _map->gc(); }
+  auto size() -> size_t override { return _map->size(); }
+
+ private:
+  auto requestBackendAndFillCache(JwtToken const& token,
+                                  std::vector<RequestItem> const& requests)
+      -> ResultT<std::vector<bool>>;
+  /**
+   * Saves the backend response for the given requests in the hash map
+   *
+   * Gives back the saved permission per request.
+   */
+  auto fillCache(JwtToken const& token,
+                 std::vector<RequestItem> const& requests,
+                 ResultT<Backend::EvaluateResponseMany> const& response)
+      -> ResultT<std::vector<bool>>;
+  std::unique_ptr<Backend> _backend;
+  std::unique_ptr<HashMap<futures::Future<bool>>> _map;
+};
+
 }  // namespace arangodb::rbac
