@@ -141,6 +141,33 @@ def test_every_base_is_pinned(path):
             stages.add(stage)
 
 
+@pytest.mark.parametrize(
+    "path", [f for files in FAMILIES.values() for f in files], ids=lambda p: str(p.relative_to(DOCKER))
+)
+def test_apt_retries_and_fails_on_a_missing_index(path):
+    """apt retries failed downloads, and an update fails when an index could not
+    be fetched: by default it only warns, and upgrade and install then work from
+    an incomplete index (seen while snapshot.ubuntu.com answered 503)."""
+    text = path.read_text(encoding="utf-8")
+    snapshot_ca = re.search(r"AS snapshot-ca\n(.*?)\n\n", text, re.S)[1]
+    assert "apt-get -o Acquire::Retries=10 update --error-on=any" in snapshot_ca
+    if path in FAMILIES["product"]:
+        assert re.search(r'APT="apt-get [^"]*-o Acquire::Retries=10 ', text)
+        assert "$APT update --error-on=any" in text
+        assert not re.search(r"\$APT update(?! --error-on=any)", text)
+        # the whole sequence is retried: a download can fail after the update
+        loop = re.search(r"for attempt in 1 2 3; do \\\n(.*?)done && \\\n", text, re.S)
+        assert loop, "no retry loop"
+        for step in ("$APT update", "$APT upgrade", "$APT install", "break;"):
+            assert step in loop[1], step
+    else:
+        # kept in the image: later stages and the images built on it inherit it
+        assert (
+            "printf 'Acquire::Retries \"10\";\\nAPT::Update::Error-Mode \"any\";\\n' "
+            "> /etc/apt/apt.conf.d/51retries" in text
+        )
+
+
 @pytest.mark.parametrize("path", CI_DOCKERFILES, ids=lambda p: str(p.relative_to(DOCKER)))
 def test_no_floating_downloads(path):
     text = path.read_text(encoding="utf-8")
