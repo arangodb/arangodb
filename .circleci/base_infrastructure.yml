@@ -481,11 +481,10 @@ jobs:
                     fi
                   done
                   # The key as the pull request job reads it, by the same script
-                  # (a one-file sparse checkout of this pipeline's commit).
-                  git clone -q -n --depth=1 --filter=tree:0 https://github.com/arangodb/arangodb /tmp/app-check
-                  git -C /tmp/app-check sparse-checkout set --no-cone /scripts/ci/github-app-token.sh
-                  git -C /tmp/app-check checkout -q << pipeline.git.revision >>
-                  if ! bash /tmp/app-check/scripts/ci/github-app-token.sh --check; then
+                  # at this pipeline's commit.
+                  curl -fsSL --retry 5 --retry-all-errors -o /tmp/github-app-token.sh \
+                    "https://raw.githubusercontent.com/arangodb/arangodb/<< pipeline.git.revision >>/scripts/ci/github-app-token.sh"
+                  if ! bash /tmp/github-app-token.sh --check; then
                     echo "Expected: the .pem file base64-encoded (\"base64 -w0 key.pem\"), or the PEM itself."
                     exit 1
                   fi
