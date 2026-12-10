@@ -525,6 +525,11 @@ auto RestReplicationHandler::executeAsync() -> futures::Future<futures::Unit> {
       if (type != rest::RequestType::GET) {
         goto BAD_CALL;
       }
+      LOG_SECURITY_IF("c6e18", DEBUG, Logger::REPLICATION,
+                      LogSecurity::DataAccess,
+                      ServerState::instance()->isSingleServerOrCoordinator())
+          << "ddl-read: replication inventory requested, database '"
+          << _vocbase.name() << "', user '" << _context.user() << "'";
       if (ServerState::instance()->isCoordinator()) {
         handleUnforwardedTrampolineCoordinator();
       } else {
@@ -614,6 +619,12 @@ auto RestReplicationHandler::executeAsync() -> futures::Future<futures::Unit> {
         generateError(isAllowed);
         co_return;
       }
+      LOG_SECURITY_IF("3b6d2", DEBUG, Logger::REPLICATION,
+                      LogSecurity::DataAccess,
+                      ServerState::instance()->isSingleServerOrCoordinator())
+          << "dml: replication dump batch requested, collection '"
+          << _request->value("collection") << "', database '" << _vocbase.name()
+          << "', user '" << _context.user() << "'";
       if (ServerState::instance()->isCoordinator()) {
         handleUnforwardedTrampolineCoordinator();
       } else {
@@ -652,6 +663,10 @@ auto RestReplicationHandler::executeAsync() -> futures::Future<futures::Unit> {
         generateError(rest::ResponseCode::FORBIDDEN,
                       TRI_ERROR_CLUSTER_ONLY_ON_COORDINATOR);
       } else {
+        LOG_SECURITY("27d4b", DEBUG, Logger::REPLICATION,
+                     LogSecurity::DataAccess)
+            << "ddl-read: cluster inventory requested, database '"
+            << _vocbase.name() << "', user '" << _context.user() << "'";
         handleCommandClusterInventory();
       }
     } else if (command == AddFollower) {
@@ -983,6 +998,12 @@ RestReplicationHandler::handleCommandRestoreCollection() {
     co_return;
   }
   auto collectionName = parameters.get("name").copyString();
+  LOG_SECURITY_IF("5c81e", DEBUG, Logger::REPLICATION,
+                  LogSecurity::ConfigurationChanges,
+                  ServerState::instance()->isSingleServerOrCoordinator())
+      << "ddl: restore collection requested, collection '" << collectionName
+      << "', database '" << _vocbase.name() << "', user '" << _context.user()
+      << "'";
   if (collectionName.empty()) {
     generateError(
         Result(TRI_ERROR_HTTP_BAD_PARAMETER, "empty collection name"));
@@ -1051,6 +1072,16 @@ void RestReplicationHandler::handleCommandRestoreIndexes() {
 
   bool force = _request->parsedValue("force", false);
 
+  LOG_SECURITY_IF("a47c9", DEBUG, Logger::REPLICATION,
+                  LogSecurity::ConfigurationChanges,
+                  ServerState::instance()->isSingleServerOrCoordinator())
+      << "ddl: restore indexes requested, collection '"
+      << (body.isObject() && body.get({"parameters", "name"}).isString()
+              ? body.get({"parameters", "name"}).stringView()
+              : std::string_view{})
+      << "', database '" << _vocbase.name() << "', user '" << _context.user()
+      << "'";
+
   Result res;
   if (ServerState::instance()->isCoordinator()) {
     res = processRestoreIndexesCoordinator(body, force);
@@ -1082,6 +1113,12 @@ RestReplicationHandler::handleCommandRestoreData() {
                   "invalid collection parameter, not given");
     co_return;
   }
+
+  LOG_SECURITY_IF("f0d38", DEBUG, Logger::REPLICATION, LogSecurity::DataAccess,
+                  ServerState::instance()->isSingleServerOrCoordinator())
+      << "dml: restore data batch requested, collection '" << colName
+      << "', database '" << _vocbase.name() << "', user '" << _context.user()
+      << "'";
 
   Result res = co_await processRestoreData(colName);
 
@@ -1580,6 +1617,7 @@ futures::Future<Result> RestReplicationHandler::processRestoreUsersBatch() {
   auto query = arangodb::aql::Query::create(
       transaction::StandaloneContext::create(_vocbase, origin),
       arangodb::aql::QueryString(aql), std::move(bindVars));
+  query->queryOptions().skipAudit = true;
   aql::QueryResult queryResult = query->executeSync();
 
   // neither agency nor dbserver should get here
@@ -1980,6 +2018,12 @@ void RestReplicationHandler::handleCommandRestoreView() {
 
   LOG_TOPIC("f874e", TRACE, Logger::REPLICATION)
       << "restoring view: " << nameSlice.stringView();
+  LOG_SECURITY_IF("9e215", DEBUG, Logger::REPLICATION,
+                  LogSecurity::ConfigurationChanges,
+                  ServerState::instance()->isSingleServerOrCoordinator())
+      << "ddl: restore view requested, view '" << nameSlice.stringView()
+      << "', database '" << _vocbase.name() << "', user '" << _context.user()
+      << "'";
 
   auto& exec = ExecContext::current();
   std::string name = nameSlice.copyString();

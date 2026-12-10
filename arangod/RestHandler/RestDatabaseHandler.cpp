@@ -27,6 +27,8 @@
 #include "Cluster/ClusterFeature.h"
 #include "Cluster/ClusterInfo.h"
 #include "Cluster/ServerState.h"
+#include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "StorageEngine/StorageEngine.h"
 #include "Utils/Events.h"
 #include "VocBase/Methods/Databases.h"
@@ -87,6 +89,14 @@ RestStatus RestDatabaseHandler::getDatabases() {
     generateError(rest::ResponseCode::BAD, TRI_ERROR_HTTP_BAD_PARAMETER);
     return RestStatus::DONE;
   }
+
+  LOG_SECURITY_IF(
+      "0b8d4", DEBUG, Logger::REQUESTS, LogSecurity::DataAccess,
+      ServerState::instance()->isSingleServerOrCoordinator() &&
+          !suffixes.empty() &&
+          (suffixes[0] == "current" || suffixes[0] == "shardStatistics"))
+      << "ddl-read: read database " << suffixes[0] << " requested, database '"
+      << _vocbase.name() << "', user '" << _context.user() << "'";
 
   Result res;
   VPackBuilder builder;
@@ -169,6 +179,12 @@ RestStatus RestDatabaseHandler::createDatabase() {
   VPackSlice options = body.get("options");
   VPackSlice users = body.get("users");
 
+  LOG_SECURITY_IF("e5f19", DEBUG, Logger::REQUESTS,
+                  LogSecurity::ConfigurationChanges,
+                  ServerState::instance()->isSingleServerOrCoordinator())
+      << "ddl: create database requested, database '" << dbName << "', user '"
+      << _context.user() << "'";
+
   auto& engine = server().getFeature<StorageEngine>();
   Result res = methods::Databases::create(server(), engine, _context, dbName,
                                           users, options);
@@ -203,6 +219,11 @@ RestStatus RestDatabaseHandler::deleteDatabase() {
   }
 
   std::string const& dbName = suffixes[0];
+  LOG_SECURITY_IF("6a3c0", DEBUG, Logger::REQUESTS,
+                  LogSecurity::ConfigurationChanges,
+                  ServerState::instance()->isSingleServerOrCoordinator())
+      << "ddl: drop database requested, database '" << dbName << "', user '"
+      << _context.user() << "'";
 
   Result res = methods::Databases::drop(_context, &_vocbase, dbName);
 

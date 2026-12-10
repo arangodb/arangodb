@@ -24,15 +24,20 @@
 
 #include <string_view>
 
+#include <absl/strings/str_cat.h>
+
 #include <velocypack/Iterator.h>
 #include <velocypack/Parser.h>
 
 #include "Basics/StringUtils.h"
 #include "ApplicationFeatures/ApplicationServer.h"
 #include "Cluster/ClusterTypes.h"
+#include "Cluster/ServerState.h"
 #include "IResearch/IResearchAnalyzerFeature.h"
 #include "IResearch/IResearchCommon.h"
 #include "IResearch/VelocyPackHelper.h"
+#include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "RestServer/DatabaseFeature.h"
 #include "RestServer/SystemDatabaseFeature.h"
 #include "Utilities/NameValidator.h"
@@ -86,6 +91,12 @@ void RestAnalyzerHandler::createAnalyzer(  // create
 
     return;
   }
+  LOG_SECURITY_IF("b6a07", DEBUG, Logger::VIEWS,
+                  LogSecurity::ConfigurationChanges,
+                  ServerState::instance()->isSingleServerOrCoordinator())
+      << "ddl: create analyzer requested, analyzer '" << nameSlice.stringView()
+      << "', database '" << _vocbase.name() << "', user '" << _context.user()
+      << "'";
   auto splittedAnalyzerName =
       IResearchAnalyzerFeature::splitAnalyzerName(getStringRef(nameSlice));
   if (!IResearchAnalyzerFeature::analyzerReachableFromDb(
@@ -213,8 +224,31 @@ arangodb::RestStatus RestAnalyzerHandler::execute() {
   auto& analyzers = server().getFeature<IResearchAnalyzerFeature>();
 
   auto& suffixes = _request->suffixes();
+  auto const type = _request->requestType();
+  bool const logsSecurity =
+      ServerState::instance()->isSingleServerOrCoordinator();
 
-  switch (_request->requestType()) {
+  LOG_SECURITY_IF("3f4c8", DEBUG, Logger::VIEWS,
+                  LogSecurity::ConfigurationChanges,
+                  logsSecurity && type == rest::RequestType::DELETE_REQ &&
+                      suffixes.size() == 1)
+      << "ddl: drop analyzer requested, analyzer '"
+      << (suffixes.empty() ? std::string{}
+                           : basics::StringUtils::urlDecode(suffixes[0]))
+      << "', database '" << _vocbase.name() << "', user '" << _context.user()
+      << "'";
+  LOG_SECURITY_IF(
+      "8d0e6", DEBUG, Logger::VIEWS, LogSecurity::DataAccess,
+      logsSecurity && type == rest::RequestType::GET && suffixes.size() <= 1)
+      << "ddl-read: "
+      << (suffixes.empty()
+              ? std::string{"list analyzers requested"}
+              : absl::StrCat("read analyzer requested, analyzer '",
+                             basics::StringUtils::urlDecode(suffixes[0]), "'"))
+      << ", database '" << _vocbase.name() << "', user '" << _context.user()
+      << "'";
+
+  switch (type) {
     case arangodb::rest::RequestType::DELETE_REQ:
       if (suffixes.size() == 1) {
         auto name = arangodb::basics::StringUtils::urlDecode(suffixes[0]);

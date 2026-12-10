@@ -34,6 +34,8 @@
 #include "Cluster/ServerDefaults.h"
 #include "Cluster/ServerState.h"
 #include "Futures/Utilities.h"
+#include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "StorageEngine/PhysicalCollection.h"
 #include "StorageEngine/StorageEngine.h"
 #include "StorageEngine/TransactionState.h"
@@ -185,6 +187,12 @@ async<void> RestCollectionHandler::handleCommandGet() {
   TRI_ASSERT(coll);
 
   std::string const& sub = suffixes[1];
+
+  LOG_SECURITY_IF("2c7e0", DEBUG, Logger::REQUESTS, LogSecurity::DataAccess,
+                  ServerState::instance()->isSingleServerOrCoordinator())
+      << "ddl-read: read collection " << sub << " requested, collection '"
+      << name << "', database '" << _vocbase.name() << "', user '"
+      << _context.user() << "'";
 
   if (sub == "checksum") {
     // /_api/collection/<identifier>/checksum
@@ -363,6 +371,13 @@ async<void> RestCollectionHandler::handleCommandPost() {
                              TRI_ERROR_BAD_PARAMETER);
     co_return;
   }
+  LOG_SECURITY("f3a62", DEBUG, Logger::REQUESTS,
+               LogSecurity::ConfigurationChanges)
+      << "ddl: create collection requested, collection '"
+      << VelocyPackHelper::getStringView(body, StaticStrings::DataSourceName,
+                                         std::string_view{})
+      << "', database '" << _vocbase.name() << "', user '" << _context.user()
+      << "'";
   auto& cluster = _vocbase.server().getFeature<ClusterFeature>();
   bool waitForSyncReplication = _request->parsedValue(
       "waitForSyncReplication", cluster.createWaitsForSyncReplication());
@@ -443,6 +458,19 @@ async<void> RestCollectionHandler::handleCommandPut() {
   }
 
   std::string const& sub = suffixes[1];
+
+  LOG_SECURITY_IF("8e4b1", DEBUG, Logger::REQUESTS, LogSecurity::DataAccess,
+                  ServerState::instance()->isSingleServerOrCoordinator() &&
+                      sub == "truncate")
+      << "dml: truncate requested, collection '" << name << "', database '"
+      << _vocbase.name() << "', user '" << _context.user() << "'";
+  LOG_SECURITY_IF("b9d27", DEBUG, Logger::REQUESTS,
+                  LogSecurity::ConfigurationChanges,
+                  ServerState::instance()->isSingleServerOrCoordinator() &&
+                      (sub == "properties" || sub == "rename"))
+      << "ddl: change collection " << sub << " requested, collection '" << name
+      << "', database '" << _vocbase.name() << "', user '" << _context.user()
+      << "'";
 
   if (sub != "responsibleShard" && !body.isObject()) {
     // if the caller has sent an empty body. for convenience, let's turn this
@@ -705,6 +733,13 @@ async<void> RestCollectionHandler::handleCommandDelete() {
   if (rejectNumericCollectionId(name)) {
     co_return;
   }
+
+  LOG_SECURITY_IF("4d6f8", DEBUG, Logger::REQUESTS,
+                  LogSecurity::ConfigurationChanges,
+                  ServerState::instance()->isSingleServerOrCoordinator())
+      << "ddl: drop collection requested, collection '" << name
+      << "', database '" << _vocbase.name() << "', user '" << _context.user()
+      << "'";
 
   bool allowDropSystem =
       _request->parsedValue(StaticStrings::DataSourceSystem, false);

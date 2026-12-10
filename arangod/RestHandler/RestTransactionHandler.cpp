@@ -28,6 +28,8 @@
 #include "Cluster/ClusterInfo.h"
 #include "Cluster/ServerState.h"
 #include "GeneralServer/AuthenticationFeature.h"
+#include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "Transaction/Helpers.h"
 #ifdef ARANGODB_ENABLE_MAINTAINER_MODE
 #include "Transaction/History.h"
@@ -274,6 +276,14 @@ futures::Future<futures::Unit> RestTransactionHandler::executeBegin() {
     if (res.fail()) {
       generateError(res.result());
     } else {
+      LOG_SECURITY("8c2e5", DEBUG, Logger::TRANSACTIONS,
+                   LogSecurity::DataAccess)
+          << "dml: streaming transaction started, transaction " << res.get()
+          << ", database '" << _vocbase.name() << "', user '" << _context.user()
+          << "', collections "
+          << (slice.get("collections").isObject()
+                  ? slice.get("collections").toJson()
+                  : std::string{"{}"});
       generateTransactionResult(rest::ResponseCode::CREATED, res.get(),
                                 transaction::Status::RUNNING);
     }

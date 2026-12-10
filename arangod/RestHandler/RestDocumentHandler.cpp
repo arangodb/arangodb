@@ -28,6 +28,8 @@
 #include "Cluster/ClusterFeature.h"
 #include "Cluster/ClusterInfo.h"
 #include "Cluster/ServerState.h"
+#include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "Random/RandomGenerator.h"
 #include "StorageEngine/StorageEngine.h"
 #include "StorageEngine/TransactionState.h"
@@ -48,6 +50,31 @@
 using namespace arangodb;
 using namespace arangodb::basics;
 using namespace arangodb::rest;
+
+namespace {
+
+std::string_view operationName(GeneralRequest const& request) {
+  switch (request.requestType()) {
+    case RequestType::GET:
+    case RequestType::HEAD:
+      return "read";
+    case RequestType::POST:
+      return "insert";
+    case RequestType::PUT: {
+      bool found = false;
+      std::ignore = request.value("onlyget", found);
+      return found ? "read" : "replace";
+    }
+    case RequestType::PATCH:
+      return "update";
+    case RequestType::DELETE_REQ:
+      return "remove";
+    default:
+      return "illegal";
+  }
+}
+
+}  // namespace
 
 RestDocumentHandler::RestDocumentHandler(
     application_features::ApplicationServer& server, GeneralRequest* request,
@@ -102,6 +129,16 @@ auto RestDocumentHandler::executeAsync() -> futures::Future<futures::Unit> {
     }
   }
 #endif
+  LOG_SECURITY_IF("4f0c1", DEBUG, Logger::REQUESTS, LogSecurity::DataAccess,
+                  ServerState::instance()->isSingleServerOrCoordinator() &&
+                      _request->header(StaticStrings::TransactionId).empty())
+      << "dml: document " << operationName(*_request)
+      << " requested, collection '"
+      << (_request->decodedSuffixes().empty()
+              ? std::string_view{}
+              : std::string_view{_request->decodedSuffixes()[0]})
+      << "', database '" << _vocbase.name() << "', user '" << _context.user()
+      << "'";
   // execute one of the CRUD methods
   switch (type) {
     case rest::RequestType::DELETE_REQ:

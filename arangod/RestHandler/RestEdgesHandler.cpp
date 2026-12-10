@@ -28,12 +28,15 @@
 #include "Aql/QueryString.h"
 #include "Aql/Variable.h"
 #include "Basics/StringUtils.h"
+#include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "StorageEngine/TransactionState.h"
 #include "Transaction/Helpers.h"
 #include "Transaction/OperationOrigin.h"
 #include "Transaction/StandaloneContext.h"
 #include "Utils/CollectionNameResolver.h"
 #include "VocBase/LogicalCollection.h"
+#include "VocBase/vocbase.h"
 
 #include <velocypack/Iterator.h>
 
@@ -55,6 +58,14 @@ RestStatus RestEdgesHandler::execute() {
     generateNotImplemented("ILLEGAL " + EDGES_PATH);
     return RestStatus::DONE;
   }
+
+  LOG_SECURITY("d5b07", DEBUG, Logger::REQUESTS, LogSecurity::DataAccess)
+      << "dml: edges read requested, collection '"
+      << (_request->decodedSuffixes().empty()
+              ? std::string_view{}
+              : std::string_view{_request->decodedSuffixes()[0]})
+      << "', database '" << _vocbase.name() << "', user '" << _context.user()
+      << "'";
 
   // execute one of the CRUD methods
   switch (type) {
@@ -119,6 +130,7 @@ aql::QueryResult queryEdges(Database& vocbase, std::string const& cname,
   auto origin = transaction::OperationOriginREST{"querying connected edges"};
   auto ctx = transaction::StandaloneContext::create(vocbase, origin);
   aql::QueryOptions options;
+  options.skipAudit = true;
   if (allowDirtyReads) {
     options.transactionOptions.allowDirtyReads = true;
   }

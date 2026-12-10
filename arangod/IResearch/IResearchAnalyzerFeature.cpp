@@ -545,6 +545,7 @@ Result visitAnalyzers(TRI_vocbase_t& vocbase,
         auto query = aql::Query::create(
             transaction::StandaloneContext::create(vocbase, operationOrigin),
             std::move(oneShardQueryString), nullptr);
+        query->queryOptions().skipAudit = true;
 
         auto result = query->executeSync();
 
@@ -625,6 +626,7 @@ Result visitAnalyzers(TRI_vocbase_t& vocbase,
   auto query = aql::Query::create(
       transaction::StandaloneContext::create(vocbase, operationOrigin),
       queryString, nullptr);
+  query->queryOptions().skipAudit = true;
 
   auto result = query->executeSync();
 
@@ -1548,6 +1550,7 @@ Result IResearchAnalyzerFeature::removeAllAnalyzers(
         return res;
       }
       auto query = aql::Query::create(ctx, aql::QueryString(aql), nullptr);
+      query->queryOptions().skipAudit = true;
       aql::QueryResult queryResult = query->executeSync();
       if (queryResult.fail()) {
         return queryResult.result;
@@ -2010,6 +2013,7 @@ Result IResearchAnalyzerFeature::cleanupAnalyzersCollection(
     }
 
     auto queryDelete = aql::Query::create(ctx, queryDeleteString, bindBuilder);
+    queryDelete->queryOptions().skipAudit = true;
 
     auto deleteResult = queryDelete->executeSync();
     if (deleteResult.fail()) {
@@ -2028,6 +2032,7 @@ Result IResearchAnalyzerFeature::cleanupAnalyzersCollection(
         arangodb::StaticStrings::AnalyzersDeletedRevision, "') IN ",
         arangodb::StaticStrings::AnalyzersCollection));
     auto queryUpdate = aql::Query::create(ctx, queryUpdateString, bindBuilder);
+    queryUpdate->queryOptions().skipAudit = true;
 
     auto updateResult = queryUpdate->executeSync();
     if (updateResult.fail()) {
