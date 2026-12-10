@@ -33,6 +33,8 @@
 #include "VocBase/LogicalDataSource.h"
 #include "VocBase/voc-types.h"
 
+#include <velocypack/String.h>
+
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -70,8 +72,8 @@ template<typename T>
 struct async;
 template<typename T>
 class ResultT;
-struct CollectionSample;
 class CollectionSampleMemory;
+struct CollectionSampleMetricsRecord;
 struct CollectionSampleOptions;
 class CollectionNameResolver;
 struct Database;
@@ -374,7 +376,7 @@ class Methods {
   auto sampleAsync(std::string const& collectionName,
                    CollectionSampleOptions const& options,
                    CollectionSampleMemory& memory)
-      -> async<ResultT<CollectionSample>>;
+      -> async<ResultT<VPackString>>;
 
   /// @brief factory for IndexIterator objects from AQL
   /// note: the caller must have read-locked the underlying collection when
@@ -582,12 +584,13 @@ class Methods {
   auto sampleCoordinator(std::string const& collectionName,
                          CollectionSampleOptions const& options,
                          CollectionSampleMemory& memory)
-      -> async<ResultT<CollectionSample>>;
+      -> async<ResultT<VPackString>>;
 
   auto sampleLocal(std::string const& collectionName,
                    CollectionSampleOptions const& options,
-                   CollectionSampleMemory& memory)
-      -> async<ResultT<CollectionSample>>;
+                   CollectionSampleMemory& memory,
+                   CollectionSampleMetricsRecord& metrics)
+      -> async<ResultT<VPackString>>;
 
   /// @brief add a collection by id, with the name supplied
   Result addCollection(DataSourceId, std::string_view, AccessMode::Type);

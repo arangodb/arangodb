@@ -38,7 +38,7 @@
 #include "Futures/Utilities.h"
 #include "Logger/LogMacros.h"
 #include "Random/RandomGenerator.h"
-#include "RestHandler/CollectionSampleRequest.h"
+#include "VocBase/CollectionSampleOptions.h"
 #include "RestServer/CollectionSampleFeature.h"
 #include "StorageEngine/PhysicalCollection.h"
 #include "StorageEngine/StorageEngine.h"
@@ -60,7 +60,6 @@
 
 #include <absl/strings/str_cat.h>
 
-#include <chrono>
 #include <exception>
 #include <limits>
 #include <new>
@@ -103,14 +102,9 @@ auto toSampleError(std::exception_ptr const& error, std::string_view context)
 
 auto drawSample(transaction::Methods& trx, LogicalCollection const& coll,
                 CollectionSampleOptions const& options,
-                CollectionSampleMemory& memory)
-    -> async<ResultT<CollectionSample>> {
+                CollectionSampleMemory& memory) -> async<ResultT<VPackString>> {
   try {
-    auto sample = co_await trx.sampleAsync(coll.name(), options, memory);
-    if (sample.ok()) {
-      memory.increase(sample->entries.byteSize());
-    }
-    co_return sample;
+    co_return co_await trx.sampleAsync(coll.name(), options, memory);
   } catch (...) {
     co_return toSampleError(std::current_exception(),
                             "could not sample the collection");
@@ -476,7 +470,6 @@ async<void> RestCollectionHandler::handleSample(std::string const& name) {
                   error.errorMessage());
     co_return;
   }
-  auto const start = std::chrono::steady_clock::now();
   auto memory = CollectionSampleMemory{feature.memoryBudget()};
   auto const sample = co_await drawSample(*_activeTrx, *coll, *options, memory);
   if (sample.fail()) {
@@ -484,13 +477,11 @@ async<void> RestCollectionHandler::handleSample(std::string const& name) {
                   sample.errorNumber(), sample.errorMessage());
     co_return;
   }
-  feature.recordSample(options->count, sample->scannedEntries,
-                       std::chrono::steady_clock::now() - start);
 
   _builder.clear();
   {
     VPackObjectBuilder guard(&_builder);
-    auto const entries = sample->entries.slice();
+    auto const entries = sample->slice();
     _builder.add("result", entries);
     _builder.add("count", VPackValue(entries.length()));
     _builder.add("seed", VPackValue(formatSampleSeed(options->seed)));

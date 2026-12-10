@@ -22,7 +22,10 @@
 #pragma once
 
 #include "VocBase/CollectionSample.h"
+#include "VocBase/CollectionSampleOptions.h"
 #include "VocBase/CollectionSampleMemory.h"
+
+#include <velocypack/String.h>
 
 namespace arangodb {
 namespace transaction {
@@ -33,6 +36,7 @@ class LogicalCollection;
 auto sampleCollection(transaction::Methods& trx,
                       LogicalCollection const& collection,
                       CollectionSampleOptions const& options,
-                      CollectionSampleMemory& memory) -> CollectionSample;
+                      CollectionSampleMemory& memory,
+                      CollectionSampleMetricsRecord& metrics) -> VPackString;
 
 }  // namespace arangodb

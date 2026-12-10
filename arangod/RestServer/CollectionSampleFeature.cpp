@@ -27,6 +27,7 @@
 #include "Metrics/HistogramBuilder.h"
 #include "Metrics/IRegistry.h"
 #include "Metrics/LogScale.h"
+#include "VocBase/CollectionSample.h"
 
 namespace arangodb {
 namespace {
@@ -78,10 +79,10 @@ CollectionSampleFeature::CollectionSampleFeature(
 }
 
 auto CollectionSampleFeature::recordSample(
-    std::uint64_t requestedCount, std::uint64_t scannedEntries,
+    std::uint64_t requestedCount, CollectionSampleMetricsRecord const& metrics,
     std::chrono::duration<double> duration) -> void {
   _requestedCount.count(requestedCount);
-  _scannedEntries.count(scannedEntries);
+  _scannedEntries.count(metrics.scannedEntries);
   _duration.count(duration.count());
 }
 

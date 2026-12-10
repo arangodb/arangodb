@@ -61,6 +61,7 @@
 #include "Replication/ReplicationMetricsFeature.h"
 #include "Replication2/StateMachines/Document/DocumentFollowerState.h"
 #include "Replication2/StateMachines/Document/DocumentLeaderState.h"
+#include "RestServer/CollectionSampleFeature.h"
 #include "RestServer/DatabaseFeature.h"
 #include "RocksDBEngine/ReplicatedRocksDBTransactionCollection.h"
 #include "Scheduler/SchedulerFeature.h"
@@ -95,6 +96,8 @@
 #include <velocypack/Iterator.h>
 #include <velocypack/Options.h>
 #include <velocypack/Slice.h>
+
+#include <chrono>
 
 using namespace arangodb;
 using namespace arangodb::transaction;
@@ -3168,7 +3171,7 @@ futures::Future<OperationResult> Methods::countLocal(
 auto Methods::sampleAsync(std::string const& collectionName,
                           CollectionSampleOptions const& options,
                           CollectionSampleMemory& memory)
-    -> async<ResultT<CollectionSample>> {
+    -> async<ResultT<VPackString>> {
   TRI_ASSERT(_state->status() == Status::RUNNING);
 
   if (Result res =
@@ -3177,16 +3180,23 @@ auto Methods::sampleAsync(std::string const& collectionName,
     co_return res;
   }
 
-  if (_state->isCoordinator()) {
-    co_return co_await sampleCoordinator(collectionName, options, memory);
+  auto const start = std::chrono::steady_clock::now();
+  auto metrics = CollectionSampleMetricsRecord{};
+  auto sample =
+      _state->isCoordinator()
+          ? co_await sampleCoordinator(collectionName, options, memory)
+          : co_await sampleLocal(collectionName, options, memory, metrics);
+  if (sample.ok()) {
+    vocbase().server().getFeature<CollectionSampleFeature>().recordSample(
+        options.count, metrics, std::chrono::steady_clock::now() - start);
   }
-  co_return co_await sampleLocal(collectionName, options, memory);
+  co_return sample;
 }
 
 auto Methods::sampleCoordinator(std::string const& collectionName,
                                 CollectionSampleOptions const& options,
                                 CollectionSampleMemory& memory)
-    -> async<ResultT<CollectionSample>> {
+    -> async<ResultT<VPackString>> {
   auto collection = resolver()->getCollectionStructCluster(collectionName);
   if (collection == nullptr) {
     co_return Result{TRI_ERROR_ARANGO_DATA_SOURCE_NOT_FOUND};
@@ -3196,8 +3206,9 @@ auto Methods::sampleCoordinator(std::string const& collectionName,
 
 auto Methods::sampleLocal(std::string const& collectionName,
                           CollectionSampleOptions const& options,
-                          CollectionSampleMemory& memory)
-    -> async<ResultT<CollectionSample>> {
+                          CollectionSampleMemory& memory,
+                          CollectionSampleMetricsRecord& metrics)
+    -> async<ResultT<VPackString>> {
   DataSourceId cid =
       co_await addCollectionAtRuntime(collectionName, AccessMode::Type::READ);
   TransactionCollection* trxColl = trxCollection(cid);
@@ -3206,7 +3217,7 @@ auto Methods::sampleLocal(std::string const& collectionName,
   }
   auto const& collection = trxColl->collection();
   TRI_ASSERT(isLocked(collection.get(), AccessMode::Type::READ));
-  co_return collection->getPhysical()->sample(*this, options, memory);
+  co_return collection->getPhysical()->sample(*this, options, memory, metrics);
 }
 
 /// @brief factory for IndexIterator objects from AQL

@@ -21,24 +21,12 @@
 ////////////////////////////////////////////////////////////////////////////////
 #pragma once
 
-#include <velocypack/String.h>
 #include <velocypack/velocypack-common.h>
 
 #include <cstdint>
 #include <string_view>
 
 namespace arangodb {
-
-enum class CollectionSampleFormat { kKeys };
-
-struct CollectionSampleOptions {
-  CollectionSampleFormat format = CollectionSampleFormat::kKeys;
-  std::uint64_t seed = 0;
-  std::uint64_t count = 0;
-
-  friend auto operator==(CollectionSampleOptions const&,
-                         CollectionSampleOptions const&) -> bool = default;
-};
 
 // The rank of a key in a bottom-k sample. XXH64 is specified bit-exact, so
 // the sample is reproducible. DO NOT CHANGE.
@@ -47,8 +35,7 @@ inline auto calcCollectionSampleRank(std::uint64_t seed, std::string_view key)
   return VELOCYPACK_HASH(key.data(), key.size(), seed);
 }
 
-struct CollectionSample {
-  VPackString entries;
+struct CollectionSampleMetricsRecord {
   std::uint64_t scannedEntries = 0;
 };
 

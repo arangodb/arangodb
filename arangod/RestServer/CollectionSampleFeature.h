@@ -31,6 +31,8 @@
 
 namespace arangodb {
 
+struct CollectionSampleMetricsRecord;
+
 class CollectionSampleFeature final
     : public application_features::ApplicationFeature {
  public:
@@ -52,7 +54,8 @@ class CollectionSampleFeature final
 
   // Called once per sample request that this server answered, also for the
   // shard requests that a DB server answers for a coordinator.
-  auto recordSample(std::uint64_t requestedCount, std::uint64_t scannedEntries,
+  auto recordSample(std::uint64_t requestedCount,
+                    CollectionSampleMetricsRecord const& metrics,
                     std::chrono::duration<double> duration) -> void;
 
  private:

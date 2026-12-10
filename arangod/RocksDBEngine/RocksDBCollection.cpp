@@ -1321,9 +1321,10 @@ bool RocksDBCollection::hasDocuments() {
 
 auto RocksDBCollection::sample(transaction::Methods& trx,
                                CollectionSampleOptions const& options,
-                               CollectionSampleMemory& memory) const
-    -> ResultT<CollectionSample> {
-  return sampleCollection(trx, _logicalCollection, options, memory);
+                               CollectionSampleMemory& memory,
+                               CollectionSampleMetricsRecord& metrics) const
+    -> ResultT<VPackString> {
+  return sampleCollection(trx, _logicalCollection, options, memory, metrics);
 }
 
 /// @brief return engine-specific figures

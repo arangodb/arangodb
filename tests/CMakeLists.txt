@@ -259,7 +259,6 @@ set(ARANGODB_TESTS_SOURCES
   Rest/GeneralRequestTest.cpp
   Rest/HttpRequestTest.cpp
   Rest/PathMatchTest.cpp
-  RestHandler/CollectionSampleRequestTest.cpp
   RestHandler/RestAnalyzerHandlerTest.cpp
   RestHandler/RestDocumentHandlerTest.cpp
   RestHandler/RestUsersHandlerTest.cpp
@@ -297,6 +296,7 @@ set(ARANGODB_TESTS_SOURCES
   Utils/QuickGen.cpp
   VectorIndex/Build/TrainingSamplerTest.cpp
   VocBase/CollectionSampleMemoryTest.cpp
+  VocBase/CollectionSampleOptionsTest.cpp
   VocBase/CollectionSampleRankTest.cpp
   VocBase/ComputedValuesTest.cpp
   VocBase/CreateShardTest.cpp

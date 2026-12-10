@@ -165,8 +165,8 @@ auto buildKeyArray(Keys const& keys) -> velocypack::Builder {
 
 auto sampleKeysByRank(transaction::Methods& trx,
                       LogicalCollection const& collection, std::uint64_t seed,
-                      std::uint64_t count, CollectionSampleMemory& memory)
-    -> CollectionSample {
+                      std::uint64_t count, CollectionSampleMemory& memory,
+                      CollectionSampleMetricsRecord& metrics) -> VPackString {
   auto cursor = PrimaryKeyCursor{trx, collection};
   auto reservoir = KeyReservoir{memory, count};
   auto const filled = sampling::fillBottomK(
@@ -184,8 +184,8 @@ auto sampleKeysByRank(transaction::Methods& trx,
   auto const entries = buildKeyArray(keys);
   // The returned copy stays tracked until the request ends.
   memory.increase(entries.size());
-  return CollectionSample{.entries = VPackString{entries.slice()},
-                          .scannedEntries = cursor.scannedEntries()};
+  metrics.scannedEntries += cursor.scannedEntries();
+  return VPackString{entries.slice()};
 }
 
 }  // namespace
@@ -193,11 +193,12 @@ auto sampleKeysByRank(transaction::Methods& trx,
 auto sampleCollection(transaction::Methods& trx,
                       LogicalCollection const& collection,
                       CollectionSampleOptions const& options,
-                      CollectionSampleMemory& memory) -> CollectionSample {
+                      CollectionSampleMemory& memory,
+                      CollectionSampleMetricsRecord& metrics) -> VPackString {
   switch (options.format) {
     case CollectionSampleFormat::kKeys:
       return sampleKeysByRank(trx, collection, options.seed, options.count,
-                              memory);
+                              memory, metrics);
   }
   ADB_UNREACHABLE;
 }

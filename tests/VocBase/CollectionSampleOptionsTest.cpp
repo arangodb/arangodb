@@ -19,7 +19,7 @@
 /// Copyright holder is ArangoDB GmbH, Cologne, Germany
 ///
 ////////////////////////////////////////////////////////////////////////////////
-#include "RestHandler/CollectionSampleRequest.h"
+#include "VocBase/CollectionSampleOptions.h"
 
 #include "Basics/voc-errors.h"
 
@@ -51,7 +51,7 @@ void expectBadParameter(std::string const& json,
 
 }  // namespace
 
-TEST(CollectionSampleRequestTest, parses_minimal_request) {
+TEST(CollectionSampleOptionsTest, parses_minimal_request) {
   auto const result = parse(R"({"format": "keys", "count": 10})");
   ASSERT_TRUE(result.ok()) << result.errorMessage();
   EXPECT_EQ((CollectionSampleOptions{.format = CollectionSampleFormat::kKeys,
@@ -60,7 +60,7 @@ TEST(CollectionSampleRequestTest, parses_minimal_request) {
             result.get());
 }
 
-TEST(CollectionSampleRequestTest, accepts_full_range_seed_string) {
+TEST(CollectionSampleOptionsTest, accepts_full_range_seed_string) {
   auto const result = parse(R"({"format": "keys", "count": 1,
                                 "seed": "18446744073709551615"})");
   ASSERT_TRUE(result.ok()) << result.errorMessage();
@@ -69,36 +69,36 @@ TEST(CollectionSampleRequestTest, accepts_full_range_seed_string) {
 
 // A null seed counts as a missing one, so the server draws the seed and
 // returns it.
-TEST(CollectionSampleRequestTest, null_seed_means_default_seed) {
+TEST(CollectionSampleOptionsTest, null_seed_means_default_seed) {
   auto const result = parse(R"({"format": "keys", "count": 1, "seed": null})");
   ASSERT_TRUE(result.ok()) << result.errorMessage();
   EXPECT_EQ(kDefaultSeed, result->seed);
 }
 
-TEST(CollectionSampleRequestTest, accepts_count_at_limit) {
+TEST(CollectionSampleOptionsTest, accepts_count_at_limit) {
   auto const result = parse(R"({"format": "keys", "count": 100})");
   ASSERT_TRUE(result.ok()) << result.errorMessage();
   EXPECT_EQ(100U, result->count);
 }
 
-TEST(CollectionSampleRequestTest, rejects_count_above_limit) {
+TEST(CollectionSampleOptionsTest, rejects_count_above_limit) {
   expectBadParameter(R"({"format": "keys", "count": 101})",
                      "--collection-sample.max-count");
 }
 
-TEST(CollectionSampleRequestTest, rejects_body_that_is_not_an_object) {
+TEST(CollectionSampleOptionsTest, rejects_body_that_is_not_an_object) {
   for (auto const* json : {"[]", R"("count")", "42", "null"}) {
     auto const result = parse(json);
     EXPECT_EQ(TRI_ERROR_BAD_PARAMETER, result.errorNumber()) << json;
   }
 }
 
-TEST(CollectionSampleRequestTest, rejects_missing_attributes) {
+TEST(CollectionSampleOptionsTest, rejects_missing_attributes) {
   expectBadParameter(R"({"count": 1})", "'format'");
   expectBadParameter(R"({"format": "keys"})", "'count'");
 }
 
-TEST(CollectionSampleRequestTest, rejects_unknown_attributes) {
+TEST(CollectionSampleOptionsTest, rejects_unknown_attributes) {
   expectBadParameter(R"({"format": "keys", "count": 1, "limit": 1})",
                      "'limit'");
   expectBadParameter(R"({"format": "keys", "count": 1, "Count": 1})",
@@ -109,7 +109,7 @@ TEST(CollectionSampleRequestTest, rejects_unknown_attributes) {
                      "'shuffle'");
 }
 
-TEST(CollectionSampleRequestTest, rejects_unsupported_formats) {
+TEST(CollectionSampleOptionsTest, rejects_unsupported_formats) {
   for (auto const* format : {R"("documents")", R"({"projections": ["a"]})",
                              R"("Keys")", "1", "null"}) {
     expectBadParameter(std::string{R"({"count": 1, "format": )"} + format + "}",
@@ -117,20 +117,20 @@ TEST(CollectionSampleRequestTest, rejects_unsupported_formats) {
   }
 }
 
-TEST(CollectionSampleRequestTest, rejects_counts_that_are_not_integers) {
+TEST(CollectionSampleOptionsTest, rejects_counts_that_are_not_integers) {
   for (auto const* count : {"-1", R"("10")", "null", "true", "[10]"}) {
     expectBadParameter(
         std::string{R"({"format": "keys", "count": )"} + count + "}", "count");
   }
 }
 
-TEST(CollectionSampleRequestTest, truncates_fractional_count) {
+TEST(CollectionSampleOptionsTest, truncates_fractional_count) {
   auto const result = parse(R"({"format": "keys", "count": 1.5})");
   ASSERT_TRUE(result.ok()) << result.errorMessage();
   EXPECT_EQ(1U, result->count);
 }
 
-TEST(CollectionSampleRequestTest, rejects_invalid_seeds) {
+TEST(CollectionSampleOptionsTest, rejects_invalid_seeds) {
   for (auto const* seed :
        {R"("")", R"("-1")", R"("1.5")", R"(" 1")", R"("0x10")",
         R"("18446744073709551616")", "42", "-1", "1.5", "true", "[1]"}) {
@@ -140,7 +140,7 @@ TEST(CollectionSampleRequestTest, rejects_invalid_seeds) {
   }
 }
 
-TEST(CollectionSampleRequestTest, shard_body_round_trips) {
+TEST(CollectionSampleOptionsTest, shard_body_round_trips) {
   auto const options = CollectionSampleOptions{.seed = 1ULL << 63, .count = 7};
   auto const body = buildShardSampleBody(options);
   EXPECT_EQ("9223372036854775808", body.slice().get("seed").copyString());

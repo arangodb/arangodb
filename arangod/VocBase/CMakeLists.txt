@@ -1,5 +1,6 @@
 add_library(arango_vocbase STATIC
   CollectionSampleMemory.cpp
+  CollectionSampleOptions.cpp
   ComputedValues.cpp
   KeyGenerator.cpp
   LogicalCollection.cpp
@@ -29,6 +30,7 @@ target_link_libraries(arango_vocbase
   arango_replication
   arango_replication2
   arango_vocbase_api
+  arango_inspection
   Boost::uuid
   Boost::hash2
   arango::validation)

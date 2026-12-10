@@ -23,8 +23,10 @@
 
 #include "Basics/ResultT.h"
 #include "Async/async.h"
-#include "VocBase/CollectionSample.h"
+#include "VocBase/CollectionSampleOptions.h"
 #include "VocBase/CollectionSampleMemory.h"
+
+#include <velocypack/String.h>
 
 namespace arangodb {
 namespace transaction {
@@ -32,15 +34,15 @@ class Methods;
 }
 class LogicalCollection;
 
-// Asks every shard for its count, splits options.count over the shards,
-// sends one sample request per shard that gets a share, and returns the
-// entries of all shards in shard order. Errors from DB servers are returned
-// with their error code and the generic message of that code, so that server
-// and shard names do not reach the client.
+// Sends the unchanged request to every shard of the collection and merges
+// their bottom-k samples into the sample of the whole collection. A failed
+// shard request fails the sample. The client gets only the error code and
+// the generic message of that code, so that server ids and shard names do
+// not reach it; the DB-Server's message goes to the Coordinator log.
 auto sampleOnCoordinator(transaction::Methods& trx,
                          LogicalCollection const& collection,
                          CollectionSampleOptions const& options,
                          CollectionSampleMemory& memory)
-    -> async<ResultT<CollectionSample>>;
+    -> async<ResultT<VPackString>>;
 
 }  // namespace arangodb

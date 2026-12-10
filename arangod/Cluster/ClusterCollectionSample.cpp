@@ -32,7 +32,8 @@
 #include "Logger/LogMacros.h"
 #include "Network/Methods.h"
 #include "Network/NetworkFeature.h"
-#include "RestHandler/CollectionSampleRequest.h"
+#include "VocBase/CollectionSample.h"
+#include "VocBase/CollectionSampleOptions.h"
 #include "Sampling/Sampling.h"
 #include "Transaction/Methods.h"
 #include "VocBase/LogicalCollection.h"
@@ -49,26 +50,21 @@
 #include <vector>
 
 namespace arangodb {
-namespace {
-
-// The keys of one shard's sample response.
-struct ShardEntryCursor {
-  velocypack::ArrayIterator entries;
-};
-
-}  // namespace
 
 template<>
-struct sampling::SampleCursorTraits<ShardEntryCursor> {
+struct sampling::SampleCursorTraits<velocypack::ArrayIterator> {
   using value_type = std::string_view;
 
-  static auto hasEntry(ShardEntryCursor const& cursor) -> bool {
-    return cursor.entries.valid();
+  static auto hasEntry(velocypack::ArrayIterator const& entries) -> bool {
+    return entries.valid();
   }
-  static auto current(ShardEntryCursor const& cursor) -> std::string_view {
-    return (*cursor.entries).stringView();
+  static auto current(velocypack::ArrayIterator const& entries)
+      -> std::string_view {
+    return (*entries).stringView();
   }
-  static auto next(ShardEntryCursor& cursor) -> void { cursor.entries.next(); }
+  static auto next(velocypack::ArrayIterator& entries) -> void {
+    entries.next();
+  }
 };
 
 namespace {
@@ -156,10 +152,10 @@ auto calcReceivedBytes(
 auto mergeLowestRanks(std::span<velocypack::Slice const> shardEntries,
                       std::uint64_t seed, std::uint64_t count)
     -> velocypack::Builder {
-  auto cursors = std::vector<ShardEntryCursor>{};
+  auto cursors = std::vector<velocypack::ArrayIterator>{};
   cursors.reserve(shardEntries.size());
   for (auto const entries : shardEntries) {
-    cursors.push_back({velocypack::ArrayIterator(entries)});
+    cursors.emplace_back(entries);
   }
   auto array = velocypack::Builder{};
   array.openArray(true);
@@ -177,8 +173,7 @@ auto mergeLowestRanks(std::span<velocypack::Slice const> shardEntries,
 auto mergeShardSamples(std::vector<ShardID> const& shards,
                        std::vector<futures::Try<network::Response>>& responses,
                        CollectionSampleOptions const& options,
-                       CollectionSampleMemory& memory)
-    -> ResultT<CollectionSample> {
+                       CollectionSampleMemory& memory) -> ResultT<VPackString> {
   auto responseMemory = CollectionSampleMemoryScope{memory};
   responseMemory.increase(calcReceivedBytes(responses));
   auto mergeMemory = CollectionSampleMemoryScope{memory};
@@ -204,7 +199,7 @@ auto mergeShardSamples(std::vector<ShardID> const& shards,
       mergeLowestRanks(shardEntries, options.seed, options.count);
   // The returned copy stays tracked until the request ends.
   memory.increase(merged.size());
-  return CollectionSample{.entries = VPackString{merged.slice()}};
+  return VPackString{merged.slice()};
 }
 
 }  // namespace
@@ -213,7 +208,7 @@ auto sampleOnCoordinator(transaction::Methods& trx,
                          LogicalCollection const& collection,
                          CollectionSampleOptions const& options,
                          CollectionSampleMemory& memory)
-    -> async<ResultT<CollectionSample>> {
+    -> async<ResultT<VPackString>> {
   auto* pool =
       collection.vocbase().server().getFeature<NetworkFeature>().pool();
   auto requestOptions = network::RequestOptions{};

@@ -1,22 +1,9 @@
-# Shared by the REST handler, which parses sample requests, and the
-# coordinator, which sends them to the DB servers.
-add_library(arango_collection_sample_request STATIC
-  CollectionSampleRequest.cpp)
-
-target_link_libraries(arango_collection_sample_request
-  arango
-  arango_inspection)
-
-target_include_directories(arango_collection_sample_request PRIVATE
-  "${PROJECT_SOURCE_DIR}/arangod")
-
 add_library(arango_common_rest_handler STATIC
   RestCollectionHandler.cpp
   RestReplicationHandler.cpp)
 
 target_link_libraries(arango_common_rest_handler
   arango_cluster_methods
-  arango_collection_sample_request
   arango_utils
   arango_iresearch)
 

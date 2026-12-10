@@ -19,7 +19,7 @@
 /// Copyright holder is ArangoDB GmbH, Cologne, Germany
 ///
 ////////////////////////////////////////////////////////////////////////////////
-#include "RestHandler/CollectionSampleRequest.h"
+#include "VocBase/CollectionSampleOptions.h"
 
 #include "Basics/voc-errors.h"
 #include "Inspection/VPack.h"

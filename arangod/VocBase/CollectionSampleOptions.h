@@ -22,7 +22,6 @@
 #pragma once
 
 #include "Basics/ResultT.h"
-#include "VocBase/CollectionSample.h"
 
 #include <velocypack/Builder.h>
 #include <velocypack/Slice.h>
@@ -31,6 +30,17 @@
 #include <string>
 
 namespace arangodb {
+
+enum class CollectionSampleFormat { kKeys };
+
+struct CollectionSampleOptions {
+  CollectionSampleFormat format = CollectionSampleFormat::kKeys;
+  std::uint64_t seed = 0;
+  std::uint64_t count = 0;
+
+  friend auto operator==(CollectionSampleOptions const&,
+                         CollectionSampleOptions const&) -> bool = default;
+};
 
 auto formatSampleSeed(std::uint64_t seed) -> std::string;
 

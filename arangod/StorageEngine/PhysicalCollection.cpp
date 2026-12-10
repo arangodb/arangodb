@@ -316,10 +316,10 @@ void PhysicalCollection::getIndexesVPack(
   result.close();
 }
 
-auto PhysicalCollection::sample(transaction::Methods& /*trx*/,
-                                CollectionSampleOptions const& /*options*/,
-                                CollectionSampleMemory& /*memory*/) const
-    -> ResultT<CollectionSample> {
+auto PhysicalCollection::sample(
+    transaction::Methods& /*trx*/, CollectionSampleOptions const& /*options*/,
+    CollectionSampleMemory& /*memory*/,
+    CollectionSampleMetricsRecord& /*metrics*/) const -> ResultT<VPackString> {
   return Result{TRI_ERROR_NOT_IMPLEMENTED};
 }
 

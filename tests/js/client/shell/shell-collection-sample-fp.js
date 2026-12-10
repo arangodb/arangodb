@@ -47,7 +47,7 @@ function assertSanitizedError(res, expectedMessage) {
   assertTrue(body.error, JSON.stringify(body));
   assertEqual(500, res.code, JSON.stringify(body));
   assertMatch(expectedMessage, body.errorMessage);
-  assertFalse(/PRMR|\.sst|\/tmp|s1 /.test(body.errorMessage), body.errorMessage);
+  assertFalse(/PRMR|CRDN|\.sst|\/tmp|\bs\d+\b/.test(body.errorMessage), body.errorMessage);
   assertFalse(/caught exception/.test(body.errorMessage), body.errorMessage);
 }
 
