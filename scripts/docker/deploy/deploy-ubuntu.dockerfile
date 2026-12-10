@@ -35,7 +35,8 @@ FROM fips-${USE_FIPS} AS fips
 # none). The image gets ca-certificates from the snapshot.
 FROM ubuntu:26.04@${UBUNTU_DIGEST} AS snapshot-ca
 ARG DEBIAN_FRONTEND=noninteractive
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
+RUN apt-get -o Acquire::Retries=10 update --error-on=any && \
+    apt-get -o Acquire::Retries=10 install -y --no-install-recommends ca-certificates
 
 FROM ubuntu:26.04@${UBUNTU_DIGEST}
 LABEL org.opencontainers.image.authors="hackers@arangodb.com"
@@ -47,9 +48,16 @@ ARG UBUNTU_SNAPSHOT
 ENV DEBIAN_FRONTEND=noninteractive
 ENV USE_FIPS=${USE_FIPS}
 
+# apt retries failed downloads. The update fails when an index could not be
+# fetched (by default it only warns, and upgrade and install then silently
+# work from an incomplete index) and is tried three times.
 RUN --mount=type=bind,from=snapshot-ca,source=/etc/ssl/certs/ca-certificates.crt,target=/run/snapshot-ca.crt \
-    APT="apt-get -o Acquire::https::CaInfo=/run/snapshot-ca.crt --snapshot ${UBUNTU_SNAPSHOT:?}" && \
-    $APT update && \
+    APT="apt-get -o Acquire::https::CaInfo=/run/snapshot-ca.crt -o Acquire::Retries=10 --snapshot ${UBUNTU_SNAPSHOT:?}" && \
+    for attempt in 1 2 3; do \
+      $APT update --error-on=any && break; \
+      if [ "${attempt}" = 3 ]; then exit 1; fi; \
+      sleep 60; \
+    done && \
     $APT upgrade -y && \
     $APT install -y --no-install-recommends \
         pwgen \
