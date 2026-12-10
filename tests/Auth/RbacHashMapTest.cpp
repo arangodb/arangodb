@@ -82,7 +82,8 @@ auto const maxItems = size_t{100000};
  *
  * Afterwards the clock is at the time the item was used.
  */
-auto putAndUse(Key const& key, HashMap& hashMap, FixedClock& clock) -> void {
+auto putAndUse(Key const& key, HashMap<bool>& hashMap, FixedClock& clock)
+    -> void {
   hashMap.put(key, true);
   clock.set(clock.now() + timings.itemRefreshWhenUsedAfter);
   hashMap.get(key);
@@ -111,7 +112,7 @@ struct RbacHashMapTest : ::testing::Test {};
 struct HashMapNames {
   template<typename HashMapType>
   static auto GetName(int) -> std::string {
-    if constexpr (std::same_as<HashMapType, SimpleHashMap>) {
+    if constexpr (std::same_as<HashMapType, SimpleHashMap<bool>>) {
       return "Simple";
     } else {
       return "Sharded";
@@ -119,7 +120,7 @@ struct HashMapNames {
   }
 };
 
-using HashMapTypes = ::testing::Types<SimpleHashMap, ShardedHashMap<64>>;
+using HashMapTypes = ::testing::Types<SimpleHashMap<bool>, ShardedHashMap<64>>;
 TYPED_TEST_SUITE(RbacHashMapTest, HashMapTypes, HashMapNames);
 
 // basic get and put

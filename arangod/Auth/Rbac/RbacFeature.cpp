@@ -53,7 +53,7 @@ auto secondsToDuration(double seconds) -> rbac::clock::Duration {
  * Creates the hash map for the cache, a lifetime of zero switches caching off
  */
 auto makeHashMap(rbac::clock::IClock& clock, rbac::clock::Duration itemLifetime,
-                 size_t maxItems) -> std::unique_ptr<rbac::HashMap> {
+                 size_t maxItems) -> std::unique_ptr<rbac::HashMap<bool>> {
   if (itemLifetime == rbac::clock::Duration::zero()) {
     return std::make_unique<rbac::NoHashMap>();
   }

@@ -30,7 +30,8 @@ namespace arangodb::rbac {
 
 struct CacheImpl : Cache {
  public:
-  CacheImpl(std::unique_ptr<Backend> backend, std::unique_ptr<HashMap> map)
+  CacheImpl(std::unique_ptr<Backend> backend,
+            std::unique_ptr<HashMap<bool>> map)
       : _backend{std::move(backend)}, _map{std::move(map)} {}
   auto lookup(JwtToken const& token, RequestItems const& items)
       -> ResultT<std::vector<bool>> override;
@@ -52,7 +53,7 @@ struct CacheImpl : Cache {
                  ResultT<Backend::EvaluateResponseMany> const& response)
       -> ResultT<std::vector<bool>>;
   std::unique_ptr<Backend> _backend;
-  std::unique_ptr<HashMap> _map;
+  std::unique_ptr<HashMap<bool>> _map;
 };
 
 }  // namespace arangodb::rbac

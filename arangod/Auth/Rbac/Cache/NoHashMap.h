@@ -38,7 +38,8 @@ namespace arangodb::rbac {
  *   hashMap.put(Key{"token", "db:read", "db:collection"}, true);
  *   hashMap.get(Key{"token", "db:read", "db:collection"});  // std::nullopt
  */
-struct NoHashMap : HashMap {
+// TODO make this work over all HashMap types
+struct NoHashMap : HashMap<bool> {
   auto get(KeyView const&) -> std::optional<bool> override {
     return std::nullopt;
   }

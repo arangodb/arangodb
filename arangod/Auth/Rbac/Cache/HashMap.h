@@ -150,6 +150,7 @@ namespace arangodb::rbac {
 
 using namespace std::chrono_literals;
 
+template<typename Value>
 struct HashMap {
   // TODO returns std::optional<futures::Future<ValueSnapshot>>
   //      - start of future: get timepoint for created
@@ -158,9 +159,9 @@ struct HashMap {
   //      - probably have to use std::shared_ptr for payload
   virtual ~HashMap() = default;
   virtual auto get(KeyView const& key)
-      -> std::optional<bool> = 0;  // get alive item
+      -> std::optional<Value> = 0;  // get alive item
   // TODO put(Key, futures::Future<ValueSnapshot>)
-  virtual auto put(KeyView const& key, bool value) -> void = 0;
+  virtual auto put(KeyView const& key, Value value) -> void = 0;
   virtual auto allRefreshableKeys() -> std::vector<Key> = 0;
   virtual auto size() -> size_t = 0;
   virtual auto gc() -> size_t = 0;

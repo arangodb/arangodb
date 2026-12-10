@@ -89,7 +89,7 @@ struct ValueSnapshot {
  * NShards has to be a power of two. The clock has to outlive the hash map.
  */
 template<std::size_t NShards>
-struct ShardedHashMap : HashMap {
+struct ShardedHashMap : HashMap<bool> {
   static_assert(std::has_single_bit(NShards),
                 "number of shards has to be a power of two");
 

@@ -91,7 +91,7 @@ struct DeferredBackend : Backend {
  * Items never expire, the refreshable keys and the gc count are whatever the
  * test defines. The test can also make it drop all items it is asked to put.
  */
-struct MockHashMap : HashMap {
+struct MockHashMap : HashMap<bool> {
   MockHashMap() = default;
   explicit MockHashMap(std::unordered_map<Key, bool> items)
       : items{std::move(items)} {}
