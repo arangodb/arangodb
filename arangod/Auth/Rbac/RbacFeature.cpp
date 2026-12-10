@@ -26,6 +26,7 @@
 #include "Auth/Rbac/Cache/CacheImpl.h"
 #include "Auth/Rbac/Cache/ShardedHashMap.h"
 #include "Auth/Rbac/Cache/NoHashMap.h"
+#include "Auth/Rbac/Cache/Timings.h"
 #include "Auth/Rbac/ServiceImpl.h"
 #include "GeneralServer/AuthenticationFeature.h"
 #include "GeneralServer/GeneralServerFeature.h"
@@ -57,7 +58,7 @@ auto makeHashMap(rbac::clock::IClock& clock, rbac::clock::Duration itemLifetime,
     return std::make_unique<rbac::NoHashMap>();
   }
   return std::make_unique<rbac::ShardedHashMap<64>>(
-      clock, rbac::HashMap::Timings::fromLifetime(itemLifetime), maxItems);
+      clock, rbac::Timings::fromLifetime(itemLifetime), maxItems);
 }
 }  // namespace
 
@@ -100,8 +101,7 @@ void RbacFeature::prepare() {
     // cache is maintained regularly, see start()
     _cache = cache.get();
     _cacheMaintenanceInterval =
-        rbac::HashMap::Timings::fromLifetime(itemLifetime)
-            .maintenanceInterval();
+        rbac::Timings::fromLifetime(itemLifetime).maintenanceInterval();
   }
   _service = std::make_unique<rbac::ServiceImpl>(std::move(cache));
 

@@ -23,6 +23,7 @@
 #include "Auth/Rbac/Cache/NoHashMap.h"
 #include "Auth/Rbac/Cache/ShardedHashMap.h"
 #include "Auth/Rbac/Cache/SimpleHashMap.h"
+#include "Auth/Rbac/Cache/Timings.h"
 
 #include <algorithm>
 #include <atomic>
@@ -69,7 +70,7 @@ struct AdvancingClock : clock::IClock {
 /**
  * Timings used by the hash maps in these tests
  */
-auto const timings = HashMap::Timings::fromLifetime(60s);
+auto const timings = Timings::fromLifetime(60s);
 
 /**
  * Maximal number of items of the hash maps in these tests
@@ -234,9 +235,9 @@ TYPED_TEST(RbacHashMapTest, item_expires_after_configured_lifetime) {
   auto clock = FixedClock{clock::Clock::now()};
   auto const origin = clock.now();
   auto hashMap = TypeParam(clock,
-                           HashMap::Timings{.itemLifetime = 10s,
-                                            .itemEarliestRefresh = 8s,
-                                            .itemRefreshWhenUsedAfter = 5s},
+                           Timings{.itemLifetime = 10s,
+                                   .itemEarliestRefresh = 8s,
+                                   .itemRefreshWhenUsedAfter = 5s},
                            maxItems);
   auto key = Key{"token", "db:read", "db:collection"};
   hashMap.put(key, true);
@@ -366,9 +367,9 @@ TYPED_TEST(RbacHashMapTest, refreshable_keys_follow_configured_thresholds) {
   auto clock = FixedClock{clock::Clock::now()};
   auto const origin = clock.now();
   auto hashMap = TypeParam(clock,
-                           HashMap::Timings{.itemLifetime = 100s,
-                                            .itemEarliestRefresh = 20s,
-                                            .itemRefreshWhenUsedAfter = 10s},
+                           Timings{.itemLifetime = 100s,
+                                   .itemEarliestRefresh = 20s,
+                                   .itemRefreshWhenUsedAfter = 10s},
                            maxItems);
   auto usedBeforeThresholdKey = Key{"token", "A", "db:collection"};
   auto usedAtThresholdKey = Key{"token", "B", "db:collection"};
@@ -647,7 +648,7 @@ TEST(RbacNoHashMapTest, stays_empty) {
 // timings
 
 TEST(RbacHashMapTimingsTest, derives_refresh_thresholds_from_lifetime) {
-  auto const derived = HashMap::Timings::fromLifetime(120s);
+  auto const derived = Timings::fromLifetime(120s);
   EXPECT_EQ(derived.itemLifetime, clock::Duration{120s});
   EXPECT_EQ(derived.itemEarliestRefresh, clock::Duration{100s});
   EXPECT_EQ(derived.itemRefreshWhenUsedAfter, clock::Duration{60s});
@@ -655,19 +656,19 @@ TEST(RbacHashMapTimingsTest, derives_refresh_thresholds_from_lifetime) {
 
 TEST(RbacHashMapTimingsTest,
      maintenance_runs_twice_while_an_item_is_refreshable) {
-  EXPECT_EQ((HashMap::Timings{.itemLifetime = 100s,
-                              .itemEarliestRefresh = 60s,
-                              .itemRefreshWhenUsedAfter = 50s})
+  EXPECT_EQ((Timings{.itemLifetime = 100s,
+                     .itemEarliestRefresh = 60s,
+                     .itemRefreshWhenUsedAfter = 50s})
                 .maintenanceInterval(),
             clock::Duration{20s});
-  EXPECT_EQ(HashMap::Timings::fromLifetime(120s).maintenanceInterval(),
+  EXPECT_EQ(Timings::fromLifetime(120s).maintenanceInterval(),
             clock::Duration{10s});
 }
 
 TEST(RbacHashMapTimingsTest, maintenance_runs_at_most_every_100ms) {
-  EXPECT_EQ((HashMap::Timings{.itemLifetime = 100ms,
-                              .itemEarliestRefresh = 60ms,
-                              .itemRefreshWhenUsedAfter = 50ms})
+  EXPECT_EQ((Timings{.itemLifetime = 100ms,
+                     .itemEarliestRefresh = 60ms,
+                     .itemRefreshWhenUsedAfter = 50ms})
                 .maintenanceInterval(),
             clock::Duration{100ms});
 }

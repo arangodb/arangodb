@@ -22,6 +22,7 @@
 #pragma once
 
 #include "Auth/Rbac/Cache/HashMap.h"
+#include "Auth/Rbac/Cache/Timings.h"
 #include "Basics/Guarded.h"
 
 namespace arangodb::rbac {
@@ -46,7 +47,7 @@ struct SimpleHashMap : HashMap {
 
   Guarded<Map> _map;
   clock::IClock& _clock;
-  HashMap::Timings _timings;
+  Timings _timings;
   size_t _maxItems;
 };
 

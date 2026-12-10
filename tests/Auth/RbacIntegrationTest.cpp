@@ -173,8 +173,7 @@ struct RbacIntegrationTest : ::testing::Test {
     return std::make_unique<rbac::CacheImpl>(
         makeBackend(),
         std::make_unique<rbac::ShardedHashMap<64>>(
-            _clock,
-            rbac::HashMap::Timings::fromLifetime(std::chrono::seconds{60}),
+            _clock, rbac::Timings::fromLifetime(std::chrono::seconds{60}),
             100000));
   }
 

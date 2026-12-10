@@ -22,6 +22,7 @@
 #pragma once
 
 #include "Auth/Rbac/Cache/HashMap.h"
+#include "Auth/Rbac/Cache/Timings.h"
 
 #include <array>
 #include <atomic>
@@ -77,7 +78,7 @@ struct ValueSnapshot {
  *
  *   auto clock = clock::SteadyClock{};
  *   auto hashMap =
- *       ShardedHashMap<64>{clock, HashMap::Timings::fromLifetime(60s), 1000};
+ *       ShardedHashMap<64>{clock, Timings::fromLifetime(60s), 1000};
  *   hashMap.put(Key{"token", "db:read", "db:collection"}, true);
  *   hashMap.get(Key{"token", "db:read", "db:collection"});  // true
  *
@@ -92,8 +93,7 @@ struct ShardedHashMap : HashMap {
   static_assert(std::has_single_bit(NShards),
                 "number of shards has to be a power of two");
 
-  ShardedHashMap(clock::IClock& clock, HashMap::Timings timings,
-                 size_t maxItems)
+  ShardedHashMap(clock::IClock& clock, Timings timings, size_t maxItems)
       : _clock{clock}, _timings{timings}, _maxItems{maxItems} {}
 
   auto get(KeyView const& key) -> std::optional<bool> override {
@@ -231,7 +231,7 @@ struct ShardedHashMap : HashMap {
 
   std::array<Shard, NShards> _shards;
   clock::IClock& _clock;
-  HashMap::Timings _timings;
+  Timings _timings;
   size_t _maxItems;
   std::atomic<size_t> _size = 0;  // number of items in all shards
 };
