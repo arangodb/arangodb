@@ -153,8 +153,6 @@ auto calcReceivedBytes(
   return bytes;
 }
 
-// Every shard returned its own bottom-k sample sorted by rank, which is what
-// sampling::mergeBottomK needs.
 auto mergeLowestRanks(std::span<velocypack::Slice const> shardEntries,
                       std::uint64_t seed, std::uint64_t count)
     -> velocypack::Builder {

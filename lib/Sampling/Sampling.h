@@ -66,8 +66,7 @@ using SampleCursorValue = typename SampleCursorTraits<Cursor>::value_type;
 // Storage for the entries of a sample: one slot per requested entry,
 // allocated before sampling starts and never moved. `slots` returns all of
 // them as a contiguous range, and `assign` stores a value in the slot at
-// `index`. A stored entry can own what the value only views, such as a
-// std::string for a std::string_view.
+// `index`.
 template<typename Reservoir, typename Value>
 concept SampleReservoir =
     requires(Reservoir& reservoir, Value value, std::size_t index) {
@@ -75,7 +74,6 @@ concept SampleReservoir =
       reservoir.assign(index, value);
     };
 
-// A reservoir in a std::vector, for samples whose memory is not tracked.
 template<typename Stored>
 struct VectorReservoir {
   explicit VectorReservoir(std::size_t count) : stored(count) {}
@@ -93,9 +91,9 @@ struct VectorReservoir {
 // Bottom-k sampling (Cohen and Kaplan, "Summarizing Data using Bottom-k
 // Sketches", PODC 2007) gives every key a rank and keeps the `count` keys with
 // the lowest ranks. With a rank that is a seeded hash of the key, the sample
-// depends only on the seed and the set of keys: not on their order and not on
-// how they are split over shards. The union of the bottom-k samples of the
-// shards then contains the bottom-k sample of the whole collection.
+// depends only on the seed and the set of keys. The union of the bottom-k
+// samples of the shards then contains the bottom-k sample of the whole
+// collection.
 template<typename Rank, typename Key>
 concept SampleRank =
     std::regular_invocable<Rank const&, Key> &&

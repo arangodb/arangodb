@@ -40,9 +40,8 @@ struct CollectionSampleOptions {
                          CollectionSampleOptions const&) -> bool = default;
 };
 
-// The rank of a key in a bottom-k sample. XXH64 is specified to the bit, so a
-// seed selects the same keys on every platform and build, and the
-// Coordinator computes the same ranks as the DB-Servers.
+// The rank of a key in a bottom-k sample. XXH64 is specified bit-exact, so
+// the sample is reproducible. DO NOT CHANGE.
 inline auto calcCollectionSampleRank(std::uint64_t seed, std::string_view key)
     -> std::uint64_t {
   return VELOCYPACK_HASH(key.data(), key.size(), seed);

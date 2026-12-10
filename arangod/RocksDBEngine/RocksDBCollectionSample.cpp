@@ -52,7 +52,6 @@
 namespace arangodb {
 namespace {
 
-// Forward cursor over the _key values in the primary index of one collection.
 class PrimaryKeyCursor {
  public:
   PrimaryKeyCursor(transaction::Methods& trx,
@@ -61,8 +60,8 @@ class PrimaryKeyCursor {
             trx, collection.id(),
             *toRocksDBCollection(collection.getPhysical())->primaryIndex()) {}
 
-  // The RocksDB iterator keeps a pointer to _upperBound, so the cursor must
-  // stay at its address.
+  // rocksdb keeps a pointer to _upper, so PrimaryKeyCursor has to have a stable
+  // address.
   PrimaryKeyCursor(PrimaryKeyCursor const&) = delete;
   auto operator=(PrimaryKeyCursor const&) -> PrimaryKeyCursor& = delete;
 
@@ -76,9 +75,6 @@ class PrimaryKeyCursor {
   }
   auto scannedEntries() const -> std::uint64_t { return _scannedEntries; }
 
-  // Valid() is also false when the iterator failed. Without this check, a
-  // read error would look like the end of the index and silently shorten the
-  // sample.
   auto throwOnError() const -> void {
     TRI_IF_FAILURE("CollectionSample::scanFails") {
       THROW_ARANGO_EXCEPTION(rocksutils::convertStatus(
@@ -97,9 +93,7 @@ class PrimaryKeyCursor {
     _iterator = methods->NewIterator(
         index.columnFamily(), [this](ReadOptions& options) {
           options.iterate_upper_bound = &_upperBound;
-          // A scan over a large primary index would otherwise push the
-          // block cache entries of other workloads out.
-          options.fill_cache = false;
+          options.fill_cache = false;  // do not pollute the cache
         });
     _iterator->Seek(_bounds.start());
   }
@@ -113,18 +107,12 @@ class PrimaryKeyCursor {
 
 using RankedKey = sampling::RankedKey<std::string>;
 
-// The slots of a bottom-k sample. The memory of the keys is tracked for as
-// long as the slots hold them, so that replaced keys are released at once. An
-// empty slot holds a key of size 0.
 class KeyReservoir {
  public:
-  // The budget is charged before the slots are allocated. If the
-  // allocation fails, the destructor of _memory releases the charge again.
   KeyReservoir(CollectionSampleMemory& memory, std::uint64_t count)
       : _memory(memory, count * sizeof(RankedKey)), _slots(count) {}
 
   auto slots() noexcept -> std::span<RankedKey> { return _slots; }
-
   auto assign(std::size_t index,
               sampling::RankedKey<std::string_view> const& value) -> void {
     _memory.increase(value.key.size());
@@ -133,8 +121,6 @@ class KeyReservoir {
   }
 
  private:
-  // Declared before the slots, so that it charges their memory before they
-  // are allocated and releases it after they are freed.
   CollectionSampleMemoryScope _memory;
   std::vector<RankedKey> _slots;
 };
@@ -156,8 +142,6 @@ struct sampling::SampleCursorTraits<PrimaryKeyCursor> {
 
 namespace {
 
-// VelocyPack stores strings of up to 126 bytes with a one-byte header and
-// longer ones with a nine-byte header. Keys can be up to 254 bytes long.
 template<std::ranges::input_range Keys>
 auto calcArraySize(Keys const& keys) -> std::uint64_t {
   auto size = std::uint64_t{0};
@@ -170,6 +154,7 @@ auto calcArraySize(Keys const& keys) -> std::uint64_t {
 template<typename Keys>
 auto buildKeyArray(Keys const& keys) -> velocypack::Builder {
   auto array = velocypack::Builder{};
+  // use unindexed array, we don't do random access on the result
   array.openArray(true);
   for (auto const& key : keys) {
     array.add(velocypack::Value(key));
@@ -178,8 +163,6 @@ auto buildKeyArray(Keys const& keys) -> velocypack::Builder {
   return array;
 }
 
-// Returns the keys sorted by rank: the coordinator merges the shards' samples
-// with sampling::mergeBottomK, which relies on that order.
 auto sampleKeysByRank(transaction::Methods& trx,
                       LogicalCollection const& collection, std::uint64_t seed,
                       std::uint64_t count, CollectionSampleMemory& memory)
