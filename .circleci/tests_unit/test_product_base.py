@@ -407,12 +407,46 @@ def test_product_base_jobs_use_the_recorded_lists():
     assert "git add VERSIONS scripts/docker/deploy/packages" in staging
 
 
+@pytest.fixture(scope="module")
+def app_key(tmp_path_factory):
+    path = tmp_path_factory.mktemp("app") / "key.pem"
+    subprocess.run(["openssl", "genrsa", "-out", str(path), "2048"], check=True, capture_output=True)
+    return path.read_bytes()
+
+
+@pytest.mark.parametrize("encoding", ["base64", "base64 with CRLF", "base64 wrapped", "pem", "pem with CRLF"])
+def test_github_app_key_encodings(app_key, encoding):
+    """The context variable may hold the key base64-encoded (clipboard line
+    endings and wrapping included) or as the PEM itself."""
+    import base64
+    b64 = base64.b64encode(app_key).decode()
+    value = {
+        "base64": b64,
+        "base64 with CRLF": b64 + "\r\n",
+        "base64 wrapped": "\n".join(b64[i:i + 76] for i in range(0, len(b64), 76)),
+        "pem": app_key.decode(),
+        "pem with CRLF": app_key.decode().replace("\n", "\r\n"),
+    }[encoding]
+    env = dict(os.environ, COREDB_INFRA_APP_ID="1", COREDB_INFRA_APP_PRIVATE_KEY_B64=value)
+    out = subprocess.run(["bash", str(CI / "github-app-token.sh"), "--check"], capture_output=True, text=True, env=env)
+    assert out.returncode == 0, out.stderr
+    assert "-----" not in out.stdout + out.stderr
+
+
+@pytest.mark.parametrize("value", ["not a key", "bm90IGEga2V5"])
+def test_github_app_key_rejected(value):
+    env = dict(os.environ, COREDB_INFRA_APP_ID="1", COREDB_INFRA_APP_PRIVATE_KEY_B64=value)
+    out = subprocess.run(["bash", str(CI / "github-app-token.sh"), "--check"], capture_output=True, text=True, env=env)
+    assert out.returncode != 0
+    assert "COREDB_INFRA_APP_PRIVATE_KEY_B64" in out.stderr
+
+
 def test_scripts_are_in_the_unit_test_checkout():
     """The testing pipeline runs these tests in a sparse checkout (its
     generate-config job): every script they run must be checked out."""
     config = (CIRCLECI / "config.yml").read_text(encoding="utf-8")
     sparse = re.search(r"git sparse-checkout set --no-cone ([^\n]*)", config)[1].split()
-    for script in ("product_base.py", "trivy-gate.sh", "image-pins.sh", "product-base.sh"):
+    for script in ("product_base.py", "trivy-gate.sh", "image-pins.sh", "product-base.sh", "github-app-token.sh"):
         assert f"/scripts/ci/{script}" in sparse, script
         assert re.search(rf"mv [^\n]*scripts/ci/{re.escape(script)}[^\n]* \.\./scripts/ci/", config), script
 

@@ -1,9 +1,12 @@
 #!/bin/bash
 # Prints a one-hour installation token of the GitHub App in
 # COREDB_INFRA_APP_ID and COREDB_INFRA_APP_PRIVATE_KEY_B64 (its PEM private
-# key, base64-encoded to one line: "base64 -w0 key.pem"), limited to one
-# repository. Fails unless a token is obtained.
+# key, base64-encoded: "base64 -w0 key.pem"; line breaks and spaces in it are
+# ignored, and the PEM itself is accepted too), limited to one repository.
+# Fails unless a token is obtained.
 #   github-app-token.sh [<owner>/<repo>]    default arangodb/arangodb
+#   github-app-token.sh --check              only check that the key is a
+#                                            private key (no network)
 set -euo pipefail
 set +x
 
@@ -13,9 +16,22 @@ REPO="${1:-arangodb/arangodb}"
 
 KEY="$(mktemp)"
 trap 'rm -f "${KEY}"' EXIT
-if ! printf '%s' "${COREDB_INFRA_APP_PRIVATE_KEY_B64}" | base64 -d > "${KEY}" 2> /dev/null; then
-  echo "ERROR: COREDB_INFRA_APP_PRIVATE_KEY_B64 is not valid base64" >&2
+case "${COREDB_INFRA_APP_PRIVATE_KEY_B64}" in
+  *"-----BEGIN"*)
+    printf '%s\n' "${COREDB_INFRA_APP_PRIVATE_KEY_B64}" | tr -d '\r' > "${KEY}" ;;
+  *)
+    if ! printf '%s' "${COREDB_INFRA_APP_PRIVATE_KEY_B64}" | tr -d '[:space:]' | base64 -d > "${KEY}" 2> /dev/null; then
+      echo "ERROR: COREDB_INFRA_APP_PRIVATE_KEY_B64 is neither base64 nor a PEM key" >&2
+      exit 1
+    fi ;;
+esac
+if ! openssl pkey -in "${KEY}" -noout 2> /dev/null; then
+  echo "ERROR: COREDB_INFRA_APP_PRIVATE_KEY_B64 does not hold a PEM private key" >&2
   exit 1
+fi
+if [ "${REPO}" = "--check" ]; then
+  echo "COREDB_INFRA_APP_PRIVATE_KEY_B64 holds a private key."
+  exit 0
 fi
 b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
 NOW="$(date +%s)"

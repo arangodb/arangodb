@@ -480,7 +480,21 @@ jobs:
                       exit 1
                     fi
                   done
-                  echo "GitHub App credentials are present."
+                  # The key as scripts/ci/github-app-token.sh reads it: base64 of
+                  # the PEM file (whitespace ignored) or the PEM itself.
+                  KEY="$(mktemp)"
+                  case "${COREDB_INFRA_APP_PRIVATE_KEY_B64}" in
+                    *"-----BEGIN"*) printf '%s\n' "${COREDB_INFRA_APP_PRIVATE_KEY_B64}" | tr -d '\r' > "${KEY}" ;;
+                    *) printf '%s' "${COREDB_INFRA_APP_PRIVATE_KEY_B64}" | tr -d '[:space:]' | base64 -d > "${KEY}" 2> /dev/null || true ;;
+                  esac
+                  if ! openssl pkey -in "${KEY}" -noout 2> /dev/null; then
+                    rm -f "${KEY}"
+                    echo "ERROR: COREDB_INFRA_APP_PRIVATE_KEY_B64 does not hold a PEM private key"
+                    echo "(expected: the .pem file base64-encoded, or the PEM itself)."
+                    exit 1
+                  fi
+                  rm -f "${KEY}"
+                  echo "GitHub App credentials are present and hold a private key."
       # Seed the shared workspace so the manifest job's attach_workspace always
       # succeeds, even when every arch job skips (and thus persists nothing).
       - run:
