@@ -245,6 +245,17 @@ TEST_F(UserManagerImplLoggingTest, failed_creation_is_logged) {
                            "error=1700, reason='invalid user name'\n"});
 }
 
+TEST_F(UserManagerImplLoggingTest, failed_replacement_is_logged) {
+  auto res = um.storeUser(/*replace*/ true, "", "password", true,
+                          velocypack::Slice::noneSlice());
+  EXPECT_TRUE(res.is(TRI_ERROR_USER_INVALID_NAME));
+  EXPECT_EQ(collect(), std::vector<std::string>{
+                           "{authentication} "
+                           "[arango-security-event-account-management] "
+                           "account management: replace user '' failed: "
+                           "error=1700, reason='invalid user name'\n"});
+}
+
 TEST_F(UserManagerImplLoggingTest, failed_update_is_logged) {
   auto res = um.updateUser(
       "", [](auto&) { return Result(); },
@@ -277,6 +288,16 @@ std::string startingUpLine(std::string_view activity, std::string_view user) {
       "collection is not yet available'\n");
 }
 }  // namespace
+
+TEST_F(UserManagerImplLoggingTest, failed_removal_of_empty_name_is_logged) {
+  auto res = um.removeUser("");
+  EXPECT_TRUE(res.is(TRI_ERROR_USER_NOT_FOUND));
+  EXPECT_EQ(collect(), std::vector<std::string>{
+                           "{authentication} "
+                           "[arango-security-event-account-management] "
+                           "account management: remove user '' failed: "
+                           "error=1703, reason='user not found'\n"});
+}
 
 TEST_F(UserManagerImplLoggingTest, creation_too_early_is_logged) {
   EXPECT_TRUE(um.storeUser(/*replace*/ false, "username", "password", true,
