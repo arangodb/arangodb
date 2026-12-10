@@ -46,6 +46,9 @@ const summary = (res) => JSON.stringify({
 function DecompressedRequestBodyGlobalMemoryLimitSuite() {
   let compressTransfer;
 
+  const postPadding = () => arango.POST_RAW('/_api/cursor',
+    { query: 'RETURN LENGTH(@pad)', bindVars: { pad: padding } });
+
   // keeps ~600 KiB reserved until the query finishes
   const startSlowRequest = () => {
     const res = arango.POST_RAW('/_api/cursor',
@@ -76,23 +79,23 @@ function DecompressedRequestBodyGlobalMemoryLimitSuite() {
     },
 
     testBodyWithinBudgetStillWorks: function () {
-      const res = arango.POST_RAW('/_admin/echo', padding);
-      assertEqual(200, res.code, summary(res));
-      assertEqual(padding.length, res.parsedBody.requestBody.length);
+      const res = postPadding();
+      assertEqual(201, res.code, summary(res));
+      assertEqual([padding.length], res.parsedBody.result);
     },
 
     testConcurrentBodiesOverBudgetGet503: function () {
       const id = startSlowRequest();
       // 600 KiB held + 600 KiB more > 1 MiB budget
-      const res = arango.POST_RAW('/_admin/echo', padding);
+      const res = postPadding();
       assertEqual(503, res.code, summary(res));
       assertEqual(internal.errors.ERROR_OUT_OF_MEMORY.code, res.parsedBody.errorNum);
 
       const job = waitForJob(id);
       assertEqual(201, job.code, summary(job));
       // the finished request released its share
-      const after = arango.POST_RAW('/_admin/echo', padding);
-      assertEqual(200, after.code, summary(after));
+      const after = postPadding();
+      assertEqual(201, after.code, summary(after));
     },
   };
 }

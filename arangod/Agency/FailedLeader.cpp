@@ -29,6 +29,7 @@
 #include "Basics/StaticStrings.h"
 #include "Basics/TimeString.h"
 #include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 
 #include <algorithm>
 #include <vector>
@@ -211,7 +212,7 @@ bool FailedLeader::start(bool& aborts) {
     _to = commonHealthyInSync;
   }
 
-  LOG_TOPIC("0ced0", INFO, Logger::SUPERVISION)
+  LOG_SECURITY("0ced0", INFO, Logger::SUPERVISION, LogSecurity::SystemErrors)
       << "Start failedLeader for " << _shard << " from " << _from << " to "
       << _to;
 
@@ -538,7 +539,8 @@ JOB_STATUS FailedLeader::status() {
 
   if (done) {
     if (finish("", shard)) {
-      LOG_TOPIC("1ead6", INFO, Logger::SUPERVISION)
+      LOG_SECURITY("1ead6", INFO, Logger::SUPERVISION,
+                   LogSecurity::SystemErrors)
           << "Finished failedLeader for " << _shard << " from " << _from
           << " to " << _to;
       return FINISHED;

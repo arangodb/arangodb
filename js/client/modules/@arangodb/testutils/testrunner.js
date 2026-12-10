@@ -30,6 +30,8 @@ const pu = require('@arangodb/testutils/process-utils');
 const tu = require('@arangodb/testutils/test-utils');
 const rbac = require('@arangodb/testutils/rbac');
 const im = require('@arangodb/testutils/instance-manager');
+const yaml = require('js-yaml');
+const {formatSanitizerReports} = require('@arangodb/testutils/san-file-handler');
 const time = require('internal').time;
 const sleep = require('internal').sleep;
 const GREEN = require('internal').COLORS.COLOR_GREEN;
@@ -146,6 +148,38 @@ class testRunner {
       return false;
     }
     return true;
+  }
+  // Attributes sanitizer reports written during the test to its result and
+  // fails the test. The counts stay as they are: status false with a message
+  // already counts as an error in the JUnit XML, and no extra test case ran.
+  // fetchSanFileAfterExit() still dumps the complete logs once the process
+  // is gone; that copy also covers reports no test was running for.
+  attachNewSanitizerReports(te) {
+    const reports = this.instanceManager.getNewSanitizerReports();
+    if (reports !== null) {
+      let result = this.results[this.translateResult(te)];
+      const text = formatSanitizerReports(reports);
+      if (result.message !== null && typeof result.message === 'object') {
+        // a reply without status is stored as message verbatim; keep the
+        // shape result-processing.js testCaseMessage() renders
+        if (result.message.hasOwnProperty('body')) {
+          result.message.body = `${result.message.body}${text}`;
+        } else {
+          result.message = JSON.stringify(result.message) + text;
+        }
+      } else {
+        result.message = `${result.message || ''}${text}`;
+      }
+      result.status = false;
+    }
+  }
+  // the result of `te` still carries any sanitizer report attached to it
+  setUnhealthyResult(te) {
+    this.results[this.translateResult(te)] = {
+      "FATAL": {
+        message: "Instance not healthy! " + JSON.stringify(this.results[this.translateResult(te)])
+      }
+    };
   }
   setResult(te, serverDead, res, which) {
     let orgRes = JSON.stringify(this.results[this.translateResult(te)]);
@@ -331,7 +365,8 @@ class testRunner {
       return {
         setup: {
           status: false,
-          message: 'failed to start server!'
+          message: 'failed to start server!\n' +
+            yaml.safeDump(this.instanceManager.readFatalLogLines())
         }
       };
     }
@@ -350,6 +385,10 @@ class testRunner {
     }
 
     let testrunStart = time();
+    // Reports written while the SUT started belong to no test; attaching them
+    // would fail the first one. They still reach the complete log dump once
+    // the process exits, which flags the server as crashed.
+    this.instanceManager.getNewSanitizerReports();
     this.results = {
       failed: 0,
       shutdown: true,
@@ -383,6 +422,7 @@ class testRunner {
           if (reply.hasOwnProperty('forceTerminate') && reply.forceTerminate) {
             this.moreReason += "test told us that we should forceTerminate.";
             this.results[this.translateResult(te)] = reply;
+            this.attachNewSanitizerReports(te);
             this.continueTesting = false;
             forceTerminate = true;
             continue;
@@ -390,6 +430,7 @@ class testRunner {
 
           if (reply.hasOwnProperty('status')) {
             this.results[this.translateResult(te)] = reply;
+            this.attachNewSanitizerReports(te);
 
             if (this.results[this.translateResult(te)].status === false) {
               this.results.failed ++;
@@ -404,6 +445,7 @@ class testRunner {
               status: false,
               message: reply
             };
+            this.attachNewSanitizerReports(te);
 
             if (!this.options.force) {
               break;
@@ -422,11 +464,7 @@ class testRunner {
               continue;
             }
           } else {
-            this.results[this.translateResult(te)] = {
-              "FATAL": {
-                message: "Instance not healthy! " + JSON.stringify(reply)
-              }
-            };
+            this.setUnhealthyResult(te);
             continue;
           }
           first = false;

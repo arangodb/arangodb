@@ -34,12 +34,14 @@ done
 
 # Compile openssl library
 build_openssl() (
-  local branch="$1" patch="$2"
+  local branch="$1" patch="$2" sha256="$3"
   local version="${branch}.${patch}"
   local tarball="openssl-${version}.tar.gz"
 
+  test -n "${sha256}" || { echo "no sha256 given for ${tarball}"; exit 1; }
   cd /tmp || exit 1
-  curl -L --output "$tarball" "https://www.openssl.org/source/${tarball}" || exit 1
+  curl -fL --output "$tarball" "https://github.com/openssl/openssl/releases/download/openssl-${version}/${tarball}" || exit 1
+  echo "${sha256}  ${tarball}" | sha256sum -c - || exit 1
   tar xzf "$tarball" || exit 1
   cd "openssl-${version}" || exit 1
   ./config --prefix=/opt no-async || exit 1
@@ -51,16 +53,18 @@ build_openssl() (
 
   # Clean up any strange cores
   rm -rf /core.*
-); build_openssl "$1" "$2" || exit 1
+); build_openssl "$1" "$2" "$3" || exit 1
 
-# Build the FIPS provider module
+# Build the FIPS provider module from the source VERSIONS pins
+# (OPENSSL_FIPS_VERSION, OPENSSL_FIPS_SHA256: ARGs of the Dockerfile)
 build_fips() (
-  local version="3.1.2"
-  local sha256="a0ce69b8b97ea6a35b96875235aa453b966ba3cba8af2de23657d8b6767d6539"
+  local version="${OPENSSL_FIPS_VERSION:-}" sha256="${OPENSSL_FIPS_SHA256:-}"
   local tarball="openssl-${version}.tar.gz"
 
+  test -n "${version}" || { echo "no OPENSSL_FIPS_VERSION given"; exit 1; }
+  test -n "${sha256}" || { echo "no OPENSSL_FIPS_SHA256 given for ${tarball}"; exit 1; }
   cd /tmp || exit 1
-  curl -L --output "$tarball" "https://www.openssl.org/source/old/3.1/${tarball}" || exit 1
+  curl -fL --output "$tarball" "https://github.com/openssl/openssl/releases/download/openssl-${version}/${tarball}" || exit 1
   echo "${sha256}  ${tarball}" | sha256sum -c - || exit 1
   tar xzf "$tarball" || exit 1
   cd "openssl-${version}" || exit 1

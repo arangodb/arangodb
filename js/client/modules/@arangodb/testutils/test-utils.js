@@ -42,7 +42,7 @@ const RED = require('internal').COLORS.COLOR_RED;
 const RESET = require('internal').COLORS.COLOR_RESET;
 const YELLOW = require('internal').COLORS.COLOR_YELLOW;
 
-const testsecret = 'haxxmann';
+const testsecret = 'ThisIsAThirtyTwoByteJwtSecret123';
 const testServerAuthInfo = {
   'server.authentication': 'true',
   'server.jwt-secret': testsecret
@@ -235,6 +235,11 @@ function filterTestcaseByOptions (testname, options, whichFilter) {
 
   if ((testname.indexOf('-fp') !== -1) && (!options.haveFailAt)) {
     whichFilter.filter = 'skip when built without failurepoints';
+    return false;
+  }
+
+  if ((testname.indexOf('-mtm') !== -1) && (!options.haveMaintainerMode)) {
+    whichFilter.filter = 'skip when built without maintainer mode';
     return false;
   }
 

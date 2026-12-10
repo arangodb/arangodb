@@ -55,6 +55,7 @@
 #include "Basics/process-utils.h"
 #include "Basics/signals.h"
 #include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "Logger/Logger.h"
 #include "Logger/LoggerStream.h"
 #include "Rest/Version.h"
@@ -302,7 +303,9 @@ void logCrashInfo(std::string_view context, int signal, uint64_t threadId,
   buildLogMessage(buffer, context, signal, threadId, threadNumber, info,
                   ucontext);
   // note: LOG_TOPIC() can allocate memory
-  LOG_TOPIC("a7902", FATAL, arangodb::Logger::CRASH) << buffer.view();
+  LOG_SECURITY("a7902", FATAL, arangodb::Logger::CRASH,
+               LogSecurity::SystemErrors)
+      << buffer.view();
 } catch (...) {
   // we better not throw an exception from inside a signal handler
 }
@@ -463,14 +466,20 @@ void logAcquiredBacktrace(std::string_view buffer) try {
         std::string_view line = buffer.substr(lineStart, pos - lineStart);
         if (lineStart == 0) {
           // First line is the header
-          LOG_TOPIC("c962b", INFO, arangodb::Logger::CRASH) << line;
+          LOG_SECURITY("c962b", INFO, arangodb::Logger::CRASH,
+                       LogSecurity::SystemErrors)
+              << line;
         } else if (line.find("..reached maximum frame display depth") !=
                    std::string_view::npos) {
           // Max depth message
-          LOG_TOPIC("bbb04", INFO, arangodb::Logger::CRASH) << line;
+          LOG_SECURITY("bbb04", INFO, arangodb::Logger::CRASH,
+                       LogSecurity::SystemErrors)
+              << line;
         } else {
           // Regular frame
-          LOG_TOPIC("308c3", INFO, arangodb::Logger::CRASH) << line;
+          LOG_SECURITY("308c3", INFO, arangodb::Logger::CRASH,
+                       LogSecurity::SystemErrors)
+              << line;
         }
       }
       lineStart = pos + 1;
@@ -511,7 +520,9 @@ void logProcessInfo() {
   buffer.append(", threads: ")
       .appendUInt64(uint64_t(processInfo._numberThreads));
 
-  LOG_TOPIC("ded81", INFO, arangodb::Logger::CRASH) << buffer.view();
+  LOG_SECURITY("ded81", INFO, arangodb::Logger::CRASH,
+               LogSecurity::SystemErrors)
+      << buffer.view();
 }
 
 void actuallyDumpCrashInfo() {
@@ -527,7 +538,9 @@ void actuallyDumpCrashInfo() {
         "💥 Hello, this is the dedicated crash handler thread, I will "
         "make this unfortunate crash experience as agreeable as "
         "possible for you...");
-    LOG_TOPIC("a7903", FATAL, arangodb::Logger::CRASH) << buffer.view();
+    LOG_SECURITY("a7903", FATAL, arangodb::Logger::CRASH,
+                 LogSecurity::SystemErrors)
+        << buffer.view();
 
     // Log process information
     logProcessInfo();
