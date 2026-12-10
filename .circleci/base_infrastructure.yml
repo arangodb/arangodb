@@ -1,0 +1,1492 @@
+version: 2.1
+# Infrastructure pipeline — base (continuation) config: rebuild the test
+# and/or Ubuntu build Docker images, re-pin the product images' Ubuntu base,
+# scan images with Trivy.
+#
+# CircleCI never reads this file directly: infrastructure.yml is the setup
+# config the pipeline definition points at, and its
+# generate-infrastructure-config job keeps only the jobs the parameters
+# select from the "infrastructure" workflow below and names the workflow
+# after the selection (see generate_infrastructure_config.py).
+#
+# Parameters (set when triggering the pipeline):
+#   rebuild-images = test | build | all   which image set to rebuild (default: all)
+#                  = none                 rebuild no image
+#   pin-product-base = true               also re-pin the product images' Ubuntu
+#                                         base and package snapshot (default: false)
+#   pr-run = true                         commit to the branch the pipeline runs
+#                                         on (default)
+#          = false                        open or update a pull request instead:
+#                                         for branches that take no direct
+#                                         pushes (devel, release branches); the
+#                                         product base pins only
+#   security-check = true                 Trivy scan (default: false), see below
+#   security-check-fail-level             findings at or above it fail a scan
+#                                         (default: HIGH)
+#
+# Each rebuild pins the Ubuntu base and package snapshot of the images it
+# builds anew (VERSIONS BUILD_BASE_* / TEST_BASE_*, see scripts/ci/image-pins.sh),
+# pin-product-base those of the product images (PRODUCT_BASE_*), which the
+# nightly and release pipelines build. Updated image tags and pins are
+# committed back to the triggering branch in a single commit: by the
+# commit-image-tags job after all manifest jobs are done, or by
+# pin-product-base when no image is rebuilt.
+#
+# Product base: the product-base jobs build the Ubuntu part of both product
+# images (the "os" stage of the scripts/docker/deploy Dockerfiles, no
+# ArangoDB) per architecture with the new pins and list their packages; the
+# lists of the pins in VERSIONS are recorded with them
+# (scripts/docker/deploy/packages), or else built too, in parallel. New pins
+# are committed, with their package lists, only if they change something:
+# the base digest or any package version (scripts/ci/product_base.py
+# compare); a newer snapshot alone changes nothing. With pr-run=false the product-base-pr job commits them to the
+# branch chore/product-base-pins-<branch> (force-pushed) and opens a pull
+# request into <branch>, or updates the open one: from the template
+# .circleci/templates/product-base-pins-pr.md, milestone "devel" for a devel
+# ARANGO-VERSION, else its MAJOR.MINOR.PATCH (none if that milestone does
+# not exist).
+#
+# security-check: two scan jobs, each only when it has something to scan,
+# both with the trivy-scan orb the nightly uses.
+#   security-check-ci-images      the rebuilt images (the build image; the
+#                                 test image with its suite images and the
+#                                 RTA image), both architectures, only
+#                                 fixable findings count, waivers in
+#                                 .circleci/trivy-gate-waivers-ci.json
+#   security-check-product-base   the product images' Ubuntu part with the
+#                                 new pins, both architectures, all findings
+#                                 count, waivers in
+#                                 .circleci/trivy-gate-waivers.json (the
+#                                 product's, shared with the nightly)
+# With nothing else selected (rebuild-images none, pin-product-base false)
+# they scan all current images: the build, test and derived images VERSIONS
+# pins, and the product images' Ubuntu part at the current pins. Findings at
+# or above security-check-fail-level (scripts/ci/trivy-gate.sh, the
+# nightly's gate semantics) red a scan job; the reports are its artifacts.
+# A red security-check-product-base also stops the commit, but only when
+# the commit would change the product base pins.
+#
+# Required environment (coredb-automated-push context):
+#   GIT_WRITE_DEPLOY_KEY          write deploy key, base64-encoded (all pushes)
+#   DOCKER_USER, DOCKER_PASS      Docker Hub (mirror of the build image)
+#   COREDB_INFRA_APP_ID,          GitHub App (pull requests: write, issues:
+#   COREDB_INFRA_APP_PRIVATE_KEY_B64  write, members: read) installed on
+#                                 arangodb/arangodb, its PEM key base64-encoded
+#                                 to one line; pr-run=false only
+#   COREDB_INFRA_PR_ASSIGNEES,    comma-separated GitHub logins; team slugs
+#   COREDB_INFRA_PR_REVIEWERS,    for the team reviewers (GitHub assigns
+#   COREDB_INFRA_PR_TEAM_REVIEWERS  users only); optional, pr-run=false only
+#
+# Supersedes build_test_image.yml (kept for reference).
+
+orbs:
+  aws-cli: circleci/aws-cli@4.1.1
+  aws-ecr: circleci/aws-ecr@9.0.1
+  # The same scanner as the nightly's security checks (see
+  # base_nightly_packages.yml): floats on 1.x, a breaking change ships as 2.0.
+  trivy-scan: arangodb/trivy-scan@1
+
+parameters:
+  rebuild-images:
+    type: enum
+    enum: ["test", "build", "all", "none"]
+    default: "all"
+    description: "Image set to rebuild: 'test' (test runner + driver images), 'build' (Ubuntu compiler image), 'all' (both), each on the current Ubuntu base and package snapshot, or 'none'."
+  pin-product-base:
+    type: boolean
+    default: false
+    description: "Also re-pin the product images' Ubuntu base digest and package snapshot in VERSIONS (the nightly and release pipelines build these images), if that changes the base or any package version. The pins go into the commit of the rebuilt images, or alone with rebuild-images 'none'."
+  pr-run:
+    type: boolean
+    default: true
+    description: "true: commit the updates to the branch this pipeline runs on. false, for branches that take no direct pushes (devel, release branches): commit the product base pins to the branch chore/product-base-pins-<branch> and open a pull request into <branch>, or update the open one; only with rebuild-images 'none' and pin-product-base."
+  security-check:
+    type: boolean
+    default: false
+    description: "Trivy scan (CVEs and secrets) of the images this run rebuilds and of the product images' Ubuntu part (base and packages, without ArangoDB) with the new pins; with nothing else selected, of all current images. Findings at or above security-check-fail-level red the scan job; a red product base scan also stops a commit that would change the product base pins."
+  security-check-fail-level:
+    type: enum
+    enum: ["NONE", "LOW", "MEDIUM", "HIGH", "CRITICAL", "ALL"]
+    default: "HIGH"
+    description: "Minimum Trivy finding severity that fails a security-check job, as in the nightly: NONE = report only, ALL = any finding incl. UNKNOWN severity. The reports always contain all severities."
+
+commands:
+  checkout-arangodb:
+    parameters:
+      destination:
+        type: string
+    steps:
+      - run:
+          name: Checkout ArangoDB
+          command: |
+            ssh-keyscan github.com >> ~/.ssh/known_hosts
+            mkdir -p << parameters.destination >>
+            cd << parameters.destination >>
+            git init
+            git remote add origin git@github.com:arangodb/arangodb.git
+            git fetch --depth 1 origin << pipeline.git.revision >>
+            git checkout << pipeline.git.revision >>
+
+  checkout-rta:
+    parameters:
+      destination:
+        type: string
+    steps:
+      - run:
+          name: Checkout RTA
+          command: |
+            ssh-keyscan github.com >> ~/.ssh/known_hosts
+            git clone git@github.com:arangodb/release-test-automation.git << parameters.destination >>
+
+  # Commits the currently-staged changes and pushes them back to the branch.
+  # The read-only checkout deploy key (added via add_ssh_keys) is already loaded
+  # into the ssh-agent, so the push must use a separate write-enabled deploy key
+  # from the `coredb-automated-push` context, provided as the base64-encoded
+  # private key in $GIT_WRITE_DEPLOY_KEY. IdentitiesOnly=yes alone is NOT enough:
+  # GitHub can still accept the read-only agent key first and then refuse the
+  # push ("marked as read only"). So the push also detaches the agent entirely
+  # (IdentityAgent=none) and ignores ~/.ssh/config (-F /dev/null), leaving the
+  # explicit -i write key as the only identity offered.
+  # Caller must `git add` the files first; a no-op (nothing staged) exits 0.
+  # The pull request flow pushes to its own branch instead, replacing it.
+  commit-and-push:
+    parameters:
+      message:
+        type: string
+      branch:
+        type: string
+        default: "${CIRCLE_BRANCH}"
+      force:
+        type: boolean
+        default: false
+    steps:
+      - run:
+          name: Commit and push via write deploy key
+          command: |
+            set -eu
+            cd /home/circleci/project
+            # Attribute the commit to whoever triggered the pipeline. CIRCLE_USERNAME
+            # is the triggering user's VCS login; the noreply email links the commit
+            # back to their GitHub account. Falls back to CircleCI for non-user
+            # (API/scheduled) triggers where CIRCLE_USERNAME is unset.
+            AUTHOR="${CIRCLE_USERNAME:-CircleCI}"
+            git config user.name "$AUTHOR"
+            git config user.email "${AUTHOR}@users.noreply.github.com"
+            if git diff --cached --quiet; then
+              echo "No changes to commit"
+              exit 0
+            fi
+            git commit -m "<< parameters.message >>"
+            install -m 700 -d ~/.ssh
+            if ! printf '%s' "$GIT_WRITE_DEPLOY_KEY" | base64 -d > ~/.ssh/id_write_deploy 2>/tmp/b64.err; then
+              echo "ERROR: GIT_WRITE_DEPLOY_KEY is not valid base64."
+              cat /tmp/b64.err
+              exit 1
+            fi
+            chmod 600 ~/.ssh/id_write_deploy
+            if ! ssh-keyscan -T 15 github.com >> ~/.ssh/known_hosts 2>/tmp/keyscan.err; then
+              echo "ERROR: ssh-keyscan could not fetch github.com's host key."
+              cat /tmp/keyscan.err
+              exit 1
+            fi
+            BRANCH="<< parameters.branch >>"
+            PUSH_ARGS=""
+            if [ "<< parameters.force >>" = "true" ]; then PUSH_ARGS="--force"; fi
+            if ! git -c core.sshCommand="ssh -F /dev/null -o IdentitiesOnly=yes -o IdentityAgent=none -i ~/.ssh/id_write_deploy" \
+              push ${PUSH_ARGS} git@github.com:arangodb/arangodb.git HEAD:"refs/heads/${BRANCH}"; then
+              if [ -n "${PUSH_ARGS}" ]; then
+                echo "ERROR: force-push to ${BRANCH} rejected"
+              else
+                echo "ERROR: push rejected — the branch moved during this run, so this pipeline is stale"
+                echo "(a newer push normally cancels it). Re-trigger the infrastructure pipeline on the new head."
+              fi
+              exit 1
+            fi
+
+  # Arm push-tracking for the rest of the job: source scripts/ci/push-tracking.sh
+  # from every subsequent step (via $BASH_ENV) so record_push/record_manifest and
+  # the cancellation trap are available. Call this once, after checkout and after
+  # the skip guard, before any image is pushed.
+  setup-push-tracking:
+    parameters:
+      scope:
+        type: string
+        default: "*"
+    steps:
+      - run:
+          name: Arm push tracking and cancel cleanup
+          command: |
+            echo 'source /home/circleci/project/scripts/ci/push-tracking.sh' >> "$BASH_ENV"
+            echo 'export PUSHED_CLEANUP_SCOPE="<< parameters.scope >>"' >> "$BASH_ENV"
+
+  # Delete only the images this run pushed, if the job fails. Skipped images are
+  # never recorded, and a skipped job halts as success, so this can never delete
+  # a reused pre-existing image. (Cancellation is handled by the trap instead.)
+  cleanup-pushed-on-failure:
+    parameters:
+      scope:
+        type: string
+        default: "*"
+    steps:
+      - run:
+          name: Delete images this run pushed (on failure)
+          when: on_fail
+          command: |
+            source /home/circleci/project/scripts/ci/push-tracking.sh 2>/dev/null || true
+            if type delete_pushed_images >/dev/null 2>&1; then
+              echo "Job failed — removing only the images this run pushed:"
+              delete_pushed_images "<< parameters.scope >>"
+            else
+              echo "Nothing pushed by this job; nothing to clean up."
+            fi
+
+  # One image scan with the trivy-scan orb, as the nightly runs it (report-only
+  # over all severities, unfixed findings included, EOL base OS fails the
+  # scan), then scripts/ci/trivy-gate.sh appends the item's verdict to
+  # <verdicts>. Several scans share a job through output-prefix: the report
+  # is /tmp/<item>-trivy-results.json, the orb stores it as an artifact.
+  # image-ref may name an environment variable set by an earlier step
+  # ("${VAR}"): the orb expands it when it runs the scan.
+  scan-image:
+    parameters:
+      item:
+        type: string
+      image-ref:
+        type: string
+      image-src:
+        type: string
+        default: ""
+      platform:
+        type: string
+        default: ""
+      waivers:
+        type: string
+      counted:
+        type: enum
+        enum: ["all", "fixable"]
+      verdicts:
+        type: string
+    steps:
+      - trivy-scan/scan:
+          scan-type: image
+          image-ref: << parameters.image-ref >>
+          image-src: << parameters.image-src >>
+          platform: << parameters.platform >>
+          output-prefix: << parameters.item >>-
+          scanners: "vuln,secret"
+          severity: "CRITICAL,HIGH"
+          report-severity: "CRITICAL,HIGH,MEDIUM,LOW,UNKNOWN"
+          fail-on-findings: false
+          ignore-unfixed: false
+          exit-on-eol: "1"
+          timeout: "30m"
+      - run:
+          name: Gate << parameters.item >> at << pipeline.parameters.security-check-fail-level >>
+          command: |
+            set -eu
+            mkdir -p "$(dirname "<< parameters.verdicts >>")"
+            bash /home/circleci/project/scripts/ci/trivy-gate.sh \
+              /tmp/<< parameters.item >>-trivy-results.json \
+              "<< pipeline.parameters.security-check-fail-level >>" \
+              "/home/circleci/project/<< parameters.waivers >>" \
+              "<< parameters.item >>" "<< parameters.verdicts >>" << parameters.counted >>
+
+  # Both platforms of a CI image, scanned from the registry, gated on fixable
+  # findings only. <variable> holds <image>@<digest> (security-check-ci-images
+  # sets it).
+  scan-ci-image:
+    parameters:
+      item:
+        type: string
+      variable:
+        type: string
+    steps:
+      - scan-image:
+          item: << parameters.item >>-amd64
+          image-ref: "${<< parameters.variable >>}"
+          image-src: remote
+          platform: linux/amd64
+          waivers: .circleci/trivy-gate-waivers-ci.json
+          counted: fixable
+          verdicts: /tmp/security-check/ci-images.txt
+      - scan-image:
+          item: << parameters.item >>-arm64
+          image-ref: "${<< parameters.variable >>}"
+          image-src: remote
+          platform: linux/arm64
+          waivers: .circleci/trivy-gate-waivers-ci.json
+          counted: fixable
+          verdicts: /tmp/security-check/ci-images.txt
+
+  # One loaded export of the product images' Ubuntu part
+  # (infra-security-scan:<item>), all findings counted, with the nightly's
+  # KEV/EPSS correlation (report-only).
+  scan-product-base:
+    parameters:
+      item:
+        type: string
+    steps:
+      - scan-image:
+          item: << parameters.item >>
+          image-ref: infra-security-scan:<< parameters.item >>
+          waivers: .circleci/trivy-gate-waivers.json
+          counted: all
+          verdicts: /tmp/workspace/security-check/product-base.txt
+      - trivy-scan/kev-epss-check:
+          report-path: /tmp/<< parameters.item >>-trivy-results.json
+          fail-on-match: false
+          strict-feeds: false
+
+  # Compares the product base pins this run chose (pin-ubuntu-bases) with the
+  # ones in VERSIONS, from the package lists of the product-base jobs, and
+  # stages the new pins only if they change the base digest or any package
+  # version. If they do and security-check is on, the product base scan must
+  # have passed for every image and architecture, or nothing is committed.
+  # Exports PRODUCT_BASE_CHANGED (true or false) and writes the changes to
+  # /tmp/workspace/product-base/changes.md.
+  stage-product-base:
+    steps:
+      - run:
+          name: Stage the product base pins if they change anything
+          command: |
+            set -eu
+            cd /home/circleci/project
+            OLD="$(bash scripts/ci/image-pins.sh base product)"
+            NEW="$(cat /tmp/workspace/base-pins/product)"
+            DECISION="$(python3 scripts/ci/product_base.py compare \
+              --lists /tmp/workspace/product-base \
+              --base-ref "$(bash scripts/ci/image-pins.sh base-ref product)" \
+              --old "${OLD}" --new "${NEW}" \
+              --markdown /tmp/workspace/product-base/changes.md)"
+            cat /tmp/workspace/product-base/changes.md
+            if [ "${DECISION}" != "changed" ]; then
+              echo "No updates of the product base: VERSIONS keeps its pins."
+              echo 'export PRODUCT_BASE_CHANGED=false' >> "$BASH_ENV"
+              exit 0
+            fi
+            if [ "<< pipeline.parameters.security-check >>" = "true" ]; then
+              VERDICTS=/tmp/workspace/security-check/product-base.txt
+              for item in core-amd64 client-tools-amd64 core-arm64 client-tools-arm64; do
+                if ! grep -q -E "^(PASS|SKIP) ${item} " "${VERDICTS}" 2>/dev/null; then
+                  echo "ERROR: the product base scan did not pass for ${item}:"
+                  cat "${VERDICTS}" 2>/dev/null || echo "(security-check-product-base delivered no verdicts)"
+                  echo "Not committing the new product base pins. Fix the findings or add a"
+                  echo "time-boxed waiver to .circleci/trivy-gate-waivers.json, then run again."
+                  exit 1
+                fi
+              done
+            fi
+            # shellcheck disable=SC2086 # "<digest> <snapshot>"
+            bash scripts/ci/image-pins.sh set-base product ${NEW}
+            # The new pins' package lists go with them: the next run compares
+            # against these instead of building the old pins again.
+            bash scripts/ci/product-base.sh record /tmp/workspace/product-base
+            git add VERSIONS scripts/docker/deploy/packages
+            git diff --cached --stat
+            git diff --cached -- VERSIONS
+            echo 'export PRODUCT_BASE_CHANGED=true' >> "$BASH_ENV"
+      - store_artifacts:
+          path: /tmp/workspace/product-base/changes.md
+          destination: product-base-changes.md
+
+
+jobs:
+  # Fail fast if the initiator cannot push back to the repo. This runs first and
+  # gates every other job, so an unauthorized trigger stops here with a clear
+  # message instead of failing near the end at the commit step. It relies on the
+  # `coredb-automated-push` context: an initiator without access to that context
+  # gets no write key, and the check below reports it.
+  verify-push-access:
+    docker:
+      - image: cimg/base:current
+    resource_class: small
+    steps:
+      - run:
+          name: Verify push access to arangodb/arangodb
+          command: |
+            set -u
+            if [ -z "${GIT_WRITE_DEPLOY_KEY:-}" ]; then
+              echo "ERROR: You are not authorized to run this pipeline."
+              echo "It commits updated image tags back to arangodb/arangodb and requires the"
+              echo "'coredb-automated-push' context (a write deploy key). That context was not"
+              echo "available to this job, so the write key is missing."
+              echo "Ask a maintainer with access to the 'coredb-automated-push' context to trigger it."
+              exit 1
+            fi
+            echo "Write deploy key is present (context attached)."
+            install -m 700 -d ~/.ssh
+            # Guard every step explicitly: this step runs under bash -eo
+            # pipefail (CircleCI default), where an unguarded failure exits 1
+            # without any output pointing at the culprit.
+            if ! printf '%s' "$GIT_WRITE_DEPLOY_KEY" | base64 -d > ~/.ssh/id_write_deploy 2>/tmp/b64.err; then
+              echo "ERROR: GIT_WRITE_DEPLOY_KEY is not valid base64. The context is expected"
+              echo "to store the private key base64-wrapped (base64 -w0 < key)."
+              cat /tmp/b64.err
+              exit 1
+            fi
+            chmod 600 ~/.ssh/id_write_deploy
+            if ! ssh-keyscan -T 15 github.com >> ~/.ssh/known_hosts 2>/tmp/keyscan.err; then
+              echo "ERROR: ssh-keyscan could not fetch github.com's host key —"
+              echo "github.com:22 appears unreachable from this runner (egress/DNS)."
+              cat /tmp/keyscan.err
+              exit 1
+            fi
+            echo "github.com host key fetched."
+            SSH="ssh -F /dev/null -o IdentitiesOnly=yes -o IdentityAgent=none -i ~/.ssh/id_write_deploy"
+            # 1) The key authenticates and can read the repo.
+            if ! GIT_SSH_COMMAND="$SSH" \
+                 git ls-remote git@github.com:arangodb/arangodb.git >/dev/null 2>&1; then
+              echo "ERROR: The write deploy key failed to authenticate against arangodb/arangodb."
+              echo "It may be revoked, expired, or misconfigured in the 'coredb-automated-push' context."
+              exit 1
+            fi
+            # 2) The key actually has WRITE access. ls-remote is a read and passes
+            # even for a read-only key, so probe with a dry-run push from a
+            # throwaway repo. --dry-run never creates the ref, but it still opens
+            # git-receive-pack, which GitHub refuses up front for a read-only key
+            # ("marked as read only"). This catches a read-only key here at the
+            # fast gate instead of after a full multi-arch image rebuild.
+            rm -rf /tmp/push-probe
+            git init -q /tmp/push-probe
+            git -C /tmp/push-probe -c user.name=probe -c user.email=probe@local \
+              commit -q --allow-empty -m probe
+            if GIT_SSH_COMMAND="$SSH" git -C /tmp/push-probe push --dry-run \
+                 git@github.com:arangodb/arangodb.git \
+                 HEAD:refs/heads/__push_access_probe__ 2>/tmp/push-probe.err; then
+              echo "Push (write) access verified."
+            else
+              if grep -qi "read only" /tmp/push-probe.err; then
+                echo "ERROR: The write deploy key authenticates but is READ-ONLY on arangodb/arangodb."
+                echo "Enable 'Allow write access' on that deploy key (delete and re-add it with the"
+                echo "checkbox ticked), or replace the key in the 'coredb-automated-push' context with"
+                echo "a write-enabled one."
+              else
+                echo "ERROR: Write-access probe push failed:"
+                cat /tmp/push-probe.err
+              fi
+              exit 1
+            fi
+      - unless:
+          condition: << pipeline.parameters.pr-run >>
+          steps:
+            - run:
+                name: Verify the GitHub App credentials for the pull request
+                command: |
+                  set -u
+                  for v in COREDB_INFRA_APP_ID COREDB_INFRA_APP_PRIVATE_KEY_B64; do
+                    if [ -z "${!v:-}" ]; then
+                      echo "ERROR: ${v} is not set: pr-run=false opens the pull request through a"
+                      echo "GitHub App whose credentials belong in the 'coredb-automated-push' context."
+                      exit 1
+                    fi
+                  done
+                  # The key as the pull request job reads it, by the same script
+                  # at this pipeline's commit.
+                  curl -fsSL --retry 5 --retry-all-errors -o /tmp/github-app-token.sh \
+                    "https://raw.githubusercontent.com/arangodb/arangodb/<< pipeline.git.revision >>/scripts/ci/github-app-token.sh"
+                  if ! bash /tmp/github-app-token.sh --check; then
+                    echo "Expected: the .pem file base64-encoded (\"base64 -w0 key.pem\"), or the PEM itself."
+                    exit 1
+                  fi
+      # Seed the shared workspace so the manifest job's attach_workspace always
+      # succeeds, even when every arch job skips (and thus persists nothing).
+      - run:
+          name: Seed workspace
+          command: mkdir -p /tmp/workspace && touch /tmp/workspace/.keep
+      - persist_to_workspace:
+          root: /tmp/workspace
+          paths:
+            - .keep
+
+  cancel-redundant-pipelines:
+    docker:
+      - image: cimg/base:current
+    resource_class: small
+    steps:
+      - run:
+          name: Cancel redundant pipelines
+          command: |
+            if [[ "$CIRCLE_BRANCH" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || [ "$CIRCLE_BRANCH" == "devel" ]; then
+              echo "Branch is a release branch or devel, not cancelling any pipelines"
+              exit 0
+            fi
+            CURRENT_PIPELINE_NUM=$(curl -s --header "Circle-Token: $CIRCLECI_TOKEN" \
+              "https://circleci.com/api/v2/workflow/${CIRCLE_WORKFLOW_ID}" | jq -r '.pipeline_number')
+            echo "Current pipeline: #${CURRENT_PIPELINE_NUM}"
+            # Cancel older API-triggered pipelines on this branch (infrastructure + nightly),
+            # leaving commit-triggered testing pipelines untouched.
+            PIPE_IDS=$(curl -s --header "Circle-Token: $CIRCLECI_TOKEN" \
+              "https://circleci.com/api/v2/project/gh/arangodb/arangodb/pipeline?branch=$CIRCLE_BRANCH" | \
+              jq -r --argjson N "$CURRENT_PIPELINE_NUM" \
+              '.items[]|select(.state == "created")|select(.number < $N)|select(.trigger.type == "api")|.id')
+            if [ -z "$PIPE_IDS" ]; then echo "Nothing to cancel"; exit 0; fi
+            for PIPE_ID in $PIPE_IDS; do
+              curl -s --header "Circle-Token: $CIRCLECI_TOKEN" \
+                "https://circleci.com/api/v2/pipeline/${PIPE_ID}/workflow" | \
+                jq -r '.items[]|select(.status == "on_hold" or .status == "running")|.id' >> WF_to_cancel.txt
+            done
+            if [ -s WF_to_cancel.txt ]; then
+              echo "Cancelling the following workflow(s):"
+              cat WF_to_cancel.txt
+              while read WF_ID; do
+                curl -s --header "Circle-Token: $CIRCLECI_TOKEN" --request POST \
+                  "https://circleci.com/api/v2/workflow/$WF_ID/cancel"
+              done < WF_to_cancel.txt
+            else
+              echo "Nothing to cancel"
+            fi
+
+  # Pins the Ubuntu base digest and package snapshot this run builds the
+  # rebuilt image families with (VERSIONS <FAMILY>_BASE_*), and with
+  # pin-product-base the product images', once for both architectures.
+  # Images an earlier run built for this commit keep theirs.
+  pin-ubuntu-bases:
+    docker:
+      - image: cimg/base:current
+    resource_class: small
+    steps:
+      - add_ssh_keys:
+          fingerprints:
+            - "f9:49:75:1a:ad:44:89:10:4b:3c:70:70:ba:d3:c3:ce"
+      - checkout-arangodb:
+          destination: /home/circleci/project
+      - run:
+          name: Pin the Ubuntu bases
+          command: |
+            set -eu
+            cd /home/circleci/project
+            source scripts/ci/helpers.bash
+            find_arangodb_version CMakeLists.txt
+            SHA="$(git rev-parse --short HEAD)"
+            mkdir -p /tmp/workspace/base-pins
+            case "<< pipeline.parameters.rebuild-images >>" in
+              test) FAMILIES="test" ;;
+              build) FAMILIES="build" ;;
+              all) FAMILIES="build test" ;;
+              *) FAMILIES="" ;;
+            esac
+            for family in ${FAMILIES}; do
+              case "${family}" in
+                build) REPO="public.ecr.aws/b0b8h2r4/arangodb/ubuntubuildarangodb-${ARANGODB_VERSION_MAJOR}${ARANGODB_VERSION_MINOR}"; ARM=arm64v8 ;;
+                test) REPO="public.ecr.aws/b0b8h2r4/test-ubuntu"; ARM=arm64 ;;
+                *) echo "ERROR: unknown image family ${family}"; exit 1 ;;
+              esac
+              VER="$(bash scripts/ci/image-pins.sh base-ref "${family}")"
+              TAG="${VER#ubuntu:}-${SHA}"
+              bash scripts/ci/image-pins.sh pin-base "${family}" "${REPO}:${TAG}" "${REPO}:${TAG}-amd64" "${REPO}:${TAG}-${ARM}"
+              bash scripts/ci/image-pins.sh base "${family}" > "/tmp/workspace/base-pins/${family}"
+            done
+      - when:
+          condition: << pipeline.parameters.pin-product-base >>
+          steps:
+            - run:
+                name: Pin the product images' Ubuntu base
+                command: |
+                  set -eu
+                  cd /home/circleci/project
+                  bash scripts/ci/image-pins.sh pin-base product
+                  bash scripts/ci/image-pins.sh base product > /tmp/workspace/base-pins/product
+      - persist_to_workspace:
+          root: /tmp/workspace
+          paths:
+            - base-pins
+
+  # ── Test Docker images ──────────────────────────────────────────────────────
+  # Builds the images used for running ArangoDB tests and driver tests.
+  # Sources: scripts/docker/{test,go-test,js-test,...,cp-schema-registry} + release-test-automation repo.
+  build-test-docker-image:
+    docker:
+      - image: cimg/base:current
+    parameters:
+      arch:
+        type: string
+        default: ""
+      image:
+        type: string
+        default: public.ecr.aws/b0b8h2r4/test-ubuntu
+      resource-class:
+        type: string
+    resource_class: << parameters.resource-class >>
+    steps:
+      - setup_remote_docker:
+          docker_layer_caching: true
+      - aws-cli/setup:
+          role_arn: "arn:aws:iam::242063586340:role/CircleCI-Container-Handler"
+      - aws-ecr/ecr_login:
+          public_registry: true
+      - add_ssh_keys:
+          fingerprints:
+            - "f9:49:75:1a:ad:44:89:10:4b:3c:70:70:ba:d3:c3:ce"
+      - checkout-arangodb:
+          destination: /home/circleci/project
+      - checkout-rta:
+          destination: /home/circleci/project-rta
+      - run:
+          name: Skip if test images already built for this commit
+          command: |
+            set -eu
+            IMG="<< parameters.image >>"
+            REPO="${IMG#public.ecr.aws/b0b8h2r4/}"
+            SHORT_SHA="$(git -C /home/circleci/project rev-parse --short HEAD)"
+            TAGS="$(aws ecr-public describe-images --region us-east-1 \
+                      --repository-name "${REPO}" \
+                      --query 'imageDetails[].imageTags[]' --output text 2>/dev/null \
+                    | tr '[:space:]' '\n' || true)"
+            # A tag ending in the bare short SHA (no arch suffix) is the multi-arch
+            # manifest — its presence means a prior run for this commit completed.
+            if printf '%s\n' "${TAGS}" | grep -qE -- "-${SHORT_SHA}$"; then
+              echo "Test images for commit ${SHORT_SHA} already exist — skipping build and push."
+              circleci-agent step halt
+            fi
+            echo "No test image manifest for commit ${SHORT_SHA}; building."
+      - attach_workspace:
+          at: /tmp/workspace
+      - run:
+          name: Use the Ubuntu base pinned for this run
+          command: |
+            cd /home/circleci/project
+            bash scripts/ci/image-pins.sh set-base test $(cat /tmp/workspace/base-pins/test)
+            bash scripts/ci/image-pins.sh base-args test
+      - setup-push-tracking
+      - run:
+          name: Build base test Docker image
+          command: |
+            set -x
+            cd /home/circleci/project/scripts/docker/test
+            image=<< parameters.image >>
+            cp ../../../VERSIONS .
+            cp ../../../ARANGO-VERSION .
+            cd ..
+            /bin/sh build-image.sh $image << parameters.arch >> test
+            /bin/sh determine-tag.sh $image << parameters.arch >> | tee << parameters.arch >>-tag.txt
+            docker tag $image:latest-<< parameters.arch >> $image:$(cat << parameters.arch >>-tag.txt)-<< parameters.arch >>
+            docker tag $image:latest-<< parameters.arch >> $image:latest
+            record_push $image:$(cat << parameters.arch >>-tag.txt)-<< parameters.arch >>
+      - run:
+          name: Build RTA Docker image
+          command: |
+            set -eux
+            cd /home/circleci/project
+            # RTA runs on the build image this source pins, by digest
+            BUILD_REF="$(cat scripts/docker/build/linux/amd64-build-tag.txt)"
+            bash scripts/ci/image-pins.sh check "${BUILD_REF}"
+            RTA_BASE="${BUILD_REF%:*}@$(bash scripts/ci/image-pins.sh get BUILD_IMAGE_SHA256)"
+            TAG="$(cat scripts/docker/<< parameters.arch >>-tag.txt)"
+            cd /home/circleci/project-rta
+            ./jenkins/build_and_push_circle-ci-containers.sh "<< parameters.image >>" "${TAG}" "${RTA_BASE}"
+      - run:
+          name: Build per-suite test Docker images
+          command: |
+            set -x
+            cd /home/circleci/project/scripts/docker
+            # One image per test suite: <image>-<suite>, built from the
+            # <suite>-test/ Dockerfile directory. Each suite's per-arch tag
+            # is written to <arch>-tag-<suite>.txt, which the manifest job
+            # reads; keep this suite list in sync with the manifest loop in
+            # build-test-docker-manifest.
+            for suite in go js python java spark tinkerpop spring; do
+              image=<< parameters.image >>-${suite}
+              /bin/sh build-image.sh $image << parameters.arch >> ${suite}-test
+              /bin/sh determine-tag.sh $image << parameters.arch >> | tee << parameters.arch >>-tag-${suite}.txt
+              docker tag $image:latest-<< parameters.arch >> $image:$(cat << parameters.arch >>-tag-${suite}.txt)-<< parameters.arch >>
+              record_push $image:$(cat << parameters.arch >>-tag-${suite}.txt)-<< parameters.arch >>
+            done
+      - run:
+          name: Build schema registry Docker image
+          command: |
+            set -x
+            cd /home/circleci/project/scripts/docker
+            # Not derived from the test image (its base is confluent's UBI image),
+            # so determine-tag.sh would yield a different OS version prefix; reuse
+            # the base test image's tag so the whole image set shares one tag.
+            image=<< parameters.image >>-cp-schema-registry
+            /bin/sh build-image.sh $image << parameters.arch >> cp-schema-registry
+            docker tag $image:latest-<< parameters.arch >> $image:$(cat << parameters.arch >>-tag.txt)-<< parameters.arch >>
+            record_push $image:$(cat << parameters.arch >>-tag.txt)-<< parameters.arch >>
+      - persist_to_workspace:
+          root: .
+          paths:
+            # Only THIS arch's tag files: amd64-tag.txt is committed in the
+            # repo, so a broader glob would persist the checked-out copy from
+            # the arm64 job too and collide with the amd64 job's fresh one
+            # ("Concurrent upstream jobs persisted the same file(s)").
+            - scripts/docker/<< parameters.arch >>-tag*.txt
+      - persist_to_workspace:
+          root: /tmp/workspace
+          paths:
+            - pushed
+      - cleanup-pushed-on-failure
+
+  build-test-docker-manifest:
+    docker:
+      - image: cimg/base:current
+    parameters:
+      image:
+        type: string
+        default: public.ecr.aws/b0b8h2r4/test-ubuntu
+    steps:
+      - add_ssh_keys:
+          fingerprints:
+            - "f9:49:75:1a:ad:44:89:10:4b:3c:70:70:ba:d3:c3:ce"
+      - checkout-arangodb:
+          destination: /home/circleci/project
+      - checkout-rta:
+          destination: /home/circleci/project-rta
+      - attach_workspace:
+          at: .
+      - attach_workspace:
+          at: /tmp/workspace
+      - setup_remote_docker:
+          docker_layer_caching: true
+      - aws-cli/setup:
+          role_arn: "arn:aws:iam::242063586340:role/CircleCI-Container-Handler"
+      - aws-ecr/ecr_login:
+          public_registry: true
+      - run:
+          name: Resolve tag (skip builds if manifest already exists)
+          command: |
+            set -eu
+            IMG="<< parameters.image >>"
+            REPO="${IMG#public.ecr.aws/b0b8h2r4/}"
+            SHORT_SHA="$(git -C /home/circleci/project rev-parse --short HEAD)"
+            TAGS="$(aws ecr-public describe-images --region us-east-1 \
+                      --repository-name "${REPO}" \
+                      --query 'imageDetails[].imageTags[]' --output text 2>/dev/null \
+                    | tr '[:space:]' '\n' || true)"
+            mkdir -p /tmp/workspace/tag-updates
+            # Record the tag even when the manifest already exists, so a rerun
+            # can still pin an image set that was built but never committed.
+            if printf '%s\n' "${TAGS}" | grep -qE -- "-${SHORT_SHA}$"; then
+              TAG="$(printf '%s\n' "${TAGS}" | grep -E -- "-${SHORT_SHA}$" | sed -n 1p)"
+              echo "Manifest for commit ${SHORT_SHA} already exists — skipping the builds, still recording tag ${TAG}."
+              echo 'export SKIP_MANIFEST_BUILD=1' >> "$BASH_ENV"
+            else
+              echo "No test image manifest for commit ${SHORT_SHA}; building."
+              TAG="$(cat /home/circleci/project/scripts/docker/amd64-tag.txt)"
+            fi
+            echo "${TAG}" > /tmp/workspace/tag-updates/test-tag.txt
+      - setup-push-tracking:
+          scope: "*test-docker-image*"
+      - run:
+          name: Build test container manifests (base + all suites)
+          command: |
+            set -eu
+            if [ -n "${SKIP_MANIFEST_BUILD:-}" ]; then echo "Manifest already exists — skipping."; exit 0; fi
+            cd scripts/docker/
+            # The suffix-less base image, then one manifest per test suite;
+            # each suite's per-arch tag was written to amd64-tag-<suite>.txt
+            # by build-test-docker-image — keep this suite list in sync with
+            # the build loop there.
+            record_manifest << parameters.image >> "$(cat amd64-tag.txt)"
+            for suite in go js python java spark tinkerpop spring; do
+              record_manifest << parameters.image >>-${suite} "$(cat amd64-tag-${suite}.txt)"
+            done
+            record_manifest << parameters.image >>-cp-schema-registry "$(cat amd64-tag.txt)"
+      - run:
+          name: Build RTA container manifest
+          command: |
+            if [ -n "${SKIP_MANIFEST_BUILD:-}" ]; then echo "Manifest already exists — skipping."; exit 0; fi
+            TAG="$(cat /home/circleci/project/scripts/docker/amd64-tag.txt)"
+            cd /home/circleci/project-rta
+            ./jenkins/build_and_push_circle-ci-manifests.sh << parameters.image >> $TAG
+      - persist_to_workspace:
+          root: /tmp/workspace
+          paths:
+            - tag-updates
+      - cleanup-pushed-on-failure:
+          scope: "*test-docker-image*"
+
+  # ── Ubuntu build images ─────────────────────────────────────────────────────
+  # Rebuilds the compiler image used by compile jobs.
+  # Sources: scripts/docker/build/linux/Dockerfile.{x86-64,arm64}
+  # Image:   public.ecr.aws/b0b8h2r4/arangodb/ubuntubuildarangodb-<MAJOR><MINOR>
+  #          e.g. ubuntubuildarangodb-40 for ArangoDB 4.0.x
+  # Tag:     <ubuntu-version>-<git-short-sha>  (via determine-tag.sh)
+  build-ubuntu-build-image:
+    docker:
+      - image: cimg/base:current
+    parameters:
+      arch:
+        type: string   # amd64 | arm64
+      resource-class:
+        type: string
+    resource_class: << parameters.resource-class >>
+    steps:
+      - setup_remote_docker:
+          docker_layer_caching: true
+      - aws-cli/setup:
+          role_arn: "arn:aws:iam::242063586340:role/CircleCI-Container-Handler"
+      - aws-ecr/ecr_login:
+          public_registry: true
+      - add_ssh_keys:
+          fingerprints:
+            - "f9:49:75:1a:ad:44:89:10:4b:3c:70:70:ba:d3:c3:ce"
+      - checkout-arangodb:
+          destination: /home/circleci/project
+      - run:
+          name: Skip if image already built for this commit
+          command: |
+            set -eu
+            source /home/circleci/project/scripts/ci/helpers.bash
+            find_arangodb_version /home/circleci/project/CMakeLists.txt
+            REPO="arangodb/ubuntubuildarangodb-${ARANGODB_VERSION_MAJOR}${ARANGODB_VERSION_MINOR}"
+            SHORT_SHA="$(git -C /home/circleci/project rev-parse --short HEAD)"
+            if [ "<< parameters.arch >>" = "amd64" ]; then ARCH_SUFFIX="amd64"; else ARCH_SUFFIX="arm64v8"; fi
+            TAGS="$(aws ecr-public describe-images --region us-east-1 \
+                      --repository-name "${REPO}" \
+                      --query 'imageDetails[].imageTags[]' --output text 2>/dev/null \
+                    | tr '[:space:]' '\n' || true)"
+            if printf '%s\n' "${TAGS}" | grep -qE -- "-${SHORT_SHA}-${ARCH_SUFFIX}$"; then
+              echo "Image ${REPO}:*-${SHORT_SHA}-${ARCH_SUFFIX} already exists — skipping build and push."
+              circleci-agent step halt
+            fi
+            echo "No ${ARCH_SUFFIX} image for commit ${SHORT_SHA}; building."
+      - attach_workspace:
+          at: /tmp/workspace
+      - run:
+          name: Use the Ubuntu base pinned for this run
+          command: |
+            cd /home/circleci/project
+            bash scripts/ci/image-pins.sh set-base build $(cat /tmp/workspace/base-pins/build)
+            bash scripts/ci/image-pins.sh base-args build
+      - setup-push-tracking
+      - run:
+          name: Build Ubuntu build Docker image
+          command: |
+            set -x
+            source /home/circleci/project/scripts/ci/helpers.bash
+            find_arangodb_version /home/circleci/project/CMakeLists.txt
+            IMAGE="public.ecr.aws/b0b8h2r4/arangodb/ubuntubuildarangodb-${ARANGODB_VERSION_MAJOR}${ARANGODB_VERSION_MINOR}"
+            if [ "<< parameters.arch >>" = "amd64" ]; then TARGET="build-amd64"; else TARGET="build-arm64"; fi
+            make -C /home/circleci/project/scripts/docker/build/linux \
+              "${TARGET}" IMAGE="${IMAGE}"
+      - run:
+          name: Tag and push
+          command: |
+            set -x
+            source /home/circleci/project/scripts/ci/helpers.bash
+            find_arangodb_version /home/circleci/project/CMakeLists.txt
+            MM="${ARANGODB_VERSION_MAJOR}${ARANGODB_VERSION_MINOR}"
+            IMAGE="public.ecr.aws/b0b8h2r4/arangodb/ubuntubuildarangodb-${MM}"
+            REPO="arangodb/ubuntubuildarangodb-${MM}"
+            if [ "<< parameters.arch >>" = "amd64" ]; then TARGET="push-amd64"; ARCH_SUFFIX="amd64"; else TARGET="push-arm64"; ARCH_SUFFIX="arm64v8"; fi
+            TAG="$(cd /home/circleci/project/scripts/docker/build/linux && ./determine-tag.sh "${IMAGE}" "${ARCH_SUFFIX}")"
+            # Record exactly what we are about to push so cleanup only ever deletes
+            # images THIS run created — never a pre-existing/skipped one.
+            echo "${REPO} ${TAG}-${ARCH_SUFFIX}" >> "$(_pushed_file)"
+            make -C /home/circleci/project/scripts/docker/build/linux \
+              "${TARGET}" IMAGE="${IMAGE}" ALLOW_ECR_PUSH=1
+      - persist_to_workspace:
+          root: /tmp/workspace
+          paths:
+            - pushed
+      - cleanup-pushed-on-failure
+
+  build-ubuntu-build-image-manifest:
+    docker:
+      - image: cimg/base:current
+    steps:
+      - add_ssh_keys:
+          fingerprints:
+            - "f9:49:75:1a:ad:44:89:10:4b:3c:70:70:ba:d3:c3:ce"
+      - checkout-arangodb:
+          destination: /home/circleci/project
+      - setup_remote_docker:
+          docker_layer_caching: true
+      - aws-cli/setup:
+          role_arn: "arn:aws:iam::242063586340:role/CircleCI-Container-Handler"
+      - aws-ecr/ecr_login:
+          public_registry: true
+      - attach_workspace:
+          at: /tmp/workspace
+      - run:
+          name: Resolve tag (skip builds if manifest already exists)
+          command: |
+            set -eu
+            source /home/circleci/project/scripts/ci/helpers.bash
+            find_arangodb_version /home/circleci/project/CMakeLists.txt
+            MM="${ARANGODB_VERSION_MAJOR}${ARANGODB_VERSION_MINOR}"
+            IMAGE="public.ecr.aws/b0b8h2r4/arangodb/ubuntubuildarangodb-${MM}"
+            REPO="arangodb/ubuntubuildarangodb-${MM}"
+            SHORT_SHA="$(git -C /home/circleci/project rev-parse --short HEAD)"
+            TAGS="$(aws ecr-public describe-images --region us-east-1 \
+                      --repository-name "${REPO}" \
+                      --query 'imageDetails[].imageTags[]' --output text 2>/dev/null \
+                    | tr '[:space:]' '\n' || true)"
+            # A tag ending in the bare short SHA (no arch suffix) is the multi-arch manifest.
+            # Record the tag even when it already exists, so a rerun can still
+            # pin an image set that was built but never committed.
+            if printf '%s\n' "${TAGS}" | grep -qE -- "-${SHORT_SHA}$"; then
+              TAG="$(printf '%s\n' "${TAGS}" | grep -E -- "-${SHORT_SHA}$" | sed -n 1p)"
+              echo "Multi-arch manifest for commit ${SHORT_SHA} already exists — skipping the build, still recording tag ${TAG}."
+              echo 'export SKIP_MANIFEST_BUILD=1' >> "$BASH_ENV"
+            else
+              # Derive the tag from the amd64 image already pushed for this commit.
+              TAG="$(printf '%s\n' "${TAGS}" | grep -E -- "-${SHORT_SHA}-amd64$" | sed -n 1p | sed 's/-amd64$//')"
+              test -n "${TAG}" || { echo "ERROR: no amd64 build image found for commit ${SHORT_SHA}"; exit 1; }
+            fi
+            mkdir -p /tmp/workspace/tag-updates
+            echo "${IMAGE}:${TAG}" > /tmp/workspace/tag-updates/build-tag.txt
+            echo "export IMAGE='${IMAGE}'" >> "$BASH_ENV"
+            echo "export REPO='${REPO}'" >> "$BASH_ENV"
+            echo "export TAG='${TAG}'" >> "$BASH_ENV"
+            echo "Resolved IMAGE=${IMAGE} TAG=${TAG}"
+      - setup-push-tracking:
+          scope: "*build-image*"
+      - run:
+          name: Create multi-arch build image manifest
+          command: |
+            if [ -n "${SKIP_MANIFEST_BUILD:-}" ]; then echo "Manifest already exists — skipping."; exit 0; fi
+            set -x
+            # Record the manifest tag before pushing so cleanup removes only what this
+            # run created. Arch push-records were attached from the workspace, so on
+            # failure this job also cleans the arch images it depends on.
+            echo "${REPO} ${TAG}" >> "$(_pushed_file)"
+            make -C /home/circleci/project/scripts/docker/build/linux \
+              manifest IMAGE="${IMAGE}" TAG="${TAG}" ALLOW_ECR_PUSH=1
+      - persist_to_workspace:
+          root: /tmp/workspace
+          paths:
+            - tag-updates
+      - cleanup-pushed-on-failure:
+          scope: "*build-image*"
+
+  # Copies the multi-arch build image to Docker Hub under the same name and tag
+  # (arangodb/ubuntubuildarangodb-<MAJOR><MINOR>:<TAG>), where oskar pulls it
+  # from; ECR stays the source of the pipelines and oskar's fallback.
+  # Needs DOCKER_USER/DOCKER_PASS of the coredb-automated-push context: a
+  # Docker Hub organization access token with Image Push on the
+  # ubuntubuildarangodb-* repositories only.
+  mirror-ubuntu-build-image:
+    docker:
+      - image: cimg/base:current
+    resource_class: small
+    steps:
+      - setup_remote_docker
+      - attach_workspace:
+          at: /tmp/workspace
+      - run:
+          name: Copy the build image to Docker Hub
+          command: |
+            set -eu
+            SRC="$(cat /tmp/workspace/tag-updates/build-tag.txt)"
+            DST="arangodb/${SRC#public.ecr.aws/b0b8h2r4/arangodb/}"
+            test "${DST}" != "arangodb/${SRC}" || { echo "ERROR: unexpected image ${SRC}"; exit 1; }
+            echo "${DOCKER_PASS}" | docker login -u "${DOCKER_USER}" --password-stdin
+            docker buildx imagetools create -t "${DST}" "${SRC}"
+            docker buildx imagetools inspect "${DST}"
+
+  # Lands the tag updates staged by the manifest jobs in a single commit, with
+  # pin-product-base also the product base pins if they change anything.
+  commit-image-tags:
+    docker:
+      - image: cimg/python:3.12
+    resource_class: small
+    steps:
+      - add_ssh_keys:
+          fingerprints:
+            - "f9:49:75:1a:ad:44:89:10:4b:3c:70:70:ba:d3:c3:ce"
+      - checkout-arangodb:
+          destination: /home/circleci/project
+      - attach_workspace:
+          at: /tmp/workspace
+      - run:
+          name: Stage updated image tags
+          command: |
+            set -eu
+            cd /home/circleci/project
+            # Every pipeline file pinning the image is updated, found by content
+            # rather than a fixed list, so a newly added pipeline cannot be missed.
+            # The unit tests are not pipeline files and keep their references.
+            # Afterwards no other tag of that image may remain anywhere in .circleci.
+            update_refs() {
+              local ref="$2" re files
+              re="$(printf '%s' "$1" | sed 's/[.]/[.]/g'):[^ \"]+"
+              files="$(git grep -lE "${re}" -- .circleci ':!.circleci/infrastructure.yml' ':!.circleci/base_infrastructure.yml' ':!.circleci/tests_unit')"
+              test -n "${files}" || { echo "ERROR: no pipeline pins $1"; exit 1; }
+              sed -i -E "s|${re}|${ref}|g" ${files}
+              if git grep -nE "${re}" -- .circleci ':!.circleci/infrastructure.yml' ':!.circleci/base_infrastructure.yml' ':!.circleci/tests_unit' | grep -vF "${ref}"; then
+                echo "ERROR: stale $1 references left (above)"; exit 1
+              fi
+              git add ${files}
+              echo "Staged ${ref} in:" ${files}
+            }
+            # Pipelines pin the bare tag and run on both amd64 and arm64 executors,
+            # so only a multi-arch manifest with both platforms may be committed.
+            # Its digest goes into VERSIONS (<KEY>_SHA256, see
+            # scripts/ci/image-pins.sh): every consumer checks the tag it uses
+            # against it, so a re-pushed tag cannot change a build's toolchain.
+            require_multiarch() {
+              local repo="${1#public.ecr.aws/b0b8h2r4/}" tag="$2" token platforms body
+              body="$(mktemp)"
+              token="$(curl -fsS --retry 8 --retry-all-errors --retry-delay 15 \
+                "https://public.ecr.aws/token/?scope=repository:b0b8h2r4/${repo}:pull" | jq -r .token)"
+              curl -fsS --retry 8 --retry-all-errors --retry-delay 15 -H "Authorization: Bearer ${token}" \
+                -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json" \
+                "https://public.ecr.aws/v2/b0b8h2r4/${repo}/manifests/${tag}" -o "${body}"
+              platforms="$(jq -r '[.manifests[]?.platform | "\(.os)/\(.architecture)"] | join(" ")' "${body}")"
+              for p in linux/amd64 linux/arm64; do
+                case " ${platforms} " in
+                  *" ${p} "*) ;;
+                  *) echo "ERROR: ${1}:${tag} has no ${p} image (platforms: ${platforms:-none})"; exit 1 ;;
+                esac
+              done
+              DIGEST="sha256:$(sha256sum "${body}" | cut -d' ' -f1)"
+              rm -f "${body}"
+              bash scripts/ci/image-pins.sh set "$(bash scripts/ci/image-pins.sh key "${1}")" "${DIGEST}"
+              echo "${1}:${tag}: ${platforms} ${DIGEST}"
+            }
+            if [ -f /tmp/workspace/tag-updates/test-tag.txt ]; then
+              TAG="$(cat /tmp/workspace/tag-updates/test-tag.txt)"
+              for repo in test-ubuntu test-ubuntu-go test-ubuntu-js test-ubuntu-python test-ubuntu-java \
+                          test-ubuntu-spark test-ubuntu-tinkerpop test-ubuntu-spring \
+                          test-ubuntu-cp-schema-registry \
+                          release-test-automation-tar-oskarnew; do
+                require_multiarch "${repo}" "${TAG}"
+              done
+              # the Ubuntu base the test images were built on, from their labels
+              bash scripts/ci/image-pins.sh set-base test $(bash scripts/ci/image-pins.sh base-of "public.ecr.aws/b0b8h2r4/test-ubuntu:${TAG}")
+              echo "${TAG}" > scripts/docker/amd64-tag.txt
+              git add scripts/docker/amd64-tag.txt VERSIONS
+              update_refs public.ecr.aws/b0b8h2r4/test-ubuntu "public.ecr.aws/b0b8h2r4/test-ubuntu:${TAG}"
+              update_refs public.ecr.aws/b0b8h2r4/test-ubuntu-cp-schema-registry \
+                "public.ecr.aws/b0b8h2r4/test-ubuntu-cp-schema-registry:${TAG}"
+            fi
+            if [ -f /tmp/workspace/tag-updates/build-tag.txt ]; then
+              IMAGE_REF="$(cat /tmp/workspace/tag-updates/build-tag.txt)"
+              require_multiarch "${IMAGE_REF%:*}" "${IMAGE_REF##*:}"
+              # the Ubuntu base the build image was built on, from its labels
+              bash scripts/ci/image-pins.sh set-base build $(bash scripts/ci/image-pins.sh base-of "${IMAGE_REF}")
+              echo "${IMAGE_REF}" > scripts/docker/build/linux/amd64-build-tag.txt
+              git add scripts/docker/build/linux/amd64-build-tag.txt VERSIONS
+              update_refs "${IMAGE_REF%:*}" "${IMAGE_REF}"
+            fi
+      - when:
+          condition: << pipeline.parameters.pin-product-base >>
+          steps:
+            - stage-product-base
+      - run:
+          name: Commit message
+          command: |
+            if [ "${PRODUCT_BASE_CHANGED:-false}" = "true" ]; then
+              echo 'export COMMIT_MESSAGE="chore: update Docker image tags and product image base pins"' >> "$BASH_ENV"
+            else
+              echo 'export COMMIT_MESSAGE="chore: update Docker image tags"' >> "$BASH_ENV"
+            fi
+      - commit-and-push:
+          message: "${COMMIT_MESSAGE}"
+
+  # ── Product base ────────────────────────────────────────────────────────────
+  # Builds the Ubuntu part of both product images (the os stage of the
+  # scripts/docker/deploy Dockerfiles: base and packages, no ArangoDB) on
+  # the given architecture, both images in parallel, and lists its packages:
+  # with pin-product-base for the pins pin-ubuntu-bases chose (new/), next
+  # to the lists of the pins in VERSIONS (old/), which come recorded with
+  # them or else are built in parallel; otherwise (an audit) only for the
+  # pins in VERSIONS (new/). The committing job compares the lists;
+  # security-check-product-base scans the new/ stages, exported with
+  # security-check.
+  product-base:
+    docker:
+      - image: cimg/base:current
+    parameters:
+      arch:
+        type: enum
+        enum: ["amd64", "arm64"]
+      resource-class:
+        type: string
+    resource_class: << parameters.resource-class >>
+    steps:
+      - add_ssh_keys:
+          fingerprints:
+            - "f9:49:75:1a:ad:44:89:10:4b:3c:70:70:ba:d3:c3:ce"
+      - checkout-arangodb:
+          destination: /home/circleci/project
+      - setup_remote_docker
+      - when:
+          condition: << pipeline.parameters.pin-product-base >>
+          steps:
+            - attach_workspace:
+                at: /tmp/workspace
+      - run:
+          name: List the packages of the product images' Ubuntu part
+          no_output_timeout: 30m
+          command: |
+            set -eu
+            cd /home/circleci/project
+            ARCH="$(docker version --format '{{.Server.Arch}}')"
+            if [ "${ARCH}" != "<< parameters.arch >>" ]; then
+              echo "ERROR: the Docker daemon runs on ${ARCH}, not << parameters.arch >>"
+              exit 1
+            fi
+            OUT=/tmp/workspace/product-base/<< parameters.arch >>
+            SAVE=""
+            if [ "<< pipeline.parameters.security-check >>" = "true" ]; then SAVE="--save"; fi
+            if [ "<< pipeline.parameters.pin-product-base >>" != "true" ]; then
+              echo "Pins in VERSIONS: $(bash scripts/ci/image-pins.sh base product)"
+              bash scripts/ci/product-base.sh lists "${OUT}/new" ${SAVE}
+              exit 0
+            fi
+            OLD="$(bash scripts/ci/image-pins.sh base product)"
+            NEW="$(cat /tmp/workspace/base-pins/product)"
+            echo "Pins in VERSIONS: ${OLD}"
+            echo "Pins of this run: ${NEW}"
+            # The lists of the pins in VERSIONS normally come with them
+            # (scripts/docker/deploy/packages, recorded by the commit that
+            # set them), so only the new pins are built; else both, side by
+            # side.
+            if bash scripts/ci/product-base.sh recorded "${OUT}/old" << parameters.arch >>; then
+              bash scripts/ci/product-base.sh lists "${OUT}/new" --pins "${NEW}" ${SAVE}
+            else
+              echo "Building the stages of both pins"
+              bash scripts/ci/product-base.sh lists "${OUT}/old" --pins "${OLD}" &
+              OLD_BUILD=$!
+              bash scripts/ci/product-base.sh lists "${OUT}/new" --pins "${NEW}" ${SAVE} &
+              NEW_BUILD=$!
+              RC=0
+              wait "${OLD_BUILD}" || RC=1
+              wait "${NEW_BUILD}" || RC=1
+              test "${RC}" = 0
+            fi
+      - persist_to_workspace:
+          root: /tmp/workspace
+          paths:
+            - product-base/<< parameters.arch >>
+
+  # Commits the product base pins to the branch the pipeline runs on
+  # (rebuild-images none, pr-run true), if they change anything.
+  pin-product-base:
+    docker:
+      - image: cimg/python:3.12
+    resource_class: small
+    steps:
+      - add_ssh_keys:
+          fingerprints:
+            - "f9:49:75:1a:ad:44:89:10:4b:3c:70:70:ba:d3:c3:ce"
+      - checkout-arangodb:
+          destination: /home/circleci/project
+      - attach_workspace:
+          at: /tmp/workspace
+      - stage-product-base
+      - run:
+          name: Stop without updates
+          command: |
+            if [ "${PRODUCT_BASE_CHANGED}" != "true" ]; then circleci-agent step halt; exit 0; fi
+      - commit-and-push:
+          message: "chore: update product image base pins"
+
+  # Proposes the product base pins in a pull request (rebuild-images none,
+  # pr-run false), if they change anything: commits them on top of the
+  # pipeline's commit to chore/product-base-pins-<branch>, replacing that
+  # branch, and opens the pull request into <branch> or updates the open
+  # one, through the GitHub App (scripts/ci/github-app-token.sh,
+  # scripts/ci/product_base.py open-pr).
+  product-base-pr:
+    docker:
+      - image: cimg/python:3.12
+    resource_class: small
+    steps:
+      - add_ssh_keys:
+          fingerprints:
+            - "f9:49:75:1a:ad:44:89:10:4b:3c:70:70:ba:d3:c3:ce"
+      - checkout-arangodb:
+          destination: /home/circleci/project
+      - attach_workspace:
+          at: /tmp/workspace
+      - stage-product-base
+      - run:
+          name: Stop without updates
+          command: |
+            if [ "${PRODUCT_BASE_CHANGED}" != "true" ]; then circleci-agent step halt; exit 0; fi
+            cd /home/circleci/project
+            git diff --cached -- VERSIONS > /tmp/workspace/product-base/versions.diff
+      - commit-and-push:
+          message: "chore: update product image base pins"
+          branch: "chore/product-base-pins-${CIRCLE_BRANCH}"
+          force: true
+      - run:
+          name: Open or update the pull request
+          command: |
+            set -eu
+            cd /home/circleci/project
+            TOKEN="$(bash scripts/ci/github-app-token.sh arangodb/arangodb)"
+            GITHUB_TOKEN="${TOKEN}" python3 scripts/ci/product_base.py open-pr \
+              --repo arangodb/arangodb \
+              --base "${CIRCLE_BRANCH}" \
+              --head "chore/product-base-pins-${CIRCLE_BRANCH}" \
+              --template .circleci/templates/product-base-pins-pr.md \
+              --changes /tmp/workspace/product-base/changes.md \
+              --diff /tmp/workspace/product-base/versions.diff \
+              --version-file ARANGO-VERSION \
+              --new-pins "$(bash scripts/ci/image-pins.sh base product)" \
+              --run-url "https://app.circleci.com/pipelines/workflows/${CIRCLE_WORKFLOW_ID}"
+
+  # ── Security checks ─────────────────────────────────────────────────────────
+  # Trivy scans through the trivy-scan orb (scan-image), gated by
+  # scripts/ci/trivy-gate.sh at security-check-fail-level. Every item gets a
+  # verdict line "<PASS|FAIL|SKIP> <item> <count>"; a scan the orb cannot
+  # complete (EOL base OS, scan error) fails the job at once. After the last
+  # scan the job goes red if any item did not pass.
+
+  # The images this run rebuilt, or with rebuild-images none (an audit) the
+  # ones the pipelines use now, by the digests VERSIONS pins, each scanned
+  # from the registry for both platforms. Only fixable findings count: every
+  # Ubuntu-based CI image carries hundreds of unfixed kernel header CVEs
+  # (linux-libc-dev) nobody here can act on; the reports keep them.
+  security-check-ci-images:
+    docker:
+      - image: cimg/base:current
+    resource_class: large
+    steps:
+      - add_ssh_keys:
+          fingerprints:
+            - "f9:49:75:1a:ad:44:89:10:4b:3c:70:70:ba:d3:c3:ce"
+      - checkout-arangodb:
+          destination: /home/circleci/project
+      - unless:
+          condition:
+            equal: [ "none", << pipeline.parameters.rebuild-images >> ]
+          steps:
+            - attach_workspace:
+                at: /tmp/workspace
+      - run:
+          name: Resolve the images to scan
+          command: |
+            set -eu
+            cd /home/circleci/project
+            ECR=public.ecr.aws/b0b8h2r4
+            TEST_TAG="" BUILD_REF=""
+            case "<< pipeline.parameters.rebuild-images >>" in
+              none)
+                TEST_TAG="$(cat scripts/docker/amd64-tag.txt)"
+                BUILD_REF="$(cat scripts/docker/build/linux/amd64-build-tag.txt)" ;;
+              test) TEST_TAG="$(cat /tmp/workspace/tag-updates/test-tag.txt)" ;;
+              build) BUILD_REF="$(cat /tmp/workspace/tag-updates/build-tag.txt)" ;;
+              all)
+                TEST_TAG="$(cat /tmp/workspace/tag-updates/test-tag.txt)"
+                BUILD_REF="$(cat /tmp/workspace/tag-updates/build-tag.txt)" ;;
+            esac
+            # pin <variable> <image:tag>: exports <variable>=<image>@<digest>
+            pin() {
+              local digest
+              if [ "<< pipeline.parameters.rebuild-images >>" = "none" ]; then
+                # what the pipelines run: the tag must resolve to its VERSIONS pin
+                bash scripts/ci/image-pins.sh check "$2"
+                digest="$(bash scripts/ci/image-pins.sh get "$(bash scripts/ci/image-pins.sh key "$2")")"
+              else
+                digest="$(bash scripts/ci/image-pins.sh digest "$2")"
+              fi
+              echo "export $1=${2%:*}@${digest}" >> "$BASH_ENV"
+              echo "$1=${2%:*}@${digest} (${2##*:})"
+            }
+            if [ -n "${BUILD_REF}" ]; then pin SCAN_REF_BUILD "${BUILD_REF}"; fi
+            if [ -n "${TEST_TAG}" ]; then
+              pin SCAN_REF_TEST "${ECR}/test-ubuntu:${TEST_TAG}"
+              for suite in go js python java spark tinkerpop spring cp-schema-registry; do
+                pin "SCAN_REF_TEST_$(echo "${suite}" | tr 'a-z-' 'A-Z_')" "${ECR}/test-ubuntu-${suite}:${TEST_TAG}"
+              done
+              pin SCAN_REF_RTA "${ECR}/release-test-automation-tar-oskarnew:${TEST_TAG}"
+            fi
+      - unless:
+          condition:
+            equal: [ "test", << pipeline.parameters.rebuild-images >> ]
+          steps:
+            - scan-ci-image: { item: ubuntubuildarangodb, variable: SCAN_REF_BUILD }
+      - unless:
+          condition:
+            equal: [ "build", << pipeline.parameters.rebuild-images >> ]
+          steps:
+            - scan-ci-image: { item: test-ubuntu, variable: SCAN_REF_TEST }
+            - scan-ci-image: { item: test-ubuntu-go, variable: SCAN_REF_TEST_GO }
+            - scan-ci-image: { item: test-ubuntu-js, variable: SCAN_REF_TEST_JS }
+            - scan-ci-image: { item: test-ubuntu-python, variable: SCAN_REF_TEST_PYTHON }
+            - scan-ci-image: { item: test-ubuntu-java, variable: SCAN_REF_TEST_JAVA }
+            - scan-ci-image: { item: test-ubuntu-spark, variable: SCAN_REF_TEST_SPARK }
+            - scan-ci-image: { item: test-ubuntu-tinkerpop, variable: SCAN_REF_TEST_TINKERPOP }
+            - scan-ci-image: { item: test-ubuntu-spring, variable: SCAN_REF_TEST_SPRING }
+            - scan-ci-image: { item: test-ubuntu-cp-schema-registry, variable: SCAN_REF_TEST_CP_SCHEMA_REGISTRY }
+            - scan-ci-image: { item: release-test-automation-tar-oskarnew, variable: SCAN_REF_RTA }
+      - store_artifacts:
+          path: /tmp/security-check
+          destination: security-check
+      - run:
+          name: Fail on the recorded verdicts
+          command: |
+            test -s /tmp/security-check/ci-images.txt || { echo "ERROR: no verdicts recorded"; exit 1; }
+            cat /tmp/security-check/ci-images.txt
+            if grep -v -E '^(PASS|SKIP) ' /tmp/security-check/ci-images.txt > /dev/null; then
+              echo "Items did not pass (reports in the job artifacts). Rebuild the images, fix the"
+              echo "findings or add a time-boxed waiver to .circleci/trivy-gate-waivers-ci.json."
+              exit 1
+            fi
+
+  # The product images' Ubuntu part as the product-base jobs built it for
+  # both architectures (new/: the pins this run commits, or in an audit the
+  # pins in VERSIONS), loaded into the remote Docker daemon and scanned there
+  # as the nightly scans the product images. Unfixed findings count, as in the
+  # nightly. The committing job reads the verdicts: a pin change is committed
+  # only if every item passed.
+  security-check-product-base:
+    docker:
+      - image: cimg/base:current
+    resource_class: medium
+    steps:
+      - add_ssh_keys:
+          fingerprints:
+            - "f9:49:75:1a:ad:44:89:10:4b:3c:70:70:ba:d3:c3:ce"
+      - checkout-arangodb:
+          destination: /home/circleci/project
+      - attach_workspace:
+          at: /tmp/workspace
+      - setup_remote_docker
+      - run:
+          name: Load the product images' Ubuntu part
+          command: |
+            set -eu
+            mkdir -p /tmp/workspace/security-check
+            : > /tmp/workspace/security-check/product-base.txt
+            # The orb's image-ref is static here, so each export is tagged
+            # to a fixed name right after it is loaded (both architectures'
+            # exports carry the same tag).
+            for arch in amd64 arm64; do
+              for image in core client-tools; do
+                LOADED="$(docker load -i "/tmp/workspace/product-base/${arch}/new/${image}.tar" | sed -n 's/^Loaded image: //p')"
+                docker tag "${LOADED}" "infra-security-scan:${image}-${arch}"
+              done
+            done
+      - scan-product-base: { item: core-amd64 }
+      - scan-product-base: { item: client-tools-amd64 }
+      - scan-product-base: { item: core-arm64 }
+      - scan-product-base: { item: client-tools-arm64 }
+      # Persisted before the job can go red: the committing job decides from
+      # the verdicts.
+      - persist_to_workspace:
+          root: /tmp/workspace
+          paths:
+            - security-check
+      - store_artifacts:
+          path: /tmp/workspace/security-check
+          destination: security-check
+      - run:
+          name: Fail on the recorded verdicts
+          command: |
+            cat /tmp/workspace/security-check/product-base.txt
+            if grep -v -E '^(PASS|SKIP) ' /tmp/workspace/security-check/product-base.txt > /dev/null; then
+              echo "Items did not pass (reports in the job artifacts). A commit that changes the"
+              echo "product base pins is stopped. Fix the findings or add a time-boxed waiver to"
+              echo ".circleci/trivy-gate-waivers.json."
+              exit 1
+            fi
+
+workflows:
+  # Every job the pipeline can run. generate_infrastructure_config.py keeps
+  # the ones the parameters select, drops the others from the requires lists
+  # and renames the workflow after the selection: build-test-docker-images,
+  # build-ubuntu-build-images, build-all-docker-images (rebuild-images test,
+  # build, all; one commit lands the tag bumps, with pin-product-base also
+  # the product base pins), pin-product-base-image (rebuild-images none) or
+  # security-check-images (security-check alone); with pr-run=true (a run for
+  # a pull request branch) each name ends in -pr, as in the nightly and
+  # benchmarks pipelines.
+  infrastructure:
+    jobs:
+      - verify-push-access:
+          context: [ coredb-automated-push ]
+
+      - cancel-redundant-pipelines:
+          context: [ circleci-token ]
+
+      - pin-ubuntu-bases:
+          requires: [cancel-redundant-pipelines, verify-push-access]
+
+      - build-test-docker-image:
+          resource-class: arm.large
+          name: aarch64-test-docker-image
+          arch: arm64
+          requires: [pin-ubuntu-bases]
+
+      - build-test-docker-image:
+          resource-class: large
+          name: x64-test-docker-image
+          arch: amd64
+          requires: [pin-ubuntu-bases]
+
+      - build-test-docker-manifest:
+          name: build-test-docker-image-manifest
+          context: [ coredb-automated-push ]
+          requires:
+            - aarch64-test-docker-image
+            - x64-test-docker-image
+
+      - build-ubuntu-build-image:
+          resource-class: arm.2xlarge
+          name: aarch64-build-image
+          arch: arm64
+          requires: [pin-ubuntu-bases]
+
+      - build-ubuntu-build-image:
+          resource-class: 2xlarge+
+          name: x64-build-image
+          arch: amd64
+          requires: [pin-ubuntu-bases]
+
+      - build-ubuntu-build-image-manifest:
+          name: build-ubuntu-build-image-manifest
+          context: [ coredb-automated-push ]
+          requires:
+            - aarch64-build-image
+            - x64-build-image
+
+      - mirror-ubuntu-build-image:
+          context: [ coredb-automated-push ]
+          requires:
+            - build-ubuntu-build-image-manifest
+
+      - product-base:
+          name: product-base-amd64
+          arch: amd64
+          resource-class: medium
+          requires: [pin-ubuntu-bases]
+
+      - product-base:
+          name: product-base-arm64
+          arch: arm64
+          resource-class: arm.medium
+          requires: [pin-ubuntu-bases]
+
+      - security-check-ci-images:
+          requires:
+            - build-test-docker-image-manifest
+            - build-ubuntu-build-image-manifest
+
+      - security-check-product-base:
+          requires:
+            - product-base-amd64
+            - product-base-arm64
+
+      # The committing jobs, at most one per run. They run after a red
+      # product base scan too and decide from its verdicts.
+      - commit-image-tags:
+          context: [ coredb-automated-push ]
+          requires:
+            - build-test-docker-image-manifest
+            - mirror-ubuntu-build-image
+            - product-base-amd64
+            - product-base-arm64
+            - security-check-product-base: [success, failed]
+
+      - pin-product-base:
+          context: [ coredb-automated-push ]
+          requires:
+            - verify-push-access
+            - product-base-amd64
+            - product-base-arm64
+            - security-check-product-base: [success, failed]
+
+      - product-base-pr:
+          context: [ coredb-automated-push ]
+          requires:
+            - verify-push-access
+            - product-base-amd64
+            - product-base-arm64
+            - security-check-product-base: [success, failed]

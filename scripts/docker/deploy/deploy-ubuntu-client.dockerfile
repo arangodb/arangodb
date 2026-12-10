@@ -19,10 +19,12 @@ ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get -o Acquire::Retries=10 update --error-on=any && \
     apt-get -o Acquire::Retries=10 install -y --no-install-recommends ca-certificates
 
-FROM ubuntu:26.04@${UBUNTU_DIGEST}
+# The Ubuntu part of the image: base and packages, no ArangoDB. The
+# infrastructure pipeline builds this stage alone (--target os) to see what
+# new product base pins change and to scan them.
+FROM ubuntu:26.04@${UBUNTU_DIGEST} AS os
 LABEL org.opencontainers.image.authors="hackers@arangodb.com"
 
-ARG arch
 ARG DEBIAN_FRONTEND=noninteractive
 ARG UBUNTU_SNAPSHOT
 
@@ -43,6 +45,10 @@ RUN --mount=type=bind,from=snapshot-ca,source=/etc/ssl/certs/ca-certificates.crt
     done && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
+
+FROM os
+
+ARG arch
 
 COPY ./install-client/ /
 
