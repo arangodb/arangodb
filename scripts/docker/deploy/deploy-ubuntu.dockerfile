@@ -1,7 +1,15 @@
+# check=skip=InvalidDefaultArgInFrom
+# (UBUNTU_DIGEST has no default on purpose: without the pins the build fails)
 # Server-only image (arangodb/core-*): arangod, the starter and rclone.
 # Client tools (arangosh, arangodump, ...) are not part of this image;
 # they live in the client-tools image (deploy-ubuntu-client.dockerfile).
 # The CI job that builds this image prunes them from the install tree.
+
+# The base image and its packages are pinned in VERSIONS (PRODUCT_BASE_*);
+# docker build gets them from scripts/ci/image-pins.sh base-args product and
+# fails without them.
+ARG UBUNTU_DIGEST
+ARG UBUNTU_SNAPSHOT
 
 # 1: ship the OpenSSL FIPS provider and its config (arangodb/core-fips-preview).
 ARG USE_FIPS=0
@@ -23,18 +31,27 @@ COPY fips-only.cnf /fips-files/ssl/fips-only.cnf
 # COPY --from does not expand variables; FROM does (global ARGs only).
 FROM fips-${USE_FIPS} AS fips
 
-FROM ubuntu:26.04
+# Build only: a CA bundle to fetch the snapshot over HTTPS (the base has
+# none). The image gets ca-certificates from the snapshot.
+FROM ubuntu:26.04@${UBUNTU_DIGEST} AS snapshot-ca
+ARG DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
+
+FROM ubuntu:26.04@${UBUNTU_DIGEST}
 LABEL org.opencontainers.image.authors="hackers@arangodb.com"
 
 ARG arch
 ARG USE_FIPS
+ARG UBUNTU_SNAPSHOT
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV USE_FIPS=${USE_FIPS}
 
-RUN apt-get update && \
-    apt-get upgrade -y && \
-    apt-get install -y --no-install-recommends \
+RUN --mount=type=bind,from=snapshot-ca,source=/etc/ssl/certs/ca-certificates.crt,target=/run/snapshot-ca.crt \
+    APT="apt-get -o Acquire::https::CaInfo=/run/snapshot-ca.crt --snapshot ${UBUNTU_SNAPSHOT:?}" && \
+    $APT update && \
+    $APT upgrade -y && \
+    $APT install -y --no-install-recommends \
         pwgen \
         numactl \
         elfutils \
