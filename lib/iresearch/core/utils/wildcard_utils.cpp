@@ -88,13 +88,26 @@ WildcardType ComputeWildcardType(bytes_view pattern) noexcept {
   return WildcardType::kWildcard;
 }
 
+int getMaxStatesThreshold(int inputStateCount) {
+  //  This formula was derived by inspecting the states count
+  //  from real NFA to DFA conversions.
+  //  Refer to BM-455 for more details.
+  return 10 * std::pow(2, (inputStateCount - 14) / 5) + 1;
+}
+
 std::pair<bool /* timedOut */, bool /* isPartial */> DeterminizeStarWrapper(
   automaton& ifst, automaton* ofst, float delta, bool* debug_ptr,
   int max_states, bool allow_partial,
   const std::function<bool(void)>& isQueryKilled) {
   bool timedOut{false};
-  auto isPartial = fst::DeterminizeStar(ifst, ofst, fst::kDelta, nullptr, -1,
-                                        true, isQueryKilled, &timedOut);
+
+  //  Refer to BM-455 for more information about this default value.
+  int maxStatesDefault = 655361;
+  max_states = getMaxStatesThreshold(ifst.NumStates());
+
+  auto isPartial =
+    fst::DeterminizeStar(ifst, ofst, fst::kDelta, nullptr, max_states, true,
+                         isQueryKilled, &timedOut);
   return {timedOut, isPartial};
 }
 

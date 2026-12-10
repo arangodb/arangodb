@@ -1,6 +1,8 @@
 4.0.0-devel (2026-XX-XX)
 ------------------------
 
+* BM-455: Added a separate budget for NFA to DFA determinization.
+
 * The API `POST /_api/cursor/json` is now only available in maintainer-mode
   builds.
 
