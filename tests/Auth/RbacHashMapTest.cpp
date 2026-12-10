@@ -865,42 +865,43 @@ TYPED_TEST(RbacShardedHashMapTest, keeps_all_items_put_by_several_threads) {
   }
 }
 
-// payload of sharded hash map
+// value snapshot of sharded hash map
 
-TEST(RbacShardedHashMapPayloadTest, keeps_allowed_item_and_its_creation_time) {
+TEST(RbacShardedHashMapValueSnapshotTest,
+     keeps_allowed_item_and_its_creation_time) {
   auto const created = clock::Clock::now();
-  auto const snapshot = decodePayload(
-      encodePayload(HashMap::ValueSnapshot{.value = true, .created = created}));
+  auto const snapshot = ValueSnapshot::from(
+      ValueSnapshot{.value = true, .created = created}.toInt());
   EXPECT_TRUE(snapshot.value);
   EXPECT_EQ(snapshot.created, created);
 }
 
-TEST(RbacShardedHashMapPayloadTest, keeps_denied_item_and_its_creation_time) {
+TEST(RbacShardedHashMapValueSnapshotTest,
+     keeps_denied_item_and_its_creation_time) {
   auto const created = clock::Clock::now();
-  auto const snapshot = decodePayload(encodePayload(
-      HashMap::ValueSnapshot{.value = false, .created = created}));
+  auto const snapshot = ValueSnapshot::from(
+      ValueSnapshot{.value = false, .created = created}.toInt());
   EXPECT_FALSE(snapshot.value);
   EXPECT_EQ(snapshot.created, created);
 }
 
-TEST(RbacShardedHashMapPayloadTest, keeps_creation_time_before_clock_epoch) {
+TEST(RbacShardedHashMapValueSnapshotTest,
+     keeps_creation_time_before_clock_epoch) {
   auto const created = clock::TimePoint{} - 5s;
-  auto const snapshot = decodePayload(
-      encodePayload(HashMap::ValueSnapshot{.value = true, .created = created}));
+  auto const snapshot = ValueSnapshot::from(
+      ValueSnapshot{.value = true, .created = created}.toInt());
   EXPECT_TRUE(snapshot.value);
   EXPECT_EQ(snapshot.created, created);
 }
 
-TEST(RbacShardedHashMapPayloadTest, differs_for_different_items) {
+TEST(RbacShardedHashMapValueSnapshotTest, differs_for_different_items) {
   auto const created = clock::Clock::now();
+  EXPECT_NE((ValueSnapshot{.value = true, .created = created}.toInt()),
+            (ValueSnapshot{.value = false, .created = created}.toInt()));
   EXPECT_NE(
-      encodePayload(HashMap::ValueSnapshot{.value = true, .created = created}),
-      encodePayload(
-          HashMap::ValueSnapshot{.value = false, .created = created}));
-  EXPECT_NE(
-      encodePayload(HashMap::ValueSnapshot{.value = true, .created = created}),
-      encodePayload(HashMap::ValueSnapshot{
-          .value = true, .created = created + clock::Duration{1}}));
+      (ValueSnapshot{.value = true, .created = created}.toInt()),
+      (ValueSnapshot{.value = true, .created = created + clock::Duration{1}}
+           .toInt()));
 }
 
 }  // namespace

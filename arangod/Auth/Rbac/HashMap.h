@@ -213,16 +213,6 @@ struct HashMap {
     }
   };
 
-  struct Entry {
-    bool value;
-    clock::TimePoint created;
-    clock::TimePoint lastUsed;
-  };
-
-  struct ValueSnapshot {
-    bool value;
-    clock::TimePoint created;
-  };
   // TODO returns std::optional<futures::Future<ValueSnapshot>>
   //      - start of future: get timepoint for created
   //      - we always request several values, have to create a future for each

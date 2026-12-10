@@ -34,31 +34,39 @@
 #include <vector>
 
 namespace arangodb::rbac {
-
 /**
- * Packs value and creation time of an item into one integer
- *
- * The lowest bit holds the value, the other bits the creation time. Both can
- * therefore be exchanged together with one atomic store.
- */
-inline auto encodePayload(HashMap::ValueSnapshot const& snapshot) noexcept
-    -> std::int64_t {
-  return (static_cast<std::int64_t>(snapshot.created.time_since_epoch().count())
-          << 1) |
-         (snapshot.value ? 1 : 0);
-}
+   Combination of value and created timepoint.
 
-/**
- * Unpacks value and creation time of an item from a payload
- *
- * Inverse of encodePayload.
+   Can be compacted into a single std::int64_t
  */
-inline auto decodePayload(std::int64_t payload) noexcept
-    -> HashMap::ValueSnapshot {
-  return HashMap::ValueSnapshot{
-      .value = (payload & 1) == 1,
-      .created = clock::TimePoint{clock::Duration{payload >> 1}}};
-}
+struct ValueSnapshot {
+  bool value;
+  clock::TimePoint created;
+
+  /**
+   * Unpacks value and creation time of an item from a payload
+   *
+   * Inverse of encodePayload.
+   */
+  static inline auto from(std::int64_t payload) noexcept -> ValueSnapshot {
+    return ValueSnapshot{
+        .value = (payload & 1) == 1,
+        .created = clock::TimePoint{clock::Duration{payload >> 1}}};
+  }
+
+  /**
+   * Packs value and creation time of an item into one integer
+   *
+   * The lowest bit holds the value, the other bits the creation time. Both
+   * can therefore be exchanged together with one atomic store.
+   */
+
+  inline auto toInt() noexcept -> std::int64_t {
+    return (static_cast<std::int64_t>(created.time_since_epoch().count())
+            << 1) |
+           (value ? 1 : 0);
+  }
+};
 
 /**
  * Hash map that is split into NShards shards, each with its own shared mutex
@@ -87,21 +95,6 @@ struct ShardedHashMap : HashMap {
   ShardedHashMap(clock::IClock& clock, HashMap::Timings timings,
                  size_t maxItems)
       : _clock{clock}, _timings{timings}, _maxItems{maxItems} {}
-  ShardedHashMap(std::unordered_map<Key, HashMap::Entry> const& entries,
-                 clock::IClock& clock, HashMap::Timings timings,
-                 size_t maxItems)
-      : _clock{clock},
-        _timings{timings},
-        _maxItems{maxItems},
-        _size{entries.size()} {
-    for (auto const& [key, entry] : entries) {
-      shardFor(std::hash<Key>{}(key))
-          .map.try_emplace(key,
-                           encodePayload(HashMap::ValueSnapshot{
-                               .value = entry.value, .created = entry.created}),
-                           entry.lastUsed);
-    }
-  }
 
   auto get(KeyView const& key) -> std::optional<bool> override {
     auto& shard = shardFor(key.hash);
@@ -111,7 +104,7 @@ struct ShardedHashMap : HashMap {
       return std::nullopt;
     }
     auto const now = _clock.now();
-    auto const snapshot = decodePayload(iter->second.payload.load());
+    auto const snapshot = ValueSnapshot::from(iter->second.payload.load());
     if (not _timings.isAlive(snapshot.created, now)) {
       return std::nullopt;
     }
@@ -122,8 +115,7 @@ struct ShardedHashMap : HashMap {
   auto put(KeyView const& key, bool value) -> void override {
     auto& shard = shardFor(key.hash);
     auto const now = _clock.now();
-    auto const payload =
-        encodePayload(HashMap::ValueSnapshot{.value = value, .created = now});
+    auto const payload = ValueSnapshot{.value = value, .created = now}.toInt();
     {
       // an existing item is updated atomically, a shared lock is sufficient
       auto const lock = std::shared_lock{shard.mutex};
@@ -156,8 +148,9 @@ struct ShardedHashMap : HashMap {
     for (auto& shard : _shards) {
       auto const lock = std::shared_lock{shard.mutex};
       for (auto const& [key, entry] : shard.map) {
-        if (_timings.isRefreshable(decodePayload(entry.payload.load()).created,
-                                   entry.lastUsed.load(), now)) {
+        if (_timings.isRefreshable(
+                ValueSnapshot::from(entry.payload.load()).created,
+                entry.lastUsed.load(), now)) {
           result.emplace_back(key);
         }
       }
@@ -174,7 +167,7 @@ struct ShardedHashMap : HashMap {
       auto const lock = std::unique_lock{shard.mutex};
       auto const deleted = std::erase_if(shard.map, [&](auto const& item) {
         return not _timings.isAlive(
-            decodePayload(item.second.payload.load()).created, now);
+            ValueSnapshot::from(item.second.payload.load()).created, now);
       });
       // Counted down while the shard is still locked: otherwise a deleted
       // item that is added again in the meantime is counted twice.
