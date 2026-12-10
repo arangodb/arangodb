@@ -130,15 +130,14 @@ auto RestDocumentHandler::executeAsync() -> futures::Future<futures::Unit> {
   }
 #endif
   LOG_SECURITY_IF("4f0c1", DEBUG, Logger::REQUESTS, LogSecurity::DataAccess,
-                  ServerState::instance()->isSingleServerOrCoordinator() &&
-                      _request->header(StaticStrings::TransactionId).empty())
+                  ServerState::instance()->isSingleServerOrCoordinator())
       << "dml: document " << operationName(*_request)
       << " requested, collection '"
       << (_request->decodedSuffixes().empty()
               ? std::string_view{}
               : std::string_view{_request->decodedSuffixes()[0]})
-      << "', database '" << _vocbase.name() << "', user '" << _context.user()
-      << "'";
+      << "'" << streamingTransactionField() << ", database '" << _vocbase.name()
+      << "', user '" << _context.user() << "'";
   // execute one of the CRUD methods
   switch (type) {
     case rest::RequestType::DELETE_REQ:

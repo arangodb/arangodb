@@ -177,6 +177,10 @@ class RestVocbaseBaseHandler : public RestBaseHandler {
   createTransactionContext(AccessMode::Type mode,
                            transaction::OperationOrigin operationOrigin) const;
 
+  // ", transaction <id>" for requests inside a streaming transaction, else
+  // empty
+  std::string streamingTransactionField() const;
+
  protected:
   // Please see the comment in RestHandler::makeSharedLogContextValue() for
   // some comments.

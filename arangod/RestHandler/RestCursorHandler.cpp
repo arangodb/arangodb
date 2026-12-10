@@ -189,12 +189,19 @@ async<void> RestCursorHandler::registerQueryOrCursor(
   // simon: access mode can always be write on the coordinator
   AccessMode::Type mode = AccessMode::Type::WRITE;
 
+  aql::QueryOptions queryOptions(opts);
+  if (auto res = queryOptions.transactionOptions.applyUserRestrictions(opts);
+      res.fail()) {
+    generateError(res);
+    co_return;
+  }
+
   auto ctx = co_await createTransactionContext(mode, operationOrigin);
   auto guard =
       activities::Registry::ScopedCurrentlyExecutingActivity(ctx->activity());
   auto query =
       aql::Query::create(ctx, aql::QueryString(querySlice.stringView()),
-                         std::move(bindVarsBuilder), aql::QueryOptions(opts));
+                         std::move(bindVarsBuilder), std::move(queryOptions));
 
   if (stream) {
     TRI_ASSERT(!ServerState::instance()->isDBServer());
@@ -289,12 +296,19 @@ async<void> RestCursorHandler::registerQueryOrCursorJson(
   // simon: access mode can always be write on the coordinator
   AccessMode::Type mode = AccessMode::Type::WRITE;
 
+  aql::QueryOptions queryOptions(opts);
+  if (auto res = queryOptions.transactionOptions.applyUserRestrictions(opts);
+      res.fail()) {
+    generateError(res);
+    co_return;
+  }
+
   auto ctx = co_await createTransactionContext(mode, operationOrigin);
   auto guard =
       activities::Registry::ScopedCurrentlyExecutingActivity(ctx->activity());
   auto query =
       aql::Query::create(ctx, aql::QueryString{},
-                         /*bindParameters*/ nullptr, aql::QueryOptions(opts));
+                         /*bindParameters*/ nullptr, std::move(queryOptions));
 
   VPackSlice collections = queryBuilder.slice().get("collections");
   VPackSlice variables = queryBuilder.slice().get("variables");

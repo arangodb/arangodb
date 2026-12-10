@@ -578,6 +578,14 @@ RestVocbaseBaseHandler::createTransaction(
   co_return trx;
 }
 
+std::string RestVocbaseBaseHandler::streamingTransactionField() const {
+  std::string const& value = _request->header(StaticStrings::TransactionId);
+  if (value.empty()) {
+    return {};
+  }
+  return absl::StrCat(", transaction ", basics::StringUtils::uint64(value));
+}
+
 // create proper transaction context, including the proper IDs
 futures::Future<std::shared_ptr<transaction::Context>>
 RestVocbaseBaseHandler::createTransactionContext(

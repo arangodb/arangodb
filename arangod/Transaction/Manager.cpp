@@ -392,6 +392,10 @@ futures::Future<ResultT<TransactionId>> Manager::createManagedTrx(
   if (res.fail()) {
     co_return res;
   }
+  res = options.applyUserRestrictions(trxOpts);
+  if (res.fail()) {
+    co_return res;
+  }
   if (ServerState::instance()->isCoordinator() && writes.empty() &&
       exclusives.empty()) {
     if (allowDirtyReads) {

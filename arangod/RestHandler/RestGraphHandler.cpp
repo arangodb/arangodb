@@ -66,7 +66,8 @@ std::string_view operationName(arangodb::rest::RequestType type) {
 
 // suffixes: [graph [, vertex|edge [, collection [, key]]]]
 void logGharialAccess(arangodb::GeneralRequest const& request,
-                      std::string_view database, std::string_view user) {
+                      std::string_view transaction, std::string_view database,
+                      std::string_view user) {
   using namespace arangodb;
   using arangodb::rest::RequestType;
   if (!ServerState::instance()->isSingleServerOrCoordinator()) {
@@ -78,12 +79,11 @@ void logGharialAccess(arangodb::GeneralRequest const& request,
       suffixes.size() == 4 ||
       (suffixes.size() == 3 && type == RequestType::POST);
   if (isElementAccess) {
-    LOG_SECURITY_IF("6f1d0", DEBUG, Logger::GRAPHS, LogSecurity::DataAccess,
-                    request.header(StaticStrings::TransactionId).empty())
+    LOG_SECURITY("6f1d0", DEBUG, Logger::GRAPHS, LogSecurity::DataAccess)
         << "dml: graph " << suffixes[1] << " " << operationName(type)
         << " requested, collection '" << suffixes[2] << "', graph '"
-        << suffixes[0] << "', database '" << database << "', user '" << user
-        << "'";
+        << suffixes[0] << "'" << transaction << ", database '" << database
+        << "', user '" << user << "'";
     return;
   }
   if (type == RequestType::GET) {
@@ -118,7 +118,8 @@ RestGraphHandler::RestGraphHandler(
 
 // Mounted at /_api/gharial (prefix)
 auto RestGraphHandler::executeAsync() -> futures::Future<futures::Unit> {
-  logGharialAccess(*_request, _vocbase.name(), _context.user());
+  logGharialAccess(*_request, streamingTransactionField(), _vocbase.name(),
+                   _context.user());
   auto res = co_await executeGharial();
   if (res.fail()) {
     TRI_ASSERT(!_response->isResponseEmpty());

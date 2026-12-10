@@ -129,6 +129,13 @@ std::string dataSourceNames(
   return names;
 }
 
+std::string streamingTransactionField(transaction::Context const& context) {
+  if (!context.isStreaming()) {
+    return {};
+  }
+  return absl::StrCat(", transaction ", context.generateId().id());
+}
+
 bool logsDataAccess(QueryString const& queryString,
                     QueryOptions const& options) {
   return !queryString.empty() && !options.skipAudit &&
@@ -899,10 +906,10 @@ futures::Future<futures::Unit> Query::execute(
                               LogSecurity::DataAccess,
                               logsDataAccess(_queryString, _queryOptions))
                   << "dml: read-only AQL query answered from cache, query "
-                  << _queryId << ", database '" << _vocbase.name()
-                  << "', user '" << ExecContext::current().user()
-                  << "', reading [" << dataSourceNames(cacheEntry->_dataSources)
-                  << "]";
+                  << _queryId << streamingTransactionField(*_transactionContext)
+                  << ", database '" << _vocbase.name() << "', user '"
+                  << ExecContext::current().user() << "', reading ["
+                  << dataSourceNames(cacheEntry->_dataSources) << "]";
               // Note: cached queries were never done with dirty reads,
               // so we can always hand out the result here without extra
               // HTTP header.
@@ -1595,7 +1602,8 @@ void Query::logDataAccessAtStart() const {
   auto const writes = accessedCollectionNames(collections(), true);
   LOG_SECURITY("e2a74", DEBUG, Logger::QUERIES, LogSecurity::DataAccess)
       << "dml: " << (writes.empty() ? "read-only" : "modifying")
-      << " AQL query started, query " << _queryId << ", database '"
+      << " AQL query started, query " << _queryId
+      << streamingTransactionField(*_transactionContext) << ", database '"
       << _vocbase.name() << "', user '" << ExecContext::current().user()
       << "', reading [" << accessedCollectionNames(collections(), false)
       << "], writing [" << writes << "]";
