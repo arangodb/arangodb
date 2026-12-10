@@ -38,15 +38,15 @@ ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get -o Acquire::Retries=10 update --error-on=any && \
     apt-get -o Acquire::Retries=10 install -y --no-install-recommends ca-certificates
 
-FROM ubuntu:26.04@${UBUNTU_DIGEST}
+# The Ubuntu part of the image: base and packages, no ArangoDB. The
+# infrastructure pipeline builds this stage alone (--target os) to see what
+# new product base pins change and to scan them.
+FROM ubuntu:26.04@${UBUNTU_DIGEST} AS os
 LABEL org.opencontainers.image.authors="hackers@arangodb.com"
 
-ARG arch
-ARG USE_FIPS
 ARG UBUNTU_SNAPSHOT
 
 ENV DEBIAN_FRONTEND=noninteractive
-ENV USE_FIPS=${USE_FIPS}
 
 # apt retries failed downloads. The update fails when an index could not be
 # fetched (by default it only warns, and upgrade and install then silently
@@ -70,6 +70,13 @@ RUN --mount=type=bind,from=snapshot-ca,source=/etc/ssl/certs/ca-certificates.crt
     done && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
+
+FROM os
+
+ARG arch
+ARG USE_FIPS
+
+ENV USE_FIPS=${USE_FIPS}
 
 COPY ./install/ /
 COPY setup.sh /setup.sh
