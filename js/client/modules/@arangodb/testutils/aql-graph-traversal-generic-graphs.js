@@ -516,14 +516,14 @@ class ProtoGraph {
   prepareDisjointSmartGraphs() {
     return this.smartShardings.map((sharding, idx) => {
       const variant = TestVariants.DisjointSmartGraph;
-      const {numberOfShards, vertexSharding} = sharding;
+      const {numberOfShards} = sharding;
       const suffix = ProtoGraph._buildSmartSuffix(sharding, idx, variant);
 
       // All tests are based on fully connected graphs.
       // So just place all vertices on the same shard, no matter what.
-      for (const pair of vertexSharding) {
-        pair[1] = numberOfShards - 1;
-      }
+      // Copy instead of modifying smartShardings in place: the proto graphs are
+      // shared by all test files running in the same arangosh.
+      const vertexSharding = sharding.vertexSharding.map(([v]) => [v, numberOfShards - 1]);
 
       const vn = this.protoGraphName + '_Vertex' + suffix;
       const en = this.protoGraphName + '_Edge' + suffix;
@@ -558,14 +558,14 @@ class ProtoGraph {
   prepareDisjointEnterpriseGraphs() {
     return this.smartShardings.map((sharding, idx) => {
       const variant = TestVariants.DisjointEnterpriseGraph;
-      const {numberOfShards, vertexSharding} = sharding;
+      const {numberOfShards} = sharding;
       const suffix = ProtoGraph._buildSmartSuffix(sharding, idx, variant);
 
       // All tests are based on fully connected graphs.
       // So just place all vertices on the same shard, no matter what.
-      for (const pair of vertexSharding) {
-        pair[1] = numberOfShards - 1;
-      }
+      // Copy instead of modifying smartShardings in place: the proto graphs are
+      // shared by all test files running in the same arangosh.
+      const vertexSharding = sharding.vertexSharding.map(([v]) => [v, numberOfShards - 1]);
 
       const vn = this.protoGraphName + '_Vertex' + suffix;
       const en = this.protoGraphName + '_Edge' + suffix;

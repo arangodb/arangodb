@@ -65,11 +65,11 @@ struct ViewExpressionContextBase : public arangodb::aql::ExpressionContext {
                        std::string_view msg) override final;
   void registerError(ErrorCode errorCode, std::string_view msg) override final;
 
-  icu_64_64::RegexMatcher* buildRegexMatcher(
+  icu_utils::RegexMatcher* buildRegexMatcher(
       std::string_view expr, bool caseInsensitive) override final;
-  icu_64_64::RegexMatcher* buildLikeMatcher(
+  icu_utils::RegexMatcher* buildLikeMatcher(
       std::string_view expr, bool caseInsensitive) override final;
-  icu_64_64::RegexMatcher* buildSplitMatcher(
+  icu_utils::RegexMatcher* buildSplitMatcher(
       aql::AqlValue splitExpression, velocypack::Options const* opts,
       bool& isEmptyExpression) override final;
 

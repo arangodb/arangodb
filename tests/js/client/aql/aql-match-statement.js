@@ -1885,6 +1885,54 @@ function aqlMatchStatementTestSuite() {
             assertEqual(["v0"], result);
         },
 
+        testReturnDistinct: function () {
+            const result = db._query(
+                "MATCH (a:vc) -[e:ec]-> (b:vc) RETURN DISTINCT e.j",
+                {},
+                options
+            ).toArray().sort((l, r) => l - r);
+            assertEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], result);
+        },
+
+        testReturnDistinctInSubquery: function () {
+            const result = db._query(
+                "FOR k IN ['v0', 'v2'] " +
+                "LET targets = (MATCH (a:vc {_key: k}) -[e:ec]-> (b:vc) RETURN DISTINCT b._key) " +
+                "RETURN targets",
+                {},
+                options
+            ).toArray();
+            assertEqual([["v1"], ["v3"]], result);
+        },
+
+        testReturnDistinctAfterMatchInsideFor: function () {
+            const result = db._query(
+                "FOR k IN ['v0', 'v2', 'v0'] " +
+                "MATCH (a:vc {_key: k}) -[e:ec]-> (b:vc) RETURN DISTINCT b._key",
+                {},
+                options
+            ).toArray().sort();
+            assertEqual(["v1", "v3"], result);
+        },
+
+        testCollectAfterMatch: function () {
+            const result = db._query(
+                "MATCH (a:vc) -[e:ec]-> (b:vc) COLLECT j = e.j WITH COUNT INTO n RETURN [j, n]",
+                {},
+                options
+            ).toArray();
+            assertEqual([[0, 5], [1, 5], [2, 5], [3, 5], [4, 5], [5, 5], [6, 5], [7, 5], [8, 5], [9, 5]], result);
+        },
+
+        testCollectHidesMatchVariables: function () {
+            // Once COLLECT has hidden `a`, AQL reads the bare name as a
+            // collection, exactly as it does after FOR.
+            assertRejected(
+                "MATCH (a:vc) -[e:ec]-> (b:vc) COLLECT j = e.j RETURN a",
+                {},
+                errors.ERROR_ARANGO_DATA_SOURCE_NOT_FOUND);
+        },
+
     };
 }
 

@@ -1,7 +1,15 @@
+# check=skip=InvalidDefaultArgInFrom
+# (UBUNTU_DIGEST has no default on purpose: without the pins the build fails)
 # Server-only image (arangodb/core-*): arangod, the starter and rclone.
 # Client tools (arangosh, arangodump, ...) are not part of this image;
 # they live in the client-tools image (deploy-ubuntu-client.dockerfile).
 # The CI job that builds this image prunes them from the install tree.
+
+# The base image and its packages are pinned in VERSIONS (PRODUCT_BASE_*);
+# docker build gets them from scripts/ci/image-pins.sh base-args product and
+# fails without them.
+ARG UBUNTU_DIGEST
+ARG UBUNTU_SNAPSHOT
 
 # 1: ship the OpenSSL FIPS provider and its config (arangodb/core-fips-preview).
 ARG USE_FIPS=0
@@ -23,24 +31,43 @@ COPY fips-only.cnf /fips-files/ssl/fips-only.cnf
 # COPY --from does not expand variables; FROM does (global ARGs only).
 FROM fips-${USE_FIPS} AS fips
 
-FROM ubuntu:26.04
+# Build only: a CA bundle to fetch the snapshot over HTTPS (the base has
+# none). The image gets ca-certificates from the snapshot.
+FROM ubuntu:26.04@${UBUNTU_DIGEST} AS snapshot-ca
+ARG DEBIAN_FRONTEND=noninteractive
+RUN apt-get -o Acquire::Retries=10 update --error-on=any && \
+    apt-get -o Acquire::Retries=10 install -y --no-install-recommends ca-certificates
+
+FROM ubuntu:26.04@${UBUNTU_DIGEST}
 LABEL org.opencontainers.image.authors="hackers@arangodb.com"
 
 ARG arch
 ARG USE_FIPS
+ARG UBUNTU_SNAPSHOT
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV USE_FIPS=${USE_FIPS}
 
-RUN apt-get update && \
-    apt-get upgrade -y && \
-    apt-get install -y --no-install-recommends \
-        pwgen \
-        numactl \
-        elfutils \
-        ca-certificates \
-        openssl \
-        wget && \
+# apt retries failed downloads. The update fails when an index could not be
+# fetched (by default it only warns, and upgrade and install then silently
+# work from an incomplete index). Update, upgrade and install are tried
+# three times, two minutes apart.
+RUN --mount=type=bind,from=snapshot-ca,source=/etc/ssl/certs/ca-certificates.crt,target=/run/snapshot-ca.crt \
+    APT="apt-get -o Acquire::https::CaInfo=/run/snapshot-ca.crt -o Acquire::Retries=10 --snapshot ${UBUNTU_SNAPSHOT:?}" && \
+    for attempt in 1 2 3; do \
+      $APT update --error-on=any && \
+      $APT upgrade -y && \
+      $APT install -y --no-install-recommends \
+          pwgen \
+          numactl \
+          elfutils \
+          ca-certificates \
+          openssl \
+          wget && \
+      break; \
+      if [ "${attempt}" = 3 ]; then exit 1; fi; \
+      sleep 120; \
+    done && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 
