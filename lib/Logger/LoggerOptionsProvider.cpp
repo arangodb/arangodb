@@ -124,8 +124,6 @@ available:
 - `username`: The name of the user.
 - `queryid`: The ID of the AQL query (on DB-Servers only).
 - `url`: The endpoint path.
-- `client-address`: The address of the client that sent the request, without
-  the port.
 
 The format to enable or disable a parameter is `<parameter>=<bool>`, or
 `<parameter>` to enable it. You can specify the option multiple times to
@@ -137,8 +135,8 @@ configure multiple parameters:
 You can adjust the parameter settings at runtime using the
 `/_admin/log/structured` HTTP API.
 
-Security events always include the `username`, `url` and `client-address`
-parameters whenever they are available, regardless of this setting.)");
+Security events always include the `username` and `url` parameters whenever
+they are available, regardless of this setting.)");
 
   opts->addOption("--log.output,-o",
                   "Log destination(s), e.g. "
