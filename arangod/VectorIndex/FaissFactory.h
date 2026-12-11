@@ -59,4 +59,8 @@ ResultT<std::shared_ptr<faiss::IndexIVF>> createIvfIndexFromFactory(
 /// @brief Validate the FAISS factory string
 Result validateFactoryString(UserDefinition const& def);
 
+/// @brief On-disk format for a newly created index: packed lists for IVF with
+/// RaBitQ, per-entry keys otherwise.
+ResultT<FormatVersion> resolveFormatVersion(UserDefinition const& def);
+
 }  // namespace arangodb::vector
