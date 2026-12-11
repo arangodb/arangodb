@@ -21,32 +21,34 @@ and with new ones ("new"), see scripts/ci/product-base.sh:
               updates fix, with their Ubuntu priority, and what each
               updated source package changes), changelogs.md (the Ubuntu
               changelog entries of each between its two versions, from
-              Launchpad), cves.txt (the CVEs fixed) and fingerprint (of the
-              new base digest and package versions). A lookup that fails is
-              reported in why.md and does not fail the command.
-  changelog   puts the CHANGELOG record of new pins on top of the first
-              (unreleased) section and removes the one an earlier update
-              put there, keeping the CVEs it named: one record per section.
+              Launchpad), cves.txt (the CVEs fixed) and packages.txt (each
+              updated source package with its new version). A lookup that
+              fails is reported in why.md and does not fail the command.
+  changelog   puts the CHANGELOG record of new pins (the updated source
+              packages with their versions and the CVEs they resolve) on top
+              of the first (unreleased) section and removes the one an
+              earlier update put there, keeping the packages (the newer
+              version) and CVEs it named: one record per section.
   milestone   the GitHub milestone of a branch from its ARANGO-VERSION:
               "devel" for a devel version, else MAJOR.MINOR.PATCH.
   render      the pull request (title, labels, body) from the template.
-  proposed    prints the open pull request into --base that proposes the
-              same update (its fingerprint) already, if there is one.
   start-ci    starts pipelines on a branch through the CircleCI API with
               $COREDB_INFRA_CIRCLECI_TOKEN (a personal API token: they run as
               its owner) and writes their links as Markdown; fails, after
               writing it, if one did not start.
-  open-pr     opens the pull request, or updates the open one of the same
-              head branch. Assignees and reviewers come from
-              COREDB_INFRA_PR_ASSIGNEES, COREDB_INFRA_PR_REVIEWERS and
+  open-pr     opens the pull request through the GitHub API with
+              $GITHUB_TOKEN, or updates the open one of the same head branch
+              (a rerun for the same snapshot). Assignees and reviewers come
+              from COREDB_INFRA_PR_ASSIGNEES, COREDB_INFRA_PR_REVIEWERS and
               COREDB_INFRA_PR_TEAM_REVIEWERS (comma-separated GitHub logins
               or team slugs, may be empty).
 
-proposed and open-pr use the GitHub API with $GITHUB_TOKEN.
+Every run with changes gets a pull request of its own: the pins of its base
+branch against the newest snapshot, so it holds every update since then;
+older pull requests are not looked at.
 """
 
 import argparse
-import hashlib
 import html
 import json
 import os
@@ -73,7 +75,9 @@ UBUNTU_SECURITY = "https://ubuntu.com/security"
 CIRCLECI_API = "https://circleci.com/api/v2"
 CIRCLECI_PROJECT = "gh/arangodb/arangodb"
 USER_AGENT = "arangodb-infrastructure-pipeline"
-# The branches of the pull requests: <HEAD_PREFIX><branch>-<snapshot>.
+# The branches of the pull requests: <HEAD_PREFIX><branch>-<snapshot> (the
+# product-base-pr job names them; the testing pipeline runs no push pipeline
+# for them, see .circleci/config.yml).
 HEAD_PREFIX = "chore/product-base-pins-"
 # How the product base record of the CHANGELOG starts.
 RECORD = "* Updated the Ubuntu base of the Docker images"
@@ -546,26 +550,13 @@ def changelogs_markdown(updates: List[SourceUpdate]) -> str:
     return "\n\n".join(blocks) + "\n" if blocks else "No package updates.\n"
 
 
-def fingerprint(lists: Path, new: str) -> str:
-    """Of what new pins install: the base digest and every package version
-    of every image and architecture, not the snapshot."""
-    state = {
-        "base": parse_pins(new)[0],
-        "packages": {
-            f"{image}-{arch}": sorted(read_list(lists / arch / "new" / f"{image}.txt").items())
-            for arch in ARCHES
-            for image in IMAGES
-        },
-    }
-    return hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
-
-
 @dataclass
 class Explanation:
     why: str
     changelogs: str
     cves: List[str]
-    fingerprint: str
+    # each updated source package with its (newest) new version
+    packages: Dict[str, str]
 
 
 def explain(lists: Path, base_ref: str, old: str, new: str, fetch: Fetch = http_get) -> Explanation:
@@ -588,30 +579,71 @@ def explain(lists: Path, base_ref: str, old: str, new: str, fetch: Fetch = http_
         why=why_markdown(base_ref, old_pins, new_pins, updates, fixed, infos),
         changelogs=changelogs_markdown(updates),
         cves=sorted(fixed, key=cve_key),
-        fingerprint=fingerprint(lists, new),
+        packages=merge_packages(*({u.source: u.new} for u in updates)),
     )
 
 
 # ── CHANGELOG ────────────────────────────────────────────────────────────────
 
 
+# A space textwrap does not break at: a package and its version stay on one line.
+NBSP = " "
+SOURCE_PACKAGE = re.compile(r"[a-z0-9][a-z0-9+.-]*")
+
+
 def join_words(words: List[str]) -> str:
     return words[0] if len(words) == 1 else f"{', '.join(words[:-1])} and {words[-1]}"
 
 
-def changelog_record(date: str, cves: Iterable[str]) -> List[str]:
+def merge_packages(*maps: Dict[str, str]) -> Dict[str, str]:
+    """One version per source package: the newest of all the maps."""
+    merged: Dict[str, str] = {}
+    for packages in maps:
+        for name, version in packages.items():
+            try:
+                newer = name not in merged or compare_versions(version, merged[name]) >= 0
+            except ValueError:
+                newer = True
+            if newer:
+                merged[name] = version
+    return merged
+
+
+def changelog_record(date: str, packages: Dict[str, str], cves: Iterable[str]) -> List[str]:
+    """The record: the updated source packages with their versions, then the
+    CVEs they resolve, wrapped at 80 columns."""
     text = f"{RECORD} to the {date} package snapshot"
+    if packages:
+        text += ": " + join_words([f"{name}{NBSP}{packages[name]}" for name in sorted(packages)])
     listed = sorted(set(cves), key=cve_key)
     if listed:
-        text += f" to resolve {join_words(listed)}"
-    return textwrap.wrap(
+        text += f"{',' if packages else ''} to resolve {join_words(listed)}"
+    lines = textwrap.wrap(
         text + ".", width=80, subsequent_indent="  ", break_long_words=False, break_on_hyphens=False
     )
+    return [line.replace(NBSP, " ") for line in lines]
 
 
-def update_changelog(text: str, date: str, cves: Iterable[str]) -> str:
+def record_contents(record: str) -> Tuple[Dict[str, str], Set[str]]:
+    """The source packages and CVEs a product base record names (also one
+    that names CVEs only, as the first records did)."""
+    text = " ".join(record.split())
+    packages: Dict[str, str] = {}
+    match = re.search(r"package snapshot: (.*?)(?:, to resolve .*)?\.$", text)
+    if match:
+        for item in re.split(r", | and ", match[1]):
+            name, _, version = item.partition(" ")
+            if SOURCE_PACKAGE.fullmatch(name) and version and " " not in version:
+                packages[name] = version
+    return packages, set(CVE.findall(text))
+
+
+def update_changelog(
+    text: str, date: str, cves: Iterable[str], packages: Optional[Dict[str, str]] = None
+) -> str:
     """The record of new pins on top of the first section, which keeps no
-    other product base record; the CVEs an earlier one named stay named."""
+    other product base record; the packages (in the newer version) and CVEs
+    an earlier one named stay named."""
     lines = text.split("\n")
     if len(lines) < 3 or not lines[0].strip() or not re.fullmatch(r"-{3,}", lines[1]):
         raise ValueError("the CHANGELOG does not start with a section header")
@@ -627,7 +659,8 @@ def update_changelog(text: str, date: str, cves: Iterable[str]) -> str:
     )
     section = lines[2:end]
     kept: List[str] = []
-    carried: Set[str] = set()
+    carried_packages: Dict[str, str] = {}
+    carried_cves: Set[str] = set()
     i = 0
     while i < len(section):
         if not section[i].startswith(RECORD):
@@ -637,11 +670,15 @@ def update_changelog(text: str, date: str, cves: Iterable[str]) -> str:
         j = i + 1
         while j < len(section) and section[j].strip():
             j += 1
-        carried.update(CVE.findall(" ".join(section[i:j])))
+        earlier_packages, earlier_cves = record_contents("\n".join(section[i:j]))
+        carried_packages = merge_packages(carried_packages, earlier_packages)
+        carried_cves |= earlier_cves
         i = j + 1  # and the blank line after it
     while kept and not kept[0].strip():
         kept.pop(0)
-    record = changelog_record(date, set(cves) | carried)
+    record = changelog_record(
+        date, merge_packages(carried_packages, packages or {}), set(cves) | carried_cves
+    )
     return "\n".join(lines[:2] + [""] + record + [""] + kept + lines[end:])
 
 
@@ -665,11 +702,6 @@ def snapshot_date(pins: str) -> str:
     """YYYY-MM-DD of the snapshot in '<digest> <snapshot>'."""
     snapshot = parse_pins(pins)[1]
     return f"{snapshot[0:4]}-{snapshot[4:6]}-{snapshot[6:8]}"
-
-
-def marker(value: str) -> str:
-    """The fingerprint as the pull request body carries it."""
-    return f"<!-- product-base-pins {value} -->"
 
 
 def render(template: str, values: Dict[str, str]) -> Tuple[str, List[str], str]:
@@ -751,46 +783,11 @@ def find_milestone(github: GitHub, title: str) -> Optional[int]:
         page += 1
 
 
-def open_pin_prs(github: GitHub, base: str) -> List[Dict[str, Any]]:
-    """The open pull requests into base from product base pin branches of
-    the repository."""
-    found: List[Dict[str, Any]] = []
-    page = 1
-    while True:
-        query = urllib.parse.urlencode({"state": "open", "base": base, "per_page": 100, "page": page})
-        batch = github.call("GET", f"/pulls?{query}")
-        found += [
-            pr
-            for pr in batch
-            if pr["head"]["ref"].startswith(f"{HEAD_PREFIX}{base}")
-            and (pr["head"].get("repo") or {}).get("full_name") == github.repo
-        ]
-        if len(batch) < 100:
-            return found
-        page += 1
-
-
-def proposed(github: GitHub, base: str, value: str) -> Optional[str]:
-    """The open pull request that proposes the update of this fingerprint."""
-    for pr in open_pin_prs(github, base):
-        if marker(value) in (pr.get("body") or ""):
-            return str(pr["html_url"])
-    return None
-
-
-def others_line(others: List[Dict[str, Any]]) -> str:
-    if not others:
-        return ""
-    numbers = ", ".join(f"#{pr['number']}" for pr in sorted(others, key=lambda pr: int(pr["number"])))
-    return f"Supersedes the open product base pin pull requests {numbers}.\n"
-
-
 def open_pr(args: argparse.Namespace) -> str:
     github = github_from_env(args.repo)
-    others = [pr for pr in open_pin_prs(github, args.base) if pr["head"]["ref"] != args.head]
-    title, labels, body = render(
-        Path(args.template).read_text(encoding="utf-8"), template_values(args, others_line(others))
-    )
+    title, labels, body = render(Path(args.template).read_text(encoding="utf-8"), template_values(args))
+    # Only a rerun for the same snapshot finds an open pull request of its
+    # branch; it updates that one.
     owner = args.repo.split("/")[0]
     query = urllib.parse.urlencode(
         {"state": "open", "head": f"{owner}:{args.head}", "base": args.base}
@@ -833,7 +830,7 @@ def open_pr(args: argparse.Namespace) -> str:
     return f"{'Opened' if created else 'Updated'} {pr['html_url']}"
 
 
-def template_values(args: argparse.Namespace, others: str = "") -> Dict[str, str]:
+def template_values(args: argparse.Namespace) -> Dict[str, str]:
     def read(path: str) -> str:
         return Path(path).read_text(encoding="utf-8")
 
@@ -843,8 +840,6 @@ def template_values(args: argparse.Namespace, others: str = "") -> Dict[str, str
         "changelogs": read(args.changelogs),
         "diff": read(args.diff),
         "ci": read(args.ci),
-        "others": others,
-        "fingerprint": read(args.fingerprint_file).strip(),
         "run_url": args.run_url,
         "branch": args.base,
         "version": parse_version(read(args.version_file))[0],
@@ -937,12 +932,10 @@ def main(argv: List[str]) -> int:
     log.add_argument("--file", required=True, type=Path, help="the CHANGELOG, changed in place")
     log.add_argument("--pins", required=True, help="'<digest> <snapshot>' proposed")
     log.add_argument("--cves", required=True, type=Path, help="the CVEs fixed, one per line")
+    log.add_argument("--packages", required=True, type=Path,
+                     help="the updated source packages, '<name> <version>' per line")
     mil = sub.add_parser("milestone")
     mil.add_argument("version_file", type=Path)
-    prop = sub.add_parser("proposed")
-    prop.add_argument("--repo", required=True)
-    prop.add_argument("--base", required=True)
-    prop.add_argument("--fingerprint", required=True)
     ci = sub.add_parser("start-ci")
     ci.add_argument("--branch", required=True)
     ci.add_argument("--run", required=True, action="append", type=parse_run,
@@ -951,7 +944,7 @@ def main(argv: List[str]) -> int:
     for name in ("render", "open-pr"):
         pr = sub.add_parser(name)
         pr.add_argument("--template", required=True)
-        for option in ("why", "changes", "changelogs", "diff", "ci", "fingerprint-file"):
+        for option in ("why", "changes", "changelogs", "diff", "ci"):
             pr.add_argument(f"--{option}", required=True, help="a file")
         pr.add_argument("--base", required=True, help="the branch the pull request goes into")
         pr.add_argument("--run-url", required=True)
@@ -972,18 +965,28 @@ def main(argv: List[str]) -> int:
             (args.out / "why.md").write_text(result.why, encoding="utf-8")
             (args.out / "changelogs.md").write_text(result.changelogs, encoding="utf-8")
             (args.out / "cves.txt").write_text("".join(f"{cve}\n" for cve in result.cves), encoding="utf-8")
-            (args.out / "fingerprint").write_text(result.fingerprint + "\n", encoding="utf-8")
+            (args.out / "packages.txt").write_text(
+                "".join(f"{name} {result.packages[name]}\n" for name in sorted(result.packages)), encoding="utf-8"
+            )
             print(result.why)
         elif args.command == "changelog":
             cves = args.cves.read_text(encoding="utf-8").split()
             if any(not CVE.fullmatch(cve) for cve in cves):
                 raise ValueError(f"{args.cves} lists something else than CVEs: {cves}")
-            text = update_changelog(args.file.read_text(encoding="utf-8"), snapshot_date(args.pins), cves)
+            packages: Dict[str, str] = {}
+            for line in args.packages.read_text(encoding="utf-8").splitlines():
+                parts = line.split()
+                if not parts:
+                    continue
+                if len(parts) != 2 or not SOURCE_PACKAGE.fullmatch(parts[0]):
+                    raise ValueError(f"{args.packages}: not a '<source package> <version>' line: {line!r}")
+                packages[parts[0]] = parts[1]
+            text = update_changelog(
+                args.file.read_text(encoding="utf-8"), snapshot_date(args.pins), cves, packages
+            )
             args.file.write_text(text, encoding="utf-8")
         elif args.command == "milestone":
             print(milestone(args.version_file.read_text(encoding="utf-8")))
-        elif args.command == "proposed":
-            print(proposed(github_from_env(args.repo), args.base, args.fingerprint) or "")
         elif args.command == "start-ci":
             markdown, started = start_ci(os.environ.get("COREDB_INFRA_CIRCLECI_TOKEN", ""), args.branch, args.run)
             args.markdown.write_text(markdown, encoding="utf-8")
