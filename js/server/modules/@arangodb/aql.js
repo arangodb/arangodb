@@ -57,61 +57,12 @@ function DB_PREFIX () {
   return INTERNAL.db._name();
 }
 
-// / @brief reset the user functions and reload them from the database
-function reloadUserFunctions () {
+// / @brief drop the cached user functions of all databases.
+// / This does not need to evaluate stored function code:
+// / we have lazy loading for that.
+function flushUserFunctions () {
   'use strict';
-
-  const prefix = DB_PREFIX();
-  let c = INTERNAL.db._collection('_aqlfunctions');
-
-  if (c === null) {
-    // collection not found. now reset all user functions
-    UserFunctions = { };
-    UserFunctions[prefix] = { };
-    return;
-  }
-
-  let foundError = false;
-  let functions = {};
-
-  c.toArray().forEach(function (f) {
-    let key = f._key.replace(/:{1,}/g, '::');
-    let code;
-
-    if (f.code.match(/^\(?function\s+\(/)) {
-      code = f.code;
-    } else {
-      code = '(function() { var callback = ' + f.code + ';\n return callback; })();';
-    }
-
-    try {
-      let res = INTERNAL.executeScript(code, undefined, '(user function ' + key + ')');
-      if (typeof res !== 'function') {
-        foundError = true;
-      }
-
-      functions[key.toUpperCase()] = {
-        name: key,
-        func: res,
-        isDeterministic: f.isDeterministic || false
-      };
-    } catch (err) {
-      // in case a single function is broken, we still continue with the other ones
-      // so that at least some functions remain usable
-      foundError = true;
-    }
-  });
-
-  // now reset the functions for all databases
-  // this ensures that functions of other databases will be reloaded next
-  // time (the reload does not necessarily need to be carried out in the
-  // database in which the function is registered)
   UserFunctions = { };
-  UserFunctions[prefix] = functions;
-
-  if (foundError) {
-    THROW(null, INTERNAL.errors.ERROR_QUERY_FUNCTION_INVALID_CODE);
-  }
 }
 
 // reload a single AQL user-defined function by name
@@ -123,6 +74,7 @@ function reloadUserFunction (name) {
 
   if (c === null) {
     UserFunctions = {};
+    UserFunctions[prefix] = {};
     return;
   }
 
@@ -238,9 +190,9 @@ exports.AQL_V8 = function (value) {
   return value;
 };
 
-// reload all AQL user-defined functions for the current database
-exports.reload = reloadUserFunctions;
+// invalidate the cached AQL user-defined functions of all databases
+// only here for backward compatibility
+exports.reload = flushUserFunctions;
 
-// flush the cache for user-defined functions for all databases.
 // not meant to be part of the public API
-exports.flush = () => { UserFunctions = {}; };
+exports.flush = flushUserFunctions;
