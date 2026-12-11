@@ -67,7 +67,6 @@ class SoftShutdownTracker
 
  private:
   application_features::ApplicationServer& _server;
-  std::atomic<bool> _softShutdownOngoing;  // flag, if soft shutdown is ongoing
   std::mutex _workItemMutex;
   Scheduler::WorkHandle _workItem;  // used for soft shutdown checker
   std::function<void(bool)> _checkFunc;
@@ -99,14 +98,6 @@ class SoftShutdownTracker
   void initiateSoftShutdown();
 
   void cancelChecker();
-
-  bool softShutdownOngoing() const {
-    return _softShutdownOngoing.load(std::memory_order_relaxed);
-  }
-
-  std::atomic<bool> const* getSoftShutdownFlag() const {
-    return &_softShutdownOngoing;
-  }
 
   Status getStatus() const;
 

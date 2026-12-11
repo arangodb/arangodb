@@ -23,15 +23,19 @@
 
 #include "RocksDBEngine/StorageEngineDataTest.h"
 
+#include "Aql/QueryResult.h"
+#include "Basics/Exceptions.h"
 #include "Basics/StaticStrings.h"
+#include "Utils/CursorRepository.h"
 #include "VocBase/vocbase.h"
 
 #include <velocypack/Builder.h>
 #include <velocypack/Iterator.h>
 #include <velocypack/Slice.h>
 
-using namespace arangodb;
-using namespace arangodb::tests;
+#include <stop_token>
+
+namespace arangodb::tests {
 
 TEST_F(StorageEngineDataTest, CreatedDatabaseIsListedInInventory) {
   auto database = makeDatabase("testDatabase", 42);
@@ -52,3 +56,32 @@ TEST_F(StorageEngineDataTest, CreatedDatabaseIsListedInInventory) {
   }
   EXPECT_TRUE(found) << "created database not reported by getDatabases()";
 }
+
+TEST_F(StorageEngineDataTest, CursorIsRefusedDuringSoftShutdown) {
+  auto database = makeDatabase("testDatabase", 42);
+  std::stop_source softShutdown;
+  CursorRepository repo(*database, nullptr, nullptr, softShutdown.get_token());
+
+  auto makeResult = [] {
+    aql::QueryResult result;
+    result.data = std::make_shared<VPackBuilder>();
+    result.data->add(VPackSlice::emptyArraySlice());
+    return result;
+  };
+
+  auto* cursor =
+      repo.createFromQueryResult(makeResult(), 10, 30.0, false, false);
+  ASSERT_NE(cursor, nullptr);
+  repo.release(cursor);
+
+  softShutdown
+      .request_stop();  // softShutdown started, no more new cursor is accepted
+  try {
+    repo.createFromQueryResult(makeResult(), 10, 30.0, false, false);
+    FAIL() << "expected TRI_ERROR_SHUTTING_DOWN";
+  } catch (basics::Exception const& e) {
+    EXPECT_EQ(e.code(), TRI_ERROR_SHUTTING_DOWN);
+  }
+}
+
+}  // namespace arangodb::tests

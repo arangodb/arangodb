@@ -172,7 +172,8 @@ struct MGMethods final : arangodb::transaction::Methods {
 
 Manager::Manager(application_features::ApplicationServer& server,
                  ManagerFeatureOptions options,
-                 metrics::Counter& expiredTransactions)
+                 metrics::Counter& expiredTransactions,
+                 std::stop_token softShutdownToken)
     : _server(server),
       _options(std::move(options)),
       _expiredTransactions(expiredTransactions),
@@ -180,7 +181,7 @@ Manager::Manager(application_features::ApplicationServer& server,
       _disallowInserts(false),
       _hotbackupCommitLockHeld(false),
       _streamingLockTimeout(_options.streamingLockTimeout),
-      _softShutdownOngoing(false) {
+      _softShutdownToken(std::move(softShutdownToken)) {
 #ifdef ARANGODB_ENABLE_MAINTAINER_MODE
   _history = std::make_unique<transaction::History>(/*maxSize*/ 256);
 #endif
@@ -382,7 +383,7 @@ void Manager::unregisterAQLTrx(TransactionId tid) noexcept {
 futures::Future<ResultT<TransactionId>> Manager::createManagedTrx(
     TRI_vocbase_t& vocbase, velocypack::Slice trxOpts,
     OperationOrigin operationOrigin, bool allowDirtyReads) {
-  if (_softShutdownOngoing.load(std::memory_order_relaxed)) {
+  if (_softShutdownToken.stop_requested()) {
     co_return {TRI_ERROR_SHUTTING_DOWN};
   }
   transaction::Options options;
