@@ -92,7 +92,7 @@ def test_pipelines_keep_tags_only():
 def pins(pattern):
     found = {}
     for path in sorted(CIRCLECI.glob("*.yml")):
-        if path.name == "infrastructure.yml":
+        if path.name in ("infrastructure.yml", "base_infrastructure.yml"):
             continue
         for ref in pattern.findall(path.read_text(encoding="utf-8")):
             found.setdefault(ref, []).append(path.name)
@@ -296,18 +296,21 @@ def test_fips_provider_built_once():
 
 def test_pin_product_base_switch():
     """pin-product-base re-pins the product base alone (rebuild-images none) or
-    in the one commit of the rebuilt images."""
-    infra = yaml.safe_load((CIRCLECI / "infrastructure.yml").read_text(encoding="utf-8"))
+    in the one commit of the rebuilt images, in both cases only through
+    stage-product-base, which commits new pins only if they change something.
+    The workflows per selection are checked in test_generate_infrastructure_config.py."""
+    infra = yaml.safe_load((CIRCLECI / "base_infrastructure.yml").read_text(encoding="utf-8"))
     params = infra["parameters"]
     assert params["rebuild-images"]["enum"] == ["test", "build", "all", "none"]
     assert params["pin-product-base"]["type"] == "boolean"
     assert params["pin-product-base"]["default"] is False
     switch = "<< pipeline.parameters.pin-product-base >>"
-    commits = 0
-    for name, workflow in infra["workflows"].items():
-        for entry in workflow["jobs"]:
-            job, args = next(iter(entry.items())) if isinstance(entry, dict) else (entry, {})
-            if job in ("pin-ubuntu-bases", "commit-image-tags"):
-                assert args.get("pin-product-base") == switch, (name, job)
-                commits += job == "commit-image-tags"
-    assert commits == 3, "not every image workflow commits the product pins"
+    pin = infra["jobs"]["pin-ubuntu-bases"]["steps"]
+    assert any(isinstance(s, dict) and s.get("when", {}).get("condition") == switch for s in pin)
+    commit = infra["jobs"]["commit-image-tags"]["steps"]
+    assert {"when": {"condition": switch, "steps": ["stage-product-base"]}} in commit
+    for job in ("pin-product-base", "product-base-pr"):
+        assert "stage-product-base" in infra["jobs"][job]["steps"], job
+    staging = infra["commands"]["stage-product-base"]["steps"][0]["run"]["command"]
+    assert "image-pins.sh set-base product" in staging
+    assert "pin-base product" not in staging

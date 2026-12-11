@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -170,7 +170,7 @@ void RestTransactionHandler::executeGetState() {
 #ifdef ARANGODB_ENABLE_MAINTAINER_MODE
   // unofficial API to retrieve the transactions history. NOT A PUBLIC API!
   if (_request->suffixes()[0] == "history") {
-    if (ExecContext::current().isSuperuserOrDisabled()) {
+    if (ExecContext::current().isSuperuserOrDisabledForPrivilegedOperation()) {
       velocypack::Builder builder;
       mgr->history().toVelocyPack(builder);
       generateResult(rest::ResponseCode::OK, builder.slice());
@@ -329,7 +329,7 @@ futures::Future<futures::Unit> RestTransactionHandler::executeAbort() {
 #ifdef ARANGODB_ENABLE_MAINTAINER_MODE
     // unofficial API to clear the transactions history. NOT A PUBLIC API!
   } else if (_request->suffixes()[0] == "history") {
-    if (ExecContext::current().isSuperuserOrDisabled()) {
+    if (ExecContext::current().isSuperuserOrDisabledForPrivilegedOperation()) {
       mgr->history().clear();
       generateOk(rest::ResponseCode::OK, VPackSlice::emptyObjectSlice());
     } else {

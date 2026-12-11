@@ -28,7 +28,10 @@
 #include "ProgramOptions/Parameters.h"
 #include "ProgramOptions/ProgramOptions.h"
 
+#include <array>
 #include <limits>
+#include <ranges>
+#include <string>
 
 namespace arangodb {
 
@@ -145,6 +148,77 @@ use RBAC if you run ArangoDB standalone.
 - When set to an empty string, RBAC is disabled and instead the classic
   permission system is used.)");
 
+  opts->addOption(
+          "--server.rbac-cache",
+          "Whether to cache the permissions received from the external RBAC "
+          "service.",
+          new BooleanParameter(&options.rbacCache),
+          arangodb::options::makeFlags(
+              arangodb::options::Flags::DefaultNoComponents,
+              arangodb::options::Flags::OnCoordinator,
+              arangodb::options::Flags::OnSingle,
+              arangodb::options::Flags::Uncommon,
+              arangodb::options::Flags::Experimental))
+      .setIntroducedIn(40000)
+      .setLongDescription(R"(If role-based access control (RBAC) is enabled via
+`--server.external-rbac-service`, the server caches the permissions it receives
+from the external RBAC service by default. This reduces the number of requests
+to the external RBAC service, but it takes up to
+`--server.rbac-cache-item-lifetime` seconds until changed permissions become
+effective.
+
+Set this option to `false` to switch the cache off. The server then asks the
+external RBAC service for every permission check, and the other
+`--server.rbac-cache-*` options have no effect.)");
+
+  opts->addOption(
+          "--server.rbac-cache-item-lifetime",
+          "The time (in seconds) for which a permission received from the "
+          "external RBAC service is cached.",
+          new DoubleParameter(&options.rbacCacheItemLifetime, /*base*/ 1.0,
+                              /*minValue*/ 0.0,
+                              /*maxValue*/ std::numeric_limits<double>::max(),
+                              /*minInclusive*/ false),
+          arangodb::options::makeFlags(
+              arangodb::options::Flags::DefaultNoComponents,
+              arangodb::options::Flags::OnCoordinator,
+              arangodb::options::Flags::OnSingle,
+              arangodb::options::Flags::Uncommon,
+              arangodb::options::Flags::Experimental))
+      .setIntroducedIn(40000)
+      .setLongDescription(R"(If role-based access control (RBAC) is enabled via
+`--server.external-rbac-service`, the server caches the permissions it receives
+from the external RBAC service. A cached permission is used for this amount of
+time. Afterwards, the server asks the external RBAC service again.
+
+Cached permissions that are still in use late in their lifetime are refreshed
+in the background before they expire.
+
+A higher value reduces the number of requests to the external RBAC service, but
+it takes longer until changed permissions become effective.)");
+
+  opts->addOption(
+          "--server.rbac-cache-max-items",
+          "The maximum number of permissions of the external RBAC service "
+          "that are cached at the same time.",
+          new UInt64Parameter(&options.rbacCacheMaxItems, /*base*/ 1,
+                              /*minValue*/ 1),
+          arangodb::options::makeFlags(
+              arangodb::options::Flags::DefaultNoComponents,
+              arangodb::options::Flags::OnCoordinator,
+              arangodb::options::Flags::OnSingle,
+              arangodb::options::Flags::Uncommon,
+              arangodb::options::Flags::Experimental))
+      .setIntroducedIn(40000)
+      .setLongDescription(R"(This option limits the memory usage of the cache
+for permissions of the external RBAC service. One cached permission belongs to
+one combination of access token, action, and resource, and it needs roughly the
+size of the access token in memory.
+
+When the cache is full, further permissions are not cached until cached
+permissions expire (see `--server.rbac-cache-item-lifetime`). The server asks
+the external RBAC service for every permission check that is not cached.)");
+
   opts->addObsoleteOption(
       "--server.authentication-unix-sockets",
       "Whether to use authentication for requests via UNIX domain sockets.",
@@ -249,6 +323,31 @@ void AuthenticationOptionsProvider::validateOptionsImpl(
           << "--server.external-rbac-service must start with http:// or "
              "https://";
       FATAL_ERROR_EXIT();
+    }
+    if (!options.rbacCache) {
+      for (auto const& optionName :
+           std::array<std::string, 2>{"--server.rbac-cache-item-lifetime",
+                                      "--server.rbac-cache-max-items"} |
+               std::views::filter([&](auto const& name) {
+                 return opts->processingResult().touched(name);
+               })) {
+        LOG_TOPIC("e19c6", WARN, arangodb::Logger::AUTHENTICATION)
+            << "Setting value of '" << optionName
+            << "' has no effect when '--server.rbac-cache' is false";
+      }
+    }
+  } else {
+    for (auto const& optionName :
+         std::array<std::string, 3>{"--server.rbac-cache",
+                                    "--server.rbac-cache-item-lifetime",
+                                    "--server.rbac-cache-max-items"} |
+             std::views::filter([&](auto const& name) {
+               return opts->processingResult().touched(name);
+             })) {
+      LOG_TOPIC("7b2e4", WARN, arangodb::Logger::AUTHENTICATION)
+          << "Setting value of '" << optionName
+          << "' has no effect when '--server.external-rbac-service' is not "
+             "set";
     }
   }
 }

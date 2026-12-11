@@ -25,14 +25,14 @@
 namespace arangodb::rbac {
 
 auto Backend::evaluateTokenMany(JwtToken const& jwtToken,
-                                Backend::RequestItems const& items)
+                                RequestItems const& items)
     -> futures::Future<ResultT<EvaluateResponseMany>> {
   return evaluateTokenManyImpl(jwtToken, items,
                                transaction::MethodsApi::Asynchronous);
 }
 
 auto Backend::evaluateTokenManySync(JwtToken const& jwtToken,
-                                    Backend::RequestItems const& items)
+                                    RequestItems const& items)
     -> ResultT<EvaluateResponseMany> {
   return evaluateTokenManyImpl(jwtToken, items,
                                transaction::MethodsApi::Synchronous)

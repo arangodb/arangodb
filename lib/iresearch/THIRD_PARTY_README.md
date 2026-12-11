@@ -2,7 +2,7 @@ IResearch search engine
 
 Third Party Software Read Me
 
-Copyright© 2017-2021 ArangoDB GmbH. All rights reserved.
+Copyright© 2017-2026 ArangoDB GmbH. All rights reserved.
 Published October, 2017
 
 Copyright© 2016-2017 EMC Corporation. All rights reserved.

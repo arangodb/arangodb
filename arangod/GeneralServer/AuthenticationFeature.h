@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -81,6 +81,15 @@ class AuthenticationFeature final
   bool hasUserdefinedJwt() const;
   /// verification only secrets
   auth::AuthInfo jwtSecrets() const;
+
+  /// @brief whether permissions of the external RBAC service are cached
+  bool rbacCacheEnabled() const noexcept { return _options.rbacCache; }
+  /// @brief lifetime of an item in the RBAC cache, in seconds
+  double rbacCacheItemLifetime() const {
+    return _options.rbacCacheItemLifetime;
+  }
+  /// @brief maximal number of items in the RBAC cache
+  uint64_t rbacCacheMaxItems() const { return _options.rbacCacheMaxItems; }
 
   double sessionTimeout() const { return _options.sessionTimeout; }
   double minimalJwtExpiryTime() const { return _options.minimalJwtExpiryTime; }
