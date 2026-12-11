@@ -586,6 +586,25 @@ std::string RestVocbaseBaseHandler::streamingTransactionField() const {
   return absl::StrCat(", transaction ", basics::StringUtils::uint64(value));
 }
 
+std::string_view RestVocbaseBaseHandler::documentOperationName(
+    RequestType type) {
+  switch (type) {
+    case RequestType::GET:
+    case RequestType::HEAD:
+      return "read";
+    case RequestType::POST:
+      return "insert";
+    case RequestType::PUT:
+      return "replace";
+    case RequestType::PATCH:
+      return "update";
+    case RequestType::DELETE_REQ:
+      return "remove";
+    default:
+      return "illegal";
+  }
+}
+
 // create proper transaction context, including the proper IDs
 futures::Future<std::shared_ptr<transaction::Context>>
 RestVocbaseBaseHandler::createTransactionContext(

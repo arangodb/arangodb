@@ -46,24 +46,6 @@
 namespace {
 constexpr std::string_view moduleName("graph management");
 
-std::string_view operationName(arangodb::rest::RequestType type) {
-  using arangodb::rest::RequestType;
-  switch (type) {
-    case RequestType::GET:
-      return "read";
-    case RequestType::POST:
-      return "insert";
-    case RequestType::PUT:
-      return "replace";
-    case RequestType::PATCH:
-      return "update";
-    case RequestType::DELETE_REQ:
-      return "remove";
-    default:
-      return "illegal";
-  }
-}
-
 // suffixes: [graph [, vertex|edge [, collection [, key]]]]
 void logGharialAccess(arangodb::GeneralRequest const& request,
                       std::string_view transaction, std::string_view database) {
@@ -79,7 +61,8 @@ void logGharialAccess(arangodb::GeneralRequest const& request,
       (suffixes.size() == 3 && type == RequestType::POST);
   if (isElementAccess) {
     LOG_SECURITY("6f1d0", DEBUG, Logger::GRAPHS, LogSecurity::DataAccess)
-        << "dml: graph " << suffixes[1] << " " << operationName(type)
+        << "dml: graph " << suffixes[1] << " "
+        << RestVocbaseBaseHandler::documentOperationName(type)
         << " requested, collection '" << suffixes[2] << "', graph '"
         << suffixes[0] << "'" << transaction << ", database '" << database
         << "'";

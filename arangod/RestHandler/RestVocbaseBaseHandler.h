@@ -24,6 +24,7 @@
 
 #include "RestHandler/RestBaseHandler.h"
 
+#include "Rest/CommonDefines.h"
 #include "Rest/GeneralResponse.h"
 #include "Utils/ExecContext.h"
 #include "Transaction/OperationOrigin.h"
@@ -180,6 +181,9 @@ class RestVocbaseBaseHandler : public RestBaseHandler {
   // ", transaction <id>" for requests inside a streaming transaction, else
   // empty
   std::string streamingTransactionField() const;
+
+  // CRUD verb of a document-level request, for security log messages
+  static std::string_view documentOperationName(rest::RequestType type);
 
  protected:
   // Please see the comment in RestHandler::makeSharedLogContextValue() for

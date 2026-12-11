@@ -53,25 +53,15 @@ using namespace arangodb::rest;
 
 namespace {
 
+// a PUT with "onlyget" reads documents rather than replacing them
 std::string_view operationName(GeneralRequest const& request) {
-  switch (request.requestType()) {
-    case RequestType::GET:
-    case RequestType::HEAD:
-      return "read";
-    case RequestType::POST:
-      return "insert";
-    case RequestType::PUT: {
-      bool found = false;
-      std::ignore = request.value("onlyget", found);
-      return found ? "read" : "replace";
-    }
-    case RequestType::PATCH:
-      return "update";
-    case RequestType::DELETE_REQ:
-      return "remove";
-    default:
-      return "illegal";
+  bool onlyGet = false;
+  if (request.requestType() == RequestType::PUT) {
+    std::ignore = request.value("onlyget", onlyGet);
   }
+  return onlyGet ? "read"
+                 : RestVocbaseBaseHandler::documentOperationName(
+                       request.requestType());
 }
 
 }  // namespace
