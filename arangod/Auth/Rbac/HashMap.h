@@ -53,7 +53,7 @@ struct Key {
  */
 inline auto hashKey(std::string_view token, std::string_view action,
                     std::string_view resource) noexcept -> std::size_t {
-  auto seed = std::size_t{74329};
+  auto seed = std::size_t{0};
   boost::hash_combine(seed, std::hash<std::string_view>{}(token));
   boost::hash_combine(seed, std::hash<std::string_view>{}(action));
   boost::hash_combine(seed, std::hash<std::string_view>{}(resource));
@@ -172,13 +172,10 @@ struct HashMap {
     /**
      * Gives how often refresh has to run to not miss a refreshable item
      *
-     * Refresh runs twice in the time span in which an item is refreshable. It
-     * never runs more often than every 100ms, with a very short lifetime
-     * items can therefore expire without being refreshed.
+     * Refresh runs twice in the time span in which an item is refreshable.
      */
     auto maintenanceInterval() const noexcept -> clock::Duration {
-      return std::max((itemLifetime - itemEarliestRefresh) / 2,
-                      clock::Duration{100ms});
+      return (itemLifetime - itemEarliestRefresh) / 2;
     }
 
     /**
