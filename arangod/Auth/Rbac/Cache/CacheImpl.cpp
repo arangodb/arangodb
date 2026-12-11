@@ -240,6 +240,7 @@ auto CacheImplFuture::fillCache(
     auto request = requests[count];
     auto allowed = item.effect == Backend::Effect::Allow ? true : false;
     results.emplace_back(allowed);
+    // add future of evaluateTokenMany
     _map->put(KeyView{{token.jwtToken, request.action, request.resource}},
               futures::makeFuture<bool>(std::move(allowed)));
     count++;
