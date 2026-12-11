@@ -22,11 +22,32 @@
 
 #pragma once
 
+#include "Basics/ResultT.h"
 #include "RestHandler/RestVocbaseBaseHandler.h"
 
-#include <chrono>
+#include <velocypack/Slice.h>
+
+#include <string>
 
 namespace arangodb {
+struct JwtExpiryLimits {
+  double defaultSeconds;
+  double minSeconds;
+  double maxSeconds;
+};
+
+struct LoginRequest {
+  // empty when logging in with an access token instead of a password
+  std::string username;
+  std::string password;
+  double expirySeconds;
+};
+
+/// @brief validates the body of a POST /_open/auth request. fails with
+/// TRI_ERROR_HTTP_BAD_PARAMETER for a malformed body.
+ResultT<LoginRequest> parseLoginRequest(velocypack::Slice body,
+                                        JwtExpiryLimits limits);
+
 class RestAuthHandler : public RestVocbaseBaseHandler {
  public:
   RestAuthHandler(application_features::ApplicationServer&, GeneralRequest*,
@@ -42,10 +63,5 @@ class RestAuthHandler : public RestVocbaseBaseHandler {
       const override;
   async<Result> checkApiVersionAccess() const override { co_return Result{}; }
   async<Result> checkDatabaseAccess() const override { co_return Result{}; }
-
- private:
-  std::string generateJwt(std::string const& username,
-                          std::chrono::seconds expiryTime) const;
-  RestStatus badRequest();
 };
 }  // namespace arangodb

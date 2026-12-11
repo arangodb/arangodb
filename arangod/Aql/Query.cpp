@@ -65,6 +65,7 @@
 #include "Cluster/ServerState.h"
 #include "Graph/Graph.h"
 #include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "Network/Methods.h"
 #include "Network/NetworkFeature.h"
 #include "Network/Utils.h"
@@ -102,6 +103,44 @@ constexpr std::string_view fullcountTrue("fullcount:true");
 constexpr std::string_view fullcountFalse("fullcount:false");
 constexpr std::string_view countTrue("count:true");
 constexpr std::string_view countFalse("count:false");
+
+std::string accessedCollectionNames(Collections const& collections,
+                                    bool writes) {
+  std::string names;
+  collections.visit([&](std::string const& name, Collection& collection) {
+    // numeric ids duplicate collections that are also listed by name
+    if (name.empty() || (name.front() >= '0' && name.front() <= '9')) {
+      return true;
+    }
+    if (AccessMode::isWriteOrExclusive(collection.accessType()) == writes) {
+      absl::StrAppend(&names, names.empty() ? "'" : ", '", name, "'");
+    }
+    return true;
+  });
+  return names;
+}
+
+std::string dataSourceNames(
+    std::unordered_map<std::string, std::string> const& dataSources) {
+  std::string names;
+  for (auto const& [guid, name] : dataSources) {
+    absl::StrAppend(&names, names.empty() ? "'" : ", '", name, "'");
+  }
+  return names;
+}
+
+std::string streamingTransactionField(transaction::Context const& context) {
+  if (!context.isStreaming()) {
+    return {};
+  }
+  return absl::StrCat(", transaction ", context.generateId().id());
+}
+
+bool logsDataAccess(QueryString const& queryString,
+                    QueryOptions const& options) {
+  return !queryString.empty() && !options.skipAudit &&
+         ServerState::instance()->isSingleServerOrCoordinator();
+}
 }  // namespace
 
 /// @brief internal constructor, Used to construct a full query or a
@@ -431,6 +470,7 @@ async<void> Query::prepareQuery() {
       plan->findCollectionAccessVariables();
       plan->prepareTraversalOptions();
       enterState(QueryExecutionState::ValueType::EXECUTION);
+      logDataAccessAtStart();
 
       co_return;
     }
@@ -549,6 +589,7 @@ async<void> Query::prepareQuery() {
     }
 
     enterState(QueryExecutionState::ValueType::EXECUTION);
+    logDataAccessAtStart();
   } catch (Exception const& ex) {
     setResult({ex.code(), ex.what()});
     throw;
@@ -861,6 +902,13 @@ futures::Future<futures::Unit> Query::execute(
               queryResult.extra = cacheEntry->_stats;
               queryResult.cached = true;
               _isCached = true;
+              LOG_SECURITY_IF("b31d6", DEBUG, Logger::QUERIES,
+                              LogSecurity::DataAccess,
+                              logsDataAccess(_queryString, _queryOptions))
+                  << "dml: read-only AQL query answered from cache, query "
+                  << _queryId << streamingTransactionField(*_transactionContext)
+                  << ", database '" << _vocbase.name() << "', reading ["
+                  << dataSourceNames(cacheEntry->_dataSources) << "]";
               // Note: cached queries were never done with dirty reads,
               // so we can always hand out the result here without extra
               // HTTP header.
@@ -1544,6 +1592,20 @@ void Query::logAtStart() const {
   LOG_TOPIC("8a86a", TRACE, Logger::QUERIES)
       << "executing query " << _queryId << ": '"
       << _queryString.extract(maxLength) << "'";
+}
+
+void Query::logDataAccessAtStart() const {
+  if (!logsDataAccess(_queryString, _queryOptions)) {
+    return;
+  }
+  auto const writes = accessedCollectionNames(collections(), true);
+  LOG_SECURITY("e2a74", DEBUG, Logger::QUERIES, LogSecurity::DataAccess)
+      << "dml: " << (writes.empty() ? "read-only" : "modifying")
+      << " AQL query started, query " << _queryId
+      << streamingTransactionField(*_transactionContext) << ", database '"
+      << _vocbase.name() << "', reading ["
+      << accessedCollectionNames(collections(), false) << "], writing ["
+      << writes << "]";
 }
 
 void Query::logAtEnd() const {

@@ -31,6 +31,11 @@
 #include "ProgramOptions/ProgramOptions.h"
 #include "RestServer/ArangodServer.h"
 #include "RestServer/FedRAMPHigh.h"
+#include "RestServer/QueryRegistryFeatureOptions.h"
+#include "RestServer/QueryRegistryOptionsProvider.h"
+#include "Transaction/Options.h"
+
+#include <velocypack/Parser.h>
 
 #include <cstdlib>
 #include <memory>
@@ -145,6 +150,28 @@ TEST(FedRAMPHighLoggerOptionsTest, check_requires_forced_security_events) {
 }
 
 // -----------------------------------------------------------------------------
+// --SECTION--                                      FedRAMP High query options
+// -----------------------------------------------------------------------------
+
+TEST(FedRAMPHighQueryOptionsTest, check_requires_require_with) {
+  QueryRegistryFeatureOptions options;
+  options.requireWith = true;
+  EXPECT_TRUE(checkFedRAMPHighQueryOptions(options).ok());
+
+  options.requireWith = false;
+  auto result = checkFedRAMPHighQueryOptions(options);
+  EXPECT_TRUE(result.fail());
+  EXPECT_EQ(result.errorNumber(), TRI_ERROR_BAD_PARAMETER);
+}
+
+TEST(FedRAMPHighQueryOptionsTest, implicit_reads_stay_allowed_without_fedramp) {
+  transaction::Options options;
+  auto body = velocypack::Parser::fromJson(R"({"allowImplicit": true})");
+  EXPECT_TRUE(options.applyUserRestrictions(body->slice()).ok());
+  EXPECT_TRUE(options.allowImplicitCollectionsForRead);
+}
+
+// -----------------------------------------------------------------------------
 // --SECTION--                                  FedRAMP High mode of the server
 // -----------------------------------------------------------------------------
 
@@ -160,4 +187,37 @@ TEST(ArangodServerFedRAMPTest, fedramp_high_changes_logger_option_defaults) {
   EXPECT_TRUE(makeServer(true)
                   ->getOptions<LoggerOptionsProvider>()
                   .alwaysLogSecurityEvents);
+}
+
+TEST(ArangodServerFedRAMPDeathTest,
+     fedramp_high_aborts_if_require_with_is_disabled) {
+  EXPECT_EXIT(startUp(true, {"--query.require-with", "false"}),
+              ::testing::ExitedWithCode(EXIT_FAILURE),
+              "--query.require-with must not be set to false in FedRAMP High "
+              "mode");
+}
+
+TEST(ArangodServerFedRAMPTest, fedramp_high_changes_query_option_defaults) {
+  EXPECT_TRUE(
+      makeServer(true)->getOptions<QueryRegistryOptionsProvider>().requireWith);
+}
+
+// the startup forbids implicit reads process-wide, so this runs in a child
+// process. the child exits with 0 only if every expectation holds.
+TEST(ArangodServerFedRAMPDeathTest, fedramp_high_forbids_implicit_reads) {
+  EXPECT_EXIT(
+      {
+        startUp(true, {});
+        auto allowed =
+            velocypack::Parser::fromJson(R"({"allowImplicit": true})");
+        auto unset = velocypack::Parser::fromJson("{}");
+        transaction::Options rejected;
+        transaction::Options forced;
+        bool const ok = rejected.applyUserRestrictions(allowed->slice())
+                            .is(TRI_ERROR_BAD_PARAMETER) &&
+                        forced.applyUserRestrictions(unset->slice()).ok() &&
+                        !forced.allowImplicitCollectionsForRead;
+        std::exit(ok ? EXIT_SUCCESS : EXIT_FAILURE);
+      },
+      ::testing::ExitedWithCode(EXIT_SUCCESS), "");
 }

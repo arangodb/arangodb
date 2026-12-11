@@ -41,7 +41,10 @@ namespace events {
 // TODO Replace `std::string const&` parameters with std::string_view.
 void UnknownAuthenticationMethod(GeneralRequest const&);
 void CredentialsMissing(GeneralRequest const&);
-void LoggedIn(GeneralRequest const&, std::string const& username);
+// `resolvedUser` can differ from `username`, e.g. when logging in with an
+// access token
+void LoggedIn(GeneralRequest const&, std::string const& username,
+              std::string_view resolvedUser, double expirySeconds);
 void CredentialsBad(GeneralRequest const&, std::string const& username);
 void CredentialsBad(GeneralRequest const&, rest::AuthenticationMethod);
 void Authenticated(GeneralRequest const&, rest::AuthenticationMethod);

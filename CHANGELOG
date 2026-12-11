@@ -11,11 +11,24 @@
   `--server.max-number-detached-threads`, which was still active in 3.12, is
   accepted again as obsolete (ignored with a warning).
 
+* Rebuilt included rclone v1.75.1 with go1.27.5 and non-vulnerable
+  dependencies.
+
+* Updated ArangoDB Starter to v0.20.0.
+
 * Updated the Ubuntu base of the Docker images to the 2026-12-11 package
   snapshot: apt 3.2.2ubuntu0.1, glibc 2.43-2ubuntu2.8, gnupg2 2.4.8-4ubuntu3.2,
   openldap 2.6.13+dfsg-0ubuntu0.26.04.1 and tar 1.35+dfsg-4ubuntu0.5, to resolve
   CVE-2026-18477, CVE-2026-18508, CVE-2026-100290, CVE-2026-115819,
   CVE-2026-121758, CVE-2026-124024, CVE-2026-126765 and CVE-2026-136270.
+
+* COR-1317: Added a cache for the permissions received from the external RBAC
+  service, which greatly reduces the number of requests to it. The cache is
+  enabled by default and is controlled by the new startup options
+  `--server.rbac-cache` (default: `true`), `--server.rbac-cache-item-lifetime`
+  (default: 60 seconds) and `--server.rbac-cache-max-items` (default: 1000000).
+  Changed permissions can take up to the item lifetime to become effective.
+  The options have no effect unless `--server.external-rbac-service` is set.
 
 * The API `POST /_api/cursor/json` is now only available in maintainer-mode
   builds.

@@ -22,9 +22,26 @@
 
 #include "Auth/Rbac/CacheImpl.h"
 
+#include "Logger/LogMacros.h"
+#include "Logger/Logger.h"
+
 namespace arangodb::rbac {
 
-namespace {}  // namespace
+namespace {
+// Cache misses need no log line: the authorization service logs every
+// decision it is asked for. Hits never reach it, so they are logged here.
+// DEBUG keeps this per-request line quiet by default; security events are
+// logged regardless of level when --log.always-log-security-events is set.
+// A denial is a failed authorization and thus also a security violation.
+auto logCacheHit(RequestItem const& item, bool allowed) -> void {
+  auto const security =
+      allowed ? LogSecurity::AccessControl
+              : LogSecurity::AccessControl | LogSecurity::Violations;
+  LOG_SECURITY("c4a1e", DEBUG, Logger::AUTHORIZATION, security)
+      << "RBAC cache hit: action '" << item.action << "' on resource '"
+      << item.resource << "' " << (allowed ? "allowed" : "denied");
+}
+}  // namespace
 
 auto CacheImpl::lookup(JwtToken const& token, RequestItems const& items)
     -> ResultT<std::vector<bool>> {
@@ -43,6 +60,7 @@ auto CacheImpl::lookup(JwtToken const& token, RequestItems const& items)
         _map->get(KeyView{token.jwtToken, item.action, item.resource});
     if (cached.has_value()) {
       results[count] = cached.value();
+      logCacheHit(item, cached.value());
     } else {
       backendRequests.items.emplace_back(item);
       backendRequestPositions.emplace_back(count);
