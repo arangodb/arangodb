@@ -36,7 +36,6 @@ using namespace arangodb::options;
 void TempOptionsProvider::declareOptionsImpl(
     std::shared_ptr<ProgramOptions> options, TempFeatureOptions& opts) {
   options->addSection("temp", "temporary files");
-  options->addOldOption("temp-path", "temp.path");
 
   options
       ->addOption("--temp.path", "The path for temporary files.",

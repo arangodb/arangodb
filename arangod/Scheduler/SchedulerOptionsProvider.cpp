@@ -180,7 +180,6 @@ return HTTP 503 instead of HTTP 200 when their availability API is probed.)");
   options->addObsoleteOption(
       "--server.max-number-detached-threads",
       "The maximum number of detached scheduler threads.", true);
-  options->addOldOption("scheduler.threads", "server.maximal-threads");
 }
 
 void SchedulerOptionsProvider::processOptionsImpl(

@@ -64,8 +64,6 @@ void RocksDBOptionFeatureOptionsProvider::declareOptionsImpl(
     RocksDBOptionFeatureOptions& options) {
   opts->addSection("rocksdb", "RocksDB engine");
 
-  opts->addOldOption("rocksdb.delayed_write_rate",
-                     "rocksdb.delayed-write-rate");
   opts->addOption("--rocksdb.wal-directory",
                   "Absolute path for RocksDB WAL files. If not set, a "
                   "subdirectory `journals` inside the database directory "
@@ -239,6 +237,9 @@ prevent WAL files from being moved to the archive and being removed.)");
           arangodb::options::Flags::OnAgent,
           arangodb::options::Flags::OnDBServer,
           arangodb::options::Flags::OnSingle));
+
+  opts->addOldOption("rocksdb.delayed_write_rate",
+                     "rocksdb.delayed-write-rate");
 
   opts->addOption("--rocksdb.min-write-buffer-number-to-merge",
                   "The minimum number of write buffers that are merged "

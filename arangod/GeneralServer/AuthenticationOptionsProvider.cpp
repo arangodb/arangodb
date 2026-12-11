@@ -222,7 +222,7 @@ the external RBAC service for every permission check that is not cached.)");
   opts->addObsoleteOption(
       "--server.authentication-unix-sockets",
       "Whether to use authentication for requests via UNIX domain sockets.",
-      true);
+      false);
 
   opts->addOption("--server.jwt-secret-keyfile",
                   "A file containing the JWT secret to use when doing JWT "
@@ -300,12 +300,6 @@ void AuthenticationOptionsProvider::validateOptionsImpl(
         << "please specify either '--server.jwt-"
            "secret-keyfile' or '--server.jwt-secret-folder' but not both.";
     FATAL_ERROR_EXIT();
-  }
-
-  if (opts->processingResult().touched("server.jwt-secret")) {
-    LOG_TOPIC("1aaae", WARN, arangodb::Logger::AUTHENTICATION)
-        << "--server.jwt-secret is insecure. Use --server.jwt-secret-keyfile "
-           "instead.";
   }
 
   if (options.minimalJwtExpiryTime > options.maximalJwtExpiryTime) {

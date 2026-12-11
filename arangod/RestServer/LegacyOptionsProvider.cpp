@@ -132,20 +132,6 @@ void LegacyOptionsProvider::declareOptions(
                              "Filesystem paths that are accessible from within "
                              "JavaScript actions.",
                              true);
-  options->addOldOption("--javascript.startup-options-whitelist",
-                        "--javascript.startup-options-allowlist");
-  options->addOldOption("--javascript.startup-options-blacklist",
-                        "--javascript.startup-options-denylist");
-  options->addOldOption("--javascript.environment-variables-whitelist",
-                        "--javascript.environment-variables-allowlist");
-  options->addOldOption("--javascript.environment-variables-blacklist",
-                        "--javascript.environment-variables-denylist");
-  options->addOldOption("--javascript.endpoints-whitelist",
-                        "--javascript.endpoints-allowlist");
-  options->addOldOption("--javascript.endpoints-blacklist",
-                        "--javascript.endpoints-denylist");
-  options->addOldOption("--javascript.files-whitelist",
-                        "--javascript.files-allowlist");
 
   // V8PlatformFeature options
   options->addObsoleteOption("--javascript.v8-max-heap",
@@ -159,9 +145,6 @@ void LegacyOptionsProvider::declareOptions(
                              "poll interval for Foxx queue manager (in "
                              "seconds)",
                              true);
-  options->addOldOption("server.foxx-queues", "foxx.queues");
-  options->addOldOption("server.foxx-queues-poll-interval",
-                        "foxx.queues-poll-interval");
   options->addObsoleteOption("--foxx.force-update-on-startup",
                              "ensure all Foxx services are up-to-date at "
                              "start",
@@ -174,7 +157,7 @@ void LegacyOptionsProvider::declareOptions(
       false);
   options->addObsoleteOption(
       "--foxx.allow-install-from-remote",
-      "allow installing Foxx apps from remote URLs other than GitHub", true);
+      "allow installing Foxx apps from remote URLs other than GitHub", false);
 
   // ActionFeature options
   options->addObsoleteOption("--server.allow-use-database",
@@ -199,8 +182,7 @@ void LegacyOptionsProvider::declareOptions(
 
   options->addObsoleteOption(
       "--server.statistics",
-      "Whether to enable statistics gathering and statistics APIs.", true);
-  options->addOldOption("server.disable-statistics", "server.statistics");
+      "Whether to enable statistics gathering and statistics APIs.", false);
 
   // ScriptFeature options
   options->addObsoleteOption("--javascript.script-parameter",
@@ -213,26 +195,20 @@ void LegacyOptionsProvider::declareOptions(
   options->addObsoleteOption("--web-interface.version-check",
                              "Alert the user if new versions are available.",
                              false);
-  options->addOldOption("frontend.version-check",
-                        "web-interface.version-check");
 
   // GeneralServerFeature options
   options->addObsoleteOption("--web-interface.proxy-request-check",
-                             "Enable proxy request checking.", true);
+                             "Enable proxy request checking.", false);
   options->addObsoleteOption(
       "--web-interface.trusted-proxy",
       "The list of proxies to trust (can be IP or network)", true);
-  options->addOldOption("frontend.proxy-request-check",
-                        "web-interface.proxy-request-check");
-  options->addOldOption("frontend.trusted-proxy",
-                        "web-interface.trusted-proxy");
 
   options->addObsoleteOption("--http.redirect-root-to",
                              "Redirect of the root URL.", true);
 
   options->addObsoleteOption(
       "--http.permanently-redirect-root",
-      "Whether to use a permanent or temporary redirect.", true);
+      "Whether to use a permanent or temporary redirect.", false);
 }
 
 }  // namespace arangodb

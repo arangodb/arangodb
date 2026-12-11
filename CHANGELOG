@@ -7,19 +7,11 @@
   `--rocksdb.use-range-delete-in-wal`, `--server.local-authentication`,
   `--query.enable-debug-apis`.
 
-  Options that were still active in 3.12 are accepted again as obsolete
-  (ignored with a warning): `--console`,
-  `--server.max-number-detached-threads`.
+  `--server.max-number-detached-threads`, which was still active in 3.12, is
+  accepted again as obsolete (ignored with a warning).
 
-  Former names of renamed options are accepted as alias: `--check-version`,
-  `--upgrade`, `--temp-path`, `--log.tty`, `--log.escape`, `--no-server`,
-  `--scheduler.threads`, `--rocksdb.delayed_write_rate`,
-  `--database.query-cache-mode`, `--database.query-cache-max-results`,
-  `--database.disable-query-tracking`, `--server.backlog-size`,
-  `--server.reuse-address`, `--server.keep-alive-timeout`, `--server.cafile`,
-  `--server.keyfile`, `--server.ssl-*`, `--server.disable-statistics`,
-  `--server.foxx-queues*`, `--frontend.*`, `--javascript.*-whitelist`,
-  `--javascript.*-blacklist`.
+  The former names `--log.escape` and `--rocksdb.delayed_write_rate` are
+  accepted again as aliases.
 
 * Updated the Ubuntu base of the Docker images to the 2026-12-10 package
   snapshot: apt 3.2.2ubuntu0.1, glibc 2.43-2ubuntu2.8,

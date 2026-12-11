@@ -51,8 +51,8 @@ void LoggerOptionsProvider::declareOptionsImpl(
     std::shared_ptr<ProgramOptions> opts, LoggerOptions& options) {
   opts->addSection("log", "logging");
 
-  opts->addOldOption("log.tty", "log.foreground-tty");
   opts->addOldOption("log.escape", "log.escape-control-chars");
+
   opts->addOption("--log",
                   "Set the topic-specific log level, using `--log level` "
                   "for the general topic or `--log topic=level` for the "
@@ -513,23 +513,6 @@ void LoggerOptionsProvider::validateOptionsImpl(
     }
 
     options.output.push_back(definition);
-  }
-
-  if (opts->processingResult().touched("log.time-format") &&
-      (opts->processingResult().touched("log.use-microtime") ||
-       opts->processingResult().touched("log.use-local-time"))) {
-    LOG_TOPIC("c3f28", FATAL, arangodb::Logger::FIXME)
-        << "cannot combine `--log.time-format` with either "
-           "`--log.use-microtime` or `--log.use-local-time`";
-    FATAL_ERROR_EXIT();
-  }
-
-  if (opts->processingResult().touched("log.use-local-time")) {
-    options.timeFormatString = "local-datestring";
-    LogTimeFormats::formatFromName(options.timeFormatString);
-  } else if (opts->processingResult().touched("log.use-microtime")) {
-    options.timeFormatString = "timestamp-micros";
-    LogTimeFormats::formatFromName(options.timeFormatString);
   }
 
   if (!options.fileMode.empty()) {

@@ -72,8 +72,6 @@ void GeneralServerOptionsProvider::declareOptionsImpl(
 
   opts->addSection("http", "HTTP server features");
 
-  opts->addOldOption("server.keep-alive-timeout", "http.keep-alive-timeout");
-
   opts->addOption("--http.keep-alive-timeout",
                   "The keep-alive timeout for HTTP connections (in seconds).",
                   new DoubleParameter(&options.keepAliveTimeout))

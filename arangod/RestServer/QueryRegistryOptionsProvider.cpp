@@ -43,10 +43,6 @@ void QueryRegistryOptionsProvider::declareOptionsImpl(
     QueryRegistryFeatureOptions& opts) {
   options->addSection("query", "AQL queries");
 
-  options->addOldOption("database.query-cache-mode", "query.cache-mode");
-  options->addOldOption("database.query-cache-max-results",
-                        "query.cache-entries");
-  options->addOldOption("database.disable-query-tracking", "query.tracking");
   options
       ->addOption("--query.global-memory-limit",
                   "The memory threshold for all AQL queries combined "

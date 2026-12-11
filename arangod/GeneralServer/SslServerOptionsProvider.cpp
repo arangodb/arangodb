@@ -182,13 +182,6 @@ http://www.openssl.org/docs/ssl/SSL_CTX_set_options.html))");
                      "ALPN protocol negotiations",
                      new BooleanParameter(&opts.preferHttp11InAlpn));
 
-  // aliases resolve only once, so point straight at tls.*
-  options->addOldOption("server.cafile", "tls.cafile");
-  options->addOldOption("server.keyfile", "tls.keyfile");
-  options->addOldOption("server.ssl-cache", "tls.session-cache");
-  options->addOldOption("server.ssl-cipher-list", "tls.cipher-list");
-  options->addOldOption("server.ssl-options", "tls.options");
-  options->addOldOption("server.ssl-protocol", "tls.protocol");
   options->addOldOption("--ssl.cafile", "--tls.cafile");
   options->addOldOption("--ssl.keyfile", "--tls.keyfile");
   options->addOldOption("--ssl.session-cache", "--tls.session-cache");
