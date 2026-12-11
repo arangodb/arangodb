@@ -1,6 +1,9 @@
 v3.11.14.8 (XXXX-XX-XX)
 -----------------------
 
+* Rebuilt included rclone v1.75.1 with go1.27.5 and non-vulnerable
+  dependencies.
+
 * Updated ArangoDB Starter to v0.18.37.
 
 
