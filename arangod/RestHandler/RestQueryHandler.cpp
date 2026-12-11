@@ -35,6 +35,8 @@
 #include "Cluster/ClusterMethods.h"
 #include "Cluster/ServerState.h"
 #include "GeneralServer/AuthenticationFeature.h"
+#include "Logger/LogMacros.h"
+#include "Logger/Logger.h"
 #include "Network/Methods.h"
 #include "Network/NetworkFeature.h"
 #include "Network/Utils.h"
@@ -42,6 +44,7 @@
 #include "Transaction/Helpers.h"
 #include "Transaction/OperationOrigin.h"
 #include "Transaction/StandaloneContext.h"
+#include "Utils/ExecContext.h"
 #include "VocBase/Methods/Queries.h"
 #include "VocBase/vocbase.h"
 #include "Ssl/jwt.h"
@@ -52,6 +55,31 @@ using namespace arangodb;
 using namespace arangodb::aql;
 using namespace arangodb::basics;
 using namespace arangodb::rest;
+
+namespace {
+// adds the properties to an open object
+void addQueryTrackingProperties(QueryList const& queryList,
+                                VPackBuilder& result) {
+  result.add("enabled", VPackValue(queryList.enabled()));
+  result.add("trackSlowQueries", VPackValue(queryList.trackSlowQueries()));
+  result.add("trackBindVars", VPackValue(queryList.trackBindVars()));
+  result.add("maxSlowQueries", VPackValue(queryList.maxSlowQueries()));
+  result.add("slowQueryThreshold", VPackValue(queryList.slowQueryThreshold()));
+  result.add("slowStreamingQueryThreshold",
+             VPackValue(queryList.slowStreamingQueryThreshold()));
+  result.add("maxQueryStringLength",
+             VPackValue(queryList.maxQueryStringLength()));
+}
+
+VPackBuilder queryTrackingProperties(QueryList const& queryList) {
+  VPackBuilder result;
+  {
+    VPackObjectBuilder guard(&result);
+    addQueryTrackingProperties(queryList, result);
+  }
+  return result;
+}
+}  // namespace
 
 RestQueryHandler::RestQueryHandler(
     application_features::ApplicationServer& server, GeneralRequest* request,
@@ -219,15 +247,7 @@ void RestQueryHandler::readQueryProperties() {
   result.add(VPackValue(VPackValueType::Object));
   result.add(StaticStrings::Error, VPackValue(false));
   result.add(StaticStrings::Code, VPackValue((int)rest::ResponseCode::OK));
-  result.add("enabled", VPackValue(queryList->enabled()));
-  result.add("trackSlowQueries", VPackValue(queryList->trackSlowQueries()));
-  result.add("trackBindVars", VPackValue(queryList->trackBindVars()));
-  result.add("maxSlowQueries", VPackValue(queryList->maxSlowQueries()));
-  result.add("slowQueryThreshold", VPackValue(queryList->slowQueryThreshold()));
-  result.add("slowStreamingQueryThreshold",
-             VPackValue(queryList->slowStreamingQueryThreshold()));
-  result.add("maxQueryStringLength",
-             VPackValue(queryList->maxQueryStringLength()));
+  addQueryTrackingProperties(*queryList, result);
   result.close();
 
   generateResult(rest::ResponseCode::OK, result.slice());
@@ -352,6 +372,7 @@ void RestQueryHandler::replaceProperties() {
   }
 
   auto queryList = _vocbase.queryList();
+  VPackBuilder const oldProperties = queryTrackingProperties(*queryList);
   bool enabled = queryList->enabled();
   bool trackSlowQueries = queryList->trackSlowQueries();
   bool trackBindVars = queryList->trackBindVars();
@@ -403,6 +424,12 @@ void RestQueryHandler::replaceProperties() {
   queryList->slowQueryThreshold(slowQueryThreshold);
   queryList->slowStreamingQueryThreshold(slowStreamingQueryThreshold);
   queryList->maxQueryStringLength(maxQueryStringLength);
+
+  LOG_SECURITY("b20a7", INFO, Logger::CONFIG, LogSecurity::ConfigurationChanges)
+      << "query tracking properties of database '" << _vocbase.name()
+      << "' changed, old properties: " << oldProperties.slice().toJson()
+      << ", new properties: "
+      << queryTrackingProperties(*queryList).slice().toJson();
 
   readQueryProperties();
 }

@@ -253,6 +253,22 @@ void ArangodServer::validateOptions() {
   }
 }
 
+void ArangodServer::prepare() {
+  OptionProvidingServer<ArangodOptionProviders>::prepare();
+
+  // Only now are the log appenders set up. Startup options cannot be changed
+  // at runtime, so logging the effective configuration once per start serves
+  // as the configuration change record. DEBUG level, because the line is
+  // large and only needed as a security event (which is logged regardless of
+  // level if required).
+  LOG_SECURITY("1a12a", DEBUG, Logger::CONFIG,
+               LogSecurity::ConfigurationChanges)
+      << "effective startup configuration: "
+      << options(options::ProgramOptions::defaultOptionsFilter)
+             .slice()
+             .toJson();
+}
+
 ServerState::RoleEnum ArangodServer::resolveRole(
     ClusterOptions const& clusterOptions, AgencyOptions const& agencyOptions) {
   if (agencyOptions.activated && !clusterOptions.myRole.empty()) {

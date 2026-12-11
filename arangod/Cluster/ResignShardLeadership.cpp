@@ -125,12 +125,19 @@ bool ResignShardLeadership::first() {
     // for now but we will not accept any replication operation from any
     // leader, until we have negotiated a deal with it. Then the actual
     // name of the leader will be set.
+    // An empty local leader means we were the leader ourselves. Otherwise
+    // this action merely resets a follower's state, which is no leader change.
+    bool const wasLeader = col->followers()->getLeader().empty();
     col->followers()->setTheLeader(LeaderNotYetKnownString);  // resign
     res = trx.abort();                                        // unlock
     if (res.fail()) {
       LOG_TOPIC("10c35", ERR, Logger::MAINTENANCE)
           << "Failed to abort transaction during resign leadership: " << res;
     }
+    LOG_SECURITY_IF("7c3e2", INFO, Logger::MAINTENANCE,
+                    LogSecurity::ConfigurationChanges, wasLeader)
+        << "resigned leadership of shard '" << database << "/" << collection
+        << "'";
 
     transaction::cluster::abortLeaderTransactionsOnShard(col->id());
 

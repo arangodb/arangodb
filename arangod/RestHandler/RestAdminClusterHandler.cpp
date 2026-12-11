@@ -325,6 +325,21 @@ void buildHealthResult(
   }
 }
 
+// Agency writes do not return the values they replace, so these are taken
+// from the local agency cache, which may lag slightly behind the agency. An
+// unset value shows up as an empty object.
+VPackBuilder cachedAgencyValue(
+    AgencyCache const& cache,
+    std::shared_ptr<cluster::paths::Path const> const& path) {
+  VPackBuilder value;
+  cache.get(value, path);
+  if (value.isEmpty()) {
+    // the cache has not been populated yet
+    value.add(VPackSlice::nullSlice());
+  }
+  return value;
+}
+
 }  // namespace
 
 RestAdminClusterHandler::RestAdminClusterHandler(
@@ -923,6 +938,12 @@ async<void> RestAdminClusterHandler::createMoveShard(
       co_await AsyncAgencyComm().sendWriteTransaction(20s, std::move(trx));
 
   if (result.ok() && result.statusCode() == fuerte::StatusOK) {
+    LOG_SECURITY("e81d0", INFO, Logger::CLUSTER,
+                 LogSecurity::ConfigurationChanges)
+        << "moveShard job '" << jobId << "' created for shard '"
+        << ctx->database << "/" << ctx->collection << "/" << ctx->shard
+        << "' from server '" << ctx->fromServer << "' to server '"
+        << ctx->toServer << "', isLeader: " << isLeader;
     VPackBuilder builder;
     {
       VPackObjectBuilder ob(&builder);
@@ -1604,6 +1625,9 @@ async<void> RestAdminClusterHandler::setMaintenance(bool wantToActivate,
                                          std::chrono::seconds(timeout));
   }
 
+  VPackBuilder const oldValue =
+      cachedAgencyValue(_clusterFeature.agencyCache(), maintenancePath);
+
   auto sendTransaction = [&] {
     if (wantToActivate) {
       return AsyncAgencyComm().setValue(60s, maintenancePath,
@@ -1618,6 +1642,11 @@ async<void> RestAdminClusterHandler::setMaintenance(bool wantToActivate,
   try {
     auto result = co_await sendTransaction();
     if (result.ok() && result.statusCode() == 200) {
+      LOG_SECURITY("9d9cc", INFO, Logger::CONFIG,
+                   LogSecurity::ConfigurationChanges)
+          << "cluster supervision maintenance mode "
+          << (wantToActivate ? "activated until " : "deactivated")
+          << reactivationTime << ", old value: " << oldValue.slice().toJson();
       co_await waitForSupervisionState(wantToActivate, reactivationTime,
                                        std::chrono::steady_clock::now());
       co_return;
@@ -1704,6 +1733,9 @@ async<void> RestAdminClusterHandler::setDBServerMaintenance(
                                          std::chrono::seconds(timeout));
   }
 
+  VPackBuilder const oldValue =
+      cachedAgencyValue(_clusterFeature.agencyCache(), maintenancePath);
+
   auto sendTransaction = [&] {
     if (mode == "maintenance") {
       VPackBuilder builder;
@@ -1738,6 +1770,11 @@ async<void> RestAdminClusterHandler::setDBServerMaintenance(
   try {
     auto result = co_await sendTransaction();
     if (result.ok() && result.statusCode() == 200) {
+      LOG_SECURITY("af5ae", INFO, Logger::CONFIG,
+                   LogSecurity::ConfigurationChanges)
+          << "maintenance mode of DB-Server '" << serverId << "' set to '"
+          << mode << "'" << (isMaintenanceMode ? " until " : "")
+          << reactivationTime << ", old value: " << oldValue.slice().toJson();
       VPackBuilder builder;
       {
         VPackObjectBuilder obj(&builder);
@@ -2017,10 +2054,32 @@ async<void> RestAdminClusterHandler::handlePutNumberOfServers() {
     // in 4.0!!
     co_return;
   }
+
+  VPackBuilder oldTargets;
+  {
+    VPackObjectBuilder guard(&oldTargets);
+    auto addOldTarget =
+        [&](std::string_view name,
+            std::shared_ptr<cluster::paths::Path const> const& path) {
+          if (!body.get(name).isNone()) {
+            oldTargets.add(
+                name,
+                cachedAgencyValue(_clusterFeature.agencyCache(), path).slice());
+          }
+        };
+    addOldTarget("numberOfCoordinators", targetPath->numberOfCoordinators());
+    addOldTarget("numberOfDBServers", targetPath->numberOfDBServers());
+    addOldTarget("cleanedServers", targetPath->cleanedServers());
+  }
+
   try {
     auto result =
         co_await AsyncAgencyComm().sendWriteTransaction(20s, std::move(trx));
     if (result.ok() && result.statusCode() == fuerte::StatusOK) {
+      LOG_SECURITY("260e2", INFO, Logger::CONFIG,
+                   LogSecurity::ConfigurationChanges)
+          << "cluster server targets changed, old targets: "
+          << oldTargets.slice().toJson() << ", new targets: " << body.toJson();
       generateOk(rest::ResponseCode::OK, VPackSlice::noneSlice());
     } else {
       generateError(result.asResult());
@@ -2410,6 +2469,18 @@ void theSimpleStupidOne(
     fullest->second.erase(pair);
   }
 }
+
+// The individual shard moves show up on the DB-Servers as leadership
+// changes and follower synchronizations, so one line per request suffices.
+void logRebalanceJobsCreated(GeneralRequest const& request,
+                             std::size_t numberOfMoves) {
+  LOG_SECURITY("3b9f6", INFO, Logger::CLUSTER,
+               LogSecurity::ConfigurationChanges)
+      << "shard rebalancing with " << numberOfMoves
+      << " moveShard jobs started via "
+      << GeneralRequest::translateMethod(request.requestType()) << " "
+      << request.fullUrl();
+}
 }  // namespace
 
 futures::Future<futures::Unit>
@@ -2466,14 +2537,16 @@ RestAdminClusterHandler::handlePostRebalanceShards(
 
   return AsyncAgencyComm()
       .sendWriteTransaction(20s, std::move(trx))
-      .thenValue([this, resBuilder = std::move(responseBuilder)](
-                     AsyncAgencyCommResult&& result) {
-        if (result.ok() && result.statusCode() == 200) {
-          generateOk(rest::ResponseCode::ACCEPTED, resBuilder.slice());
-        } else {
-          generateError(result.asResult());
-        }
-      });
+      .thenValue(
+          [this, resBuilder = std::move(responseBuilder),
+           numberOfMoves = moves.size()](AsyncAgencyCommResult&& result) {
+            if (result.ok() && result.statusCode() == 200) {
+              logRebalanceJobsCreated(*_request, numberOfMoves);
+              generateOk(rest::ResponseCode::ACCEPTED, resBuilder.slice());
+            } else {
+              generateError(result.asResult());
+            }
+          });
 }
 
 async<void> RestAdminClusterHandler::handleRebalanceShards() {
@@ -2690,6 +2763,7 @@ async<void> RestAdminClusterHandler::handleRebalanceExecute() {
 
   auto result = co_await executeMoveShardOperations(opts.moves, ci, idMapper);
   if (result.ok()) {
+    logRebalanceJobsCreated(*_request, opts.moves.size());
     generateOk(rest::ResponseCode::ACCEPTED, VPackSlice::noneSlice());
   } else {
     generateError(result);
@@ -2801,7 +2875,11 @@ async<void> RestAdminClusterHandler::handleRebalancePlan() {
       buildResponse(rest::ResponseCode::ACCEPTED);
       auto result =
           co_await executeMoveShardOperations(moves, ci, moveShardConverter);
-      if (!result.ok()) {
+      if (result.ok()) {
+        if (!moves.empty()) {
+          logRebalanceJobsCreated(*_request, moves.size());
+        }
+      } else {
         generateError(result);
       }
       co_return;

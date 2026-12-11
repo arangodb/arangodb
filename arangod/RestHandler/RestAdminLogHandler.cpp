@@ -95,6 +95,17 @@ void logAuditTopicLevelChanges(AppendersLogLevelConfig const& before,
   }
 }
 
+VPackBuilder currentStructuredLogParams() {
+  VPackBuilder builder;
+  {
+    VPackObjectBuilder guard(&builder);
+    for (auto const& param : Logger::structuredLogParams()) {
+      builder.add(param, VPackValue(true));
+    }
+  }
+  return builder;
+}
+
 }  // namespace
 
 RestAdminLogHandler::RestAdminLogHandler(
@@ -464,6 +475,16 @@ auto RestAdminLogHandler::handleLogLevel() -> async<void> {
       if (r.fail()) {
         generateError(r.combinedResult());
       } else {
+        // the target server only sees the cluster-internal request, so the
+        // originating request is only known here. The old levels are only
+        // known there and are logged by the target server.
+        LOG_SECURITY_IF("59cae", INFO, Logger::CONFIG,
+                        LogSecurity::ConfigurationChanges,
+                        _request->requestType() != rest::RequestType::GET)
+            << "log levels of server '" << serverId << "' changed via "
+            << GeneralRequest::translateMethod(_request->requestType()) << " "
+            << _request->fullUrl()
+            << ", new log levels: " << r.slice().toJson();
         generateResult(rest::ResponseCode::OK, r.slice());
       }
       co_return;
@@ -494,6 +515,7 @@ auto RestAdminLogHandler::handleLogLevel() -> async<void> {
   } else if (type == rest::RequestType::PUT) {
     // set log level
     auto const levelsBefore = Logger::getAppendersConfig();
+    VPackBuilder const oldLogLevels = getLogLevels();
     bool parseSuccess = false;
     VPackSlice slice = this->parseVPackBody(parseSuccess);
     if (!parseSuccess) {
@@ -543,14 +565,25 @@ auto RestAdminLogHandler::handleLogLevel() -> async<void> {
 
     // now report current log levels
     VPackBuilder builder = getLogLevels();
+    LOG_SECURITY("205fc", INFO, Logger::CONFIG,
+                 LogSecurity::ConfigurationChanges)
+        << "log levels changed, requested: " << slice.toJson()
+        << ", old log levels: " << oldLogLevels.slice().toJson()
+        << ", new log levels: " << builder.slice().toJson();
     generateResult(rest::ResponseCode::OK, builder.slice());
   } else if (type == rest::RequestType::DELETE_REQ) {
     auto const levelsBefore = Logger::getAppendersConfig();
+    VPackBuilder const oldLogLevels = getLogLevels();
     Logger::resetLevelsToDefault();
     logAuditTopicLevelChanges(levelsBefore, Logger::getAppendersConfig());
 
     // now report resetted log levels
     VPackBuilder builder = getLogLevels();
+    LOG_SECURITY("095e0", INFO, Logger::CONFIG,
+                 LogSecurity::ConfigurationChanges)
+        << "log levels reset to defaults, old log levels: "
+        << oldLogLevels.slice().toJson()
+        << ", new log levels: " << builder.slice().toJson();
     generateResult(rest::ResponseCode::OK, builder.slice());
   } else {
     // invalid method
@@ -624,14 +657,7 @@ void RestAdminLogHandler::handleLogStructuredParams() {
   auto const type = _request->requestType();
 
   if (type == rest::RequestType::GET) {
-    VPackBuilder builder;
-    builder.openObject();
-    auto const params = Logger::structuredLogParams();
-    for (auto const& param : params) {
-      builder.add(param, VPackValue(true));
-    }
-    builder.close();
-
+    VPackBuilder builder = currentStructuredLogParams();
     generateResult(rest::ResponseCode::OK, builder.slice());
   } else if (type == rest::RequestType::PUT) {
     // set log level
@@ -641,6 +667,7 @@ void RestAdminLogHandler::handleLogStructuredParams() {
       return;  // error message generated in parseVPackBody
     }
 
+    VPackBuilder const oldParams = currentStructuredLogParams();
     if (slice.isObject()) {
       std::unordered_map<std::string, bool> paramsAndValues;
       for (auto it : VPackObjectIterator(slice)) {
@@ -652,13 +679,13 @@ void RestAdminLogHandler::handleLogStructuredParams() {
       Logger::setLogStructuredParams(paramsAndValues);
     }
 
-    VPackBuilder builder;
-    builder.openObject();
-    auto const params = Logger::structuredLogParams();
-    for (auto const& param : params) {
-      builder.add(param, VPackValue(true));
-    }
-    builder.close();
+    VPackBuilder builder = currentStructuredLogParams();
+
+    LOG_SECURITY("2a576", INFO, Logger::CONFIG,
+                 LogSecurity::ConfigurationChanges)
+        << "structured log parameters changed, requested: " << slice.toJson()
+        << ", old parameters: " << oldParams.slice().toJson()
+        << ", new parameters: " << builder.slice().toJson();
 
     generateResult(rest::ResponseCode::OK, builder.slice());
   } else {

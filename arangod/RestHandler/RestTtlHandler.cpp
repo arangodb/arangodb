@@ -25,6 +25,8 @@
 #include "ApplicationFeatures/ApplicationServer.h"
 #include "Cluster/ClusterInfo.h"
 #include "Cluster/ServerState.h"
+#include "Logger/LogMacros.h"
+#include "Logger/Logger.h"
 #include "RestServer/TtlFeature.h"
 #include "VocBase/Methods/Ttl.h"
 #include "VocBase/vocbase.h"
@@ -85,13 +87,25 @@ RestStatus RestTtlHandler::handleProperties() {
       return RestStatus::DONE;
     }
 
+    auto& ttlFeature = _vocbase.server().getFeature<TtlFeature>();
+    VPackBuilder oldProperties;
+    if (methods::Ttl::getProperties(ttlFeature, oldProperties).fail()) {
+      // not knowing the previous value must not prevent the change
+      oldProperties.clear();
+      oldProperties.add(VPackSlice::nullSlice());
+    }
+
     VPackBuilder builder;
-    Result result = methods::Ttl::setProperties(
-        _vocbase.server().getFeature<TtlFeature>(), body, builder);
+    Result result = methods::Ttl::setProperties(ttlFeature, body, builder);
 
     if (result.fail()) {
       generateError(result);
     } else {
+      LOG_SECURITY("a301d", INFO, Logger::CONFIG,
+                   LogSecurity::ConfigurationChanges)
+          << "TTL index background thread properties changed, old properties: "
+          << oldProperties.slice().toJson()
+          << ", new properties: " << builder.slice().toJson();
       generateOk(rest::ResponseCode::OK, builder.slice());
     }
 

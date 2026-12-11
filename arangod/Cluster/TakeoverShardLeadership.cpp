@@ -222,11 +222,13 @@ static void handleLeadership(uint64_t planIndex, LogicalCollection& collection,
                          absl::StrCat(shortName, ":", collection.name()));
     }
 
+    bool previousLeaderResigned = false;
     if (!currentServers.empty()) {
       std::string& oldLeader = currentServers[0];
       // Check if the old leader has resigned and stopped all write
       // (if so, we can assume that all servers are still in sync)
       if (!oldLeader.empty() && oldLeader[0] == '_') {
+        previousLeaderResigned = true;
         // remove the underscore from the list as it is useless anyway
         oldLeader = oldLeader.substr(1);
 
@@ -243,6 +245,14 @@ static void handleLeadership(uint64_t planIndex, LogicalCollection& collection,
         currentInfo->failoverCandidates(shardId);
     followers->takeOverLeadership(failoverCandidates, realInsyncFollowers);
     transaction::cluster::abortFollowerTransactionsOnShard(collection.id());
+
+    LOG_SECURITY("0f4a1", INFO, Logger::MAINTENANCE,
+                 LogSecurity::ConfigurationChanges)
+        << "took over leadership of shard '" << databaseName << "/"
+        << collection.name() << "', previous leader: '"
+        << (currentServers.empty() ? std::string{} : currentServers[0]) << "' ("
+        << (previousLeaderResigned ? "resigned" : "did not resign, failover")
+        << ")";
 
     TRI_IF_FAILURE("HandleLeadership::after") {
       std::string shortName = ServerState::instance()->getShortName();

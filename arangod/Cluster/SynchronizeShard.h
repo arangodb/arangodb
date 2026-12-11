@@ -111,6 +111,11 @@ class SynchronizeShard : public ActionBase, public ShardDefinition {
   /// synchronization
   uint64_t _docCountAtEnd;
 
+  /// @brief whether the current attempt got past the preconditions and
+  /// actually tried to synchronize. Failures before that point are routine
+  /// (cancelled, already in sync, leader not ready) and not system failures.
+  bool _synchronizationAttempted;
+
   /// @brief end time (timestamp in seconds)
   std::chrono::time_point<std::chrono::steady_clock> _endTimeForAttempt;
 
