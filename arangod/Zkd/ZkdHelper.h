@@ -69,6 +69,46 @@ auto getNextZValue(byte_string_view cur, byte_string_view min,
                    byte_string_view max, std::vector<CompareResult>& cmpResult)
     -> std::optional<byte_string>;
 
+// A query box given by the interleaved z-values of its lower and upper
+// corner. Works on 64-bit words instead of single bits. Each word holds
+// eight bytes of the z-value in big-endian order, so bit position `p` of the
+// z-value is bit `63 - p % 64` of word `p / 64`. Values shorter than another
+// operand are treated as if padded with zero bits.
+class QueryBox {
+ public:
+  QueryBox(byte_string_view min, byte_string_view max, std::size_t dimensions);
+
+  [[nodiscard]] auto dimensions() const noexcept -> std::size_t {
+    return _dimensions;
+  }
+
+  // true iff min <= cur <= max holds in every dimension
+  [[nodiscard]] auto contains(byte_string_view cur) const -> bool;
+
+  // Same result as compareWithBoxInto(cur, min, max, dimensions, result).
+  void compare(byte_string_view cur, std::vector<CompareResult>& result) const;
+
+  // Same as getNextZValue(cur, min, max, cmpResult), but writes the next
+  // z-value into `result` (reusing its memory) and returns false if there is
+  // none. `result` must not alias `cur`.
+  auto nextZValue(byte_string_view cur, std::vector<CompareResult>& cmpResult,
+                  byte_string& result) const -> bool;
+
+ private:
+  [[nodiscard]] auto dimMask(std::size_t word, std::size_t dim) const noexcept
+      -> std::uint64_t;
+  [[nodiscard]] auto minWord(std::size_t word) const noexcept -> std::uint64_t;
+  [[nodiscard]] auto maxWord(std::size_t word) const noexcept -> std::uint64_t;
+
+  std::size_t _dimensions;
+  // byte length of the longer of min and max
+  std::size_t _size;
+  std::vector<std::uint64_t> _min;
+  std::vector<std::uint64_t> _max;
+  // _dimMasks[k]: bits of a word at in-word positions i with i % dims == k
+  std::vector<std::uint64_t> _dimMasks;
+};
+
 template<typename T>
 auto to_byte_string_fixed_length(T) -> zkd::byte_string;
 template<typename T>

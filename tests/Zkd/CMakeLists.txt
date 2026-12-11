@@ -1,6 +1,7 @@
 add_library(arango_tests_zkd OBJECT
   Conversion.cpp
-  Library.cpp)
+  Library.cpp
+  QueryBox.cpp)
 target_link_libraries(arango_tests_zkd
   PRIVATE
     arango_rocksdb
