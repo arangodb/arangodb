@@ -42,7 +42,7 @@ bool RestOptionsBaseHandler::checkAuthentication() {
   TRI_ASSERT(apiPolicy != "disabled");
 
   if (apiPolicy == "jwt") {
-    if (!ExecContext::current().isSuperuserOrDisabled()) {
+    if (!ExecContext::current().isSuperuserOrDisabledForPrivilegedOperation()) {
       generateError(rest::ResponseCode::FORBIDDEN, TRI_ERROR_HTTP_FORBIDDEN,
                     "insufficient permissions");
       return false;

@@ -58,7 +58,7 @@ RestStatus ClusterRestWalHandler::execute() {
     }
   } else if (operation == "wait_for_estimator_sync") {
 #ifndef ARANGODB_ENABLE_MAINTAINER_MODE
-    if (!ExecContext::current().isSuperuser()) {
+    if (!ExecContext::current().isSuperuserForPrivilegedOperation()) {
       generateError(rest::ResponseCode::FORBIDDEN, TRI_ERROR_HTTP_FORBIDDEN,
                     "system level access is needed for this API");
       return RestStatus::DONE;
