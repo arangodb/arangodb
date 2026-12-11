@@ -57,14 +57,13 @@ class RocksDBMdiIndexIterator final : public IndexIterator {
                           std::size_t dim, ReadOwnWrites readOwnWrites,
                           size_t lookahead)
       : IndexIterator(collection, trx, readOwnWrites),
-        _min(std::move(min)),
-        _max(std::move(max)),
+        _box(min, max, dim),
         _bound(RocksDBKeyBounds::MdiIndex(index->objectId())),
         _dim(dim),
         _prefix(std::move(prefix)),
         _index(index),
         _lookahead(lookahead) {
-    _cur = _min;
+    _cur = std::move(min);
 
     TRI_ASSERT(hasPrefix == !_prefix->isEmpty());
 
@@ -150,8 +149,7 @@ class RocksDBMdiIndexIterator final : public IndexIterator {
           auto rocksKey = _iter->key();
           auto byteStringKey = getCurveValue(rocksKey);
 
-          bool foundNextZValueInBox =
-              zkd::testInBox(byteStringKey, _min, _max, _dim);
+          bool foundNextZValueInBox = _box.contains(byteStringKey);
           for (size_t numTried = 0;
                !foundNextZValueInBox && numTried < numNextTries(); ++numTried) {
             _iter->Next();
@@ -162,8 +160,7 @@ class RocksDBMdiIndexIterator final : public IndexIterator {
             }
             rocksKey = _iter->key();
             byteStringKey = getCurveValue(rocksKey);
-            foundNextZValueInBox =
-                zkd::testInBox(byteStringKey, _min, _max, _dim);
+            foundNextZValueInBox = _box.contains(byteStringKey);
           }
 
           if (_iterState == IterState::DONE) {
@@ -171,14 +168,11 @@ class RocksDBMdiIndexIterator final : public IndexIterator {
           }
 
           if (!foundNextZValueInBox) {
-            zkd::compareWithBoxInto(byteStringKey, _min, _max, _dim,
-                                    _compareResult);
-            auto const next =
-                zkd::getNextZValue(byteStringKey, _min, _max, _compareResult);
-            if (!next) {
+            _box.compare(byteStringKey, _compareResult);
+            // byteStringKey points into the RocksDB iterator, not into _cur
+            if (!_box.nextZValue(byteStringKey, _compareResult, _cur)) {
               _iterState = IterState::DONE;
             } else {
-              _cur = next.value();
               _iterState = IterState::SEEK_ITER_TO_CUR;
             }
           } else {
@@ -276,8 +270,7 @@ class RocksDBMdiIndexIterator final : public IndexIterator {
   rocksdb::Slice _upperBound;
   RocksDBKey _upperBoundKey;
   zkd::byte_string _cur;
-  zkd::byte_string const _min;
-  zkd::byte_string const _max;
+  zkd::QueryBox const _box;
   RocksDBKeyBounds _bound;
   std::size_t const _dim;
   ThreadLocalBuilderLeaser::Lease const _prefix;

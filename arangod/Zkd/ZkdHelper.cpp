@@ -30,9 +30,12 @@
 #include <absl/strings/str_cat.h>
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cassert>
 #include <cmath>
 #include <cstddef>
+#include <cstring>
 #include <iomanip>
 #include <optional>
 
@@ -337,58 +340,7 @@ auto zkd::compareWithBox(byte_string_view cur, byte_string_view min,
 void zkd::compareWithBoxInto(byte_string_view cur, byte_string_view min,
                              byte_string_view max, std::size_t dimensions,
                              std::vector<CompareResult>& result) {
-  TRI_ASSERT(result.size() == dimensions);
-  std::fill(result.begin(), result.end(), CompareResult{});
-  std::size_t max_size = std::max({cur.size(), min.size(), max.size()});
-
-  BitReader cur_reader(cur);
-  BitReader min_reader(min);
-  BitReader max_reader(max);
-
-  auto const isLargerThanMin = [&result](auto const dim) {
-    return result[dim].saveMin != CompareResult::max;
-  };
-  auto const isLowerThanMax = [&result](auto const dim) {
-    return result[dim].saveMax != CompareResult::max;
-  };
-
-  std::size_t step = 0;
-  std::size_t dim = 0;
-
-  TRI_ASSERT(dimensions > 0 || max_size == 0);
-  for (std::size_t i = 0; i < 8 * max_size; i++) {
-    TRI_ASSERT(step == i / dimensions);
-    TRI_ASSERT(dim == i % dimensions);
-
-    auto cur_bit = cur_reader.next().value_or(Bit::ZERO);
-    auto min_bit = min_reader.next().value_or(Bit::ZERO);
-    auto max_bit = max_reader.next().value_or(Bit::ZERO);
-
-    if (result[dim].flag == 0) {
-      if (!isLargerThanMin(dim)) {
-        if (cur_bit == Bit::ZERO && min_bit == Bit::ONE) {
-          result[dim].outStep = step;
-          result[dim].flag = -1;
-        } else if (cur_bit == Bit::ONE && min_bit == Bit::ZERO) {
-          result[dim].saveMin = step;
-        }
-      }
-
-      if (!isLowerThanMax(dim)) {
-        if (cur_bit == Bit::ONE && max_bit == Bit::ZERO) {
-          result[dim].outStep = step;
-          result[dim].flag = 1;
-        } else if (cur_bit == Bit::ZERO && max_bit == Bit::ONE) {
-          result[dim].saveMax = step;
-        }
-      }
-    }
-    dim += 1;
-    if (dim >= dimensions) {
-      dim = 0;
-      step += 1;
-    }
-  }
+  QueryBox{min, max, dimensions}.compare(cur, result);
 }
 
 auto zkd::testInBox(byte_string_view cur, byte_string_view min,
@@ -398,61 +350,268 @@ auto zkd::testInBox(byte_string_view cur, byte_string_view min,
                             " must be greater than zero.");
     throw std::invalid_argument{msg};
   }
-
-  std::size_t max_size = std::max({cur.size(), min.size(), max.size()});
-
-  BitReader cur_reader(cur);
-  BitReader min_reader(min);
-  BitReader max_reader(max);
-
-  containers::SmallVector<std::pair<bool, bool>, 32> isLargerLowerThanMinMax;
-  isLargerLowerThanMinMax.resize(dimensions);
-
-  unsigned dim = 0;
-  unsigned finished_dims = static_cast<unsigned>(2 * dimensions);
-  for (std::size_t i = 0; i < 8 * max_size; i++) {
-    auto cur_bit = cur_reader.next().value_or(Bit::ZERO);
-    auto min_bit = min_reader.next().value_or(Bit::ZERO);
-    auto max_bit = max_reader.next().value_or(Bit::ZERO);
-
-    if (!isLargerLowerThanMinMax[dim].first) {
-      if (cur_bit == Bit::ZERO && min_bit == Bit::ONE) {
-        return false;
-      } else if (cur_bit == Bit::ONE && min_bit == Bit::ZERO) {
-        isLargerLowerThanMinMax[dim].first = true;
-        if (--finished_dims == 0) {
-          break;
-        }
-      }
-    }
-
-    if (!isLargerLowerThanMinMax[dim].second) {
-      if (cur_bit == Bit::ONE && max_bit == Bit::ZERO) {
-        return false;
-      } else if (cur_bit == Bit::ZERO && max_bit == Bit::ONE) {
-        isLargerLowerThanMinMax[dim].second = true;
-        if (--finished_dims == 0) {
-          break;
-        }
-      }
-    }
-
-    dim += 1;
-    if (dim >= dimensions) {
-      dim = 0;
-    }
-  }
-
-  return true;
+  return QueryBox{min, max, dimensions}.contains(cur);
 }
 
 auto zkd::getNextZValue(byte_string_view cur, byte_string_view min,
                         byte_string_view max,
                         std::vector<CompareResult>& cmpResult)
     -> std::optional<byte_string> {
-  auto result = byte_string{cur};
+  auto result = byte_string{};
+  if (!QueryBox{min, max, cmpResult.size()}.nextZValue(cur, cmpResult,
+                                                        result)) {
+    return std::nullopt;
+  }
+  return result;
+}
 
-  auto const dims = cmpResult.size();
+namespace {
+constexpr std::size_t kWordBits = 64;
+constexpr std::size_t kWordBytes = sizeof(std::uint64_t);
+
+auto numWords(std::size_t bytes) noexcept -> std::size_t {
+  return (bytes + kWordBytes - 1) / kWordBytes;
+}
+
+// Reads word `word` of `s` (big-endian), padding with zero bytes.
+auto loadWord(zkd::byte_string_view s, std::size_t word) noexcept
+    -> std::uint64_t {
+  std::array<std::byte, kWordBytes> buffer{};
+  std::size_t const offset = word * kWordBytes;
+  if (offset < s.size()) {
+    std::memcpy(buffer.data(), s.data() + offset,
+                std::min(kWordBytes, s.size() - offset));
+  }
+  auto value = std::bit_cast<std::uint64_t>(buffer);
+  if constexpr (std::endian::native == std::endian::little) {
+    value = std::byteswap(value);
+  }
+  return value;
+}
+
+// Writes word `word` of `s` (big-endian), dropping bytes beyond s.size().
+void storeWord(zkd::byte_string& s, std::size_t word,
+               std::uint64_t value) noexcept {
+  std::size_t const offset = word * kWordBytes;
+  if (offset >= s.size()) {
+    return;
+  }
+  if constexpr (std::endian::native == std::endian::little) {
+    value = std::byteswap(value);
+  }
+  auto const buffer = std::bit_cast<std::array<std::byte, kWordBytes>>(value);
+  std::memcpy(s.data() + offset, buffer.data(),
+              std::min(kWordBytes, s.size() - offset));
+}
+
+// The word bit holding in-word position `i` (0 is the most significant bit).
+constexpr auto wordBit(std::size_t i) noexcept -> std::uint64_t {
+  return std::uint64_t{1} << (kWordBits - 1 - i);
+}
+
+// Bits of word `word` at z-value bit positions greater than `pos`.
+constexpr auto greaterMask(std::size_t word, std::size_t pos) noexcept
+    -> std::uint64_t {
+  std::size_t const first = word * kWordBits;
+  if (pos < first) {
+    return ~std::uint64_t{0};
+  }
+  std::size_t const offset = pos - first;
+  if (offset >= kWordBits - 1) {
+    return 0;
+  }
+  return wordBit(offset) - 1;
+}
+
+// Bits of word `word` at z-value bit positions greater than or equal to `pos`.
+constexpr auto greaterEqualMask(std::size_t word, std::size_t pos) noexcept
+    -> std::uint64_t {
+  return pos == 0 ? ~std::uint64_t{0} : greaterMask(word, pos - 1);
+}
+}  // namespace
+
+zkd::QueryBox::QueryBox(byte_string_view min, byte_string_view max,
+                        std::size_t dimensions)
+    : _dimensions(dimensions), _size(std::max(min.size(), max.size())) {
+  if (dimensions == 0) {
+    throw std::invalid_argument{
+        "dimensions argument to QueryBox must be greater than zero."};
+  }
+  auto const words = numWords(_size);
+  _min.reserve(words);
+  _max.reserve(words);
+  for (std::size_t w = 0; w < words; ++w) {
+    _min.push_back(loadWord(min, w));
+    _max.push_back(loadWord(max, w));
+  }
+  _dimMasks.assign(dimensions, 0);
+  for (std::size_t i = 0; i < kWordBits; ++i) {
+    _dimMasks[i % dimensions] |= wordBit(i);
+  }
+}
+
+auto zkd::QueryBox::dimMask(std::size_t word, std::size_t dim) const noexcept
+    -> std::uint64_t {
+  // bit position p = word * 64 + i belongs to dimension p % dims
+  auto const rotation = (word * kWordBits) % _dimensions;
+  auto const index = dim >= rotation ? dim - rotation
+                                     : dim + _dimensions - rotation;
+  return _dimMasks[index];
+}
+
+auto zkd::QueryBox::minWord(std::size_t word) const noexcept -> std::uint64_t {
+  return word < _min.size() ? _min[word] : 0;
+}
+
+auto zkd::QueryBox::maxWord(std::size_t word) const noexcept -> std::uint64_t {
+  return word < _max.size() ? _max[word] : 0;
+}
+
+auto zkd::QueryBox::contains(byte_string_view cur) const -> bool {
+  constexpr std::uint8_t kLowerOpen = 1;
+  constexpr std::uint8_t kUpperOpen = 2;
+  containers::SmallVector<std::uint8_t, 32> open(_dimensions,
+                                                 kLowerOpen | kUpperOpen);
+  std::size_t undecided = 2 * _dimensions;
+
+  auto const words = numWords(std::max(cur.size(), _size));
+  for (std::size_t w = 0; w < words; ++w) {
+    auto const value = loadWord(cur, w);
+    auto const diffMin = value ^ minWord(w);
+    auto const diffMax = value ^ maxWord(w);
+    if ((diffMin | diffMax) == 0) {
+      continue;
+    }
+    for (std::size_t dim = 0; dim < _dimensions; ++dim) {
+      auto const mask = dimMask(w, dim);
+      // the first differing bit of a dimension decides its comparison
+      if (auto const diff = diffMin & mask;
+          diff != 0 && (open[dim] & kLowerOpen) != 0) {
+        if ((value & std::bit_floor(diff)) == 0) {
+          return false;  // cur < min
+        }
+        open[dim] &= ~kLowerOpen;
+        if (--undecided == 0) {
+          return true;
+        }
+      }
+      if (auto const diff = diffMax & mask;
+          diff != 0 && (open[dim] & kUpperOpen) != 0) {
+        if ((value & std::bit_floor(diff)) != 0) {
+          return false;  // cur > max
+        }
+        open[dim] &= ~kUpperOpen;
+        if (--undecided == 0) {
+          return true;
+        }
+      }
+    }
+  }
+  return true;
+}
+
+void zkd::QueryBox::compare(byte_string_view cur,
+                            std::vector<CompareResult>& result) const {
+  TRI_ASSERT(result.size() == _dimensions);
+  std::fill(result.begin(), result.end(), CompareResult{});
+
+  constexpr auto kNone = std::numeric_limits<std::size_t>::max();
+  // first bit position in which cur differs from min / max, and the bit of
+  // cur at that position
+  struct FirstDifference {
+    std::size_t minPos = kNone;
+    std::size_t maxPos = kNone;
+    bool curBitAtMinPos = false;
+    bool curBitAtMaxPos = false;
+    bool done = false;
+  };
+  containers::SmallVector<FirstDifference, 32> first(_dimensions);
+  std::size_t undecided = _dimensions;
+
+  auto const words = numWords(std::max(cur.size(), _size));
+  for (std::size_t w = 0; w < words && undecided > 0; ++w) {
+    auto const value = loadWord(cur, w);
+    auto const diffMin = value ^ minWord(w);
+    auto const diffMax = value ^ maxWord(w);
+    if ((diffMin | diffMax) == 0) {
+      continue;
+    }
+    for (std::size_t dim = 0; dim < _dimensions; ++dim) {
+      auto& f = first[dim];
+      if (f.done) {
+        continue;
+      }
+      auto const mask = dimMask(w, dim);
+      if (auto const diff = diffMin & mask; diff != 0 && f.minPos == kNone) {
+        auto const i = static_cast<std::size_t>(std::countl_zero(diff));
+        f.minPos = w * kWordBits + i;
+        f.curBitAtMinPos = (value & wordBit(i)) != 0;
+      }
+      if (auto const diff = diffMax & mask; diff != 0 && f.maxPos == kNone) {
+        auto const i = static_cast<std::size_t>(std::countl_zero(diff));
+        f.maxPos = w * kWordBits + i;
+        f.curBitAtMaxPos = (value & wordBit(i)) != 0;
+      }
+      // Once cur is outside the box in this dimension, or above min and
+      // below max, later bits do not change the result. Both differences
+      // inside one word are found before this check, so a tie in position
+      // is never missed.
+      bool const outside = (f.minPos != kNone && !f.curBitAtMinPos) ||
+                           (f.maxPos != kNone && f.curBitAtMaxPos);
+      if (outside || (f.minPos != kNone && f.maxPos != kNone)) {
+        f.done = true;
+        --undecided;
+      }
+    }
+  }
+
+  for (std::size_t dim = 0; dim < _dimensions; ++dim) {
+    auto const& f = first[dim];
+    auto& r = result[dim];
+    auto const applyMin = [&] {
+      auto const step = f.minPos / _dimensions;
+      if (!f.curBitAtMinPos) {
+        r.outStep = step;
+        r.flag = -1;
+      } else {
+        r.saveMin = step;
+      }
+    };
+    auto const applyMax = [&] {
+      auto const step = f.maxPos / _dimensions;
+      if (f.curBitAtMaxPos) {
+        r.outStep = step;
+        r.flag = 1;
+      } else {
+        r.saveMax = step;
+      }
+    };
+    // Process both events in bit order. Events at the same bit position are
+    // both applied, as their outcomes cannot conflict.
+    if (f.minPos == kNone && f.maxPos == kNone) {
+      continue;
+    } else if (f.minPos == f.maxPos) {
+      applyMin();
+      applyMax();
+    } else if (f.minPos < f.maxPos) {
+      applyMin();
+      if (r.flag == 0 && f.maxPos != kNone) {
+        applyMax();
+      }
+    } else {
+      applyMax();
+      if (r.flag == 0 && f.minPos != kNone) {
+        applyMin();
+      }
+    }
+  }
+}
+
+auto zkd::QueryBox::nextZValue(byte_string_view cur,
+                               std::vector<CompareResult>& cmpResult,
+                               byte_string& result) const -> bool {
+  auto const dims = _dimensions;
+  TRI_ASSERT(cmpResult.size() == dims);
 
   auto minOutstepIter = std::min_element(cmpResult.begin(), cmpResult.end(),
                                          [&](auto const& a, auto const& b) {
@@ -465,86 +624,94 @@ auto zkd::getNextZValue(byte_string_view cur, byte_string_view min,
                                            return a.outStep < b.outStep;
                                          });
   TRI_ASSERT(minOutstepIter->flag != 0);
-  auto const d = std::distance(cmpResult.begin(), minOutstepIter);
-
-  RandomBitReader nisp(cur);
+  auto const d =
+      static_cast<std::size_t>(std::distance(cmpResult.begin(), minOutstepIter));
 
   std::size_t changeBP = dims * minOutstepIter->outStep + d;
 
   if (minOutstepIter->flag > 0) {
-    bool update_dims = false;
-    while (changeBP != 0 && !update_dims) {
-      --changeBP;
-      if (nisp.getBit(changeBP) == Bit::ZERO) {
-        TRI_ASSERT(dims > 0);
-        auto dim = changeBP % dims;
-        auto step = changeBP / dims;
-        if (cmpResult[dim].saveMax <= step) {
-          cmpResult[dim].saveMin = step;
-          cmpResult[dim].flag = 0;
-          update_dims = true;
+    // Find the highest bit position below changeBP where cur has a zero bit
+    // in a dimension whose upper bound is not at risk, i.e. cur is already
+    // below max in that dimension at an earlier or the same step.
+    bool found = false;
+    for (std::size_t w = changeBP / kWordBits + 1; w-- > 0 && !found;) {
+      std::uint64_t allowed = 0;
+      for (std::size_t dim = 0; dim < dims; ++dim) {
+        auto const saveMax = cmpResult[dim].saveMax;
+        if (saveMax != CompareResult::max) {
+          allowed |=
+              dimMask(w, dim) & greaterEqualMask(w, dims * saveMax + dim);
         }
       }
+      auto const candidates =
+          ~loadWord(cur, w) & allowed & ~greaterEqualMask(w, changeBP);
+      if (candidates != 0) {
+        auto const i =
+            kWordBits - 1 -
+            static_cast<std::size_t>(std::countr_zero(candidates));
+        changeBP = w * kWordBits + i;
+        auto& cmpRes = cmpResult[changeBP % dims];
+        cmpRes.saveMin = changeBP / dims;
+        cmpRes.flag = 0;
+        found = true;
+      }
     }
-
-    if (!update_dims) {
-      return std::nullopt;
+    if (!found) {
+      return false;
     }
   }
 
-  {
-    RandomBitManipulator rbm(result);
-    TRI_ASSERT(rbm.getBit(changeBP) == Bit::ZERO);
-    rbm.setBit(changeBP, Bit::ONE);
-    TRI_ASSERT(rbm.getBit(changeBP) == Bit::ONE);
-  }
-  auto resultManipulator = RandomBitManipulator{result};
-  auto minReader = RandomBitReader{min};
+  auto const resultSize = std::max(cur.size(), changeBP / 8 + 1);
+  result.assign(cur.begin(), cur.end());
+  result.resize(resultSize, std::byte{0});
+  TRI_ASSERT((result[changeBP / 8] & (std::byte{0x80} >> (changeBP % 8))) ==
+             std::byte{0});
+  result[changeBP / 8] |= std::byte{0x80} >> (changeBP % 8);
 
-  // Calculate the next bit position in dimension `dim` (regarding dims)
-  // after `bitPos`
-  auto const nextGreaterBitInDim = [dims](std::size_t const bitPos,
-                                          std::size_t const dim) {
-    TRI_ASSERT(dims > 0);
-    auto const posRem = bitPos % dims;
-    auto const posFloor = bitPos - posRem;
-    auto const result = dim > posRem ? (posFloor + dim) : posFloor + dims + dim;
-    // result must be a bit of dimension `dim`
-    TRI_ASSERT(result % dims == dim);
-    // result must be strictly greater than bitPos
-    TRI_ASSERT(bitPos < result);
-    // and the lowest bit with the above properties
-    TRI_ASSERT(result <= bitPos + dims);
-    return result;
-  };
-
-  for (std::size_t dim = 0; dim < dims; dim++) {
-    auto& cmpRes = cmpResult[dim];
+  // For every dimension, decide what happens to its bits after changeBP:
+  // set them to zero, or copy them from min. Dimensions below min copy all
+  // their bits from min.
+  enum class Fill : std::uint8_t { kZeroAfter, kMinAfter, kMinAll };
+  containers::SmallVector<Fill, 32> fill(dims);
+  for (std::size_t dim = 0; dim < dims; ++dim) {
+    auto const& cmpRes = cmpResult[dim];
     if (cmpRes.flag >= 0) {
-      auto bp = dims * cmpRes.saveMin + dim;
-      if (changeBP >= bp) {
-        // “set all bits of dim with bit positions > changeBP to 0”
-        for (std::size_t i = nextGreaterBitInDim(changeBP, dim);
-             i < resultManipulator.bits(); i += dims) {
-          resultManipulator.setBit(i, Bit::ZERO);
-        }
-      } else {
-        // “set all bits of dim with bit positions >  changeBP  to  the  minimum
-        // of  the  query  box  in  this dim”
-        for (std::size_t i = nextGreaterBitInDim(changeBP, dim);
-             i < resultManipulator.bits(); i += dims) {
-          resultManipulator.setBit(i, minReader.getBit(i));
-        }
-      }
+      // wraps around for an unset saveMin, which then compares as larger
+      auto const bp = dims * cmpRes.saveMin + dim;
+      fill[dim] = changeBP >= bp ? Fill::kZeroAfter : Fill::kMinAfter;
     } else {
-      // load the minimum for that dimension
-      for (std::size_t i = dim; i < resultManipulator.bits(); i += dims) {
-        resultManipulator.setBit(i, minReader.getBit(i));
-      }
+      fill[dim] = Fill::kMinAll;
     }
   }
 
-  return result;
+  auto const words = numWords(resultSize);
+  for (std::size_t w = 0; w < words; ++w) {
+    auto const after = greaterMask(w, changeBP);
+    std::uint64_t zero = 0;
+    std::uint64_t fromMin = 0;
+    for (std::size_t dim = 0; dim < dims; ++dim) {
+      auto const mask = dimMask(w, dim);
+      switch (fill[dim]) {
+        case Fill::kZeroAfter:
+          zero |= mask & after;
+          break;
+        case Fill::kMinAfter:
+          fromMin |= mask & after;
+          break;
+        case Fill::kMinAll:
+          fromMin |= mask;
+          break;
+      }
+    }
+    if ((zero | fromMin) == 0) {
+      continue;
+    }
+    auto value = loadWord(result, w);
+    value = (value & ~(zero | fromMin)) | (minWord(w) & fromMin);
+    storeWord(result, w, value);
+  }
+
+  return true;
 }
 
 template<typename T>
