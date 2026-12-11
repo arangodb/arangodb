@@ -190,8 +190,8 @@ function AuthSuite() {
       });
     },
 
-    // only single servers and coordinators know users, so the login
-    // endpoint is not mounted on DB-servers and agents
+    // only single servers and coordinators know users, so DB-servers and
+    // agents refuse logins
     testOpenAuthOnlyOnCoordinators: function () {
       const login = function (server) {
         return request.post({
@@ -211,8 +211,8 @@ function AuthSuite() {
         assertTrue(servers.length > 0);
         servers.forEach(server => {
           let res = login(server);
-          assertEqual(res.statusCode, 404, server.Endpoint);
-          assertEqual(res.json.errorNum, errors.ERROR_HTTP_NOT_FOUND.code,
+          assertEqual(res.statusCode, 401, server.Endpoint);
+          assertEqual(res.json.errorNum, errors.ERROR_HTTP_UNAUTHORIZED.code,
                       server.Endpoint);
         });
       });

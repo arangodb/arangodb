@@ -922,13 +922,10 @@ void GeneralServerFeature::defineRemainingHandlers(
       RestHandlerCreator<arangodb::RestShutdownHandler>::createNoData,
       {ApiVersion::V1});
 
-  // users exist only on single servers and coordinators
-  if (ServerState::instance()->isSingleServerOrCoordinator()) {
-    f.addPrefixHandler(
-        "/_open/auth",
-        RestHandlerCreator<arangodb::RestAuthHandler>::createNoData,
-        {ApiVersion::V1});
-  }
+  f.addPrefixHandler(
+      "/_open/auth",
+      RestHandlerCreator<arangodb::RestAuthHandler>::createNoData,
+      {ApiVersion::V1});
 
   f.addPrefixHandler(
       "/_admin/server",

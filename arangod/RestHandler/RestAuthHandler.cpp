@@ -26,6 +26,7 @@
 #include "Auth/UserManager.h"
 #include "Basics/ResultT.h"
 #include "Basics/system-functions.h"
+#include "Cluster/ServerState.h"
 #include "GeneralServer/AuthenticationFeature.h"
 #include "Logger/LogMacros.h"
 #include "Logger/Logger.h"
@@ -113,7 +114,7 @@ RestAuthHandler::RestAuthHandler(
     GeneralResponse* response)
     : RestVocbaseBaseHandler(server, request, response) {}
 
-// Mounted at /_open/auth (prefix), on single servers and coordinators only
+// Mounted at /_open/auth (prefix)
 RestStatus RestAuthHandler::execute() {
   auto const type = _request->requestType();
   if (type != rest::RequestType::POST) {
@@ -140,6 +141,15 @@ RestStatus RestAuthHandler::execute() {
     generateResult(rest::ResponseCode::OK, builder.slice());
     return RestStatus::DONE;
   }
+  // users exist only on single servers and coordinators. this handler is
+  // mounted on all roles nevertheless, because arangosh relies on getting a
+  // reply here. requests to other roles must not be logged as logins.
+  if (!ServerState::instance()->isSingleServerOrCoordinator()) {
+    generateError(rest::ResponseCode::UNAUTHORIZED, TRI_ERROR_HTTP_UNAUTHORIZED,
+                  "This server does not support users");
+    return RestStatus::DONE;
+  }
+
   auth::UserManager* um = AuthenticationFeature::instance()->userManager();
   if (um == nullptr) {
     std::string msg = "This server does not support users";
