@@ -32,7 +32,6 @@
 #include "Logger/Logger.h"
 #include "Logger/LoggerStream.h"
 #include "Utils/Events.h"
-#include "Ssl/jwt.h"
 #include "Utils/ExecContext.h"
 
 #include <velocypack/Builder.h>
@@ -42,72 +41,54 @@
 #include <string>
 #include <Basics/DownCast.h>
 
-using namespace arangodb;
+namespace arangodb {
+
 using namespace arangodb::basics;
 using namespace arangodb::rest;
 
-namespace {
-struct IssuedJwt {
-  // as resolved by the user manager, which can differ from the given user
-  // name, e.g. when logging in with an access token
-  std::string user;
-  std::string jwt;
-  double expirySeconds;
-};
-
-ResultT<IssuedJwt> issueJwt(auth::UserManager& um, VPackSlice body,
-                            std::string const& username) {
+ResultT<LoginRequest> parseLoginRequest(VPackSlice body,
+                                        JwtExpiryLimits limits) {
   if (!body.isObject()) {
-    return ResultT<IssuedJwt>::error(TRI_ERROR_HTTP_BAD_PARAMETER,
-                                     "invalid JSON");
+    return ResultT<LoginRequest>::error(TRI_ERROR_HTTP_BAD_PARAMETER,
+                                        "invalid JSON");
   }
 
   VPackSlice passwordSlice = body.get("password");
   if (!passwordSlice.isString()) {
-    return ResultT<IssuedJwt>::error(TRI_ERROR_HTTP_BAD_PARAMETER,
-                                     "invalid JSON");
+    return ResultT<LoginRequest>::error(TRI_ERROR_HTTP_BAD_PARAMETER,
+                                        "invalid JSON");
   }
-  std::string password = passwordSlice.copyString();
 
-  AuthenticationFeature* af = AuthenticationFeature::instance();
-  double expiryTimeSeconds = af->sessionTimeout();  // default value
+  double expirySeconds = limits.defaultSeconds;
   VPackSlice expiryTimeSlice = body.get("expiryTime");
   if (expiryTimeSlice.isNumber()) {
-    expiryTimeSeconds = expiryTimeSlice.getNumber<double>();
-    if (expiryTimeSeconds < af->minimalJwtExpiryTime()) {
-      return ResultT<IssuedJwt>::error(
+    expirySeconds = expiryTimeSlice.getNumber<double>();
+    if (expirySeconds < limits.minSeconds) {
+      return ResultT<LoginRequest>::error(
           TRI_ERROR_HTTP_BAD_PARAMETER,
           std::format(
               "expiryTime is below the minimal allowed value of {} seconds",
-              af->minimalJwtExpiryTime()));
+              limits.minSeconds));
     }
-    if (expiryTimeSeconds > af->maximalJwtExpiryTime()) {
-      return ResultT<IssuedJwt>::error(
+    if (expirySeconds > limits.maxSeconds) {
+      return ResultT<LoginRequest>::error(
           TRI_ERROR_HTTP_BAD_PARAMETER,
           std::format(
               "expiryTime exceeds the maximal allowed value of {} seconds",
-              af->maximalJwtExpiryTime()));
+              limits.maxSeconds));
     }
   } else if (!expiryTimeSlice.isNone()) {
-    return ResultT<IssuedJwt>::error(TRI_ERROR_HTTP_BAD_PARAMETER,
-                                     "expiryTime must be a number");
+    return ResultT<LoginRequest>::error(TRI_ERROR_HTTP_BAD_PARAMETER,
+                                        "expiryTime must be a number");
   }
 
-  std::string resolvedUser;
-  if (!um.checkCredentials(username, password, resolvedUser)) {
-    // mop: rfc 2616 10.4.2 (if credentials wrong 401)
-    return ResultT<IssuedJwt>::error(TRI_ERROR_HTTP_UNAUTHORIZED,
-                                     "Wrong credentials");
-  }
-
-  std::chrono::seconds expiry(static_cast<uint64_t>(expiryTimeSeconds));
-  std::string jwt = auth::generateUserToken(af->tokenCache().jwtSecret(),
-                                            resolvedUser, expiry);
-  return IssuedJwt{.user = std::move(resolvedUser),
-                   .jwt = std::move(jwt),
-                   .expirySeconds = expiryTimeSeconds};
+  VPackSlice usernameSlice = body.get("username");
+  return LoginRequest{.username = usernameSlice.isString()
+                                      ? usernameSlice.copyString()
+                                      : std::string{},
+                      .password = passwordSlice.copyString(),
+                      .expirySeconds = expirySeconds};
 }
-}  // namespace
 
 RestAuthHandler::RestAuthHandler(
     application_features::ApplicationServer& server, GeneralRequest* request,
@@ -157,22 +138,12 @@ RestStatus RestAuthHandler::execute() {
     return RestStatus::DONE;
   }
 
-  auth::UserManager* um = AuthenticationFeature::instance()->userManager();
-  if (um == nullptr) {
-    std::string msg = "This server does not support users";
-    LOG_TOPIC("2e7d4", WARN, Logger::AUTHENTICATION) << msg;
-    generateError(rest::ResponseCode::UNAUTHORIZED, TRI_ERROR_HTTP_UNAUTHORIZED,
-                  msg);
-    return RestStatus::DONE;
-  }
-
   auto const& suffixes = _request->suffixes();
 
   if (suffixes.size() == 1 && suffixes[0] == "renew") {
     // JWT token renew request
     if (!_request->authenticated() || _request->user().empty() ||
-        _request->authenticationMethod() !=
-            arangodb::rest::AuthenticationMethod::JWT) {
+        _request->authenticationMethod() != rest::AuthenticationMethod::JWT) {
       generateError(rest::ResponseCode::NOT_FOUND, TRI_ERROR_USER_NOT_FOUND);
     } else {
       VPackBuilder resultBuilder;
@@ -203,34 +174,49 @@ RestStatus RestAuthHandler::execute() {
     return RestStatus::DONE;
   }
 
-  VPackSlice usernameSlice =
-      body.isObject() ? body.get("username") : VPackSlice::noneSlice();
-  std::string username =
-      usernameSlice.isString() ? usernameSlice.copyString() : std::string{};
-
-  // issueJwt reports all failures, which must be logged as failed login
-  // attempts below, in its result; it throws only on out-of-memory
-  auto result = issueJwt(*um, body, username);
-
-  if (result.ok()) {
-    auto const& issued = result.get();
-    events::LoggedIn(*_request, username, issued.user, issued.expirySeconds);
-
-    VPackBuilder builder;
-    {
-      VPackObjectBuilder b(&builder);
-      builder.add("jwt", VPackValue(issued.jwt));
-    }
-    generateResult(rest::ResponseCode::OK, builder.slice());
-  } else {
-    events::CredentialsBad(*_request, username, result.errorMessage());
-
-    // TRI_ERROR_HTTP_BAD_PARAMETER has no generic mapping to 400
-    auto const code = result.is(TRI_ERROR_HTTP_BAD_PARAMETER)
-                          ? rest::ResponseCode::BAD
-                          : GeneralResponse::responseCode(result.errorNumber());
-    generateError(code, result.errorNumber(), result.errorMessage());
+  AuthenticationFeature* af = AuthenticationFeature::instance();
+  // a malformed request is no login attempt with credentials, so it is not
+  // reported as failed login. it is still unusual for a legitimate client.
+  auto login =
+      parseLoginRequest(body, {.defaultSeconds = af->sessionTimeout(),
+                               .minSeconds = af->minimalJwtExpiryTime(),
+                               .maxSeconds = af->maximalJwtExpiryTime()});
+  if (login.fail()) {
+    LOG_SECURITY("d3ecc", WARN, Logger::AUTHENTICATION,
+                 LogSecurity::Authentication | LogSecurity::Violations)
+        << "invalid login request: " << login.errorMessage();
+    generateError(rest::ResponseCode::BAD, login.errorNumber(),
+                  login.errorMessage());
+    return RestStatus::DONE;
   }
+
+  auth::UserManager* um = af->userManager();
+  // we should only get here on single server and coordinator
+  // those roles must have a valid UserManager instance
+  ADB_PROD_ASSERT(um != nullptr);
+
+  // can differ from the given user name, e.g. when logging in with an
+  // access token
+  std::string resolvedUser;
+  if (!um->checkCredentials(login->username, login->password, resolvedUser)) {
+    events::CredentialsBad(*_request, login->username);
+    // mop: rfc 2616 10.4.2 (if credentials wrong 401)
+    generateError(rest::ResponseCode::UNAUTHORIZED, TRI_ERROR_HTTP_UNAUTHORIZED,
+                  "Wrong credentials");
+    return RestStatus::DONE;
+  }
+
+  events::LoggedIn(*_request, login->username, resolvedUser,
+                   login->expirySeconds);
+  std::chrono::seconds expiry(static_cast<uint64_t>(login->expirySeconds));
+  VPackBuilder builder;
+  {
+    VPackObjectBuilder b(&builder);
+    builder.add("jwt",
+                VPackValue(auth::generateUserToken(af->tokenCache().jwtSecret(),
+                                                   resolvedUser, expiry)));
+  }
+  generateResult(rest::ResponseCode::OK, builder.slice());
   return RestStatus::DONE;
 }
 
@@ -238,3 +224,5 @@ async<RestHandler::AuthenticationGrant>
 RestAuthHandler::checkUserAuthentication() const {
   co_return AuthenticationGrant::GRANTED;
 }
+
+}  // namespace arangodb

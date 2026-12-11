@@ -45,8 +45,7 @@ void CredentialsMissing(GeneralRequest const&);
 // access token
 void LoggedIn(GeneralRequest const&, std::string const& username,
               std::string_view resolvedUser, double expirySeconds);
-void CredentialsBad(GeneralRequest const&, std::string const& username,
-                    std::string_view reason);
+void CredentialsBad(GeneralRequest const&, std::string const& username);
 void CredentialsBad(GeneralRequest const&, rest::AuthenticationMethod);
 void Authenticated(GeneralRequest const&, rest::AuthenticationMethod);
 void NotAuthorized(GeneralRequest const&);
