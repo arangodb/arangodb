@@ -33,8 +33,9 @@ and with new ones ("new"), see scripts/ci/product-base.sh:
   proposed    prints the open pull request into --base that proposes the
               same update (its fingerprint) already, if there is one.
   start-ci    starts pipelines on a branch through the CircleCI API with
-              $CIRCLECI_TOKEN and writes their links as Markdown; fails,
-              after writing it, if one did not start.
+              $COREDB_INFRA_CIRCLECI_TOKEN (a personal API token: they run as
+              its owner) and writes their links as Markdown; fails, after
+              writing it, if one did not start.
   open-pr     opens the pull request, or updates the open one of the same
               head branch. Assignees and reviewers come from
               COREDB_INFRA_PR_ASSIGNEES, COREDB_INFRA_PR_REVIEWERS and
@@ -78,6 +79,8 @@ HEAD_PREFIX = "chore/product-base-pins-"
 RECORD = "* Updated the Ubuntu base of the Docker images"
 CVE = re.compile(r"\bCVE-\d{4}-\d{4,}\b")
 LP_REF = re.compile(r"LP:\s*((?:#\d+(?:,\s*)?)+)")
+# Changelog items that say how a version was uploaded, not what it changes.
+UPLOAD_NOTE = re.compile(r"(Team|Non-maintainer|QA) upload\.?|Upload to \S+\.?", re.I)
 PRIORITIES = ("critical", "high", "medium", "low", "negligible", "unknown")
 # Changelog lines shown per source package, at most.
 CHANGELOG_LINES = 80
@@ -283,7 +286,8 @@ class Entry:
 
     def items(self) -> List[str]:
         """Its top-level items ("  * "), continuation lines joined, each
-        followed by the CVEs its sub-items name if it does not name them."""
+        followed by the CVEs its sub-items name if it does not name them;
+        no upload notes ("Team upload.")."""
         items: List[str] = []
         blocks: List[str] = []
         in_sub = False
@@ -302,6 +306,8 @@ class Entry:
                     items[-1] += " " + line.strip()
         result = []
         for item, block in zip(items, blocks):
+            if UPLOAD_NOTE.fullmatch(item):
+                continue
             missing = [cve for cve in dict.fromkeys(CVE.findall(block)) if cve not in item]
             result.append(f"{item} ({', '.join(missing)})" if missing else item)
         return result
@@ -893,7 +899,7 @@ def start_ci(
         shown = f"{label} `{json.dumps(parameters, sort_keys=True)}`"
         try:
             if not token:
-                raise RuntimeError("CIRCLECI_TOKEN is not set (circleci-token context)")
+                raise RuntimeError("COREDB_INFRA_CIRCLECI_TOKEN is not set (coredb-automated-push context)")
             result = post(
                 token,
                 f"/project/{CIRCLECI_PROJECT}/pipeline/run",
@@ -979,7 +985,7 @@ def main(argv: List[str]) -> int:
         elif args.command == "proposed":
             print(proposed(github_from_env(args.repo), args.base, args.fingerprint) or "")
         elif args.command == "start-ci":
-            markdown, started = start_ci(os.environ.get("CIRCLECI_TOKEN", ""), args.branch, args.run)
+            markdown, started = start_ci(os.environ.get("COREDB_INFRA_CIRCLECI_TOKEN", ""), args.branch, args.run)
             args.markdown.write_text(markdown, encoding="utf-8")
             print(markdown, end="")
             return 0 if started else 1

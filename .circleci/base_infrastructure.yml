@@ -83,8 +83,11 @@ version: 2.1
 #   COREDB_INFRA_PR_ASSIGNEES,    comma-separated GitHub logins; team slugs
 #   COREDB_INFRA_PR_REVIEWERS,    for the team reviewers (GitHub assigns
 #   COREDB_INFRA_PR_TEAM_REVIEWERS  users only); optional, pr-run=false only
-# Required environment (circleci-token context), pr-run=false only:
-#   CIRCLECI_TOKEN                starts the pipelines of the pull request
+#   COREDB_INFRA_CIRCLECI_TOKEN   CircleCI personal API token: starts the
+#                                 testing and nightly-packages pipelines of
+#                                 the pull request, which run as its owner
+#                                 (restricted contexts included); pr-run=false
+#                                 only, verify-push-access checks it
 #
 # Supersedes build_test_image.yml (kept for reference).
 
@@ -520,6 +523,23 @@ jobs:
                     echo "Expected: the .pem file base64-encoded (\"base64 -w0 key.pem\"), or the PEM itself."
                     exit 1
                   fi
+            - run:
+                name: Verify the CircleCI token for the pipelines of the pull request
+                command: |
+                  set -u
+                  if [ -z "${COREDB_INFRA_CIRCLECI_TOKEN:-}" ]; then
+                    echo "ERROR: COREDB_INFRA_CIRCLECI_TOKEN is not set: pr-run=false starts the testing and"
+                    echo "nightly-packages pipelines of the pull request with a CircleCI personal API token,"
+                    echo "which belongs in the 'coredb-automated-push' context."
+                    exit 1
+                  fi
+                  if ! LOGIN="$(curl -fsS --retry 3 -H "Circle-Token: ${COREDB_INFRA_CIRCLECI_TOKEN}" \
+                      https://circleci.com/api/v2/me | jq -r '.login // empty')" || [ -z "${LOGIN}" ]; then
+                    echo "ERROR: CircleCI does not accept COREDB_INFRA_CIRCLECI_TOKEN: expired or revoked?"
+                    echo "Renew it as its 1Password item describes."
+                    exit 1
+                  fi
+                  echo "The pipelines of the pull request start as ${LOGIN}."
       # Seed the shared workspace so the manifest job's attach_workspace always
       # succeeds, even when every arch job skips (and thus persists nothing).
       - run:
@@ -1578,7 +1598,7 @@ workflows:
             - security-check-product-base: [success, failed]
 
       - product-base-pr:
-          context: [ coredb-automated-push, circleci-token ]
+          context: [ coredb-automated-push ]
           requires:
             - verify-push-access
             - product-base-amd64

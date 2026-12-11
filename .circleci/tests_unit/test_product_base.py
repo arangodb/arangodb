@@ -559,6 +559,7 @@ GLIBC = """glibc (2.43-2ubuntu2.8) resolute-security; urgency=medium
 
 glibc (2.43-2ubuntu2.7) resolute; urgency=medium
 
+  * Team upload.
   * Fix a crash of getaddrinfo with long host names, which broke clients
     that resolve them. (LP: #2100001)
 
@@ -854,9 +855,22 @@ def test_each_update_gets_a_pull_request_of_its_own():
     assert json.loads(params["nightly-packages-parameters"]["default"]) == {"pr-run": True, "build-fips-image": True}
     for run in ("testing", "nightly-packages"):
         assert pb.parse_run(f"{run}|{params[f'{run}-definition-id']['default']}|{{}}")
+    # the pipelines start with COREDB_INFRA_CIRCLECI_TOKEN, as its owner, not
+    # with a token of the shared circleci-token context
     entry = next(e["product-base-pr"] for e in INFRA["workflows"]["infrastructure"]["jobs"]
                  if isinstance(e, dict) and "product-base-pr" in e)
-    assert set(entry["context"]) == {"coredb-automated-push", "circleci-token"}
+    assert entry["context"] == ["coredb-automated-push"]
+
+
+def test_pr_runs_check_the_circleci_token_first():
+    """A missing, expired or revoked token stops a pr-run=false run before
+    anything is built or committed."""
+    steps = INFRA["jobs"]["verify-push-access"]["steps"]
+    unless = next(s["unless"] for s in steps if isinstance(s, dict) and "unless" in s)
+    assert unless["condition"] == "<< pipeline.parameters.pr-run >>"
+    commands = "\n".join(run_command(s) for s in unless["steps"])
+    assert '[ -z "${COREDB_INFRA_CIRCLECI_TOKEN:-}" ]' in commands
+    assert "https://circleci.com/api/v2/me" in commands
 
 
 def test_staging_explains_the_updates_and_records_them_in_the_changelog():
