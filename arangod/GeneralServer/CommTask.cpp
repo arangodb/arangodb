@@ -951,11 +951,18 @@ auth::TokenCache::Entry CommTask::checkAuthHeader(GeneralRequest& req,
   }
   if (authToken.authenticated()) {
     events::Authenticated(req, authMethod);
+  } else if (authToken.credentialsExpired()) {
+    // routine, e.g. a client that keeps its token too long, so no anomaly.
+    // DB-servers and agents only see cluster-internal traffic.
+    LOG_SECURITY_IF("25b2b", INFO, Logger::AUTHENTICATION,
+                    LogSecurity::Authentication,
+                    ServerState::instance()->isSingleServerOrCoordinator())
+        << "JWT expired";
   } else {
     events::CredentialsBad(req, authMethod);
-    // envoy should never let a request with an invalid JWT through, so a
-    // failed JWT verification here is an anomaly worth a security log.
-    // DB-servers and agents only see cluster-internal traffic.
+    // a JWT that is forged, malformed or signed with a wrong secret is an
+    // anomaly worth a security log. with RBAC, envoy should never even let
+    // it through. DB-servers and agents only see cluster-internal traffic.
     LOG_SECURITY_IF("77749", WARN, Logger::AUTHENTICATION,
                     LogSecurity::Authentication | LogSecurity::Violations,
                     authMethod == AuthenticationMethod::JWT &&

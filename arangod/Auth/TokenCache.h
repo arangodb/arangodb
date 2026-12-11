@@ -63,9 +63,18 @@ class TokenCache {
 
     static Entry Unauthenticated() { return Entry("", false, 0); }
     static Entry Superuser() { return Entry("", true, 0); }
+    // TODO: replace the flags with a variant of the possible outcomes, e.g.
+    // `std::variant<Entry, CredentialsExpired, CredentialsInvalid>`
+    static Entry CredentialsExpired() {
+      Entry entry = Unauthenticated();
+      entry._credentialsExpired = true;
+      return entry;
+    }
 
     std::string const& username() const noexcept { return _username; }
     bool authenticated() const noexcept { return _authenticated; }
+    // the credentials are valid but expired. only set if not authenticated.
+    bool credentialsExpired() const noexcept { return _credentialsExpired; }
     void authenticated(bool value) noexcept { _authenticated = value; }
     void setExpiry(double expiry) noexcept { _expiry = expiry; }
     double expiry() const noexcept { return _expiry; }
@@ -89,6 +98,7 @@ class TokenCache {
     double _expiry;
     /// User exists and password was checked
     bool _authenticated;
+    bool _credentialsExpired = false;
   };
 
  public:
