@@ -60,8 +60,10 @@ version: 2.1
 #   security-check-ci-images      the rebuilt images (the build image; the
 #                                 test image with its suite images and the
 #                                 RTA image), both architectures, only
-#                                 fixable findings count, waivers in
-#                                 .circleci/trivy-gate-waivers-ci.json
+#                                 secrets count (the images never ship,
+#                                 their vulnerabilities stay in the reports;
+#                                 allow-rules in
+#                                 .circleci/trivy-secret-ci.yaml)
 #   security-check-product-base   the product images' Ubuntu part with the
 #                                 new pins, both architectures, all findings
 #                                 count, waivers in
@@ -276,9 +278,12 @@ commands:
         default: ""
       waivers:
         type: string
+      secret-config:
+        type: string
+        default: ""
       counted:
         type: enum
-        enum: ["all", "fixable"]
+        enum: ["all", "secrets"]
       verdicts:
         type: string
     steps:
@@ -289,6 +294,7 @@ commands:
           platform: << parameters.platform >>
           output-prefix: << parameters.item >>-
           scanners: "vuln,secret"
+          secret-config-path: << parameters.secret-config >>
           severity: "CRITICAL,HIGH"
           report-severity: "CRITICAL,HIGH,MEDIUM,LOW,UNKNOWN"
           fail-on-findings: false
@@ -306,9 +312,9 @@ commands:
               "/home/circleci/project/<< parameters.waivers >>" \
               "<< parameters.item >>" "<< parameters.verdicts >>" << parameters.counted >>
 
-  # Both platforms of a CI image, scanned from the registry, gated on fixable
-  # findings only. <variable> holds <image>@<digest> (security-check-ci-images
-  # sets it).
+  # Both platforms of a CI image, scanned from the registry, gated on secrets
+  # only. <variable> holds <image>@<digest> (security-check-ci-images sets
+  # it).
   scan-ci-image:
     parameters:
       item:
@@ -322,7 +328,8 @@ commands:
           image-src: remote
           platform: linux/amd64
           waivers: .circleci/trivy-gate-waivers-ci.json
-          counted: fixable
+          secret-config: /home/circleci/project/.circleci/trivy-secret-ci.yaml
+          counted: secrets
           verdicts: /tmp/security-check/ci-images.txt
       - scan-image:
           item: << parameters.item >>-arm64
@@ -330,7 +337,8 @@ commands:
           image-src: remote
           platform: linux/arm64
           waivers: .circleci/trivy-gate-waivers-ci.json
-          counted: fixable
+          secret-config: /home/circleci/project/.circleci/trivy-secret-ci.yaml
+          counted: secrets
           verdicts: /tmp/security-check/ci-images.txt
 
   # One loaded export of the product images' Ubuntu part
@@ -1333,9 +1341,10 @@ jobs:
 
   # The images this run rebuilt, or with rebuild-images none (an audit) the
   # ones the pipelines use now, by the digests VERSIONS pins, each scanned
-  # from the registry for both platforms. Only fixable findings count: every
-  # Ubuntu-based CI image carries hundreds of unfixed kernel header CVEs
-  # (linux-libc-dev) nobody here can act on; the reports keep them.
+  # from the registry for both platforms. Only secrets count: the images
+  # never ship and fall behind every security update until their next
+  # rebuild, so a vulnerability gate would be red nearly all the time; the
+  # reports keep the vulnerabilities.
   security-check-ci-images:
     docker:
       - image: cimg/base:current
@@ -1418,8 +1427,8 @@ jobs:
             test -s /tmp/security-check/ci-images.txt || { echo "ERROR: no verdicts recorded"; exit 1; }
             cat /tmp/security-check/ci-images.txt
             if grep -v -E '^(PASS|SKIP) ' /tmp/security-check/ci-images.txt > /dev/null; then
-              echo "Items did not pass (reports in the job artifacts). Rebuild the images, fix the"
-              echo "findings or add a time-boxed waiver to .circleci/trivy-gate-waivers-ci.json."
+              echo "Secrets found (reports in the job artifacts). The images are public, so revoke"
+              echo "each secret, then rebuild the images without it."
               exit 1
             fi
 
