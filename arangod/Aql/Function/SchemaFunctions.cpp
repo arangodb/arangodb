@@ -140,7 +140,13 @@ AqlValue functions::SchemaValidate(ExpressionContext* expressionContext,
       validator->setLevel(storedLevel);
     });
 
-    res = validator->validateOne(docValue.slice(), vopts);
+    try {
+      res = validator->validateOne(docValue.slice(), vopts);
+    } catch (std::runtime_error& e) {
+      THROW_ARANGO_EXCEPTION_MESSAGE(
+          TRI_ERROR_BAD_PARAMETER,
+          "matching regular expression exceeded quadratic step bound.");
+    }
   }
 
   auto resultBuilder = ThreadLocalBuilderLeaser::lease();
