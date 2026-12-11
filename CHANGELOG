@@ -36,6 +36,11 @@
   `FOR [k, v] IN ENTRIES(obj)` with a LIMIT. The object iterator skipped
   entries already consumed instead of the entries still left in the object.
 
+* COR-1118: Keep `LIMIT` after `WINDOW` if the window needs following rows or if
+  the `LIMIT` has an offset and the window needs preceding rows. The sort-limit
+  rule was moving `LIMIT` before `WINDOW`, causing the window to aggregate
+  incomplete input.
+
 * Updated minimatch to 11.0.10 to resolve CVE-2026-140006, CVE-2026-140007 and
   CVE-2026-140008.
 
