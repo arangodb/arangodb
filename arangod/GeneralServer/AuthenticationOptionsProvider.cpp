@@ -150,10 +150,6 @@ use RBAC if you run ArangoDB standalone.
       "Whether to use authentication for requests via UNIX domain sockets.",
       true);
 
-  opts->addObsoleteOption("--server.jwt-secret",
-                          "The secret to use when doing JWT authentication.",
-                          true);
-
   opts->addOption("--server.jwt-secret-keyfile",
                   "A file containing the JWT secret to use when doing JWT "
                   "authentication.",

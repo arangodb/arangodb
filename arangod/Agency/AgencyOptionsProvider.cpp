@@ -39,9 +39,6 @@ void AgencyOptionsProvider::declareOptionsImpl(
     std::shared_ptr<ProgramOptions> opts, AgencyOptions& options) {
   opts->addSection("agency", "agency");
 
-  opts->addObsoleteOption("--agency.pool-size",
-                          "The number of Agents in the pool.", true);
-
   opts->addOption("--agency.activate", "Activate the Agency.",
                   new BooleanParameter(&options.activated),
                   arangodb::options::makeFlags(
