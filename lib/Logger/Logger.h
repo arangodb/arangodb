@@ -386,6 +386,9 @@ class Logger {
                                   std::string_view message, uint32_t& offset,
                                   bool& shrunk);
 
+  // whether a LogContext value is shown in a log message
+  static bool showLogContextParam(std::string_view key, bool isSecurityEvent);
+
   // these variables might be changed asynchronously
   static std::atomic<bool> _active;
   static std::atomic<bool> _alwaysLogSecurityEvents;

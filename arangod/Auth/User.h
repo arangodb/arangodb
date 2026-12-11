@@ -24,6 +24,7 @@
 
 #include <optional>
 #include <set>
+#include <string>
 
 #include "Auth/Common.h"
 #include "Basics/MemoryTypes/MemoryTypes.h"
@@ -76,6 +77,18 @@ class User {
                         std::optional<double>& validUntil) const;
 
   velocypack::Builder toVPackBuilder() const;
+
+  // Human-readable descriptions for the security log (account management).
+  // They never contain secrets such as passwords, password hashes or salts.
+  // Database and collection permissions and access tokens are left out: they
+  // are switched off under RBAC, which FedRAMP deployments always use.
+
+  // Describes the attributes of a newly created user.
+  std::string describe() const;
+
+  // Describes what differs in `after`, a later state of the same user, or
+  // nullopt if no relevant attribute differs.
+  std::optional<std::string> describeChangeTo(User const& after) const;
 
   void setActive(bool active) { _active = active; }
 
@@ -162,6 +175,8 @@ class User {
   };
 
  private:
+  // a member which describes the account must also be compared in
+  // describeChangeTo, or its changes are missing from the security log
   std::string _key;
   RevisionId _rev;
   bool _active = true;
