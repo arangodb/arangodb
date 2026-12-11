@@ -1,6 +1,8 @@
 3.12.15 (XXXX-XX-XX)
 --------------------
 
+* COR-1342: Remove duplicate code.
+
 * COR-1317: Added a cache for the permissions received from the external RBAC
   service, which greatly reduces the number of requests to it. The cache is
   enabled by default and is controlled by the new startup options
@@ -12,8 +14,6 @@
 * COR-1302: Fixed `DATE_TRUNC()` with a timezone throwing an error when the
   truncated local time is ambiguous or skipped due to a daylight saving time
   transition. Results now match PostgreSQL's `date_trunc()`.
-
-* COR-1342: Remove duplicate code
 
 * COR-1016: Added query time budgeting to NFA to DFA pattern determinization.
 
