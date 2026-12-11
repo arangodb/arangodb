@@ -179,8 +179,7 @@ RestStatus RestDatabaseHandler::createDatabase() {
   VPackSlice options = body.get("options");
   VPackSlice users = body.get("users");
 
-  LOG_SECURITY_IF("e5f19", DEBUG, Logger::REQUESTS,
-                  LogSecurity::ConfigurationChanges,
+  LOG_SECURITY_IF("e5f19", DEBUG, Logger::REQUESTS, LogSecurity::DataAccess,
                   ServerState::instance()->isSingleServerOrCoordinator())
       << "ddl: create database requested, database '" << dbName << "'";
 
@@ -218,8 +217,7 @@ RestStatus RestDatabaseHandler::deleteDatabase() {
   }
 
   std::string const& dbName = suffixes[0];
-  LOG_SECURITY_IF("6a3c0", DEBUG, Logger::REQUESTS,
-                  LogSecurity::ConfigurationChanges,
+  LOG_SECURITY_IF("6a3c0", DEBUG, Logger::REQUESTS, LogSecurity::DataAccess,
                   ServerState::instance()->isSingleServerOrCoordinator())
       << "ddl: drop database requested, database '" << dbName << "'";
 

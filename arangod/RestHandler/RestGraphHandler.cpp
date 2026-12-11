@@ -95,7 +95,7 @@ void logGharialAccess(arangodb::GeneralRequest const& request,
     return;
   }
   LOG_SECURITY("1a9b5", DEBUG, Logger::GRAPHS,
-               LogSecurity::ConfigurationChanges)
+               LogSecurity::ConfigurationChanges | LogSecurity::DataAccess)
       << "ddl: "
       << (suffixes.empty() ? std::string{"create graph requested"}
           : suffixes.size() == 1 && type == RequestType::DELETE_REQ

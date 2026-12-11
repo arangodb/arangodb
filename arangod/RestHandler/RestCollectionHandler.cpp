@@ -370,8 +370,7 @@ async<void> RestCollectionHandler::handleCommandPost() {
                              TRI_ERROR_BAD_PARAMETER);
     co_return;
   }
-  LOG_SECURITY("f3a62", DEBUG, Logger::REQUESTS,
-               LogSecurity::ConfigurationChanges)
+  LOG_SECURITY("f3a62", DEBUG, Logger::REQUESTS, LogSecurity::DataAccess)
       << "ddl: create collection requested, collection '"
       << VelocyPackHelper::getStringView(body, StaticStrings::DataSourceName,
                                          std::string_view{})
@@ -731,8 +730,7 @@ async<void> RestCollectionHandler::handleCommandDelete() {
     co_return;
   }
 
-  LOG_SECURITY_IF("4d6f8", DEBUG, Logger::REQUESTS,
-                  LogSecurity::ConfigurationChanges,
+  LOG_SECURITY_IF("4d6f8", DEBUG, Logger::REQUESTS, LogSecurity::DataAccess,
                   ServerState::instance()->isSingleServerOrCoordinator())
       << "ddl: drop collection requested, collection '" << name
       << "', database '" << _vocbase.name() << "'";

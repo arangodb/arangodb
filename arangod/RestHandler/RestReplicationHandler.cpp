@@ -1008,8 +1008,7 @@ RestReplicationHandler::handleCommandRestoreCollection() {
     co_return;
   }
   auto collectionName = parameters.get("name").copyString();
-  LOG_SECURITY_IF("5c81e", DEBUG, Logger::REPLICATION,
-                  LogSecurity::ConfigurationChanges,
+  LOG_SECURITY_IF("5c81e", DEBUG, Logger::REPLICATION, LogSecurity::DataAccess,
                   ServerState::instance()->isSingleServerOrCoordinator())
       << "ddl: restore collection requested, collection '" << collectionName
       << "', database '" << _vocbase.name() << "'";
