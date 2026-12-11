@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -22,6 +22,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -34,6 +35,9 @@ struct AuthenticationOptions {
 
   bool active = true;
   std::string externalRbacService;  // empty string means deactivated RBAC
+  bool rbacCache = true;
+  double rbacCacheItemLifetime = 60.0;  // in seconds
+  uint64_t rbacCacheMaxItems = 1000000;
   double authenticationTimeout = static_cast<double>(1 * 3600);  // 1 hour
   double sessionTimeout = static_cast<double>(1 * 3600);  // 1 hour in seconds
   double minimalJwtExpiryTime = 10.0;                     // 10 seconds

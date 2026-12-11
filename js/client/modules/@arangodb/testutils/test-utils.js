@@ -5,7 +5,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
 // /
-// / Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+// / Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 // / Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 // /
 // / Licensed under the Business Source License 1.1 (the "License");
@@ -235,6 +235,11 @@ function filterTestcaseByOptions (testname, options, whichFilter) {
 
   if ((testname.indexOf('-fp') !== -1) && (!options.haveFailAt)) {
     whichFilter.filter = 'skip when built without failurepoints';
+    return false;
+  }
+
+  if ((testname.indexOf('-mtm') !== -1) && (!options.haveMaintainerMode)) {
+    whichFilter.filter = 'skip when built without maintainer mode';
     return false;
   }
 

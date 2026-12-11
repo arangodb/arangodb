@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2025 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -40,6 +40,7 @@
 #include "GeneralServer/RequestTimingData.h"
 #include "GeneralServer/ServerSecurityFeature.h"
 #include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "Replication/ReplicationFeature.h"
 #include "Rest/GeneralResponse.h"
 #include "RestServer/ApiRecordingFeature.h"
@@ -470,8 +471,8 @@ void CommTask::executeRequest(std::unique_ptr<GeneralRequest> request,
     LOG_TOPIC("90d3a", TRACE, arangodb::Logger::FIXME)
         << "no handler is known, giving up";
 
-    sendSimpleResponse(rest::ResponseCode::NOT_FOUND, respType, messageId,
-                       VPackBuffer<uint8_t>{});
+    sendErrorResponse(rest::ResponseCode::NOT_FOUND, respType, messageId,
+                      TRI_ERROR_HTTP_NOT_FOUND);
     return;
   }
 
@@ -996,19 +997,23 @@ Result CommTask::handleContentEncoding(GeneralRequest& req) {
     return {};
   };
 
+  Result res;
   bool found;
   if (std::string const& val =
           req.header(StaticStrings::TransferEncoding, found);
       found) {
-    return decode(StaticStrings::TransferEncoding, val);
+    res = decode(StaticStrings::TransferEncoding, val);
+  } else if (std::string const& val =
+                 req.header(StaticStrings::ContentEncoding, found);
+             found) {
+    res = decode(StaticStrings::ContentEncoding, val);
   }
 
-  if (std::string const& val =
-          req.header(StaticStrings::ContentEncoding, found);
-      found) {
-    return decode(StaticStrings::ContentEncoding, val);
-  }
-  return {};
+  // running out of memory is the server's problem, not the client's fault
+  LOG_SECURITY_IF("8a00b", DEBUG, Logger::REQUESTS, LogSecurity::Violations,
+                  res.fail() && !res.is(TRI_ERROR_OUT_OF_MEMORY))
+      << "request rejected: " << res.errorMessage();
+  return res;
 }
 
 rest::ResponseCode CommTask::contentEncodingErrorCode(

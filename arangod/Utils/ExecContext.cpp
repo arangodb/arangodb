@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -29,12 +29,26 @@
 #include "GeneralServer/AuthenticationFeature.h"
 #include "GeneralServer/ServerSecurityFeature.h"
 #include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "Rest/GeneralRequest.h"
 #include "VocBase/vocbase.h"
 
 #include <ranges>
 
 using namespace arangodb;
+
+namespace {
+struct OptionalPermission {
+  std::optional<auth::Permission> const& permission;
+};
+
+std::ostream& operator<<(std::ostream& os, OptionalPermission p) {
+  if (p.permission.has_value()) {
+    os << ' ' << *p.permission;
+  }
+  return os;
+}
+}  // namespace
 
 thread_local std::shared_ptr<ExecContext const> ExecContext::CURRENT = nullptr;
 
@@ -149,6 +163,33 @@ std::string ExecContext::requestUrl() const { return _requestUrl; }
 
 std::string ExecContext::authMethod() const { return _authMethod; }
 #endif
+
+bool ExecContext::isSuperuserOrDisabledForPrivilegedOperation() const {
+  bool const granted = isSuperuserOrDisabled();
+  logPrivilegedOperation("'superuser or disabled'", std::nullopt, granted);
+  return granted;
+}
+
+bool ExecContext::isSuperuserForPrivilegedOperation() const {
+  bool const granted = isSuperuser();
+  logPrivilegedOperation("'superuser'", std::nullopt, granted);
+  return granted;
+}
+
+void ExecContext::logPrivilegedOperation(
+    std::string_view check, std::optional<auth::Permission> permission,
+    bool granted) const {
+  // The request body is intentionally not logged, as it may contain
+  // sensitive data. The URL is the "full command text" required for
+  // privileged operations.
+  LOG_SECURITY_IF("4b1c7", DEBUG, Logger::AUTHORIZATION,
+                  LogSecurity::PrivilegedOperations, _hasRequestInfo)
+      << "privileged operation " << (granted ? "granted" : "denied")
+      << ": check " << check << OptionalPermission{permission} << ", user '"
+      << user() << "', database '"
+      << (_vocbase ? _vocbase->name() : std::string_view{}) << "', client '"
+      << _clientAddress << "', url '" << _requestUrl << "'";
+}
 
 Result ExecContext::can(auth::Permission permission) const {
   // Note that the log message is built before the check, because `check()`

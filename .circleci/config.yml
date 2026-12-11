@@ -36,7 +36,7 @@ parameters:
     default: false
     description: "Run every generated workflow in FIPS mode: compile with
       USE_FIPS (sanitizer builds included), run the tests with
-      --server.fips-enable against the OpenSSL FIPS provider in the test image,
+      --server.fips-enable against the OpenSSL FIPS provider of the build image,
       and suffix the workflow names with -fips (x64-fips-pr, x64-fips-pr-tsan, ...).
       With create-test-docker-images / create-preview-docker-images, the server
       image becomes arangodb/core-fips-test / arangodb/core-fips-preview; the
@@ -97,11 +97,11 @@ parameters:
     description: "Additional arguments to pass to arangosh during tests (see arangosh --help)"
   test-docker-image:
     type: string
-    default: public.ecr.aws/b0b8h2r4/test-ubuntu:26.04-b858c1de
+    default: public.ecr.aws/b0b8h2r4/test-ubuntu:26.04-73e8b64f
     description: "Docker image to use for testing ArangoDB - only relevant when trying new test images"
   build-docker-image:
     type: string
-    default: "public.ecr.aws/b0b8h2r4/arangodb/ubuntubuildarangodb-40:26.04-a81d3215"
+    default: "public.ecr.aws/b0b8h2r4/arangodb/ubuntubuildarangodb-40:26.04-73e8b64f"
     description: "Docker image to use for building ArangoDB - only relevant when trying new build images"
   # Rarely used options
   replication-two:
@@ -171,7 +171,7 @@ jobs:
                 "https://circleci.com/api/v2/pipeline/${PIPE_ID}/workflow" | \
                 jq -r '.items[]
                        |select(.status == "running" or .status == "on_hold")
-                       |select(.name == "build-test-docker-images" or .name == "build-ubuntu-build-images" or .name == "build-all-docker-images")
+                       |select(.name | test("^build-(test-docker|ubuntu-build|all-docker)-images(-pr)?$"))
                        |[.id,.name]|@tsv' | \
                 while IFS=$'\t' read -r WF_ID WF_NAME; do
                   echo "Cancelling stale infrastructure workflow ${WF_NAME} (${WF_ID}) of pipeline ${PIPE_ID}"
@@ -266,20 +266,31 @@ jobs:
             git clone -n --depth=1 --filter=tree:0 https://github.com/arangodb/arangodb
             cd arangodb
             # CMakePresets.json: the config script unit tests check the nightly
-            # compile presets against it.
-            git sparse-checkout set --no-cone tests/*txt tests/*.yml .circleci /CMakePresets.json /VERSIONS /scripts/ci/image-pins.sh
+            # compile presets against it; scripts/docker: the image sources the
+            # image pin tests check; the other scripts/ci files: the
+            # infrastructure pipeline's scripts and the copyright check, which
+            # the unit tests run.
+            git sparse-checkout set --no-cone tests/*txt tests/*.yml .circleci /CMakePresets.json /VERSIONS /scripts/ci/image-pins.sh /scripts/ci/product_base.py /scripts/ci/product-base.sh /scripts/ci/trivy-gate.sh /scripts/ci/github-app-token.sh /scripts/ci/check_copyright.py /scripts/docker
             git checkout $CIRCLE_SHA1
             mv tests ..
             mv .circleci ..
             mv CMakePresets.json ..
             mv VERSIONS ..
-            mkdir -p ../scripts/ci && mv scripts/ci/image-pins.sh ../scripts/ci/
+            mkdir -p ../scripts/ci
+            mv scripts/ci/image-pins.sh scripts/ci/product_base.py scripts/ci/product-base.sh scripts/ci/trivy-gate.sh scripts/ci/github-app-token.sh scripts/ci/check_copyright.py ../scripts/ci/
+            mv scripts/docker ../scripts/
       - run:
           name: Check the Docker images against their VERSIONS digests
           command: |
             # Each tag must resolve to the digest the infrastructure pipeline
             # recorded in VERSIONS (see scripts/ci/image-pins.sh).
             bash scripts/ci/image-pins.sh check-ci "<< pipeline.parameters.build-docker-image >>" "<< pipeline.parameters.test-docker-image >>"
+            # The compile jobs run that digest, not the tag, so a tag pushed
+            # again later cannot change the image they compile in.
+            REF="<< pipeline.parameters.build-docker-image >>"
+            PINNED="${REF%:*}@$(bash scripts/ci/image-pins.sh get "$(bash scripts/ci/image-pins.sh key "${REF}")")"
+            echo "export PINNED_BUILD_DOCKER_IMAGE=${PINNED}" >> "$BASH_ENV"
+            echo "Compile jobs run ${PINNED}"
       - add_ssh_keys:
           fingerprints:
             - "f9:49:75:1a:ad:44:89:10:4b:3c:70:70:ba:d3:c3:ce"
@@ -302,7 +313,10 @@ jobs:
             fi
             ENTERPRISE_COMMIT=`git ls-remote --heads git@github.com:arangodb/enterprise.git $ENTERPRISE_BRANCH | cut -f1`
             echo "Using enterprise branch $ENTERPRISE_BRANCH (sha $ENTERPRISE_COMMIT)"
-            printf '{"enterprise-commit":"%s"}\n' "$ENTERPRISE_COMMIT" > parameters.json
+            # The build date of all compile jobs is the pipeline start, pinned
+            # here once so every job and every rerun uses the same value.
+            BUILD_DATE="$(date -u '+%Y-%m-%d %H:%M:%S')"
+            printf '{"enterprise-commit":"%s","pinned-build-date":"%s","pinned-build-docker-image":"%s"}\n' "$ENTERPRISE_COMMIT" "$BUILD_DATE" "$PINNED_BUILD_DOCKER_IMAGE" > parameters.json
             cat parameters.json
             # Exported for the config generator (test docker image tags are
             # <community sha7>_<enterprise sha7>); shell vars don't survive
@@ -348,6 +362,16 @@ jobs:
 # our single workflow, that triggers the setup job defined above
 workflows:
   setup:
+    # Not for pushes to the product base pull request branches of the
+    # infrastructure pipeline: it starts their testing itself, a push pipeline
+    # there would only fail check-build-trigger and show a red setup check.
+    when:
+      not:
+        and:
+          - equal: [ webhook, << pipeline.trigger_source >> ]
+          - matches:
+              pattern: "^chore/product-base-pins-.+$"
+              value: << pipeline.git.branch >>
     jobs:
       # we always create a workflow and let the build fail in check-build-trigger unless it has been triggered manually
       # or runs on the devel branch (see condition in check-build-trigger)

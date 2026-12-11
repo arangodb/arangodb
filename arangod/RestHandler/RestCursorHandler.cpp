@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -84,14 +84,16 @@ futures::Future<futures::Unit> RestCursorHandler::executeAsync() {
       co_await createQueryCursor();
       co_return;
     } else if (_request->suffixes().size() == 1) {
+#ifdef ARANGODB_ENABLE_MAINTAINER_MODE
       if (_request->suffixes()[0] == "json") {
+        // POST /_api/cursor/json
         co_await createQueryCursorJson();
         co_return;
-      } else {
-        // POST /_api/cursor/cursor-id
-        co_await modifyQueryCursor();
-        co_return;
       }
+#endif
+      // POST /_api/cursor/cursor-id
+      co_await modifyQueryCursor();
+      co_return;
     }
     // POST /_api/cursor/cursor-id/batch-id
     co_await showLatestBatch();
@@ -244,9 +246,9 @@ async<void> RestCursorHandler::registerQueryOrCursor(
   co_return;
 }
 
-/// @brief register the query either as streaming cursor or in _query
-/// the query is not executed here.
-/// this method is also used by derived classes
+#ifdef ARANGODB_ENABLE_MAINTAINER_MODE
+/// @brief register a query built from a client-supplied execution plan,
+/// either as streaming cursor or in _query. the query is not executed here.
 ///
 /// return If true, we need to continue processing,
 ///        If false we are done (error or stream)
@@ -356,6 +358,7 @@ async<void> RestCursorHandler::registerQueryOrCursorJson(
 
   co_return;
 }
+#endif
 
 /// @brief Process the query registered in _query.
 /// The function is repeatable, so whenever we need to WAIT
@@ -758,6 +761,7 @@ async<void> RestCursorHandler::createQueryCursor() {
   co_return;
 }
 
+#ifdef ARANGODB_ENABLE_MAINTAINER_MODE
 async<void> RestCursorHandler::createQueryCursorJson() {
   bool parseSuccess = false;
   VPackSlice body = this->parseVPackBody(parseSuccess);
@@ -778,6 +782,7 @@ async<void> RestCursorHandler::createQueryCursorJson() {
       transaction::OperationOriginAQL{"running query from JSON posted Plan"});
   co_return;
 }
+#endif
 
 /// @brief shows the batch given by <batch-id> if it's the last cached batch
 /// response on a retry, and does't advance cursor
