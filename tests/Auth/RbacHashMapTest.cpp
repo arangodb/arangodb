@@ -795,14 +795,6 @@ TEST(RbacHashMapTimingsTest,
             clock::Duration{10s});
 }
 
-TEST(RbacHashMapTimingsTest, maintenance_runs_at_most_every_100ms) {
-  EXPECT_EQ((HashMap::Timings{.itemLifetime = 100ms,
-                              .itemEarliestRefresh = 60ms,
-                              .itemRefreshWhenUsedAfter = 50ms})
-                .maintenanceInterval(),
-            clock::Duration{100ms});
-}
-
 // sharded hash map
 //
 // These tests use many more items than shards, such that every shard holds

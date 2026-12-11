@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -113,7 +113,7 @@ arangodb::Result RestAdminLogHandler::verifyPermitted(RequestType const type) {
 
   // do we have admin rights (if rights are active)
   if (_logApiOptions.apiSwitch == "jwt") {
-    if (!ExecContext::current().isSuperuserOrDisabled()) {
+    if (!ExecContext::current().isSuperuserOrDisabledForPrivilegedOperation()) {
       return arangodb::Result(TRI_ERROR_HTTP_FORBIDDEN,
                               "you need super user rights for log operations");
     }

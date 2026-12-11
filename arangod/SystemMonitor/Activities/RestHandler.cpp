@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -118,7 +118,7 @@ auto serializeOneServer(VPackBuilder& builder,
 // Mounted at /_admin/activities (prefix)
 auto RestHandler::executeAsync() -> futures::Future<futures::Unit> {
   if (_feature.isOnlySuperUserEnabled()) {
-    if (!ExecContext::current().isSuperuserOrDisabled()) {
+    if (!ExecContext::current().isSuperuserOrDisabledForPrivilegedOperation()) {
       generateError(rest::ResponseCode::FORBIDDEN, TRI_ERROR_HTTP_FORBIDDEN,
                     "You need super user rights for activities operations");
       co_return;

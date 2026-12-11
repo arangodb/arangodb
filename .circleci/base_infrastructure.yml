@@ -34,25 +34,36 @@ version: 2.1
 #
 # Product base: the product-base jobs build the Ubuntu part of both product
 # images (the "os" stage of the scripts/docker/deploy Dockerfiles, no
-# ArangoDB) per architecture with the new pins and list their packages; the
-# lists of the pins in VERSIONS are recorded with them
+# ArangoDB) per architecture with the new pins and list their packages and
+# source packages; the lists of the pins in VERSIONS are recorded with them
 # (scripts/docker/deploy/packages), or else built too, in parallel. New pins
-# are committed, with their package lists, only if they change something:
-# the base digest or any package version (scripts/ci/product_base.py
-# compare); a newer snapshot alone changes nothing. With pr-run=false the product-base-pr job commits them to the
-# branch chore/product-base-pins-<branch> (force-pushed) and opens a pull
-# request into <branch>, or updates the open one: from the template
+# are committed, with their package lists and a CHANGELOG record, only if
+# they change something: the base digest or any package version
+# (scripts/ci/product_base.py compare); a newer snapshot alone changes
+# nothing. Why to take them (product_base.py explain): the Ubuntu changelog
+# entries of every updated source package and the CVEs they fix. The
+# CHANGELOG record names the updated source packages and those CVEs.
+#
+# With pr-run=false the product-base-pr job proposes them in a pull request
+# of their own: it commits them to the new branch
+# chore/product-base-pins-<branch>-<snapshot>, starts the testing (compile
+# only) and nightly-packages (pr-run, all images) pipelines on it and opens
+# the pull request into <branch> from the template
 # .circleci/templates/product-base-pins-pr.md, milestone "devel" for a devel
 # ARANGO-VERSION, else its MAJOR.MINOR.PATCH (none if that milestone does
-# not exist).
+# not exist). Every run with changes opens one, from the pins of <branch> to
+# the newest snapshot, so it holds every update since then; older pull
+# requests are not looked at. Each is merged or closed on its own.
 #
 # security-check: two scan jobs, each only when it has something to scan,
 # both with the trivy-scan orb the nightly uses.
 #   security-check-ci-images      the rebuilt images (the build image; the
 #                                 test image with its suite images and the
 #                                 RTA image), both architectures, only
-#                                 fixable findings count, waivers in
-#                                 .circleci/trivy-gate-waivers-ci.json
+#                                 secrets count (the images never ship,
+#                                 their vulnerabilities stay in the reports;
+#                                 allow-rules in
+#                                 .circleci/trivy-secret-ci.yaml)
 #   security-check-product-base   the product images' Ubuntu part with the
 #                                 new pins, both architectures, all findings
 #                                 count, waivers in
@@ -76,6 +87,11 @@ version: 2.1
 #   COREDB_INFRA_PR_ASSIGNEES,    comma-separated GitHub logins; team slugs
 #   COREDB_INFRA_PR_REVIEWERS,    for the team reviewers (GitHub assigns
 #   COREDB_INFRA_PR_TEAM_REVIEWERS  users only); optional, pr-run=false only
+#   COREDB_INFRA_CIRCLECI_TOKEN   CircleCI personal API token: starts the
+#                                 testing and nightly-packages pipelines of
+#                                 the pull request, which run as its owner
+#                                 (restricted contexts included); pr-run=false
+#                                 only, verify-push-access checks it
 #
 # Supersedes build_test_image.yml (kept for reference).
 
@@ -99,7 +115,7 @@ parameters:
   pr-run:
     type: boolean
     default: true
-    description: "true: commit the updates to the branch this pipeline runs on. false, for branches that take no direct pushes (devel, release branches): commit the product base pins to the branch chore/product-base-pins-<branch> and open a pull request into <branch>, or update the open one; only with rebuild-images 'none' and pin-product-base."
+    description: "true: commit the updates to the branch this pipeline runs on. false, for branches that take no direct pushes (devel, release branches): commit the product base pins to the new branch chore/product-base-pins-<branch>-<snapshot>, start the testing and nightly-packages pipelines on it and open a pull request into <branch>; only with rebuild-images 'none' and pin-product-base."
   security-check:
     type: boolean
     default: false
@@ -148,7 +164,8 @@ commands:
   # (IdentityAgent=none) and ignores ~/.ssh/config (-F /dev/null), leaving the
   # explicit -i write key as the only identity offered.
   # Caller must `git add` the files first; a no-op (nothing staged) exits 0.
-  # The pull request flow pushes to its own branch instead, replacing it.
+  # The pull request flow pushes to a branch of its own instead (force: a
+  # rerun replaces it).
   commit-and-push:
     parameters:
       message:
@@ -261,9 +278,12 @@ commands:
         default: ""
       waivers:
         type: string
+      secret-config:
+        type: string
+        default: ""
       counted:
         type: enum
-        enum: ["all", "fixable"]
+        enum: ["all", "secrets"]
       verdicts:
         type: string
     steps:
@@ -274,6 +294,7 @@ commands:
           platform: << parameters.platform >>
           output-prefix: << parameters.item >>-
           scanners: "vuln,secret"
+          secret-config-path: << parameters.secret-config >>
           severity: "CRITICAL,HIGH"
           report-severity: "CRITICAL,HIGH,MEDIUM,LOW,UNKNOWN"
           fail-on-findings: false
@@ -291,9 +312,9 @@ commands:
               "/home/circleci/project/<< parameters.waivers >>" \
               "<< parameters.item >>" "<< parameters.verdicts >>" << parameters.counted >>
 
-  # Both platforms of a CI image, scanned from the registry, gated on fixable
-  # findings only. <variable> holds <image>@<digest> (security-check-ci-images
-  # sets it).
+  # Both platforms of a CI image, scanned from the registry, gated on secrets
+  # only. <variable> holds <image>@<digest> (security-check-ci-images sets
+  # it).
   scan-ci-image:
     parameters:
       item:
@@ -307,7 +328,8 @@ commands:
           image-src: remote
           platform: linux/amd64
           waivers: .circleci/trivy-gate-waivers-ci.json
-          counted: fixable
+          secret-config: /home/circleci/project/.circleci/trivy-secret-ci.yaml
+          counted: secrets
           verdicts: /tmp/security-check/ci-images.txt
       - scan-image:
           item: << parameters.item >>-arm64
@@ -315,7 +337,8 @@ commands:
           image-src: remote
           platform: linux/arm64
           waivers: .circleci/trivy-gate-waivers-ci.json
-          counted: fixable
+          secret-config: /home/circleci/project/.circleci/trivy-secret-ci.yaml
+          counted: secrets
           verdicts: /tmp/security-check/ci-images.txt
 
   # One loaded export of the product images' Ubuntu part
@@ -342,8 +365,12 @@ commands:
   # stages the new pins only if they change the base digest or any package
   # version. If they do and security-check is on, the product base scan must
   # have passed for every image and architecture, or nothing is committed.
-  # Exports PRODUCT_BASE_CHANGED (true or false) and writes the changes to
-  # /tmp/workspace/product-base/changes.md.
+  # New pins are staged with their package lists and the CHANGELOG record,
+  # which names the updated source packages and the CVEs they fix. Exports
+  # PRODUCT_BASE_CHANGED (true or false) and writes to
+  # /tmp/workspace/product-base: changes.md, and with new pins why.md,
+  # changelogs.md, cves.txt and packages.txt (scripts/ci/product_base.py
+  # compare, explain).
   stage-product-base:
     steps:
       - run:
@@ -364,6 +391,7 @@ commands:
               echo 'export PRODUCT_BASE_CHANGED=false' >> "$BASH_ENV"
               exit 0
             fi
+            printf 'export PRODUCT_BASE_OLD="%s"\n' "${OLD}" >> "$BASH_ENV"
             if [ "<< pipeline.parameters.security-check >>" = "true" ]; then
               VERDICTS=/tmp/workspace/security-check/product-base.txt
               for item in core-amd64 client-tools-amd64 core-arm64 client-tools-arm64; do
@@ -385,6 +413,24 @@ commands:
             git diff --cached --stat
             git diff --cached -- VERSIONS
             echo 'export PRODUCT_BASE_CHANGED=true' >> "$BASH_ENV"
+      - run:
+          name: Explain the updates and record them in the CHANGELOG
+          command: |
+            set -eu
+            if [ "${PRODUCT_BASE_CHANGED}" != "true" ]; then exit 0; fi
+            cd /home/circleci/project
+            NEW="$(bash scripts/ci/image-pins.sh base product)"
+            # From Launchpad and the Ubuntu CVE tracker; what does not load
+            # is said in why.md and does not stop the commit.
+            python3 scripts/ci/product_base.py explain \
+              --lists /tmp/workspace/product-base \
+              --base-ref "$(bash scripts/ci/image-pins.sh base-ref product)" \
+              --old "${PRODUCT_BASE_OLD}" --new "${NEW}" \
+              --out /tmp/workspace/product-base
+            python3 scripts/ci/product_base.py changelog --file CHANGELOG --pins "${NEW}" \
+              --packages /tmp/workspace/product-base/packages.txt --cves /tmp/workspace/product-base/cves.txt
+            git add CHANGELOG
+            git diff --cached -- CHANGELOG
       - store_artifacts:
           path: /tmp/workspace/product-base/changes.md
           destination: product-base-changes.md
@@ -488,6 +534,23 @@ jobs:
                     echo "Expected: the .pem file base64-encoded (\"base64 -w0 key.pem\"), or the PEM itself."
                     exit 1
                   fi
+            - run:
+                name: Verify the CircleCI token for the pipelines of the pull request
+                command: |
+                  set -u
+                  if [ -z "${COREDB_INFRA_CIRCLECI_TOKEN:-}" ]; then
+                    echo "ERROR: COREDB_INFRA_CIRCLECI_TOKEN is not set: pr-run=false starts the testing and"
+                    echo "nightly-packages pipelines of the pull request with a CircleCI personal API token,"
+                    echo "which belongs in the 'coredb-automated-push' context."
+                    exit 1
+                  fi
+                  if ! LOGIN="$(curl -fsS --retry 3 -H "Circle-Token: ${COREDB_INFRA_CIRCLECI_TOKEN}" \
+                      https://circleci.com/api/v2/me | jq -r '.login // empty')" || [ -z "${LOGIN}" ]; then
+                    echo "ERROR: CircleCI does not accept COREDB_INFRA_CIRCLECI_TOKEN: expired or revoked?"
+                    echo "Renew it as its 1Password item describes."
+                    exit 1
+                  fi
+                  echo "The pipelines of the pull request start as ${LOGIN}."
       # Seed the shared workspace so the manifest job's attach_workspace always
       # succeeds, even when every arch job skips (and thus persists nothing).
       - run:
@@ -1175,13 +1238,33 @@ jobs:
       - commit-and-push:
           message: "chore: update product image base pins"
 
-  # Proposes the product base pins in a pull request (rebuild-images none,
-  # pr-run false), if they change anything: commits them on top of the
-  # pipeline's commit to chore/product-base-pins-<branch>, replacing that
-  # branch, and opens the pull request into <branch> or updates the open
-  # one, through the GitHub App (scripts/ci/github-app-token.sh,
-  # scripts/ci/product_base.py open-pr).
+  # Proposes the product base pins in a pull request of their own
+  # (rebuild-images none, pr-run false), if they change anything against the
+  # pins of <branch>: commits them on top of the pipeline's commit to the new
+  # branch chore/product-base-pins-<branch>-<snapshot>, starts the testing
+  # (compile only, the required checks) and nightly-packages (pr-run, all
+  # images: the product images built and scanned with the new pins)
+  # pipelines on it, then opens the pull request into <branch> through the
+  # GitHub App (scripts/ci/github-app-token.sh, scripts/ci/product_base.py
+  # open-pr). Older pull requests are not looked at; a rerun for the same
+  # snapshot updates its own. A pipeline that does not start is said in the
+  # pull request and fails the job at the end.
   product-base-pr:
+    parameters:
+      testing-definition-id:
+        # Project Settings -> Project Setup -> "testing" pipeline.
+        type: string
+        default: "851832b1-d9f3-4751-b668-1404a27579e0"
+      testing-parameters:
+        type: string
+        default: '{"without-instrumentation": false}'
+      nightly-packages-definition-id:
+        # Project Settings -> Project Setup -> "nightly-packages" pipeline.
+        type: string
+        default: "c43e432c-6408-4fb2-bb58-04cc506cf797"
+      nightly-packages-parameters:
+        type: string
+        default: '{"pr-run": true, "build-fips-image": true}'
     docker:
       - image: cimg/python:3.12
     resource_class: small
@@ -1199,27 +1282,55 @@ jobs:
           command: |
             if [ "${PRODUCT_BASE_CHANGED}" != "true" ]; then circleci-agent step halt; exit 0; fi
             cd /home/circleci/project
-            git diff --cached -- VERSIONS > /tmp/workspace/product-base/versions.diff
+            git diff --cached -- VERSIONS CHANGELOG > /tmp/workspace/product-base/versions.diff
+            # One branch per update, named after its snapshot.
+            SNAPSHOT="$(bash scripts/ci/image-pins.sh base product | cut -d ' ' -f 2)"
+            echo "export PRODUCT_BASE_PR_BRANCH=chore/product-base-pins-${CIRCLE_BRANCH}-${SNAPSHOT}" >> "$BASH_ENV"
       - commit-and-push:
           message: "chore: update product image base pins"
-          branch: "chore/product-base-pins-${CIRCLE_BRANCH}"
+          branch: "${PRODUCT_BASE_PR_BRANCH}"
           force: true
       - run:
-          name: Open or update the pull request
+          name: Start the testing and nightly packages pipelines on the branch
+          command: |
+            set -u
+            cd /home/circleci/project
+            if ! python3 scripts/ci/product_base.py start-ci --branch "${PRODUCT_BASE_PR_BRANCH}" \
+              --run 'testing|<< parameters.testing-definition-id >>|<< parameters.testing-parameters >>' \
+              --run 'nightly-packages|<< parameters.nightly-packages-definition-id >>|<< parameters.nightly-packages-parameters >>' \
+              --markdown /tmp/workspace/product-base/ci.md; then
+              echo 'export PRODUCT_BASE_CI_FAILED=true' >> "$BASH_ENV"
+            fi
+      - run:
+          name: Open the pull request
           command: |
             set -eu
             cd /home/circleci/project
             TOKEN="$(bash scripts/ci/github-app-token.sh arangodb/arangodb)"
+            W=/tmp/workspace/product-base
             GITHUB_TOKEN="${TOKEN}" python3 scripts/ci/product_base.py open-pr \
               --repo arangodb/arangodb \
               --base "${CIRCLE_BRANCH}" \
-              --head "chore/product-base-pins-${CIRCLE_BRANCH}" \
+              --head "${PRODUCT_BASE_PR_BRANCH}" \
               --template .circleci/templates/product-base-pins-pr.md \
-              --changes /tmp/workspace/product-base/changes.md \
-              --diff /tmp/workspace/product-base/versions.diff \
+              --why "${W}/why.md" --changes "${W}/changes.md" --changelogs "${W}/changelogs.md" \
+              --diff "${W}/versions.diff" --ci "${W}/ci.md" \
               --version-file ARANGO-VERSION \
               --new-pins "$(bash scripts/ci/image-pins.sh base product)" \
               --run-url "https://app.circleci.com/pipelines/workflows/${CIRCLE_WORKFLOW_ID}"
+      - store_artifacts:
+          path: /tmp/workspace/product-base/why.md
+          destination: product-base-why.md
+      - store_artifacts:
+          path: /tmp/workspace/product-base/changelogs.md
+          destination: product-base-changelogs.md
+      - run:
+          name: Fail if a pipeline did not start
+          command: |
+            if [ "${PRODUCT_BASE_CI_FAILED:-false}" = "true" ]; then
+              echo "ERROR: not every pipeline of the pull request started, see its CI section."
+              exit 1
+            fi
 
   # ── Security checks ─────────────────────────────────────────────────────────
   # Trivy scans through the trivy-scan orb (scan-image), gated by
@@ -1230,9 +1341,10 @@ jobs:
 
   # The images this run rebuilt, or with rebuild-images none (an audit) the
   # ones the pipelines use now, by the digests VERSIONS pins, each scanned
-  # from the registry for both platforms. Only fixable findings count: every
-  # Ubuntu-based CI image carries hundreds of unfixed kernel header CVEs
-  # (linux-libc-dev) nobody here can act on; the reports keep them.
+  # from the registry for both platforms. Only secrets count: the images
+  # never ship and fall behind every security update until their next
+  # rebuild, so a vulnerability gate would be red nearly all the time; the
+  # reports keep the vulnerabilities.
   security-check-ci-images:
     docker:
       - image: cimg/base:current
@@ -1315,8 +1427,8 @@ jobs:
             test -s /tmp/security-check/ci-images.txt || { echo "ERROR: no verdicts recorded"; exit 1; }
             cat /tmp/security-check/ci-images.txt
             if grep -v -E '^(PASS|SKIP) ' /tmp/security-check/ci-images.txt > /dev/null; then
-              echo "Items did not pass (reports in the job artifacts). Rebuild the images, fix the"
-              echo "findings or add a time-boxed waiver to .circleci/trivy-gate-waivers-ci.json."
+              echo "Secrets found (reports in the job artifacts). The images are public, so revoke"
+              echo "each secret, then rebuild the images without it."
               exit 1
             fi
 

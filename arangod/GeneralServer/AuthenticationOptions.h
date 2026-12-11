@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -34,7 +34,8 @@ struct AuthenticationOptions {
   static constexpr size_t kMaxSecretLength = 64;
 
   bool active = true;
-  std::string externalRbacService;      // empty string means deactivated RBAC
+  std::string externalRbacService;  // empty string means deactivated RBAC
+  bool rbacCache = true;
   double rbacCacheItemLifetime = 60.0;  // in seconds
   uint64_t rbacCacheMaxItems = 1000000;
   double authenticationTimeout = static_cast<double>(1 * 3600);  // 1 hour

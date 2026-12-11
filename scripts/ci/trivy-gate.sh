@@ -7,13 +7,13 @@
 # of class design-acceptance may omit the severity). Secrets are never
 # waived. Waivers change the verdict only, never the report.
 #
-#   trivy-gate.sh <report.json> <level> <waivers.json> <item> <verdicts> [all|fixable]
+#   trivy-gate.sh <report.json> <level> <waivers.json> <item> <verdicts> [all|secrets]
 #
 # <level>: NONE (report only), LOW, MEDIUM, HIGH, CRITICAL or ALL (any
-# finding, UNKNOWN severity included). "fixable" counts only the
-# vulnerabilities with a fixed version (secrets always count): for images
-# whose unfixed findings nobody here can act on, such as the kernel headers
-# in the CI images. Appends "<PASS|FAIL|SKIP> <item> <count>" to <verdicts>
+# finding, UNKNOWN severity included). "secrets" counts the secrets only and
+# leaves the vulnerabilities to the report: for the CI images, which never
+# ship and fall behind every Ubuntu security notice until their next
+# rebuild. Appends "<PASS|FAIL|SKIP> <item> <count>" to <verdicts>
 # and exits 0 whatever the verdict; a report or waiver file it cannot
 # evaluate exits non-zero without a verdict, since an unevaluated gate is
 # not a pass.
@@ -25,9 +25,8 @@ if [ "$#" -lt 5 ] || [ "$#" -gt 6 ]; then
 fi
 REPORT="$1" LEVEL="$2" WAIVERS="$3" ITEM="$4" VERDICTS="$5" COUNTED="${6:-all}"
 case "${COUNTED}" in
-  all) FIXABLE=false ;;
-  fixable) FIXABLE=true ;;
-  *) echo "ERROR: unknown mode '${COUNTED}' (all, fixable)" >&2; exit 2 ;;
+  all|secrets) ;;
+  *) echo "ERROR: unknown mode '${COUNTED}' (all, secrets)" >&2; exit 2 ;;
 esac
 
 case "${LEVEL}" in
@@ -70,11 +69,11 @@ jq -r --arg gate "${GATE}" --arg today "${TODAY}" --slurpfile w "${WAIVERS}" '
         then "WAIVED: \($v.VulnerabilityID) (\($v.PkgName), \($v.Severity)) until \($m.expires): \($m.reason) [approved by \($m."approved-by")]"
         else "WARNING: waiver \($m.id) declares severity \($m.severity) but the finding is \($v.Severity); not applied" end
     ] | unique | .[]' "${REPORT}"
-COUNT="$(jq --arg gate "${GATE}" --arg today "${TODAY}" --argjson fixable "${FIXABLE}" --slurpfile w "${WAIVERS}" '
+COUNT="$(jq --arg gate "${GATE}" --arg today "${TODAY}" --arg counted "${COUNTED}" --slurpfile w "${WAIVERS}" '
   ([$w[0].waivers[]? | select(.expires >= $today)]) as $active
   | [.Results[]?
       | (.Vulnerabilities[]?
-          | select(($fixable | not) or ((.FixedVersion // "") != ""))
+          | select($counted == "all")
           | select(. as $v
               | [$active[] | select(.id == $v.VulnerabilityID
                   and ((.package // $v.PkgName) == $v.PkgName)
@@ -88,8 +87,8 @@ COUNT="$(jq --arg gate "${GATE}" --arg today "${TODAY}" --argjson fixable "${FIX
 case "${COUNT}" in
   ''|*[!0-9]*) echo "ERROR: unexpected findings count '${COUNT}' for ${REPORT}" >&2; exit 1 ;;
 esac
-if [ "${FIXABLE}" = "true" ]; then
-  echo "${ITEM}: ${COUNT} unwaived fixable findings at or above ${LEVEL}"
+if [ "${COUNTED}" = "secrets" ]; then
+  echo "${ITEM}: ${COUNT} secrets at or above ${LEVEL}"
 else
   echo "${ITEM}: ${COUNT} unwaived findings at or above ${LEVEL}"
 fi
