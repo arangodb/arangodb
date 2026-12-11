@@ -33,7 +33,7 @@ struct IClock {
   virtual auto now() const -> TimePoint = 0;
 };
 struct SteadyClock : IClock {
-  auto now() const -> TimePoint override { return Clock::now(); }
+  auto now() const noexcept -> TimePoint override { return Clock::now(); }
 };
 
 }  // namespace arangodb::rbac::clock
