@@ -1,5 +1,13 @@
 3.12.15 (XXXX-XX-XX)
 --------------------
+* COR-1317 Adds an rbac cache such that permission checks do not always have
+  send requests to the authorization service. The cache can be switched on or
+  off with --server.rbac-cache (default is on), each cache-item's maximal
+  lifetime can be set via --server.rbac-cache-item-lifetime (default: 60s)
+  which also determines when changes in the authorization service are fully
+  applied in the cache, and the maximal number of items in the cache can be
+  set via --server.rbac-cache-max-items (default 1,000,000). When the cache
+  is full each lookup directly sends requests to the authorization service.
 
 * COR-1342: Remove duplicate code.
 
