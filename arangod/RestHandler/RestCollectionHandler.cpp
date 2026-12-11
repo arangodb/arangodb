@@ -25,6 +25,8 @@
 #include "Async/async.h"
 #include "ApplicationFeatures/ApplicationServer.h"
 #include "Auth/Common.h"
+#include "Basics/Exceptions.h"
+#include "Basics/StaticStrings.h"
 #include "Cluster/ActionDescription.h"
 #include "Cluster/ClusterFeature.h"
 #include "Cluster/ClusterInfo.h"
@@ -34,6 +36,10 @@
 #include "Cluster/ServerDefaults.h"
 #include "Cluster/ServerState.h"
 #include "Futures/Utilities.h"
+#include "Logger/LogMacros.h"
+#include "Random/RandomGenerator.h"
+#include "VocBase/CollectionSampleOptions.h"
+#include "RestServer/CollectionSampleFeature.h"
 #include "StorageEngine/PhysicalCollection.h"
 #include "StorageEngine/StorageEngine.h"
 #include "StorageEngine/TransactionState.h"
@@ -52,7 +58,14 @@
 #include <velocypack/Builder.h>
 #include <velocypack/Collection.h>
 
+#include <absl/strings/str_cat.h>
+
+#include <exception>
+#include <limits>
+#include <new>
+#include <string>
 #include <string_view>
+#include <vector>
 
 using namespace arangodb;
 using namespace arangodb::basics;
@@ -60,7 +73,58 @@ using namespace arangodb::rest;
 
 namespace {
 constexpr std::string_view moduleName("collection management");
+
+auto toSampleError(std::exception_ptr const& error, std::string_view context)
+    -> Result {
+  try {
+    std::rethrow_exception(error);
+  } catch (basics::Exception const& ex) {
+    if (ex.code() == TRI_ERROR_RESOURCE_LIMIT) {
+      return Result{ex.code(), ex.message()};
+    }
+    LOG_TOPIC("a888a", WARN, Logger::FIXME)
+        << context << ": " << ex.code() << ": " << ex.message();
+    return Result{ex.code(),
+                  absl::StrCat(context, ": ", TRI_errno_string(ex.code()))};
+  } catch (std::bad_alloc const&) {
+    return Result{
+        TRI_ERROR_OUT_OF_MEMORY,
+        absl::StrCat(context, ": ", TRI_errno_string(TRI_ERROR_OUT_OF_MEMORY))};
+  } catch (std::exception const& ex) {
+    LOG_TOPIC("9b7ce", WARN, Logger::FIXME) << context << ": " << ex.what();
+  } catch (...) {
+    LOG_TOPIC("63484", WARN, Logger::FIXME) << context << ": unknown exception";
+  }
+  return Result{
+      TRI_ERROR_INTERNAL,
+      absl::StrCat(context, ": ", TRI_errno_string(TRI_ERROR_INTERNAL))};
 }
+
+auto drawSample(transaction::Methods& trx, LogicalCollection const& coll,
+                CollectionSampleOptions const& options,
+                CollectionSampleMemory& memory) -> async<ResultT<VPackString>> {
+  try {
+    co_return co_await trx.sampleAsync(coll.name(), options, memory);
+  } catch (...) {
+    co_return toSampleError(std::current_exception(),
+                            "could not sample the collection");
+  }
+}
+
+// /_api/collection/{name}/sample
+auto isSampleRoute(std::vector<std::string> const& suffixes) -> bool {
+  return suffixes.size() == 2 && suffixes[1] == "sample";
+}
+
+// A client can retry a request that failed because the memory for samples
+// was exhausted, so it gets 503 instead of the default 500.
+auto responseCodeForSampleError(Result const& error) -> rest::ResponseCode {
+  if (error.is(TRI_ERROR_RESOURCE_LIMIT)) {
+    return rest::ResponseCode::SERVICE_UNAVAILABLE;
+  }
+  return GeneralResponse::responseCode(error.errorNumber());
+}
+}  // namespace
 
 RestCollectionHandler::RestCollectionHandler(
     application_features::ApplicationServer& server, GeneralRequest* request,
@@ -82,6 +146,14 @@ RequestLane RestCollectionHandler::lane() const {
 
 // Mounted at /_api/collection (prefix)
 futures::Future<futures::Unit> RestCollectionHandler::executeAsync() {
+  if (isSampleRoute(_request->decodedSuffixes()) &&
+      _request->requestType() != rest::RequestType::POST) {
+    generateError(rest::ResponseCode::METHOD_NOT_ALLOWED,
+                  TRI_ERROR_HTTP_METHOD_NOT_ALLOWED);
+    // generateError resets the response, including its headers.
+    _response->setHeaderNC(StaticStrings::Allow, "POST");
+    co_return;
+  }
   switch (_request->requestType()) {
     case rest::RequestType::GET:
       co_await handleCommandGet();
@@ -345,8 +417,86 @@ async<void> RestCollectionHandler::handleCommandGet() {
                 "'shards'");
 }
 
+async<void> RestCollectionHandler::handleSample(std::string const& name) {
+  auto& feature = server().getFeature<CollectionSampleFeature>();
+  // On DB-Servers, the requests come from Coordinators, which already applied
+  // the toggle and the count limit. Checking them again on DB-Servers would
+  // turn a configuration mismatch into a misleading error for the client.
+  auto const isDBServer = ServerState::instance()->isDBServer();
+  if (!isDBServer && !feature.options().enabled) {
+    generateError(rest::ResponseCode::FORBIDDEN, TRI_ERROR_HTTP_FORBIDDEN,
+                  "the collection sample API is disabled on this server; the "
+                  "server option --collection-sample.enabled enables it");
+    co_return;
+  }
+  if (rejectNumericCollectionId(name)) {
+    co_return;
+  }
+
+  // The lookup checks that the current user may read the collection. It runs
+  // before the body is checked, so that a user without access learns nothing
+  // about the request format.
+  std::shared_ptr<LogicalCollection> coll;
+  if (auto res = methods::Collections::lookup(_vocbase, name, coll);
+      res.fail()) {
+    generateError(res);
+    co_return;
+  }
+  TRI_ASSERT(coll);
+
+  bool parseSuccess = false;
+  VPackSlice const body = parseVPackBody(parseSuccess);
+  if (!parseSuccess) {
+    co_return;
+  }
+  auto const limits = CollectionSampleLimits{
+      .maxCount = isDBServer ? std::numeric_limits<std::uint64_t>::max()
+                             : feature.options().maxCount};
+  auto const options = parseCollectionSampleRequest(
+      body, limits,
+      RandomGenerator::interval(std::numeric_limits<std::uint64_t>::max()));
+  if (options.fail()) {
+    generateError(rest::ResponseCode::BAD, options.errorNumber(),
+                  options.errorMessage());
+    co_return;
+  }
+
+  try {
+    co_await initializeTransaction(*coll);
+  } catch (...) {
+    auto const error = toSampleError(std::current_exception(),
+                                     "could not start a read transaction");
+    generateError(responseCodeForSampleError(error), error.errorNumber(),
+                  error.errorMessage());
+    co_return;
+  }
+  auto memory = CollectionSampleMemory{feature.memoryBudget()};
+  auto const sample = co_await drawSample(*_activeTrx, *coll, *options, memory);
+  if (sample.fail()) {
+    generateError(responseCodeForSampleError(sample.result()),
+                  sample.errorNumber(), sample.errorMessage());
+    co_return;
+  }
+
+  _builder.clear();
+  {
+    VPackObjectBuilder guard(&_builder);
+    auto const entries = sample->slice();
+    _builder.add("result", entries);
+    _builder.add("count", VPackValue(entries.length()));
+    _builder.add("seed", VPackValue(formatSampleSeed(options->seed)));
+  }
+  generateOk(rest::ResponseCode::OK, _builder);
+}
+
 // create a collection
 async<void> RestCollectionHandler::handleCommandPost() {
+  if (auto const& suffixes = _request->decodedSuffixes();
+      isSampleRoute(suffixes)) {
+    co_await handleSample(suffixes[0]);
+    co_return;
+  }
+
   if (ServerState::instance()->isDBServer()) {
     generateError(Result(TRI_ERROR_CLUSTER_ONLY_ON_COORDINATOR));
     co_return;

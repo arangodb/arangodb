@@ -29,6 +29,7 @@
 #include "RestServer/DaemonOptionsProvider.h"
 #include "RestServer/DatabaseOptionsProvider.h"
 #include "RestServer/DatabasePathOptionsProvider.h"
+#include "RestServer/CollectionSampleOptionsProvider.h"
 #include "RestServer/DumpLimitsOptionsProvider.h"
 #include "RestServer/EndpointOptionsProvider.h"
 #include "RestServer/FortuneOptionsProvider.h"
@@ -80,25 +81,26 @@ using ArangodOptionProviders = CoreOptionProviders<
     AuthenticationOptionsProvider, bootstrap::BootstrapOptionsProvider,
     CacheFeatureOptionsProvider, check_version::CheckVersionOptionsProvider,
     ClusterOptionsProvider, upgrade::ClusterUpgradeOptionsProvider,
-    metrics::ClusterMetricsOptionsProvider, ConfigOptionsProvider,
-    crash_handler::CrashHandlerOptionsProvider, DatabaseOptionsProvider,
-    DatabasePathOptionsProvider, DumpLimitsOptionsProvider,
-    EndpointOptionsProvider, FipsFeatureOptionsProvider,
-    fortune::FortuneOptionsProvider, GeneralServerOptionsProvider,
-    InitDatabaseOptionsProvider, iresearch::IResearchOptionsProvider,
-    LanguageOptionsProvider, LogApiOptionsProvider, LogBufferOptionsProvider,
-    LogRotateOptionsProvider, MaintenanceOptionsProvider,
-    metrics::MetricsOptionsProvider, NetworkOptionsProvider,
-    aql::OptimizerRulesOptionsProvider, aql::QueryInfoLoggerOptionsProvider,
-    PrivilegeOptionsProvider, QueryRegistryOptionsProvider,
-    replication2::ReplicatedLogOptionsProvider, ReplicationOptionsProvider,
-    ReplicationTimeoutOptionsProvider, RocksDBEngineOptionsProvider,
-    RocksDBIndexCacheRefillOptionsProvider, RocksDBOptionFeatureOptionsProvider,
-    SchedulerOptionsProvider, ServerOptionsProvider,
-    security::ServerSecurityOptionsProvider, SslServerOptionsProvider,
-    TempOptionsProvider, TemporaryStorageOptionsProvider,
-    transaction::ManagerOptionsProvider, TtlOptionsProvider,
-    UpgradeOptionsProvider, vector_index::OptionsProvider, LegacyOptionsProvider
+    metrics::ClusterMetricsOptionsProvider, CollectionSampleOptionsProvider,
+    ConfigOptionsProvider, crash_handler::CrashHandlerOptionsProvider,
+    DatabaseOptionsProvider, DatabasePathOptionsProvider,
+    DumpLimitsOptionsProvider, EndpointOptionsProvider,
+    FipsFeatureOptionsProvider, fortune::FortuneOptionsProvider,
+    GeneralServerOptionsProvider, InitDatabaseOptionsProvider,
+    iresearch::IResearchOptionsProvider, LanguageOptionsProvider,
+    LogApiOptionsProvider, LogBufferOptionsProvider, LogRotateOptionsProvider,
+    MaintenanceOptionsProvider, metrics::MetricsOptionsProvider,
+    NetworkOptionsProvider, aql::OptimizerRulesOptionsProvider,
+    aql::QueryInfoLoggerOptionsProvider, PrivilegeOptionsProvider,
+    QueryRegistryOptionsProvider, replication2::ReplicatedLogOptionsProvider,
+    ReplicationOptionsProvider, ReplicationTimeoutOptionsProvider,
+    RocksDBEngineOptionsProvider, RocksDBIndexCacheRefillOptionsProvider,
+    RocksDBOptionFeatureOptionsProvider, SchedulerOptionsProvider,
+    ServerOptionsProvider, security::ServerSecurityOptionsProvider,
+    SslServerOptionsProvider, TempOptionsProvider,
+    TemporaryStorageOptionsProvider, transaction::ManagerOptionsProvider,
+    TtlOptionsProvider, UpgradeOptionsProvider, vector_index::OptionsProvider,
+    LegacyOptionsProvider
 #ifdef USE_ENTERPRISE
     ,
     AuditOptionsProvider, LicenseOptionsProvider, RCloneOptionsProvider,

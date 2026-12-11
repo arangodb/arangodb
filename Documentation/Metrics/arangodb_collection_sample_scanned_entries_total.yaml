@@ -1,0 +1,25 @@
+name: arangodb_collection_sample_scanned_entries_total
+introducedIn: "4.0.0"
+help: |
+  Primary index entries read by collection sample requests.
+unit: number
+type: counter
+category: Statistics
+complexity: advanced
+exposedBy:
+  - coordinator
+  - dbserver
+  - single
+description: |
+  Total number of primary index entries that requests to
+  `POST /_api/collection/{name}/sample` read on this server.
+
+  Every sample request reads the whole primary index of the collection or
+  shard, also for a small `count`. This metric therefore grows with the
+  number of requests times the number of documents, not with the number
+  of returned documents.
+
+  Coordinators read no index for sample requests, so the counter stays at
+  0 there.
+troubleshoot: |
+  If this counter grows fast, clients sample large collections often.

@@ -25,6 +25,7 @@ add_library(arango_rocksdb STATIC
   RocksDBIndexCacheRefillThread.cpp
   RocksDBIndexFactory.cpp
   RocksDBIndexingDisabler.cpp
+  RocksDBCollectionSample.cpp
   RocksDBIterators.cpp
   RocksDBKey.cpp
   RocksDBKeyBounds.cpp
@@ -73,6 +74,7 @@ target_link_libraries(arango_rocksdb
     arango_cache
     arango_indexes
     arango_restart_action
+    arango_sampling
     arango_storage_engine_common
     arango_zkd
     rocksdb

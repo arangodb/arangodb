@@ -316,6 +316,13 @@ void PhysicalCollection::getIndexesVPack(
   result.close();
 }
 
+auto PhysicalCollection::sample(
+    transaction::Methods& /*trx*/, CollectionSampleOptions const& /*options*/,
+    CollectionSampleMemory& /*memory*/,
+    CollectionSampleMetricsRecord& /*metrics*/) const -> ResultT<VPackString> {
+  return Result{TRI_ERROR_NOT_IMPLEMENTED};
+}
+
 /// @brief return the figures for a collection
 futures::Future<OperationResult> PhysicalCollection::figures(
     bool details, OperationOptions const& options) {

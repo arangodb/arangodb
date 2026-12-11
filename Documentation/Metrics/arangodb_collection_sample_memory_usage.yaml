@@ -1,0 +1,26 @@
+name: arangodb_collection_sample_memory_usage
+introducedIn: "4.0.0"
+help: |
+  Memory reserved by collection sample requests.
+unit: bytes
+type: gauge
+category: Statistics
+complexity: advanced
+exposedBy:
+  - coordinator
+  - dbserver
+  - single
+description: |
+  Memory that the running requests to
+  `POST /_api/collection/{name}/sample` on this server have reserved.
+  Requests reserve memory in chunks of 256 KiB, so the value is a
+  multiple of the chunk size and can be a little larger than the memory
+  in use.
+
+  The value cannot exceed `--collection-sample.max-memory-usage`.
+troubleshoot: |
+  If the value is often close to `--collection-sample.max-memory-usage`,
+  sample requests fail with HTTP 503. Check
+  `arangodb_collection_sample_memory_limit_reached_total`, and either
+  increase the limit or reduce the sample counts or the number of
+  concurrent sample requests.

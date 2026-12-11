@@ -34,6 +34,7 @@
 //  PUT /_api/collection/{name}/truncate  canUseCollection(WriteData) → COLL RWDATA
 //  PUT /_api/collection/{name}/unload    canUseCollection(Read)      → COLL RO
 //  POST /_api/collection               canCreateCollection           → COLL RW
+//  POST /_api/collection/{name}/sample canUseCollection(Read)        → COLL RO
 //  DELETE /_api/collection/{name}      canDropCollection             → COLL RW
 
 export default [
@@ -78,6 +79,17 @@ export default [
     type: "all",
     method: "GET",
     path: "/_db/d/_api/collection/c/count",
+  },
+
+  // ── POST /_db/d/_api/collection/c/sample ─────────────────────────────────
+  // Returns a seeded random sample of the documents in collection c.
+  // Requires canUseCollection(Read) → COLL RO.
+  {
+    name: "Sample collection documents (POST /_db/d/_api/collection/c/sample)",
+    type: "all",
+    method: "POST",
+    path: "/_db/d/_api/collection/c/sample",
+    body: { format: "keys", count: 3, seed: "1" },
   },
 
   // ── GET /_db/d/_api/collection/c/figures ─────────────────────────────────

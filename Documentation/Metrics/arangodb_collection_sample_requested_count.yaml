@@ -1,0 +1,29 @@
+name: arangodb_collection_sample_requested_count
+introducedIn: "4.0.0"
+help: |
+  Requested count of collection sample requests.
+unit: number
+type: histogram
+category: Statistics
+complexity: advanced
+exposedBy:
+  - coordinator
+  - dbserver
+  - single
+description: |
+  Histogram of the `count` attribute of the requests to
+  `POST /_api/collection/{name}/sample` that this server answered.
+  The histogram also exposes the number of answered requests and the sum
+  of the requested counts.
+
+  On a Coordinator, each client request contributes one measurement. On a
+  DB-Server, each shard request contributes one measurement, with the share
+  of the count that the Coordinator assigned to the shard.
+
+  Requests that fail, for example because the count is larger than
+  `--collection-sample.max-count`, are not measured.
+troubleshoot: |
+  A high request rate together with large counts means that clients use
+  the sample API heavily. Compare with
+  `arangodb_collection_sample_scanned_entries_total` to see the read load
+  that the requests cause.

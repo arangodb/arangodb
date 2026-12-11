@@ -1,0 +1,20 @@
+name: arangodb_collection_sample_duration
+introducedIn: "4.0.0"
+help: |
+  Duration of collection sample requests.
+unit: seconds
+type: histogram
+category: Statistics
+complexity: advanced
+exposedBy:
+  - coordinator
+  - dbserver
+  - single
+description: |
+  Histogram of the time in seconds that this server needed to draw the
+  sample for a request to `POST /_api/collection/{name}/sample`. The
+  measurement starts after the request was parsed and the transaction was
+  started, and ends when the sample is complete.
+
+  On a Coordinator, the duration includes the shard requests to the
+  DB-Servers.

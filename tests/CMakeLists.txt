@@ -298,6 +298,9 @@ set(ARANGODB_TESTS_SOURCES
   Utils/NameValidatorTest.cpp
   Utils/QuickGen.cpp
   VectorIndex/Build/TrainingSamplerTest.cpp
+  VocBase/CollectionSampleMemoryTest.cpp
+  VocBase/CollectionSampleOptionsTest.cpp
+  VocBase/CollectionSampleRankTest.cpp
   VocBase/ComputedValuesTest.cpp
   VocBase/CreateShardTest.cpp
   VocBase/KeyGeneratorTest.cpp
@@ -363,6 +366,7 @@ target_link_libraries(arangodbtests
   arango_tests_activities
   arango_tests_basics
   arango_tests_forest
+  arango_tests_sampling
   arango_tests_replication2
   arango_tests_replication2_pure
   arango_tests_graph
@@ -443,6 +447,7 @@ add_subdirectory(Actor)
 add_subdirectory(Async)
 add_subdirectory(Containers)
 add_subdirectory(RocksDBEngine)
+add_subdirectory(Sampling)
 add_subdirectory(sepp)
 add_subdirectory(VocBase/Properties)
 add_subdirectory(SystemMonitor)
