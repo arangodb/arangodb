@@ -75,23 +75,23 @@ struct TrainedData {
 ///   kV1: VPack object wrapping {encodedValue, storedValues}. Pre-3.12.10.
 ///   kV2: Raw concat [encodedValue: codeSize bytes][storedValues: VPack].
 ///        Reader splits at codeSize; avoids the outer VPack deserialize step.
+///   kV3: One packed value per list holding all of its entries. Used only by
+///        IVF with RaBitQ.
 ///
 /// Each version uses its own sentinel slot in the VectorIndex CF, so a
-/// downgrade misses the V2 metadata and triggers retraining instead of
+/// downgrade misses the newer metadata and triggers retraining instead of
 /// crashing.
 enum class FormatVersion : std::uint8_t {
   kV1 = 1,
   kV2 = 2,
+  kV3 = 3,
 };
 
 template<class Inspector>
 inline auto inspect(Inspector& f, FormatVersion& x) {
   return f.enumeration(x).values(FormatVersion::kV1, "1", FormatVersion::kV2,
-                                 "2");
+                                 "2", FormatVersion::kV3, "3");
 }
-
-static constexpr FormatVersion kCurrentVectorIndexFormatVersion =
-    FormatVersion::kV2;
 
 /// @brief Per-index metadata sentinel record stored in the VectorIndex CF.
 /// Wraps TrainedData and adds the on-disk formatVersion. The kV1 default
