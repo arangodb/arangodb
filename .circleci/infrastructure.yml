@@ -31,7 +31,7 @@ parameters:
   pr-run:
     type: boolean
     default: true
-    description: "true: commit the updates to the branch this pipeline runs on. false, for branches that take no direct pushes (devel, release branches): commit the product base pins to the branch chore/product-base-pins-<branch> and open a pull request into <branch>, or update the open one; only with rebuild-images 'none' and pin-product-base."
+    description: "true: commit the updates to the branch this pipeline runs on. false, for branches that take no direct pushes (devel, release branches): commit the product base pins to the new branch chore/product-base-pins-<branch>-<snapshot>, start the testing and nightly-packages pipelines on it and open a pull request into <branch>, unless an open one proposes the same update; only with rebuild-images 'none' and pin-product-base."
   security-check:
     type: boolean
     default: false

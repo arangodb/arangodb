@@ -7,7 +7,9 @@
 #   product-base.sh lists <dir> [--save] [--pins "<digest> <snapshot>"]
 #       builds the os stage of both product images in parallel, with the
 #       given pins or else the ones in VERSIONS, and writes <dir>/<image>.txt:
-#       one "<package><TAB><version>" line per installed package, sorted;
+#       one "<package><TAB><version>" line per installed package, sorted,
+#       and <dir>/<image>.sources.txt: the same lines, each followed by
+#       "<TAB><source package><TAB><source version>" (to find changelogs);
 #       --save also exports the stage to <dir>/<image>.tar for a scan
 #   product-base.sh recorded <dir> <arch>
 #       copies the package lists recorded for the pins in VERSIONS to
@@ -57,8 +59,10 @@ build_one() {
   DOCKER_BUILDKIT=1 docker build --progress=plain --target os ${args} -f "${DEPLOY}/${file}" -t "${tag}" "${ctx}" 2>&1 \
     | sed -u "s/^/[${name} $(basename "${dir}")] /"
   rmdir "${ctx}"
-  docker run --rm --entrypoint dpkg-query "${tag}" -W -f '${Package}\t${Version}\n' \
-    | LC_ALL=C sort > "${dir}/${name}.txt"
+  docker run --rm --entrypoint dpkg-query "${tag}" -W \
+    -f '${Package}\t${Version}\t${source:Package}\t${source:Version}\n' \
+    | LC_ALL=C sort > "${dir}/${name}.sources.txt"
+  cut -f 1,2 "${dir}/${name}.sources.txt" > "${dir}/${name}.txt"
   if ! [ -s "${dir}/${name}.txt" ]; then
     echo "ERROR: no packages listed for ${name}" >&2
     return 1

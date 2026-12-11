@@ -1,8 +1,9 @@
 """
 The product base pins flow of the infrastructure pipeline: what new pins
-change (scripts/ci/product_base.py compare), the pull request proposing them
-(milestone, template), the Trivy gate of its scans (scripts/ci/trivy-gate.sh)
-and the Trivy pins.
+change (scripts/ci/product_base.py compare), why to take them (explain: the
+Ubuntu changelogs and the CVEs fixed), their CHANGELOG record, the pull
+request proposing them (milestone, template, one per update, its pipelines)
+and the Trivy gate of its scans (scripts/ci/trivy-gate.sh).
 
 Run from the .circleci directory: python -m pytest tests_unit/test_product_base.py
 """
@@ -12,6 +13,7 @@ import os
 import re
 import subprocess
 import sys
+import urllib.parse
 from pathlib import Path
 
 import pytest
@@ -113,8 +115,13 @@ def test_milestone_rejects_garbage():
 
 
 VALUES = {
+    "why": "WHY\n",
     "changes": "CHANGES\n",
+    "changelogs": "CHANGELOGS\n",
     "diff": "-A\n+B\n",
+    "ci": "- CI\n",
+    "others": "Supersedes #1.\n",
+    "fingerprint": "f" * 64,
     "run_url": "https://ci/run",
     "branch": "devel",
     "version": "4.0.0",
@@ -128,11 +135,15 @@ def test_template():
     assert labels == ["3 Build"]
     assert "CHANGES" in body and "-A\n+B\n```" in body and "https://ci/run" in body
     assert "`devel`" in body
+    assert body.index("### Why\n\nWHY") < body.index("### Updated\n\nCHANGES") < body.index("CHANGELOGS")
+    assert "### CI\n\n- CI\nSupersedes #1.\n" in body
+    # how proposed recognizes the update
+    assert pb.marker("f" * 64) in body
     assert "{{" not in body
 
 
 def test_template_needs_every_value():
-    for missing in ("version", "changes"):
+    for missing in ("version", "changes", "why", "changelogs", "ci", "fingerprint"):
         values = {k: v for k, v in VALUES.items() if k != missing}
         with pytest.raises(ValueError, match=f"no value for .*{missing}"):
             pb.render(TEMPLATE.read_text(encoding="utf-8"), values)
@@ -153,12 +164,15 @@ def test_snapshot_date():
 
 
 def test_render_command(tmp_path):
-    (tmp_path / "changes.md").write_text("CHANGES\n", encoding="utf-8")
-    (tmp_path / "diff").write_text("-A\n+B\n", encoding="utf-8")
+    files = {"why": "WHY\n", "changes": "CHANGES\n", "changelogs": "CHANGELOGS\n", "diff": "-A\n+B\n",
+             "ci": "- CI\n", "fingerprint-file": "f" * 64 + "\n"}
+    args = []
+    for option, text in files.items():
+        (tmp_path / option).write_text(text, encoding="utf-8")
+        args += [f"--{option}", str(tmp_path / option)]
     (tmp_path / "ARANGO-VERSION").write_text("4.0.0-devel\n", encoding="utf-8")
     out = subprocess.run(
-        [sys.executable, str(CI / "product_base.py"), "render", "--template", str(TEMPLATE),
-         "--changes", str(tmp_path / "changes.md"), "--diff", str(tmp_path / "diff"),
+        [sys.executable, str(CI / "product_base.py"), "render", "--template", str(TEMPLATE), *args,
          "--base", "devel", "--run-url", "https://ci/run",
          "--version-file", str(tmp_path / "ARANGO-VERSION"), "--new-pins", NEW_SNAPSHOT],
         capture_output=True, text=True,
@@ -166,6 +180,7 @@ def test_render_command(tmp_path):
     assert out.returncode == 0, out.stderr
     rendered = json.loads(out.stdout)
     assert rendered["title"] == "[4.0.0] Update the product image base pins to the 2026-12-15 snapshot"
+    assert pb.marker("f" * 64) in rendered["body"]
 
 
 @pytest.mark.parametrize(
@@ -475,3 +490,378 @@ def test_product_images_build_on_their_os_stage(name):
     final = stages[-1]
     assert final.startswith("os\n"), name
     assert "apt-get" not in final and "dpkg" not in final, name
+
+
+def test_lists_name_the_source_packages(tmp_path):
+    """lists writes the packages of each image, and with their source
+    packages, which explain looks the changelogs up by."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    docker = bin_dir / "docker"
+    docker.write_text(
+        "#!/bin/bash\n"
+        'case "$1" in\n'
+        "  build) echo building ;;\n"
+        "  run) printf 'libc6\\t2.43-2ubuntu2.8\\tglibc\\t2.43-2ubuntu2.8\\n"
+        "gpgv\\t2.4.8-4ubuntu3.2\\tgnupg2\\t2.4.8-4ubuntu3.2\\n' ;;\n"
+        "  *) exit 1 ;;\n"
+        "esac\n",
+        encoding="utf-8",
+    )
+    docker.chmod(0o755)
+    out = subprocess.run(
+        ["bash", str(PB_SCRIPT), "lists", str(tmp_path / "new"), "--pins", NEW_SNAPSHOT],
+        capture_output=True, text=True, env=dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}"),
+    )
+    assert out.returncode == 0, out.stdout + out.stderr
+    for image in pb.IMAGES:
+        assert pb.read_list(tmp_path / "new" / f"{image}.txt") == {
+            "gpgv": "2.4.8-4ubuntu3.2", "libc6": "2.43-2ubuntu2.8"}
+        assert pb.read_sources(tmp_path / "new" / f"{image}.sources.txt") == {
+            "gpgv": ("gnupg2", "2.4.8-4ubuntu3.2"), "libc6": ("glibc", "2.43-2ubuntu2.8")}
+
+
+# ── Why to take new pins ─────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "a, b, sign",
+    [
+        ("2.4.8-4ubuntu3.2", "2.4.8-4ubuntu3.1", 1),
+        ("2.43-2ubuntu2.8", "2.43-2ubuntu2.10", -1),
+        ("1.0~rc1-1", "1.0-1", -1),
+        ("1:1.0-1", "2.0-1", 1),
+        ("1.0-1", "1.0-1", 0),
+        ("1.0", "1.0-0", 0),
+        ("1.0+dfsg-1", "1.0-1", 1),
+        ("1.0a", "1.0+", -1),
+        ("3.5.3-1ubuntu2.1", "3.5.3-1ubuntu2", 1),
+    ],
+)
+def test_debian_version_order(a, b, sign):
+    def signum(value):
+        return (value > 0) - (value < 0)
+
+    assert signum(pb.compare_versions(a, b)) == sign
+    assert signum(pb.compare_versions(b, a)) == -sign
+
+
+GLIBC = """glibc (2.43-2ubuntu2.8) resolute-security; urgency=medium
+
+  * SECURITY UPDATE: buffer overflow in the resolver
+    - debian/patches/CVE-2026-1111.patch: check the length in
+      resolv/res_query.c.
+    - CVE-2026-1111
+  * SECURITY UPDATE: integer overflow in iconv (CVE-2026-2222)
+    - debian/patches/CVE-2026-2222.patch: fix it.
+
+ -- Jane Doe <jane@example.com>  Mon, 07 Dec 2026 10:00:00 +0000
+
+glibc (2.43-2ubuntu2.7) resolute; urgency=medium
+
+  * Fix a crash of getaddrinfo with long host names, which broke clients
+    that resolve them. (LP: #2100001)
+
+ -- John Roe <john@example.com>  Mon, 02 Nov 2026 10:00:00 +0000
+
+glibc (2.43-2ubuntu2.6) resolute-security; urgency=medium
+
+  * SECURITY UPDATE: an older fix
+    - CVE-2026-0001
+
+ -- Jane Doe <jane@example.com>  Mon, 05 Oct 2026 10:00:00 +0000
+"""
+
+GNUPG = """gnupg2 (2.4.8-4ubuntu3.2) resolute; urgency=medium
+
+  * Fix gpg --verify failing on armored signatures without a CRC24 checksum.
+    (LP: #2173093)
+
+ -- Jane Doe <jane@example.com>  Fri, 06 Nov 2026 09:42:21 +0500
+
+gnupg2 (2.4.8-4ubuntu3.1) resolute-security; urgency=medium
+
+  * SECURITY UPDATE: Improper Input Validation
+    - CVE-2026-57062
+
+ -- John Roe <john@example.com>  Wed, 02 Sep 2026 15:38:37 -0400
+"""
+
+
+def test_changelog_entries_between_versions():
+    entries = pb.parse_changelog(GLIBC)
+    assert [e.version for e in entries] == ["2.43-2ubuntu2.8", "2.43-2ubuntu2.7", "2.43-2ubuntu2.6"]
+    chosen = pb.entries_between(entries, "2.43-2ubuntu2.6", "2.43-2ubuntu2.8")
+    assert [e.version for e in chosen] == ["2.43-2ubuntu2.8", "2.43-2ubuntu2.7"]
+    assert "jane@example.com" not in chosen[0].text and "Jane Doe" in chosen[0].text
+    assert chosen[0].cves() == ["CVE-2026-1111", "CVE-2026-2222"]
+    assert chosen[0].items() == [
+        "SECURITY UPDATE: buffer overflow in the resolver (CVE-2026-1111)",
+        "SECURITY UPDATE: integer overflow in iconv (CVE-2026-2222)",
+    ]
+    assert chosen[1].items() == [
+        "Fix a crash of getaddrinfo with long host names, which broke clients that resolve them. (LP: #2100001)"
+    ]
+    # a new package: its own entry only
+    assert [e.version for e in pb.entries_between(entries, None, "2.43-2ubuntu2.7")] == ["2.43-2ubuntu2.7"]
+
+
+OLD_PACKAGES = {"libc6": "2.43-2ubuntu2.6", "libc-bin": "2.43-2ubuntu2.6", "gpgv": "2.4.8-4ubuntu3.1",
+                "zlib1g": "1:1.3.dfsg-3.1"}
+NEW_PACKAGES = dict(OLD_PACKAGES, **{"libc6": "2.43-2ubuntu2.8", "libc-bin": "2.43-2ubuntu2.8",
+                                     "gpgv": "2.4.8-4ubuntu3.2"})
+SOURCES = {"libc6": ("glibc", "2.43-2ubuntu2.8"), "libc-bin": ("glibc", "2.43-2ubuntu2.8"),
+           "gpgv": ("gnupg2", "2.4.8-4ubuntu3.2"), "zlib1g": ("zlib", "1:1.3.dfsg-3.1")}
+
+
+def write_sources(root, packages, sources):
+    for arch in pb.ARCHES:
+        for image in pb.IMAGES:
+            (root / arch / "new" / f"{image}.sources.txt").write_text(
+                "".join(f"{n}\t{v}\t{sources[n][0]}\t{sources[n][1]}\n" for n, v in sorted(packages.items())),
+                encoding="utf-8",
+            )
+
+
+def launchpad(source, version, changelog):
+    """What Launchpad answers for the changelog of a source package version."""
+    query = urllib.parse.urlencode(
+        {"ws.op": "getPublishedSources", "source_name": source, "version": version, "exact_match": "true"})
+    publication = f"https://api.launchpad.net/devel/ubuntu/+archive/primary/+sourcepub/{source}"
+    changelog_url = f"https://launchpad.net/ubuntu/+archive/primary/+sourcepub/{source}/+files/changelog"
+    return {
+        f"{pb.LAUNCHPAD_API}?{query}": json.dumps({"entries": [{"self_link": publication}]}),
+        f"{publication}?ws.op=changelogUrl": json.dumps(changelog_url),
+        changelog_url: changelog,
+    }
+
+
+def fetcher(pages):
+    def fetch(url):
+        if url not in pages:
+            raise RuntimeError(f"GET {url}: HTTP Error 404: Not Found")
+        return pages[url]
+    return fetch
+
+
+PAGES = {
+    **launchpad("glibc", "2.43-2ubuntu2.8", GLIBC),
+    **launchpad("gnupg2", "2.4.8-4ubuntu3.2", GNUPG),
+    f"{pb.UBUNTU_SECURITY}/cves/CVE-2026-1111.json": json.dumps(
+        {"priority": "high", "cvss3": 7.5, "notices_ids": ["USN-9000-1"]}),
+    f"{pb.UBUNTU_SECURITY}/cves/CVE-2026-2222.json": json.dumps(
+        {"priority": "medium", "cvss3": None, "notices_ids": []}),
+}
+
+
+def test_explain_names_the_cves_and_the_changes(tmp_path):
+    write_lists(tmp_path, OLD_PACKAGES, NEW_PACKAGES)
+    write_sources(tmp_path, NEW_PACKAGES, SOURCES)
+    result = pb.explain(tmp_path, "ubuntu:26.04", OLD, NEW_SNAPSHOT, fetcher(PAGES))
+    assert result.cves == ["CVE-2026-1111", "CVE-2026-2222"]
+    why = result.why
+    assert "- **Security:** fixes 2 CVEs (1 high, 1 medium)." in why
+    assert ("| [CVE-2026-1111](https://ubuntu.com/security/CVE-2026-1111) | high | 7.5 | glibc | 2.43-2ubuntu2.8 | "
+            "[USN-9000-1](https://ubuntu.com/security/notices/USN-9000-1) |") in why
+    assert why.index("CVE-2026-1111) | high") < why.index("CVE-2026-2222) | medium")
+    # fixed before the version in VERSIONS
+    assert "CVE-2026-0001" not in why
+    assert ("| [gnupg2](https://launchpad.net/ubuntu/+source/gnupg2/2.4.8-4ubuntu3.2) | 2.4.8-4ubuntu3.1 "
+            "| 2.4.8-4ubuntu3.2 | Fix gpg --verify") in why
+    assert "[#2173093](https://bugs.launchpad.net/bugs/2173093)" in why
+    # two entries: each one's items headed by its version
+    assert ("| 2.43-2ubuntu2.8: SECURITY UPDATE: buffer overflow in the resolver "
+            "([CVE-2026-1111](https://ubuntu.com/security/CVE-2026-1111))<br>SECURITY UPDATE: integer overflow") in why
+    assert "<br>2.43-2ubuntu2.7: Fix a crash of getaddrinfo" in why
+    assert "zlib" not in why and "Base image" not in why
+    assert "<summary>glibc 2.43-2ubuntu2.6 to 2.43-2ubuntu2.8 (libc-bin, libc6)</summary>" in result.changelogs
+    assert "2.43-2ubuntu2.6) resolute-security" not in result.changelogs
+    assert "@example.com" not in result.changelogs
+    assert result.fingerprint == pb.fingerprint(tmp_path, NEW_SNAPSHOT)
+
+
+def test_explain_without_lookups(tmp_path):
+    """Launchpad or the CVE tracker failing is said, and fails nothing."""
+    write_lists(tmp_path, OLD_PACKAGES, NEW_PACKAGES)
+    write_sources(tmp_path, NEW_PACKAGES, SOURCES)
+    result = pb.explain(tmp_path, "ubuntu:26.04", OLD, NEW_BASE, fetcher({}))
+    assert result.cves == []
+    assert "- **Not explained:** no changelog of glibc, gnupg2" in result.why
+    assert "| Not available: GET " in result.why
+    assert "- **Base image:** a new `ubuntu:26.04` image" in result.why
+    assert "https://github.com/docker-library/repo-info/commits/master/repos/ubuntu/remote/26.04.md" in result.why
+
+
+def test_fingerprint_is_of_what_the_pins_install(tmp_path):
+    write_lists(tmp_path, BASE_PACKAGES, BASE_PACKAGES)
+    same = pb.fingerprint(tmp_path, NEW_SNAPSHOT)
+    assert same == pb.fingerprint(tmp_path, OLD)  # another snapshot, the same packages
+    assert same != pb.fingerprint(tmp_path, NEW_BASE)
+    write_lists(tmp_path, BASE_PACKAGES, dict(BASE_PACKAGES, openssl="9"))
+    assert same != pb.fingerprint(tmp_path, NEW_SNAPSHOT)
+
+
+CHANGELOG = """4.0.0-devel (2026-XX-XX)
+------------------------
+
+* Updated FAISS to v1.16.1.
+
+* Updated the Ubuntu base of the Docker images to the 2026-12-10 package
+  snapshot to resolve CVE-2026-0005.
+
+* COR-1: Fix something.
+
+4.0.0-beta.1 (2026-11-28)
+-------------------------
+
+* Updated the Ubuntu base of the Docker images to the 2026-11-01 package
+  snapshot to resolve CVE-2025-0001.
+"""
+
+
+def test_changelog_record_replaces_the_earlier_one():
+    """One product base record in the unreleased section, on top, naming the
+    CVEs of every update in it; released sections stay as they are."""
+    text = pb.update_changelog(CHANGELOG, "2026-12-17", ["CVE-2026-1111"])
+    first, header, rest = text.partition("4.0.0-beta.1 (2026-11-28)")
+    assert first.startswith(
+        "4.0.0-devel (2026-XX-XX)\n------------------------\n\n"
+        "* Updated the Ubuntu base of the Docker images to the 2026-12-17 package\n"
+        "  snapshot to resolve CVE-2026-0005 and CVE-2026-1111.\n\n"
+        "* Updated FAISS to v1.16.1.\n\n* COR-1: Fix something.\n"
+    )
+    assert first.count("Ubuntu base of the Docker images") == 1
+    assert header + rest == header + CHANGELOG.partition(header)[2]
+    assert all(len(line) <= 80 for line in text.splitlines())
+
+
+def test_changelog_record_without_cves():
+    text = pb.update_changelog("devel\n-----\n\n* Something.\n", "2026-12-17", [])
+    assert text == ("devel\n-----\n\n* Updated the Ubuntu base of the Docker images to the 2026-12-17 package\n"
+                    "  snapshot.\n\n* Something.\n")
+    with pytest.raises(ValueError):
+        pb.update_changelog("* no section header\n", "2026-12-17", [])
+
+
+def test_changelog_command(tmp_path):
+    (tmp_path / "CHANGELOG").write_text(CHANGELOG, encoding="utf-8")
+    (tmp_path / "cves.txt").write_text("CVE-2026-1111\n", encoding="utf-8")
+    command = [sys.executable, str(CI / "product_base.py"), "changelog", "--file", str(tmp_path / "CHANGELOG"),
+               "--pins", NEW_SNAPSHOT, "--cves", str(tmp_path / "cves.txt")]
+    out = subprocess.run(command, capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    assert ("to the 2026-12-15 package\n  snapshot to resolve CVE-2026-0005 and CVE-2026-1111.\n"
+            in (tmp_path / "CHANGELOG").read_text(encoding="utf-8"))
+    (tmp_path / "cves.txt").write_text("not a CVE\n", encoding="utf-8")
+    assert subprocess.run(command, capture_output=True, text=True).returncode != 0
+
+
+class FakeGitHub:
+    repo = "arangodb/arangodb"
+
+    def __init__(self, pulls):
+        self.pulls = pulls
+
+    def call(self, method, path, data=None):
+        assert method == "GET" and path.startswith("/pulls?"), path
+        return self.pulls if "page=1" in path else []
+
+
+def pull(number, ref, body, repo="arangodb/arangodb"):
+    return {"number": number, "html_url": f"https://github.com/pull/{number}", "body": body,
+            "head": {"ref": ref, "repo": {"full_name": repo}}}
+
+
+def test_proposed_finds_the_open_pull_request_of_the_same_update():
+    fingerprint = "f" * 64
+    github = FakeGitHub([
+        pull(1, "feature/x", pb.marker(fingerprint)),
+        pull(2, "chore/product-base-pins-devel-20261210T220000Z", pb.marker(fingerprint), repo="someone/arangodb"),
+        pull(3, "chore/product-base-pins-devel-20261210T220000Z", f"text\n{pb.marker(fingerprint)}\n"),
+        pull(4, "chore/product-base-pins-devel", "an older one, without a fingerprint"),
+    ])
+    assert pb.proposed(github, "devel", fingerprint) == "https://github.com/pull/3"
+    assert pb.proposed(github, "devel", "0" * 64) is None
+    others = pb.open_pin_prs(github, "devel")
+    assert [pr["number"] for pr in others] == [3, 4]
+    assert pb.others_line(others) == "Supersedes the open product base pin pull requests #3, #4.\n"
+    assert pb.others_line([]) == ""
+
+
+TESTING_RUN = 'testing|851832b1-d9f3-4751-b668-1404a27579e0|{"without-instrumentation": false}'
+NIGHTLY_RUN = 'nightly-packages|c43e432c-6408-4fb2-bb58-04cc506cf797|{"pr-run": true, "build-fips-image": true}'
+
+
+def test_start_ci():
+    calls = []
+
+    def post(token, path, data):
+        calls.append((token, path, data))
+        if data["definition_id"].startswith("c43e"):
+            raise RuntimeError("HTTP 403: Forbidden")
+        return {"id": "x", "number": 62600}
+
+    branch = "chore/product-base-pins-devel-20261215T220000Z"
+    runs = [pb.parse_run(TESTING_RUN), pb.parse_run(NIGHTLY_RUN)]
+    markdown, started = pb.start_ci("token", branch, runs, post)
+    assert not started
+    assert calls[0][1:] == ("/project/gh/arangodb/arangodb/pipeline/run", {
+        "definition_id": "851832b1-d9f3-4751-b668-1404a27579e0", "config": {"branch": branch},
+        "checkout": {"branch": branch}, "parameters": {"without-instrumentation": False}})
+    assert ('- testing `{"without-instrumentation": false}`: '
+            "[pipeline 62600](https://app.circleci.com/pipelines/gh/arangodb/arangodb/62600)") in markdown
+    assert 'nightly-packages `{"build-fips-image": true, "pr-run": true}`: not started (HTTP 403: Forbidden)' in markdown
+    markdown, started = pb.start_ci("", branch, runs[:1], post)
+    assert not started and "CIRCLECI_TOKEN is not set" in markdown
+
+
+@pytest.mark.parametrize(
+    "spec",
+    ["testing|nope|{}", "|851832b1-d9f3-4751-b668-1404a27579e0|{}",
+     "t|851832b1-d9f3-4751-b668-1404a27579e0|[1]", "t|851832b1-d9f3-4751-b668-1404a27579e0|{"],
+)
+def test_start_ci_rejects_malformed_runs(spec):
+    with pytest.raises(ValueError):
+        pb.parse_run(spec)
+
+
+def run_command(step):
+    return step["run"]["command"] if isinstance(step, dict) and "run" in step else ""
+
+
+def test_each_update_gets_a_pull_request_of_its_own():
+    """A branch and a pull request per update, unless an open pull request
+    proposes it already; its pipelines start before the pull request opens,
+    which links them."""
+    job = INFRA["jobs"]["product-base-pr"]
+    steps = job["steps"]
+
+    def index(predicate):
+        return next(i for i, step in enumerate(steps) if predicate(step))
+
+    stage = steps.index("stage-product-base")
+    proposed = index(lambda s: "product_base.py proposed" in run_command(s))
+    push = index(lambda s: isinstance(s, dict) and "commit-and-push" in s)
+    ci = index(lambda s: "product_base.py start-ci" in run_command(s))
+    pr = index(lambda s: "product_base.py open-pr" in run_command(s))
+    assert stage < proposed < push < ci < pr
+    assert steps[push]["commit-and-push"]["branch"] == "${PRODUCT_BASE_PR_BRANCH}"
+    assert (f"PRODUCT_BASE_PR_BRANCH={pb.HEAD_PREFIX}${{CIRCLE_BRANCH}}-${{SNAPSHOT}}"
+            in run_command(steps[stage + 1]))
+    assert '--head "${PRODUCT_BASE_PR_BRANCH}"' in run_command(steps[pr])
+    params = job["parameters"]
+    assert json.loads(params["testing-parameters"]["default"]) == {"without-instrumentation": False}
+    assert json.loads(params["nightly-packages-parameters"]["default"]) == {"pr-run": True, "build-fips-image": True}
+    for run in ("testing", "nightly-packages"):
+        assert pb.parse_run(f"{run}|{params[f'{run}-definition-id']['default']}|{{}}")
+    entry = next(e["product-base-pr"] for e in INFRA["workflows"]["infrastructure"]["jobs"]
+                 if isinstance(e, dict) and "product-base-pr" in e)
+    assert set(entry["context"]) == {"coredb-automated-push", "circleci-token"}
+
+
+def test_staging_explains_the_updates_and_records_them_in_the_changelog():
+    steps = INFRA["commands"]["stage-product-base"]["steps"]
+    assert 'export PRODUCT_BASE_OLD="%s"' in run_command(steps[0])
+    explain = next(run_command(s) for s in steps if "product_base.py explain" in run_command(s))
+    assert "product_base.py changelog --file CHANGELOG" in explain
+    assert "git add CHANGELOG" in explain
