@@ -1,6 +1,8 @@
 4.0.0-devel (2026-XX-XX)
 ------------------------
 
+* Updated ArangoDB Starter to v0.20.0.
+
 * Updated the Ubuntu base of the Docker images to the 2026-12-11 package
   snapshot: apt 3.2.2ubuntu0.1, glibc 2.43-2ubuntu2.8, gnupg2 2.4.8-4ubuntu3.2,
   openldap 2.6.13+dfsg-0ubuntu0.26.04.1 and tar 1.35+dfsg-4ubuntu0.5, to resolve
