@@ -13,6 +13,8 @@
   truncated local time is ambiguous or skipped due to a daylight saving time
   transition. Results now match PostgreSQL's `date_trunc()`.
 
+* COR-1342: Remove duplicate code
+
 * COR-1016: Added query time budgeting to NFA to DFA pattern determinization.
 
 * Updated FAISS to v1.16.1.
