@@ -268,26 +268,34 @@ def test_gate_refuses_a_malformed_report(tmp_path, data):
     assert verdict == ""
 
 
-def test_gate_fixable_counts_only_findings_with_a_fix(tmp_path):
-    data = report([("CVE-1", "linux-libc-dev", "HIGH"), ("CVE-2", "dbus", "HIGH")],
-                  secrets=[("aws-access-key-id", "CRITICAL")])
-    data["Results"][0]["Vulnerabilities"][1]["FixedVersion"] = "1.16.2-2ubuntu2"
-    path = tmp_path / "report.json"
-    path.write_text(json.dumps(data), encoding="utf-8")
+def test_gate_secrets_counts_only_secrets(tmp_path):
+    vulnerabilities = [("CVE-1", "linux-libc-dev", "HIGH"), ("CVE-2", "dbus", "CRITICAL")]
+    data = report(vulnerabilities, secrets=[("aws-access-key-id", "CRITICAL"), ("generic-api-key", "LOW")])
+    clean = report(vulnerabilities)
+    for d in (data, clean):
+        d["Results"][0]["Vulnerabilities"][1]["FixedVersion"] = "1.16.2-2ubuntu4.1"
     (tmp_path / "w.json").write_text('{"waivers": []}', encoding="utf-8")
     verdicts = tmp_path / "v.txt"
-    for mode, count in (("all", 3), ("fixable", 2)):
-        out = subprocess.run(
+
+    def run(data, mode):
+        path = tmp_path / "report.json"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        return subprocess.run(
             ["bash", str(GATE), str(path), "HIGH", str(tmp_path / "w.json"), mode, str(verdicts), mode],
             capture_output=True, text=True,
         )
+
+    for mode, count in (("all", 3), ("secrets", 1)):
+        out = run(data, mode)
         assert out.returncode == 0, out.stderr
         assert verdicts.read_text(encoding="utf-8").splitlines()[-1] == f"FAIL {mode} {count}"
-    out = subprocess.run(
-        ["bash", str(GATE), str(path), "HIGH", str(tmp_path / "w.json"), "x", str(verdicts), "some"],
-        capture_output=True, text=True,
-    )
-    assert out.returncode != 0
+    out = run(clean, "secrets")
+    assert out.returncode == 0, out.stderr
+    assert verdicts.read_text(encoding="utf-8").splitlines()[-1] == "PASS secrets 0"
+    for unknown in ("fixable", "some"):
+        out = run(data, unknown)
+        assert out.returncode == 2
+        assert verdicts.read_text(encoding="utf-8").splitlines()[-1] == "PASS secrets 0"
 
 
 INFRA = yaml.safe_load((CIRCLECI / "base_infrastructure.yml").read_text(encoding="utf-8"))
@@ -336,8 +344,27 @@ def test_ci_image_scan_covers_every_ci_image():
         assert i["variable"] in resolve or i["variable"].startswith("SCAN_REF_TEST_"), i
     for arch_scan in INFRA["commands"]["scan-ci-image"]["steps"]:
         params = arch_scan["scan-image"]
-        assert params["counted"] == "fixable" and params["image-src"] == "remote"
+        assert params["counted"] == "secrets" and params["image-src"] == "remote"
         assert params["waivers"] == ".circleci/trivy-gate-waivers-ci.json"
+        assert params["secret-config"] == "/home/circleci/project/.circleci/trivy-secret-ci.yaml"
+
+
+def test_ci_secret_allow_rules_match_only_the_known_fixtures():
+    text = (CIRCLECI / "trivy-secret-ci.yaml").read_text(encoding="utf-8")
+    assert re.search(r"review-by: \d{4}-\d{2}-\d{2}", text)
+    rules = {r["id"]: r for r in yaml.safe_load(text)["allow-rules"]}
+    maven = re.compile(rules["maven-stock-settings-examples"]["regex"])
+    for stock in ("<password>proxypass</password>", "<password>repopwd</password>",
+                  "<passphrase>optional; leave empty if not used.</passphrase>"):
+        assert maven.search(stock), stock
+    assert not maven.search("<password>s3cr3t-repopwd2</password>")
+    key = re.compile(rules["driver-test-server-key"]["path"])
+    for path in ("/spring-data/docker/server.pem", "arangodb-spark-datasource/docker/server.pem",
+                 "/arangodb-spark-datasource/demo/docker/server.pem"):
+        assert key.search(path), path
+    for path in ("/spring-data/docker/client.pem", "/x-spring-data/docker/server.pem",
+                 "/root/.ssh/server.pem"):
+        assert not key.search(path), path
 
 
 def test_product_base_scan_covers_both_images_and_architectures():
