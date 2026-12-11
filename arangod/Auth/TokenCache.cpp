@@ -230,7 +230,7 @@ TokenCache::Entry TokenCache::checkAuthenticationJWT(std::string const& jwt) {
         _jwtCache.remove(jwt);
         LOG_TOPIC("65e15", TRACE, Logger::AUTHENTICATION)
             << "JWT Token expired";
-        return TokenCache::Entry::Unauthenticated();
+        return TokenCache::Entry::CredentialsExpired();
       }
       return *entry;
     }
@@ -271,6 +271,9 @@ TokenCache::Entry TokenCache::checkAuthenticationJWT(std::string const& jwt) {
   }
 
   TokenCache::Entry newEntry = validateJwtBody(body);
+  if (newEntry.credentialsExpired()) {
+    return newEntry;
+  }
   if (!newEntry.authenticated()) {
     LOG_TOPIC("5fcba", TRACE, Logger::AUTHENTICATION)
         << "Couldn't validate jwt body: SENSITIVE_DETAILS_HIDDEN";
@@ -449,9 +452,10 @@ TokenCache::Entry TokenCache::validateJwtBody(std::string_view bodyWebBase64) {
     // in seconds since epoch
     double expiresSecs = expSlice.getNumber<double>();
     double now = TRI_microtime();
+    // checked last, so that only an otherwise valid token counts as expired
     if (now >= expiresSecs || expiresSecs == 0) {
       LOG_TOPIC("9a8b2", TRACE, Logger::AUTHENTICATION) << "expired JWT token";
-      return authResult;  // unauthenticated
+      return TokenCache::Entry::CredentialsExpired();
     }
     authResult._expiry = expiresSecs;
   } else {

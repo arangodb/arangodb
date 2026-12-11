@@ -199,6 +199,7 @@ set(ARANGODB_TESTS_SOURCES
   Auth/RbacIntegrationTest.cpp
   Auth/RbacSerializationTest.cpp
   Auth/SmockerClient.cpp
+  Auth/TokenCacheTest.cpp
   Auth/UserDescriptionTest.cpp
   Auth/RbacServiceImplTest.cpp
   Auth/UserManagerClusterTest.cpp
@@ -263,6 +264,7 @@ set(ARANGODB_TESTS_SOURCES
   Rest/HttpRequestTest.cpp
   Rest/PathMatchTest.cpp
   RestHandler/RestAnalyzerHandlerTest.cpp
+  RestHandler/RestAuthHandlerTest.cpp
   RestHandler/RestDocumentHandlerTest.cpp
   RestHandler/RestUsersHandlerTest.cpp
   RestHandler/RestViewHandlerTest.cpp
