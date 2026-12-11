@@ -1,6 +1,11 @@
 4.0.0-devel (2026-XX-XX)
 ------------------------
 
+* Updated the Ubuntu base of the Docker images to the 2026-12-11 package
+  snapshot to resolve CVE-2026-18477, CVE-2026-18508, CVE-2026-100290,
+  CVE-2026-115819, CVE-2026-121758, CVE-2026-124024, CVE-2026-126765 and
+  CVE-2026-136270.
+
 * The API `POST /_api/cursor/json` is now only available in maintainer-mode
   builds.
 
