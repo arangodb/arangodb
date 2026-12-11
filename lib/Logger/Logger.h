@@ -155,7 +155,6 @@ struct AppendersLogLevelConfig {
 ///
 ///     log.file x          => log.output file:x
 ///     log.requests-file y => log.output requests=file:y
-///     log.performance     => log.level performance=info
 ////////////////////////////////////////////////////////////////////////////////
 
 class Logger {

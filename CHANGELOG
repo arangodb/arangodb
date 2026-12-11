@@ -1,6 +1,16 @@
 4.0.0-devel (2026-XX-XX)
 ------------------------
 
+* COR-1329: Removed the startup options that were already obsolete in 3.12.
+  Setting them now causes a startup error:
+  `--replication.active-failover-leader-grace-period`,
+  `--rocksdb.use-range-delete-in-wal`, `--server.local-authentication`,
+  `--query.enable-debug-apis`, and the alias
+  `--server.authenticate-system-only`.
+
+  `--server.max-number-detached-threads`, which was still active in 3.12, is
+  accepted again as obsolete (ignored with a warning).
+
 * Rebuilt included rclone v1.75.1 with go1.27.5 and non-vulnerable
   dependencies.
 

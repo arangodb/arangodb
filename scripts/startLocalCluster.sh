@@ -125,16 +125,10 @@ else
   CURL="curl -s -f $CURL_AUTHENTICATION -X GET http:"
 fi
 
-if [ ! -z "$INTERACTIVE_MODE" ] ; then
-    if [ "$INTERACTIVE_MODE" == "C" ] ; then
-        ARANGOD="${BUILD}/bin/arangod "
-        CO_ARANGOD="$XTERM $XTERMOPTIONS ${BUILD}/bin/arangod --console"
-        echo "Starting one coordinator in terminal with --console"
-    elif [ "$INTERACTIVE_MODE" == "R" ] ; then
-        ARANGOD="rr ${BUILD}/bin/arangod"
-        CO_ARANGOD="$ARANGOD"
-        echo Running cluster in rr with --console.
-    fi
+if [ "$INTERACTIVE_MODE" == "R" ] ; then
+    ARANGOD="rr ${BUILD}/bin/arangod"
+    CO_ARANGOD="$ARANGOD"
+    echo Running cluster in rr.
 else
     ARANGOD="${BUILD}/bin/arangod "
     CO_ARANGOD=$ARANGOD

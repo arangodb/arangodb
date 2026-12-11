@@ -157,7 +157,7 @@ void LegacyOptionsProvider::declareOptions(
       false);
   options->addObsoleteOption(
       "--foxx.allow-install-from-remote",
-      "allow installing Foxx apps from remote URLs other than GitHub", true);
+      "allow installing Foxx apps from remote URLs other than GitHub", false);
 
   // ActionFeature options
   options->addObsoleteOption("--server.allow-use-database",
@@ -170,8 +170,6 @@ void LegacyOptionsProvider::declareOptions(
       "Use HTTP authentication only for requests to /_api and /_admin "
       "endpoints.",
       false);
-  options->addOldOption("server.authenticate-system-only",
-                        "server.authentication-system-only");
 
   options->addObsoleteOption("--server.statistics-history",
                              "Whether to store statistics in the database.",
@@ -182,12 +180,7 @@ void LegacyOptionsProvider::declareOptions(
 
   options->addObsoleteOption(
       "--server.statistics",
-      "Whether to enable statistics gathering and statistics APIs.", true);
-
-  options->addObsoleteOption(
-      "--server.statistics-all-databases",
-      "Provide cluster statistics in the web interface for all databases.",
-      true);
+      "Whether to enable statistics gathering and statistics APIs.", false);
 
   // ScriptFeature options
   options->addObsoleteOption("--javascript.script-parameter",
@@ -203,7 +196,7 @@ void LegacyOptionsProvider::declareOptions(
 
   // GeneralServerFeature options
   options->addObsoleteOption("--web-interface.proxy-request-check",
-                             "Enable proxy request checking.", true);
+                             "Enable proxy request checking.", false);
   options->addObsoleteOption(
       "--web-interface.trusted-proxy",
       "The list of proxies to trust (can be IP or network)", true);
@@ -213,7 +206,7 @@ void LegacyOptionsProvider::declareOptions(
 
   options->addObsoleteOption(
       "--http.permanently-redirect-root",
-      "Whether to use a permanent or temporary redirect.", true);
+      "Whether to use a permanent or temporary redirect.", false);
 }
 
 }  // namespace arangodb

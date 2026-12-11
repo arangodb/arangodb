@@ -513,23 +513,6 @@ void LoggerOptionsProvider::validateOptionsImpl(
     options.output.push_back(definition);
   }
 
-  if (opts->processingResult().touched("log.time-format") &&
-      (opts->processingResult().touched("log.use-microtime") ||
-       opts->processingResult().touched("log.use-local-time"))) {
-    LOG_TOPIC("c3f28", FATAL, arangodb::Logger::FIXME)
-        << "cannot combine `--log.time-format` with either "
-           "`--log.use-microtime` or `--log.use-local-time`";
-    FATAL_ERROR_EXIT();
-  }
-
-  if (opts->processingResult().touched("log.use-local-time")) {
-    options.timeFormatString = "local-datestring";
-    LogTimeFormats::formatFromName(options.timeFormatString);
-  } else if (opts->processingResult().touched("log.use-microtime")) {
-    options.timeFormatString = "timestamp-micros";
-    LogTimeFormats::formatFromName(options.timeFormatString);
-  }
-
   if (!options.fileMode.empty()) {
     try {
       int result = std::stoi(options.fileMode, nullptr, 8);

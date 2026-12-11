@@ -34,7 +34,6 @@ struct AuthInfo {
   std::vector<AuthKey> passiveSecrets;
 };
 
-auto loadJwtSecretString(std::string key) -> ResultT<AuthInfo>;
 auto loadJwtSecretFile(std::filesystem::path filename) -> ResultT<AuthInfo>;
 auto loadJwtSecretFolder(std::filesystem::path folder) -> ResultT<AuthInfo>;
 

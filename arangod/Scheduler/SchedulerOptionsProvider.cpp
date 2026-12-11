@@ -176,6 +176,10 @@ return HTTP 503 instead of HTTP 200 when their availability API is probed.)");
               std::unordered_set<std::string>{"supervised", "threadpools"}),
           arangodb::options::makeFlags(arangodb::options::Flags::Uncommon))
       .setIntroducedIn(31201);
+
+  options->addObsoleteOption(
+      "--server.max-number-detached-threads",
+      "The maximum number of detached scheduler threads.", true);
 }
 
 void SchedulerOptionsProvider::processOptionsImpl(

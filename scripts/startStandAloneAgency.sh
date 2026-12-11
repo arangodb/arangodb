@@ -162,19 +162,18 @@ if [[ $(( $NRAGENTS % 2 )) == 0 ]]; then
 fi
 
 
-if [ ! -z "$INTERACTIVE_MODE" ] ; then
-    if [ "$INTERACTIVE_MODE" == "C" ] ; then
-        ARANGOD="${BUILD}/bin/arangod "
-        CO_ARANGOD="$XTERM $XTERMOPTIONS -e ${BUILD}/bin/arangod --console "
-        echo "Starting one coordinator in terminal with --console"
-    elif [ "$INTERACTIVE_MODE" == "R" ] ; then
-        ARANGOD="rr ${BUILD}/bin/arangod "
-        CO_ARANGOD=$ARANGOD
-        echo Running cluster in rr with --console.
-    fi
+if [ "$INTERACTIVE_MODE" == "R" ] ; then
+    ARANGOD="rr ${BUILD}/bin/arangod "
+    CO_ARANGOD=$ARANGOD
+    echo Running cluster in rr.
 else
     ARANGOD="${BUILD}/bin/arangod "
     CO_ARANGOD=$ARANGOD
+fi
+
+TIME_FORMAT=""
+if [ "$USE_MICROTIME" == "true" ] ; then
+    TIME_FORMAT="--log.time-format timestamp-micros"
 fi
 
 SFRE=2.5
@@ -235,7 +234,7 @@ for aid in "${aaid[@]}"; do
     --log.file agency/$port.log \
     --log.force-direct false \
     $LOG_LEVEL \
-    --log.use-microtime $USE_MICROTIME \
+    $TIME_FORMAT \
     --server.descriptors-minimum 0 \
     --server.authentication false \
     --server.endpoint $TRANSPORT://[::]:$port \
