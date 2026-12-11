@@ -61,7 +61,7 @@ inline auto decodePayload(std::int64_t payload) noexcept
 }
 
 /**
- * Hash map that is split into NShards shards, each with its own shared mutex
+ * Hash map that is split into numShards shards, each with its own shared mutex
  *
  * Requesting an item and updating an existing item only need a shared lock on
  * one shard, because item fields are atomic. Adding a new item and garbage
@@ -77,11 +77,11 @@ inline auto decodePayload(std::int64_t payload) noexcept
  * full, new items are not stored until garbage collection has deleted expired
  * items.
  *
- * NShards has to be a power of two. The clock has to outlive the hash map.
+ * numShards has to be a power of two. The clock has to outlive the hash map.
  */
-template<std::size_t NShards>
+template<std::size_t numShards>
 struct ShardedHashMap : HashMap {
-  static_assert(std::has_single_bit(NShards),
+  static_assert(std::has_single_bit(numShards),
                 "number of shards has to be a power of two");
 
   ShardedHashMap(clock::IClock& clock, HashMap::Timings timings,
@@ -225,18 +225,18 @@ struct ShardedHashMap : HashMap {
    * Gives the shard that is responsible for a key with the given hash
    */
   auto shardFor(std::size_t hash) noexcept -> Shard& {
-    if constexpr (NShards == 1) {
+    if constexpr (numShards == 1) {
       return _shards[0];
     } else {
       // Fibonacci hashing: multiply to mix the hash and use as many of its
       // highest bits as are needed to number the shards. The lower bits are
       // already used by the map inside the shard.
       return _shards[(std::uint64_t{hash} * 0x9E3779B97F4A7C15ull) >>
-                     (64 - std::countr_zero(NShards))];
+                     (64 - std::countr_zero(numShards))];
     }
   }
 
-  std::array<Shard, NShards> _shards;
+  std::array<Shard, numShards> _shards;
   clock::IClock& _clock;
   HashMap::Timings _timings;
   size_t _maxItems;

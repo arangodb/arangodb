@@ -82,6 +82,8 @@ class AuthenticationFeature final
   /// verification only secrets
   auth::AuthInfo jwtSecrets() const;
 
+  /// @brief whether permissions of the external RBAC service are cached
+  bool rbacCacheEnabled() const noexcept { return _options.rbacCache; }
   /// @brief lifetime of an item in the RBAC cache, in seconds
   double rbacCacheItemLifetime() const {
     return _options.rbacCacheItemLifetime;
