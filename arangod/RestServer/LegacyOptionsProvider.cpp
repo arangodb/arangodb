@@ -170,8 +170,6 @@ void LegacyOptionsProvider::declareOptions(
       "Use HTTP authentication only for requests to /_api and /_admin "
       "endpoints.",
       false);
-  options->addOldOption("server.authenticate-system-only",
-                        "server.authentication-system-only");
 
   options->addObsoleteOption("--server.statistics-history",
                              "Whether to store statistics in the database.",

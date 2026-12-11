@@ -34,7 +34,7 @@ void ReplicationOptionsProvider::declareOptionsImpl(
   opts->addSection("replication", "replication");
   opts->addObsoleteOption(
       "--replication.auto-start",
-      "Enable or disable the automatic start of replication appliers.", false);
+      "Enable or disable the automatic start of replication appliers.", true);
 
   opts->addOption(
       "--replication.max-parallel-tailing-invocations",
