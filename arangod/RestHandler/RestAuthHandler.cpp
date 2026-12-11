@@ -144,6 +144,27 @@ RestStatus RestAuthHandler::execute() {
     // JWT token renew request
     if (!_request->authenticated() || _request->user().empty() ||
         _request->authenticationMethod() != rest::AuthenticationMethod::JWT) {
+      if (_request->authenticationMethod() != rest::AuthenticationMethod::JWT) {
+        LOG_SECURITY("a231f", WARN, Logger::AUTHENTICATION,
+                     LogSecurity::Authentication | LogSecurity::Violations)
+            << "JWT renewal denied: request uses "
+            << (_request->authenticationMethod() ==
+                        rest::AuthenticationMethod::BASIC
+                    ? "basic authentication"
+                    : "no authentication")
+            << " instead of a JWT";
+      } else if (!_request->authenticated()) {
+        // routine if the JWT has expired. any other verification failure has
+        // already been reported as a violation by CommTask.
+        LOG_SECURITY("a230f", INFO, Logger::AUTHENTICATION,
+                     LogSecurity::Authentication)
+            << "JWT renewal denied: JWT is not valid";
+      } else {
+        // e.g. a superuser JWT, which has no user and must not be renewed
+        LOG_SECURITY("852be", WARN, Logger::AUTHENTICATION,
+                     LogSecurity::Authentication | LogSecurity::Violations)
+            << "JWT renewal denied: JWT does not belong to a user";
+      }
       generateError(rest::ResponseCode::NOT_FOUND, TRI_ERROR_USER_NOT_FOUND);
     } else {
       VPackBuilder resultBuilder;
@@ -153,14 +174,22 @@ RestStatus RestAuthHandler::execute() {
         if (_request->tokenExpiry() > 0.0 &&
             _request->tokenExpiry() - TRI_microtime() < 150.0) {
           AuthenticationFeature* af = AuthenticationFeature::instance();
+          LOG_SECURITY("a240f", INFO, Logger::AUTHENTICATION,
+                       LogSecurity::Authentication)
+              << "JWT renewed for user '" << _request->user()
+              << "' with expiry time " << af->sessionTimeout() << "s";
           std::chrono::seconds expiry(
               static_cast<uint64_t>(af->sessionTimeout()));
           resultBuilder.add("jwt", VPackValue(auth::generateUserToken(
                                        af->tokenCache().jwtSecret(),
                                        _request->user(), expiry)));
+        } else {
+          // we will send an empty body back. callers must handle this case!
+          LOG_SECURITY("a250f", DEBUG, Logger::AUTHENTICATION,
+                       LogSecurity::Authentication)
+              << "JWT renewal requested by user '" << _request->user()
+              << "', but the current token is not about to expire";
         }
-        // otherwise we will send an empty body back. callers must handle
-        // this case!
       }
 
       generateResult(rest::ResponseCode::OK, resultBuilder.slice());
