@@ -23,15 +23,31 @@
 #include "RbacFeature.h"
 
 #include "Auth/Rbac/BackendImpl.h"
+#include "Auth/Rbac/CacheImpl.h"
+#include "Auth/Rbac/NoHashMap.h"
 #include "Auth/Rbac/ServiceImpl.h"
+#include "Auth/Rbac/ShardedHashMap.h"
 #include "GeneralServer/AuthenticationFeature.h"
 #include "GeneralServer/GeneralServerFeature.h"
 #include "Logger/LogMacros.h"
 #include "Logger/Logger.h"
 #include "Metrics/MetricsFeature.h"
 #include "Network/NetworkFeature.h"
+#include "Scheduler/SchedulerFeature.h"
+
+#include <chrono>
 
 namespace arangodb {
+
+namespace {
+/**
+ * Converts a startup option given in seconds to a duration of the rbac clock
+ */
+auto secondsToDuration(double seconds) -> rbac::clock::Duration {
+  return std::chrono::duration_cast<rbac::clock::Duration>(
+      std::chrono::duration<double>{seconds});
+}
+}  // namespace
 
 RbacFeature::RbacFeature(application_features::ApplicationServer& server,
                          AuthenticationFeature& authenticationFeature)
@@ -40,6 +56,7 @@ RbacFeature::RbacFeature(application_features::ApplicationServer& server,
   setOptional(true);
   startsAfter<NetworkFeature>();
   startsAfter<AuthenticationFeature>();
+  startsAfter<SchedulerFeature>();
   startsBefore<GeneralServerFeature>();
 }
 
@@ -61,13 +78,109 @@ void RbacFeature::prepare() {
   auto endpoint = _authenticationFeature.externalRbacService();
   auto backend = std::make_unique<rbac::BackendImpl>(
       *pool, std::string{endpoint}, &requestDuration);
-  _service = std::make_unique<rbac::ServiceImpl>(std::move(backend));
+  if (not _authenticationFeature.rbacCacheEnabled()) {
+    _service =
+        std::make_unique<rbac::ServiceImpl>(std::make_unique<rbac::CacheImpl>(
+            std::move(backend), std::make_unique<rbac::NoHashMap>()));
+    LOG_TOPIC("c41d8", INFO, Logger::AUTHORIZATION)
+        << "External RBAC service enabled, endpoint: " << endpoint
+        << ", permissions are not cached";
+    return;
+  }
+
+  auto const timings = rbac::HashMap::Timings::fromLifetime(
+      secondsToDuration(_authenticationFeature.rbacCacheItemLifetime()));
+  auto cache = std::make_unique<rbac::CacheImpl>(
+      std::move(backend),
+      std::make_unique<rbac::ShardedHashMap<64>>(
+          _clock, timings, _authenticationFeature.rbacCacheMaxItems()));
+  // cache is maintained regularly, see start()
+  _cache = cache.get();
+  _cacheMaintenanceInterval = timings.maintenanceInterval();
+  _service = std::make_unique<rbac::ServiceImpl>(std::move(cache));
 
   LOG_TOPIC("66f4a", INFO, Logger::AUTHORIZATION)
-      << "External RBAC service enabled, endpoint: " << endpoint;
+      << "External RBAC service enabled, endpoint: " << endpoint
+      << ", permissions are cached for "
+      << _authenticationFeature.rbacCacheItemLifetime() << " seconds";
 }
 
-void RbacFeature::unprepare() { _service.reset(); }
+void RbacFeature::start() {
+  if (_cache == nullptr) {
+    return;
+  }
+  queueCacheMaintenance();
+}
+
+void RbacFeature::beginShutdown() {
+  auto const guard = std::lock_guard{_cacheMaintenanceMutex};
+  _cacheMaintenanceStopped = true;
+  _cacheMaintenanceItem.reset();  // cancels delay if it is not yet scheduled
+}
+
+void RbacFeature::stop() {
+  auto lock = std::unique_lock{_cacheMaintenanceMutex};
+  _cacheMaintenanceStopped = true;
+  _cacheMaintenanceItem.reset();  // cancels delay if it is not yet scheduled
+  // a running cache maintenance uses the cache when the RBAC service
+  // responds, therefore wait for it before the cache can be destroyed
+  _cacheMaintenanceFinished.wait(lock,
+                                 [&] { return not _cacheMaintenanceRunning; });
+}
+
+void RbacFeature::unprepare() {
+  _cache = nullptr;
+  _service.reset();
+}
+
+void RbacFeature::queueCacheMaintenance() {
+  auto* scheduler = SchedulerFeature::SCHEDULER;
+  if (scheduler == nullptr) {  // is nullptr in unit tests
+    return;
+  }
+  auto const guard = std::lock_guard{_cacheMaintenanceMutex};
+  if (_cacheMaintenanceStopped) {
+    return;
+  }
+  _cacheMaintenanceItem = scheduler->queueDelayed(
+      "rbac-cache-maintenance", RequestLane::INTERNAL_LOW,
+      _cacheMaintenanceInterval, [this](bool canceled) {
+        if (canceled) {
+          return;
+        }
+        // runs on its own, also while it waits for the RBAC service
+        maintainCache().reset();
+      });
+}
+
+auto RbacFeature::maintainCache() -> async<void> {
+  {
+    auto const guard = std::lock_guard{_cacheMaintenanceMutex};
+    if (_cacheMaintenanceStopped) {
+      co_return;
+    }
+    _cacheMaintenanceRunning = true;
+  }
+  try {
+    auto const refreshedCount = co_await _cache->refresh();
+    auto const deletedCount = _cache->gc();
+    LOG_TOPIC("7d3b9", TRACE, Logger::AUTHORIZATION)
+        << "RBAC cache maintenance refreshed " << refreshedCount
+        << " and deleted " << deletedCount << " permissions";
+  } catch (std::exception const& ex) {
+    LOG_TOPIC("7d3ba", WARN, Logger::AUTHORIZATION)
+        << "RBAC cache maintenance failed: " << ex.what();
+  } catch (...) {
+    LOG_TOPIC("7d3bb", WARN, Logger::AUTHORIZATION)
+        << "RBAC cache maintenance failed";
+  }
+  {
+    auto const guard = std::lock_guard{_cacheMaintenanceMutex};
+    _cacheMaintenanceRunning = false;
+    _cacheMaintenanceFinished.notify_all();
+  }
+  queueCacheMaintenance();
+}
 
 rbac::Service* RbacFeature::service() const noexcept {
   // Assert the state, so there can be no confusion whether the service is
