@@ -1,6 +1,9 @@
 4.0.0-devel (2026-XX-XX)
 ------------------------
 
+* Updated the Ubuntu base of the Docker images to the 2026-12-11 package
+  snapshot.
+
 * The API `POST /_api/cursor/json` is now only available in maintainer-mode
   builds.
 

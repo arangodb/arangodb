@@ -1,4 +1,4 @@
-# pins sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd 20261210T130000Z dockerfile b7ad7c23635ef21e92da4f7873e3ae6186f72ada
+# pins sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd 20261211T100000Z dockerfile b7ad7c23635ef21e92da4f7873e3ae6186f72ada
 apt	3.2.2ubuntu0.1
 base-files	14ubuntu6.3
 base-passwd	3.6.8
@@ -17,7 +17,7 @@ elfutils	0.194-4
 findutils	4.10.0-3build2
 gcc-16-base	16-20260322-1ubuntu1
 gnu-coreutils	9.7-3ubuntu2.1
-gpgv	2.4.8-4ubuntu3.1
+gpgv	2.4.8-4ubuntu3.2
 grep	3.12-1
 gzip	1.14-1~exp2ubuntu1.1
 hostname	3.25build1
