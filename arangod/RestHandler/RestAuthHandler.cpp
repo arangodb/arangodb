@@ -145,6 +145,13 @@ RestStatus RestAuthHandler::execute() {
   // mounted on all roles nevertheless, because arangosh relies on getting a
   // reply here. requests to other roles must not be logged as logins.
   if (!ServerState::instance()->isSingleServerOrCoordinator()) {
+    // only cluster-internal traffic reaches these roles, so a login attempt
+    // here is an anomaly.
+    LOG_SECURITY("4f1d7", WARN, Logger::AUTHENTICATION,
+                 LogSecurity::Authentication | LogSecurity::Violations)
+        << "login attempt via /_open/auth on server with role "
+        << ServerState::roleToString(ServerState::instance()->getRole())
+        << ", which does not support users";
     generateError(rest::ResponseCode::UNAUTHORIZED, TRI_ERROR_HTTP_UNAUTHORIZED,
                   "This server does not support users");
     return RestStatus::DONE;
