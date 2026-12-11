@@ -437,6 +437,9 @@ async<void> Query::prepareQuery() {
 
     std::unique_ptr<ExecutionPlan> plan;
     init(/*createProfile*/ true);
+    if (_queryProfile) {
+      _queryProfile->registerInQueryList();
+    }
 
     enterState(QueryExecutionState::ValueType::PARSING);
 
@@ -516,9 +519,6 @@ async<void> Query::prepareQuery() {
       registry->registerSnippets(_snippets);
     }
 
-    if (_queryProfile) {
-      _queryProfile->registerInQueryList();
-    }
     registerQueryInTransactionState();
 
     // suspend during prepare, but after register in query list: the latter
