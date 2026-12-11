@@ -1,6 +1,8 @@
 3.12.15 (XXXX-XX-XX)
 --------------------
 
+* Updated ArangoDB Starter to v0.19.35.
+
 * COR-1342: Remove duplicate code.
 
 * COR-1317: Added a cache for the permissions received from the external RBAC
