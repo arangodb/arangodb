@@ -1,7 +1,7 @@
 """
 The copyright year check of the lint workflow (scripts/ci/check_copyright.py):
-the files a change touches must name the year of the change in their
-ArangoDB copyright line.
+every ArangoDB copyright line of the sources must end in the year of the last
+commit, on every branch.
 
 Run from the .circleci directory: python -m pytest tests_unit/test_check_copyright.py
 """
@@ -33,9 +33,13 @@ HEADER = (
 )
 
 
+def header(years):
+    return HEADER.format(years=years)
+
+
 @pytest.mark.parametrize("years, wrong", [("2014-2026", False), ("2026", False), ("2014-2024", True), ("2021", True)])
 def test_findings(years, wrong):
-    found = cc.findings(HEADER.format(years=years).encode(), 2026)
+    found = cc.findings(header(years).encode(), 2026)
     assert bool(found) == wrong
     if wrong:
         assert [(number, last) for number, _, last in found] == [(4, int(years[-4:]))]
@@ -76,15 +80,6 @@ def test_fix(before, after):
     assert not cc.findings(fixed, 2026)
 
 
-@pytest.mark.parametrize(
-    "version, bases",
-    [("4.0.0-devel\n", ["devel"]), ("3.12.15", ["3.12.15", "3.12"]), ("4.0.0-beta.1", ["4.0.0", "4.0"]),
-     ("3.12.14.1", ["3.12.14", "3.12"])],
-)
-def test_base_candidates(version, bases):
-    assert cc.base_candidates(version) == bases
-
-
 def git(repo, *args, date="2026-06-01T12:00:00+00:00"):
     env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com", GIT_COMMITTER_NAME="t",
                GIT_COMMITTER_EMAIL="t@example.com", GIT_AUTHOR_DATE=date, GIT_COMMITTER_DATE=date)
@@ -99,95 +94,69 @@ def commit(repo, files, date="2026-06-01T12:00:00+00:00"):
         path.write_text(text, encoding="utf-8")
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "change", date=date)
-    return git(repo, "rev-parse", "HEAD")
 
 
-def old(name):
-    return HEADER.format(years="2014-2025") + f"// {name}\n"
-
-
-def make_origin(path, files, feature_files):
-    """devel with a 2025 commit and two 2026 ones after the feature branched
-    off; feature with one 2026 commit."""
-    path.mkdir()
-    git(path, "init", "-q", "-b", "devel")
-    git(path, "config", "uploadpack.allowAnySHA1InWant", "true")
-    base = commit(path, files, date="2025-06-01T12:00:00+00:00")
-    commit(path, {"lib/b.cpp": old("b") + "// changed on devel only\n"})
-    commit(path, {"lib/devel.txt": "devel\n"})
-    git(path, "checkout", "-q", "-b", "feature", base)
-    return commit(path, feature_files)
-
-
-@pytest.fixture
-def origin(tmp_path):
-    files = {"ARANGO-VERSION": "4.0.0-devel\n", "lib/a.cpp": old("a"), "lib/b.cpp": old("b"),
-             "3rdParty/x.c": old("x")}
-    feature = {"lib/a.cpp": old("a") + "// changed\n", "lib/c.cpp": old("c"), "lib/d.cpp": "// no header\n",
-               "3rdParty/x.c": old("x") + "// changed\n"}
-    head = make_origin(tmp_path / "origin", files, feature)
-    return tmp_path / "origin", head
+def make_repo(path, files, date="2026-06-01T12:00:00+00:00"):
+    path.mkdir(parents=True)
+    git(path, "init", "-q")
+    commit(path, files, date)
 
 
 def check(work, *args):
-    return subprocess.run([sys.executable, str(SCRIPT), "--branch", "feature", *args], cwd=work,
-                          capture_output=True, text=True)
+    return subprocess.run([sys.executable, str(SCRIPT), *args], cwd=work, capture_output=True, text=True)
 
 
 def reported(result):
     return sorted(set(re.findall(r"^  (\S+):\d+: ", result.stderr, re.M)))
 
 
-def test_a_clone(tmp_path, origin):
-    """Only the files of the feature branch with a header count; 3rdParty and
-    what changed on devel meanwhile do not."""
+FILES = {
+    "lib/ok.cpp": header("2014-2026"),
+    "lib/old.cpp": header("2014-2024"),
+    "lib/single.cpp": header("2021"),
+    "lib/none.cpp": "// no header\n",
+    "lib/late.md": "\n" * 30 + "Copyright 2014-2024 ArangoDB GmbH\n",
+    "3rdParty/x.c": header("2014-2024"),
+    "js/node/node_modules/y/index.js": header("2014-2024"),
+}
+
+
+def test_the_whole_tree(tmp_path):
+    """Every file counts, not only changed ones; third-party code and lines
+    past the header do not."""
     work = tmp_path / "work"
-    subprocess.run(["git", "clone", "-q", "-b", "feature", str(origin[0]), str(work)], check=True)
+    make_repo(work, FILES)
     result = check(work)
     assert result.returncode == 1, result.stdout + result.stderr
-    assert reported(result) == ["lib/a.cpp", "lib/c.cpp"]
-    assert "Of the 3 files changed since devel" in result.stderr
+    assert reported(result) == ["lib/old.cpp", "lib/single.cpp"]
+    assert "2 of 3 files do not end their ArangoDB copyright line in 2026" in result.stderr
     fixed = check(work, "--fix")
     assert fixed.returncode == 0, fixed.stderr
-    assert "Copyright 2014-2026 ArangoDB GmbH" in (work / "lib" / "c.cpp").read_text(encoding="utf-8")
+    assert "Copyright 2021-2026 ArangoDB GmbH" in (work / "lib" / "single.cpp").read_text(encoding="utf-8")
+    assert (work / "3rdParty" / "x.c").read_text(encoding="utf-8") == FILES["3rdParty/x.c"]
     assert check(work).returncode == 0
 
 
-def test_a_shallow_checkout_as_on_ci(tmp_path, origin):
-    """As minimal-checkout leaves it: one commit, fetched by its id."""
-    path, head = origin
+def test_the_year_of_the_last_commit(tmp_path):
+    """The first commit of a new year needs every header updated; --fix does
+    it for the whole branch."""
     work = tmp_path / "work"
-    work.mkdir()
-    git(work, "init", "-q")
-    git(work, "remote", "add", "origin", f"file://{path}")
-    git(work, "fetch", "-q", "--depth", "1", "origin", head)
-    git(work, "checkout", "-q", head)
+    make_repo(work, {"lib/a.cpp": header("2014-2026"), "lib/b.cpp": header("2026")})
+    assert check(work).returncode == 0
+    commit(work, {"lib/c.txt": "x\n"}, date="2027-01-02T00:00:00+00:00")
+    assert reported(check(work)) == ["lib/a.cpp", "lib/b.cpp"]
+    assert check(work, "--fix").returncode == 0
+    assert "Copyright 2026-2027 ArangoDB GmbH" in (work / "lib" / "b.cpp").read_text(encoding="utf-8")
+    assert check(work).returncode == 0
+
+
+def test_enterprise(tmp_path):
+    work = tmp_path / "work"
+    make_repo(work, {"lib/a.cpp": header("2014-2026")})
+    make_repo(work / "enterprise", {"Enterprise/e.cpp": header("2014-2024")})
     result = check(work)
-    assert result.returncode == 1, result.stdout + result.stderr
-    assert reported(result) == ["lib/a.cpp", "lib/c.cpp"]
-
-
-def test_base_branches_are_not_checked(tmp_path, origin):
-    work = tmp_path / "work"
-    subprocess.run(["git", "clone", "-q", "-b", "devel", str(origin[0]), str(work)], check=True)
-    for branch in ("devel", "3.12", "4.0.0"):
-        result = subprocess.run([sys.executable, str(SCRIPT), "--branch", branch], cwd=work, capture_output=True,
-                                text=True)
-        assert result.returncode == 0 and "is a base branch" in result.stdout, result.stderr
-
-
-def test_enterprise(tmp_path, origin):
-    """enterprise/ counts when it is on a branch of its own."""
-    work = tmp_path / "work"
-    subprocess.run(["git", "clone", "-q", "-b", "feature", str(origin[0]), str(work)], check=True)
-    enterprise_origin = tmp_path / "enterprise-origin"
-    make_origin(enterprise_origin, {"Enterprise/e.cpp": old("e"), "Enterprise/f.cpp": old("f")},
-                {"Enterprise/e.cpp": old("e") + "// changed\n"})
-    subprocess.run(["git", "clone", "-q", "-b", "feature", str(enterprise_origin), str(work / "enterprise")],
-                   check=True)
-    assert reported(check(work)) == ["enterprise/Enterprise/e.cpp", "lib/a.cpp", "lib/c.cpp"]
-    git(work / "enterprise", "checkout", "-q", "devel")
-    assert reported(check(work)) == ["lib/a.cpp", "lib/c.cpp"]
+    assert reported(result) == ["enterprise/Enterprise/e.cpp"]
+    assert "files and enterprise do not end" in result.stderr
 
 
 BASE_CONFIG = yaml.safe_load((CIRCLECI / "base_config.yml").read_text(encoding="utf-8"))
@@ -197,7 +166,7 @@ def test_the_lint_workflow_runs_the_check():
     job = BASE_CONFIG["jobs"]["check-copyright"]
     assert job["resource_class"] == "small"
     command = next(s["run"]["command"] for s in job["steps"] if isinstance(s, dict) and "run" in s)
-    assert "python3 scripts/ci/check_copyright.py --branch" in command
+    assert command.strip() == "python3 scripts/ci/check_copyright.py"
     lint = BASE_CONFIG["workflows"]["lint"]["jobs"]
     entry = next(e["check-copyright"] for e in lint if isinstance(e, dict) and "check-copyright" in e)
     assert entry["requires"] == ["minimal-checkout"]

@@ -661,9 +661,9 @@ jobs:
           command: |
             python3 utils/checkLogIds.py
 
-  # The files a pull request changes must name the year of the change in
-  # their ArangoDB copyright line (scripts/ci/check_copyright.py), so the
-  # years follow the changes instead of needing a mass update every year.
+  # Every ArangoDB copyright line of the sources (enterprise included) must
+  # end in the year of the last commit (scripts/ci/check_copyright.py; its
+  # --fix updates a branch at the turn of a year).
   check-copyright:
     docker:
       - image: cimg/python:3.11.1
@@ -672,8 +672,8 @@ jobs:
       - attach_workspace:
           at: .
       - run:
-          name: Check the copyright year of the changed files
-          command: python3 scripts/ci/check_copyright.py --branch "<< pipeline.git.branch >>"
+          name: Check the copyright year
+          command: python3 scripts/ci/check_copyright.py
 
   check-metrics-docs:
     docker:
