@@ -136,6 +136,7 @@ moment of the request plus this option's value.)");
                       arangodb::options::Flags::OnSingle,
                       arangodb::options::Flags::Uncommon,
                       arangodb::options::Flags::Experimental))
+      .setIntroducedIn(31208)
       .setLongDescription(
           R"(Specify the HTTP or HTTPS endpoint of an external RBAC
 authorization service for use by Coordinators and single servers.
@@ -159,7 +160,7 @@ use RBAC if you run ArangoDB standalone.
               arangodb::options::Flags::OnSingle,
               arangodb::options::Flags::Uncommon,
               arangodb::options::Flags::Experimental))
-      .setIntroducedIn(40000)
+      .setIntroducedIn(31215)
       .setLongDescription(R"(If role-based access control (RBAC) is enabled via
 `--server.external-rbac-service`, the server caches the permissions it receives
 from the external RBAC service by default. This reduces the number of requests
@@ -185,7 +186,7 @@ external RBAC service for every permission check, and the other
               arangodb::options::Flags::OnSingle,
               arangodb::options::Flags::Uncommon,
               arangodb::options::Flags::Experimental))
-      .setIntroducedIn(40000)
+      .setIntroducedIn(31215)
       .setLongDescription(R"(If role-based access control (RBAC) is enabled via
 `--server.external-rbac-service`, the server caches the permissions it receives
 from the external RBAC service. A cached permission is used for this amount of
@@ -209,7 +210,7 @@ it takes longer until changed permissions become effective.)");
               arangodb::options::Flags::OnSingle,
               arangodb::options::Flags::Uncommon,
               arangodb::options::Flags::Experimental))
-      .setIntroducedIn(40000)
+      .setIntroducedIn(31215)
       .setLongDescription(R"(This option limits the memory usage of the cache
 for permissions of the external RBAC service. One cached permission belongs to
 one combination of access token, action, and resource, and it needs roughly the
