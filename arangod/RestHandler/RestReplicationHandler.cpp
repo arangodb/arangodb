@@ -83,6 +83,9 @@
 #include <velocypack/Slice.h>
 #include <velocypack/Validator.h>
 
+#include <chrono>
+#include <thread>
+
 using namespace arangodb;
 using namespace arangodb::basics;
 using namespace arangodb::rest;
@@ -2524,6 +2527,15 @@ RestReplicationHandler::handleCommandHoldReadLockCollection() {
     co_return;
   }
 
+  // lets tests drop the database while a lock request is in flight; the
+  // second failure point tells them the request has arrived
+  TRI_IF_FAILURE("holdReadLockCollection::pause") {
+    TRI_AddFailurePointDebugging("holdReadLockCollection::paused");
+    while (TRI_ShouldFailDebugging("holdReadLockCollection::pause")) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+  }
+
   // 0.0 means using the default timeout (whatever that is)
   double ttl = VelocyPackHelper::getNumericValue(ttlSlice, 0.0);
 
@@ -2582,7 +2594,15 @@ RestReplicationHandler::handleCommandHoldReadLockCollection() {
     co_return;
   }
 
-  TRI_ASSERT(isLockHeld(id).ok());
+#ifdef ARANGODB_ENABLE_MAINTAINER_MODE
+  {
+    // the database may have been dropped concurrently (BTS-2602)
+    auto const lockHeld = isLockHeld(id);
+    TRI_ASSERT(lockHeld.ok() ||
+               lockHeld.is(TRI_ERROR_ARANGO_DATABASE_NOT_FOUND))
+        << "Unexpected error code " << lockHeld;
+  }
+#endif
 
   VPackBuilder b;
   {
@@ -3218,13 +3238,10 @@ futures::Future<Result> RestReplicationHandler::createBlockingTransaction(
     TRI_ASSERT(access == AccessMode::Type::EXCLUSIVE);
     exc.push_back(col.name());
   }
-#ifdef ARANGODB_ENABLE_MAINTAINER_MODE
-  {
-    auto const lockHeld = isLockHeld(id);
-    TRI_ASSERT(lockHeld.is(TRI_ERROR_HTTP_NOT_FOUND))
-        << "Unexpected error code " << lockHeld;
-  }
-#endif
+  // not via isLockHeld(): that also fails if the database was dropped
+  // concurrently, which is legitimate here (BTS-2602)
+  TRI_ASSERT(mgr->getManagedTrxStatus(id) == transaction::Status::UNDEFINED)
+      << "transaction " << id << " already exists";
 
   transaction::Options opts;
   opts.lockTimeout = ttl;  // not sure if appropriate ?
