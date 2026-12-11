@@ -25,8 +25,10 @@
 #include "ApplicationFeatures/ApplicationServer.h"
 #include "Basics/Exceptions.h"
 #include "Basics/StringUtils.h"
+#include "Cluster/ServerState.h"
 #include "IResearch/IResearchAnalyzerFeature.h"
 #include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "Rest/GeneralResponse.h"
 #include "Transaction/OperationOrigin.h"
 #include "Utils/CollectionNameResolver.h"
@@ -111,6 +113,23 @@ void RestViewHandler::getView(std::string const& nameOrId, bool detailed) {
 RestStatus RestViewHandler::execute() {
   // extract the sub-request type
   auto const type = _request->requestType();
+  auto const& suffixes = _request->decodedSuffixes();
+  bool const logsSecurity =
+      ServerState::instance()->isSingleServerOrCoordinator() &&
+      !suffixes.empty();
+
+  LOG_SECURITY_IF("5d9e2", DEBUG, Logger::VIEWS,
+                  LogSecurity::ConfigurationChanges,
+                  logsSecurity && type != rest::RequestType::GET &&
+                      type != rest::RequestType::POST)
+      << "ddl: " << (type == rest::RequestType::DELETE_REQ ? "drop" : "modify")
+      << " view requested, view '" << suffixes[0] << "', database '"
+      << _vocbase.name() << "'";
+  LOG_SECURITY_IF("a8f31", DEBUG, Logger::VIEWS, LogSecurity::DataAccess,
+                  logsSecurity && type == rest::RequestType::GET &&
+                      suffixes.size() == 2 && suffixes[1] == "properties")
+      << "ddl-read: read view properties requested, view '" << suffixes[0]
+      << "', database '" << _vocbase.name() << "'";
 
   if (type == rest::RequestType::POST) {
     createView();
@@ -171,6 +190,12 @@ void RestViewHandler::createView() {
     events::CreateView(_vocbase.name(), "", TRI_ERROR_BAD_PARAMETER);
     return;
   }
+
+  LOG_SECURITY_IF("e71b9", DEBUG, Logger::VIEWS,
+                  LogSecurity::ConfigurationChanges,
+                  ServerState::instance()->isSingleServerOrCoordinator())
+      << "ddl: create view requested, view '" << nameSlice.stringView()
+      << "', database '" << _vocbase.name() << "'";
 
   if (!typeSlice.isString()) {
     generateError(rest::ResponseCode::BAD, TRI_ERROR_BAD_PARAMETER,

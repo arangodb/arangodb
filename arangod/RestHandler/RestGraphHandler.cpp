@@ -23,22 +23,71 @@
 #include "RestGraphHandler.h"
 
 #include "Aql/Query.h"
+#include "Basics/StaticStrings.h"
 #include "Basics/StringUtils.h"
+#include "Cluster/ServerState.h"
 #include "Graph/Graph.h"
 #include "Graph/GraphManager.h"
 #include "Graph/GraphOperations.h"
+#include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "Transaction/OperationOrigin.h"
 #include "Transaction/StandaloneContext.h"
 #include "Utils/OperationOptions.h"
+#include "VocBase/vocbase.h"
 
 #include <velocypack/Collection.h>
+
+#include <absl/strings/str_cat.h>
 
 #include <string_view>
 #include <utility>
 
 namespace {
 constexpr std::string_view moduleName("graph management");
+
+// suffixes: [graph [, vertex|edge [, collection [, key]]]]
+void logGharialAccess(arangodb::GeneralRequest const& request,
+                      std::string_view transaction, std::string_view database) {
+  using namespace arangodb;
+  using arangodb::rest::RequestType;
+  if (!ServerState::instance()->isSingleServerOrCoordinator()) {
+    return;
+  }
+  auto const& suffixes = request.decodedSuffixes();
+  auto const type = request.requestType();
+  bool const isElementAccess =
+      suffixes.size() == 4 ||
+      (suffixes.size() == 3 && type == RequestType::POST);
+  if (isElementAccess) {
+    LOG_SECURITY("6f1d0", DEBUG, Logger::GRAPHS, LogSecurity::DataAccess)
+        << "dml: graph " << suffixes[1] << " "
+        << RestVocbaseBaseHandler::documentOperationName(type)
+        << " requested, collection '" << suffixes[2] << "', graph '"
+        << suffixes[0] << "'" << transaction << ", database '" << database
+        << "'";
+    return;
+  }
+  if (type == RequestType::GET) {
+    LOG_SECURITY("c4e7a", DEBUG, Logger::GRAPHS, LogSecurity::DataAccess)
+        << "ddl-read: "
+        << (suffixes.empty() ? std::string{"list graphs requested"}
+                             : absl::StrCat("read graph requested, graph '",
+                                            suffixes[0], "'"))
+        << ", database '" << database << "'";
+    return;
+  }
+  LOG_SECURITY("1a9b5", DEBUG, Logger::GRAPHS,
+               LogSecurity::ConfigurationChanges | LogSecurity::DataAccess)
+      << "ddl: "
+      << (suffixes.empty() ? std::string{"create graph requested"}
+          : suffixes.size() == 1 && type == RequestType::DELETE_REQ
+              ? absl::StrCat("drop graph requested, graph '", suffixes[0], "'")
+              : absl::StrCat("modify graph requested, graph '", suffixes[0],
+                             "'"))
+      << ", database '" << database << "'";
 }
+}  // namespace
 
 using namespace arangodb;
 using namespace arangodb::graph;
@@ -51,6 +100,7 @@ RestGraphHandler::RestGraphHandler(
 
 // Mounted at /_api/gharial (prefix)
 auto RestGraphHandler::executeAsync() -> futures::Future<futures::Unit> {
+  logGharialAccess(*_request, streamingTransactionField(), _vocbase.name());
   auto res = co_await executeGharial();
   if (res.fail()) {
     TRI_ASSERT(!_response->isResponseEmpty());

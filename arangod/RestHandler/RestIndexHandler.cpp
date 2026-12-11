@@ -26,6 +26,7 @@
 #include "Async/async.h"
 #include "Auth/Common.h"
 #include "Basics/StaticStrings.h"
+#include "Basics/VelocyPackHelper.h"
 #include "Cluster/AgencyCache.h"
 #include "Cluster/ClusterFeature.h"
 #include "Cluster/ClusterInfo.h"
@@ -35,6 +36,7 @@
 #include "RocksDBEngine/RocksDBBuilderIndex.h"
 #include "RocksDBEngine/RocksDBVectorIndex.h"
 #include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "Network/Methods.h"
 #include "Network/NetworkFeature.h"
 #include "Scheduler/Scheduler.h"
@@ -269,6 +271,10 @@ async<void> RestIndexHandler::getIndexes() {
 
     bool found = false;
     std::string cName = _request->value("collection", found);
+    LOG_SECURITY_IF("71c5a", DEBUG, Logger::REQUESTS, LogSecurity::DataAccess,
+                    ServerState::instance()->isSingleServerOrCoordinator())
+        << "ddl-read: list indexes requested, collection '" << cName
+        << "', database '" << _vocbase.name() << "'";
     auto collRes = collection(cName);
     if (collRes.fail()) {
       generateError(collRes.result());
@@ -639,6 +645,10 @@ async<void> RestIndexHandler::getIndexes() {
     auto coll = collRes.get();
 
     std::string const& iid = suffixes[1];
+    LOG_SECURITY_IF("0e6d3", DEBUG, Logger::REQUESTS, LogSecurity::DataAccess,
+                    ServerState::instance()->isSingleServerOrCoordinator())
+        << "ddl-read: read index requested, index '" << iid << "', collection '"
+        << cName << "', database '" << _vocbase.name() << "'";
     VPackBuilder tmp;
     tmp.add(VPackValue(cName + TRI_INDEX_HANDLE_SEPARATOR_CHR + iid));
 
@@ -896,6 +906,15 @@ async<void> RestIndexHandler::createIndex() {
     co_return;
   }
 
+  LOG_SECURITY_IF("9b2f7", DEBUG, Logger::REQUESTS,
+                  LogSecurity::ConfigurationChanges,
+                  ServerState::instance()->isSingleServerOrCoordinator())
+      << "ddl: create index requested, type '"
+      << VelocyPackHelper::getStringView(body, StaticStrings::IndexType,
+                                         std::string_view{})
+      << "', collection '" << cName << "', database '" << _vocbase.name()
+      << "'";
+
   auto collRes = collection(cName);
   if (collRes.fail()) {
     events::CreateIndexEnd(_vocbase.name(), cName, body, collRes.errorNumber());
@@ -1018,6 +1037,11 @@ async<void> RestIndexHandler::dropIndex() {
   auto coll = collRes.get();
 
   std::string const& iid = suffixes[1];
+  LOG_SECURITY_IF("c0a85", DEBUG, Logger::REQUESTS,
+                  LogSecurity::ConfigurationChanges,
+                  ServerState::instance()->isSingleServerOrCoordinator())
+      << "ddl: drop index requested, index '" << iid << "', collection '"
+      << cName << "', database '" << _vocbase.name() << "'";
   VPackBuilder idBuilder;
   if (iid.starts_with(cName + TRI_INDEX_HANDLE_SEPARATOR_CHR)) {
     idBuilder.add(VPackValue(iid));

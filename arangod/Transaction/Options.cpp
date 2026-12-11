@@ -22,9 +22,12 @@
 
 #include "Options.h"
 
+#include "Basics/Result.h"
 #include "Basics/StaticStrings.h"
 #include "Basics/debugging.h"
 #include "Cluster/ServerState.h"
+#include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 
 #include <velocypack/Builder.h>
 #include <velocypack/Slice.h>
@@ -39,6 +42,9 @@ uint64_t Options::defaultIntermediateCommitSize =
     std::uint64_t{512} * 1024 * 1024;  // 1 << 29
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 uint64_t Options::defaultIntermediateCommitCount = 1'000'000;
+
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+bool Options::implicitCollectionsForReadForbidden = false;
 
 Options::Options() {
   // if we are a coordinator, fill in our own server id/reboot id.
@@ -75,6 +81,25 @@ void Options::setLimits(uint64_t maxTransactionSize,
   defaultMaxTransactionSize = maxTransactionSize;
   defaultIntermediateCommitSize = intermediateCommitSize;
   defaultIntermediateCommitCount = intermediateCommitCount;
+}
+
+void Options::forbidImplicitCollectionsForRead() noexcept {
+  implicitCollectionsForReadForbidden = true;
+}
+
+arangodb::Result Options::applyUserRestrictions(velocypack::Slice slice) {
+  if (!implicitCollectionsForReadForbidden) {
+    return {};
+  }
+  if (slice.isObject() && slice.get("allowImplicit").isTrue()) {
+    LOG_SECURITY("d0a4e", DEBUG, Logger::TRANSACTIONS, LogSecurity::DataAccess)
+        << "dml: request denied, 'allowImplicit' is not allowed in FedRAMP "
+           "High mode";
+    return {TRI_ERROR_BAD_PARAMETER,
+            "'allowImplicit' must not be true in FedRAMP High mode"};
+  }
+  allowImplicitCollectionsForRead = false;
+  return {};
 }
 
 bool Options::isIntermediateCommitEnabled() const noexcept {

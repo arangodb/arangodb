@@ -24,6 +24,7 @@
 
 #include "RestHandler/RestBaseHandler.h"
 
+#include "Rest/CommonDefines.h"
 #include "Rest/GeneralResponse.h"
 #include "Utils/ExecContext.h"
 #include "Transaction/OperationOrigin.h"
@@ -114,6 +115,9 @@ class RestVocbaseBaseHandler : public RestBaseHandler {
     _context.cancel();
   }
 
+  // CRUD verb of a document-level request, for security log messages
+  static std::string_view documentOperationName(rest::RequestType type);
+
  protected:
   // returns the short id of the server which should handle this request
   ResultT<std::pair<std::string, bool>> forwardingTarget() override;
@@ -176,6 +180,10 @@ class RestVocbaseBaseHandler : public RestBaseHandler {
   futures::Future<std::shared_ptr<transaction::Context>>
   createTransactionContext(AccessMode::Type mode,
                            transaction::OperationOrigin operationOrigin) const;
+
+  // ", transaction <id>" for requests inside a streaming transaction, else
+  // empty
+  std::string streamingTransactionField() const;
 
  protected:
   // Please see the comment in RestHandler::makeSharedLogContextValue() for

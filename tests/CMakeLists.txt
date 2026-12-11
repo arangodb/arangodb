@@ -267,6 +267,7 @@ set(ARANGODB_TESTS_SOURCES
   RestHandler/RestAuthHandlerTest.cpp
   RestHandler/RestDocumentHandlerTest.cpp
   RestHandler/RestUsersHandlerTest.cpp
+  RestHandler/RestVocbaseBaseHandlerTest.cpp
   RestHandler/RestViewHandlerTest.cpp
   RestServer/FlushFeatureTest.cpp
   RestServer/LogBufferFeatureTest.cpp
