@@ -1,6 +1,12 @@
 4.0.0-devel (2026-XX-XX)
 ------------------------
 
+* Updated the Ubuntu base of the Docker images to the 2026-12-10 package
+  snapshot: apt 3.2.2ubuntu0.1, glibc 2.43-2ubuntu2.8,
+  openldap 2.6.13+dfsg-0ubuntu0.26.04.1 and tar 1.35+dfsg-4ubuntu0.5, to resolve
+  CVE-2026-18477, CVE-2026-18508, CVE-2026-100290, CVE-2026-115819,
+  CVE-2026-121758, CVE-2026-124024, CVE-2026-126765 and CVE-2026-136270.
+
 * The API `POST /_api/cursor/json` is now only available in maintainer-mode
   builds.
 
