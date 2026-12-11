@@ -4,7 +4,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
 // /
-// / Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+// / Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 // / Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 // /
 // / Licensed under the Business Source License 1.1 (the "License");
@@ -43,55 +43,34 @@ function medQueueBlockedSuite() {
       db._drop(cn);
     },
     
-    testRunAql: function() {
-      let coll = db._create(cn, {numberOfShards:3});
-      let l = [];
+    testFinishQueryWithMedQueueBlocked: function() {
+      let coll = db._create(cn, {numberOfShards: 3});
+      let docs = [];
       for (let i = 0; i < 100; ++i) {
-        l.push({"Hello":i});
+        docs.push({value: i});
       }
-      coll.insert(l);
+      coll.insert(docs);
+      // a stream cursor keeps its DB-server snippets alive, so deleting it
+      // makes the coordinator send the finish requests
+      let res = arango.POST_RAW("/_api/cursor",
+        {query: `FOR d IN ${cn} RETURN d`, batchSize: 10, options: {stream: true}});
+      assertEqual(201, res.code, res);
+      assertTrue(res.parsedBody.hasMore);
+      const cursorId = res.parsedBody.id;
 
-      // We now want to overload the medium prio scheduler queue, to this
-      // end, we post some perverse queries asynchronously. This should
-      // overwhelm any server without the fix. Note that we post the query
-      // with x-arango-frontend: true, such that we can start enough queries
-      // concurrently to fill the medium queue on the coordinator.
-      const f = require("@arangodb/aql/functions");
+      let savedTimeout = arango.timeout();
       try {
-        f.register("USER::FUNC", function() {
-          const db = require("@arangodb").db;
-          require("internal").wait(1);
-          db._query("FOR d IN @@c RETURN d", {"@c": "UnitTestsMedQueueBlocked"});
-          return 12;
-        });
+        IM.debugSetFailAt("BlockSchedulerMediumQueue", instanceRole.coordinator);
+        arango.timeout(20);
         let start = new Date();
-        let jobs = []; 
-        for (let i = 0; i < 100; ++i) {
-          jobs.push(arango.POST_RAW("/_api/cursor",
-            {query:`LET s = USER::FUNC() FOR d IN ${cn} RETURN {d,s}`},
-            {"x-arango-async": "store", "x-arango-frontend": true}).headers["x-arango-async-id"]);
-        }
-        for (let j of jobs) {
-          while (true) {
-            let res = arango.PUT_RAW(`/_api/job/${j}`, {});
-            if (res.code !== 204) {
-              break;
-            }
-            if (new Date() - start > 50000) {
-              throw "Lost patience, almost certainly the coordinator is deadlocked!";
-            }
-            require("internal").wait(0.1);
-          }
-        }
+        // x-arango-frontend puts the DELETE on the high prio queue
+        res = arango.DELETE_RAW(`/_api/cursor/${cursorId}`, "", {"x-arango-frontend": true});
         let end = new Date();
-        // Why 50 seconds? If only two of the queries are executed concurrently,
-        // then this should be done in 50s. Usually, there will be a higher parallelism
-        // and it should finish much faster. Without the bug fixed, it will lock up and
-        // not finish within 50s.
-        assertTrue(end - start < 50000);   // Should be done in 50 seconds
+        assertEqual(202, res.code, res);
+        assertTrue(end - start < 10000);
       } finally {
-        f.unregister("USER::FUNC");
-        coll.drop();
+        arango.timeout(savedTimeout);
+        IM.debugClearFailAt();
       }
     },
 
@@ -103,11 +82,7 @@ function medQueueBlockedSuite() {
         // creation can only succeed if this is the case. Note that we send
         // our collection creation request with the header "x-arango-frontend"
         // set to true, land it on the high prio queue:
-        arango.PUT_RAW("/_admin/debug/failat/BlockSchedulerMediumQueue", {});
-        // We are using the direct connection to set the failure point here,
-        // since for this particular failure point (block scheduler medium
-        // queue) a reconnect is not possible. Therefore we cannot use
-        // debugFailAt.
+        IM.debugSetFailAt("BlockSchedulerMediumQueue", instanceRole.coordinator);
 
         let start = new Date();
         let savedTimeout = arango.timeout();
@@ -117,11 +92,7 @@ function medQueueBlockedSuite() {
         arango.timeout(savedTimeout);
         assertTrue(end - start < 10000);   // Should be done in 10 seconds
       } finally {
-        // We are using the direct connection to set the failure point here,
-        // since for this particular failure point (block scheduler medium
-        // queue) a reconnect is not possible. Therefore we cannot use
-        // debugFailAt.
-        arango.DELETE_RAW("/_admin/debug/failat");
+        IM.debugClearFailAt();
         require("internal").wait(3);  // give the system time to finish the 
                                       // creation of the collection, in case
                                       // the test TestCreateColl fails.

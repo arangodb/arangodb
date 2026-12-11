@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -30,9 +30,11 @@
 #include "Logger/LogAppender.h"
 #include "Logger/LogAppenderFile.h"
 #include "Logger/LogAppenderSyslog.h"
+#include "Logger/LogContext.h"
 #include "Logger/LogMacros.h"
 #include "Logger/LogMessage.h"
 #include "Logger/LogSecurity.h"
+#include "Logger/LogStructuredParamsAllowList.h"
 #include "Logger/LogThread.h"
 #include "Logger/Logger.h"
 #include "Logger/LoggerOptionsProvider.h"
@@ -52,6 +54,7 @@
 #include <sstream>
 #include <string_view>
 #include <thread>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -65,6 +68,7 @@
 
 using namespace arangodb;
 using namespace arangodb::basics;
+using arangodb::tests::CapturingLogAppender;
 
 namespace {
 struct Synchronizer {
@@ -83,37 +87,6 @@ struct Synchronizer {
     }
     cv.notify_all();
   }
-};
-
-/// @brief log appender which captures the messages logged by the thread that
-/// created it. only the part from the message offset onwards is kept, i.e.
-/// without timestamp, process and thread identifiers, so that tests can
-/// compare complete messages.
-class CapturingLogAppender final : public LogAppender {
- public:
-  std::vector<std::string> take() {
-    std::lock_guard guard(_mutex);
-    return std::exchange(_messages, {});
-  }
-
-  std::string details() const override { return "capturing"; }
-
- protected:
-  void logMessage(LogMessage const& message) override {
-    // global appenders receive messages from all threads, and leftover
-    // threads of other tests must not influence the captured messages
-    if (std::this_thread::get_id() != _owner) {
-      return;
-    }
-    std::lock_guard guard(_mutex);
-    _messages.emplace_back(
-        std::string_view(message._message).substr(message._offset));
-  }
-
- private:
-  std::thread::id const _owner = std::this_thread::get_id();
-  std::mutex _mutex;
-  std::vector<std::string> _messages;
 };
 
 // the classifiers are an external contract (ADR LOG-001), on which
@@ -677,6 +650,77 @@ TEST_F(LoggerSecurityTest, plain_message_has_no_classifier_in_json) {
   ASSERT_TRUE(builder->slice().isObject()) << messages[0];
   EXPECT_TRUE(builder->slice().get("security").isNone()) << messages[0];
   EXPECT_EQ(messages[0].find("arango-security-event-"), std::string::npos);
+}
+
+// the values a RestHandler puts into the LogContext for every request
+struct RequestLogContext {
+  RequestLogContext()
+      : entry(LogContext::Current::pushValues(
+            LogContext::makeValue()
+                .with<structuredParams::UrlName>("/_api/user/alice")
+                .with<structuredParams::UserName>("bob")
+                .with<structuredParams::DatabaseName>("_system"))) {}
+  ~RequestLogContext() { LogContext::Current::popEntry(entry); }
+  LogContext::EntryPtr entry;
+};
+
+TEST_F(LoggerSecurityTest, security_message_shows_request_context_in_text) {
+  startCapturing(/*useJson*/ false);
+  RequestLogContext request;
+  LOG_SECURITY("8d2c1", INFO, Logger::FIXME, LogSecurity::AccountManagement)
+      << "security test message";
+  EXPECT_EQ(collect(),
+            std::vector<std::string>{
+                "{general} [arango-security-event-account-management] "
+                "[url: /_api/user/alice] [username: bob] "
+                "security test message\n"});
+}
+
+TEST_F(LoggerSecurityTest, plain_message_hides_request_context_in_text) {
+  startCapturing(/*useJson*/ false);
+  RequestLogContext request;
+  LOG_TOPIC("8d2c2", INFO, Logger::FIXME) << "plain test message";
+  EXPECT_EQ(collect(),
+            std::vector<std::string>{"{general} plain test message\n"});
+}
+
+TEST_F(LoggerSecurityTest, security_message_shows_request_context_in_json) {
+  startCapturing(/*useJson*/ true);
+  RequestLogContext request;
+  LOG_SECURITY("8d2c3", INFO, Logger::FIXME, LogSecurity::AccountManagement)
+      << "json security test message";
+
+  auto messages = collect();
+  ASSERT_EQ(messages.size(), 1);
+  auto builder = velocypack::Parser::fromJson(messages[0]);
+  auto slice = builder->slice();
+  ASSERT_TRUE(slice.isObject()) << messages[0];
+  EXPECT_EQ(slice.get("url").stringView(), "/_api/user/alice");
+  EXPECT_EQ(slice.get("username").stringView(), "bob");
+  EXPECT_TRUE(slice.get("database").isNone()) << messages[0];
+}
+
+TEST_F(LoggerSecurityTest, request_context_enabled_as_structured_param_once) {
+  auto const oldParams = Logger::structuredLogParams();
+  auto restoreParams = scopeGuard([&]() noexcept {
+    std::unordered_map<std::string, bool> params;
+    for (auto const& name : structuredParams::allowList) {
+      params.emplace(std::string(name.data(), name.size()),
+                     oldParams.contains(std::string(name.data(), name.size())));
+    }
+    Logger::setLogStructuredParams(params);
+  });
+  Logger::setLogStructuredParams({{structuredParams::UrlName, true}});
+
+  startCapturing(/*useJson*/ false);
+  RequestLogContext request;
+  LOG_SECURITY("8d2c4", INFO, Logger::FIXME, LogSecurity::AccountManagement)
+      << "security test message";
+  EXPECT_EQ(collect(),
+            std::vector<std::string>{
+                "{general} [arango-security-event-account-management] "
+                "[url: /_api/user/alice] [username: bob] "
+                "security test message\n"});
 }
 
 TEST_F(LoggerSecurityTest, security_events_respect_log_levels_by_default) {

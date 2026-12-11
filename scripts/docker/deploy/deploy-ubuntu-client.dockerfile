@@ -16,23 +16,39 @@ ARG UBUNTU_SNAPSHOT
 # none). The image gets ca-certificates from the snapshot.
 FROM ubuntu:26.04@${UBUNTU_DIGEST} AS snapshot-ca
 ARG DEBIAN_FRONTEND=noninteractive
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
+RUN apt-get -o Acquire::Retries=10 update --error-on=any && \
+    apt-get -o Acquire::Retries=10 install -y --no-install-recommends ca-certificates
 
-FROM ubuntu:26.04@${UBUNTU_DIGEST}
+# The Ubuntu part of the image: base and packages, no ArangoDB. The
+# infrastructure pipeline builds this stage alone (--target os) to see what
+# new product base pins change and to scan them.
+FROM ubuntu:26.04@${UBUNTU_DIGEST} AS os
 LABEL org.opencontainers.image.authors="hackers@arangodb.com"
 
-ARG arch
 ARG DEBIAN_FRONTEND=noninteractive
 ARG UBUNTU_SNAPSHOT
 
 # ca-certificates: ubuntu:26.04 ships no CA bundle.
+# apt retries failed downloads. The update fails when an index could not be
+# fetched (by default it only warns, and upgrade and install then silently
+# work from an incomplete index). Update, upgrade and install are tried
+# three times, two minutes apart.
 RUN --mount=type=bind,from=snapshot-ca,source=/etc/ssl/certs/ca-certificates.crt,target=/run/snapshot-ca.crt \
-    APT="apt-get -o Acquire::https::CaInfo=/run/snapshot-ca.crt --snapshot ${UBUNTU_SNAPSHOT:?}" && \
-    $APT update && \
-    $APT upgrade -y && \
-    $APT install -y --no-install-recommends ca-certificates && \
+    APT="apt-get -o Acquire::https::CaInfo=/run/snapshot-ca.crt -o Acquire::Retries=10 --snapshot ${UBUNTU_SNAPSHOT:?}" && \
+    for attempt in 1 2 3; do \
+      $APT update --error-on=any && \
+      $APT upgrade -y && \
+      $APT install -y --no-install-recommends ca-certificates && \
+      break; \
+      if [ "${attempt}" = 3 ]; then exit 1; fi; \
+      sleep 120; \
+    done && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
+
+FROM os
+
+ARG arch
 
 COPY ./install-client/ /
 

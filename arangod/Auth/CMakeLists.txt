@@ -7,6 +7,7 @@ add_library(arango_auth STATIC
   Rbac/ServiceImpl.cpp
   Rbac/Service.cpp
   Rbac/BackendImpl.cpp
+  Rbac/CacheImpl.cpp
   TokenCache.cpp
   User.cpp
   UserManagerBase.cpp
@@ -16,7 +17,8 @@ target_link_libraries(arango_auth
   PUBLIC
     arango_basic_utils velocypack
     arango::validation rocksdb_interface immer arango_actor
-    arango_iresearch)
+    arango_iresearch
+    Boost::container_hash)
 
 target_include_directories(arango_auth PRIVATE
   "${PROJECT_SOURCE_DIR}/arangod"

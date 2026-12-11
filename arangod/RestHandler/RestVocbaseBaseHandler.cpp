@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -649,4 +649,13 @@ RestVocbaseBaseHandler::createTransactionContext(
   }
   ctx->setStreaming();
   co_return ctx;
+}
+
+auto RestVocbaseBaseHandler::makeSharedLogContextValue() const
+    -> std::shared_ptr<LogContext::Values> {
+  return LogContext::makeValue()
+      .with<structuredParams::UrlName>(_request->fullUrl())
+      .with<structuredParams::UserName>(_request->user())
+      .with<structuredParams::DatabaseName>(_vocbase.name())
+      .share();
 }

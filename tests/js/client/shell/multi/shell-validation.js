@@ -4,7 +4,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
 // /
-// / Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+// / Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 // / Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 // /
 // / Licensed under the Business Source License 1.1 (the "License");
@@ -785,8 +785,25 @@ function ValidationBasicsSuite() {
       } catch (err) {
         assertEqual(ERRORS.ERROR_BAD_PARAMETER.code, err.errorNum);
       }
+    },
+    testAqlSchemaValidateReDoS: () => {
+      try {
+        let res = db._query(`RETURN SCHEMA_VALIDATE(
+                   {x: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!"},
+                   {
+                     rule: {
+                       type: "object",
+                       properties: {
+                         x: {
+                           type: "string",
+                           pattern: "^(a+)+$"}}}})`);
+        // The pattern above is pathological and leads to excessive
+        // backtracking in std::regex
+        fail();
+      } catch (err) {
+        assertEqual(ERRORS.ERROR_BAD_PARAMETER.code, err.errorNum);
+      }
     }
-
 ////////////////////////////////////////////////////////////////////////////////
   }; // return
 } // END - ValidationBasicsSuite
