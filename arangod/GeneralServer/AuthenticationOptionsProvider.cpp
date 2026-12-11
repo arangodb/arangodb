@@ -235,7 +235,7 @@ the external RBAC service for every permission check that is not cached.)");
                   new StringParameter(&options.jwtSecretKeyfileProgramOption))
       .setLongDescription(R"(ArangoDB uses JSON Web Tokens to authenticate
 requests. Using this option lets you specify a JWT secret stored in a file.
-The secret must be at most 64 bytes long.
+A raw secret (not a PEM-encoded key) must be between 32 and 64 bytes long.
 
 **Warning**: Avoid whitespace characters in the secret because they may get
 trimmed, leading to authentication problems:
@@ -294,7 +294,10 @@ inspecting the content.
 | PEM public/private key pair | Signs with the private key, verifies with the public key | Verifies with the public key |
 | PEM public key only | ⚠️ Cannot sign — server starts but can't issue tokens | Verifies with the public key |
 | PEM with no usable key | Error | Error |
-| Anything else | Raw bytes used as an HMAC secret; signs and verifies | Raw bytes used as an HMAC secret; verifies |)");
+| Anything else | Raw bytes used as an HMAC secret; signs and verifies | Raw bytes used as an HMAC secret; verifies |
+
+A raw secret must be between 32 and 64 bytes long. If any file in the folder
+doesn't meet this requirement, loading the secrets fails.)");
 }
 
 void AuthenticationOptionsProvider::validateOptionsImpl(

@@ -47,9 +47,21 @@ void FipsFeatureOptionsProvider::declareOptionsImpl(
       .setIntroducedIn(40000)
       .setLongDescription(R"(If set to `true`, the server loads the OpenSSL
 FIPS provider on startup, before any TLS context is created, and makes it the
-default for all cryptographic operations. Only FIPS-approved algorithms can be
-used afterwards, for incoming TLS connections as well as for the server's own
-outgoing connections, e.g. between cluster nodes.
+default for all cryptographic operations of OpenSSL. Only FIPS-approved
+algorithms can be used afterwards.
+
+The following features are not available in FIPS mode, and the server refuses
+to start if you configure them:
+
+- TLS-encrypted endpoints (`https://` or `ssl://` in `--server.endpoint`). The
+  `--tls.keyfile` and `--tls.cafile` options are ignored. To encrypt
+  connections, terminate TLS outside of the server, for example, in a proxy or
+  service mesh. This also applies to the communication between the servers of
+  a cluster.
+- Encryption at rest (the `--rocksdb.encryption-*` options) and the encryption
+  of temporary files (`--temp.intermediate-results-encryption`). To protect the
+  data on disk, encrypt the underlying volume or block device instead, which
+  covers all files of the server.
 
 The provider is loaded from `/opt/lib/ossl-modules/fips.so` with the
 configuration in `/opt/ssl/fips-only.cnf`, which includes the
