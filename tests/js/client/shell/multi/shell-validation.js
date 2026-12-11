@@ -785,8 +785,25 @@ function ValidationBasicsSuite() {
       } catch (err) {
         assertEqual(ERRORS.ERROR_BAD_PARAMETER.code, err.errorNum);
       }
+    },
+    testAqlSchemaValidateReDoS: () => {
+      try {
+        let res = db._query(`RETURN SCHEMA_VALIDATE(
+                   {x: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!"},
+                   {
+                     rule: {
+                       type: "object",
+                       properties: {
+                         x: {
+                           type: "string",
+                           pattern: "^(a+)+$"}}}})`);
+        // The pattern above is pathological and leads to excessive
+        // backtracking in std::regex
+        fail();
+      } catch (err) {
+        assertEqual(ERRORS.ERROR_BAD_PARAMETER.code, err.errorNum);
+      }
     }
-
 ////////////////////////////////////////////////////////////////////////////////
   }; // return
 } // END - ValidationBasicsSuite
