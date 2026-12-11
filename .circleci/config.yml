@@ -361,6 +361,16 @@ jobs:
 # our single workflow, that triggers the setup job defined above
 workflows:
   setup:
+    # Not for pushes to the product base pull request branches of the
+    # infrastructure pipeline: it starts their testing itself, a push pipeline
+    # there would only fail check-build-trigger and show a red setup check.
+    when:
+      not:
+        and:
+          - equal: [ webhook, << pipeline.trigger_source >> ]
+          - matches:
+              pattern: "^chore/product-base-pins-.+$"
+              value: << pipeline.git.branch >>
     jobs:
       # we always create a workflow and let the build fail in check-build-trigger unless it has been triggered manually
       # or runs on the devel branch (see condition in check-build-trigger)

@@ -41,17 +41,19 @@ version: 2.1
 # they change something: the base digest or any package version
 # (scripts/ci/product_base.py compare); a newer snapshot alone changes
 # nothing. Why to take them (product_base.py explain): the Ubuntu changelog
-# entries of every updated source package and the CVEs they fix.
+# entries of every updated source package and the CVEs they fix. The
+# CHANGELOG record names the updated source packages and those CVEs.
 #
 # With pr-run=false the product-base-pr job proposes them in a pull request
-# of their own, unless an open one proposes the same update already: it
-# commits them to the new branch chore/product-base-pins-<branch>-<snapshot>,
-# starts the testing (compile only) and nightly-packages (pr-run, all images)
-# pipelines on it and opens the pull request into <branch> from the template
+# of their own: it commits them to the new branch
+# chore/product-base-pins-<branch>-<snapshot>, starts the testing (compile
+# only) and nightly-packages (pr-run, all images) pipelines on it and opens
+# the pull request into <branch> from the template
 # .circleci/templates/product-base-pins-pr.md, milestone "devel" for a devel
 # ARANGO-VERSION, else its MAJOR.MINOR.PATCH (none if that milestone does
-# not exist). Each update is merged or closed on its own; a newer one
-# supersedes the older ones still open.
+# not exist). Every run with changes opens one, from the pins of <branch> to
+# the newest snapshot, so it holds every update since then; older pull
+# requests are not looked at. Each is merged or closed on its own.
 #
 # security-check: two scan jobs, each only when it has something to scan,
 # both with the trivy-scan orb the nightly uses.
@@ -111,7 +113,7 @@ parameters:
   pr-run:
     type: boolean
     default: true
-    description: "true: commit the updates to the branch this pipeline runs on. false, for branches that take no direct pushes (devel, release branches): commit the product base pins to the new branch chore/product-base-pins-<branch>-<snapshot>, start the testing and nightly-packages pipelines on it and open a pull request into <branch>, unless an open one proposes the same update; only with rebuild-images 'none' and pin-product-base."
+    description: "true: commit the updates to the branch this pipeline runs on. false, for branches that take no direct pushes (devel, release branches): commit the product base pins to the new branch chore/product-base-pins-<branch>-<snapshot>, start the testing and nightly-packages pipelines on it and open a pull request into <branch>; only with rebuild-images 'none' and pin-product-base."
   security-check:
     type: boolean
     default: false
@@ -356,10 +358,11 @@ commands:
   # version. If they do and security-check is on, the product base scan must
   # have passed for every image and architecture, or nothing is committed.
   # New pins are staged with their package lists and the CHANGELOG record,
-  # which names the CVEs the updates fix. Exports PRODUCT_BASE_CHANGED (true
-  # or false) and writes to /tmp/workspace/product-base: changes.md, and with
-  # new pins why.md, changelogs.md, cves.txt and fingerprint
-  # (scripts/ci/product_base.py compare, explain).
+  # which names the updated source packages and the CVEs they fix. Exports
+  # PRODUCT_BASE_CHANGED (true or false) and writes to
+  # /tmp/workspace/product-base: changes.md, and with new pins why.md,
+  # changelogs.md, cves.txt and packages.txt (scripts/ci/product_base.py
+  # compare, explain).
   stage-product-base:
     steps:
       - run:
@@ -416,8 +419,8 @@ commands:
               --base-ref "$(bash scripts/ci/image-pins.sh base-ref product)" \
               --old "${PRODUCT_BASE_OLD}" --new "${NEW}" \
               --out /tmp/workspace/product-base
-            python3 scripts/ci/product_base.py changelog --file CHANGELOG \
-              --pins "${NEW}" --cves /tmp/workspace/product-base/cves.txt
+            python3 scripts/ci/product_base.py changelog --file CHANGELOG --pins "${NEW}" \
+              --packages /tmp/workspace/product-base/packages.txt --cves /tmp/workspace/product-base/cves.txt
             git add CHANGELOG
             git diff --cached -- CHANGELOG
       - store_artifacts:
@@ -1228,17 +1231,16 @@ jobs:
           message: "chore: update product image base pins"
 
   # Proposes the product base pins in a pull request of their own
-  # (rebuild-images none, pr-run false), if they change anything and no open
-  # pull request proposes the same update (product_base.py proposed: the
-  # fingerprint of the new base digest and package versions): commits them
-  # on top of the pipeline's commit to the new branch
-  # chore/product-base-pins-<branch>-<snapshot>, starts the testing (compile
-  # only, the required checks) and nightly-packages (pr-run, all images: the
-  # product images built and scanned with the new pins) pipelines on it,
-  # then opens the pull request into <branch> through the GitHub App
-  # (scripts/ci/github-app-token.sh, scripts/ci/product_base.py open-pr). A
-  # pipeline that does not start is said in the pull request and fails the
-  # job at the end.
+  # (rebuild-images none, pr-run false), if they change anything against the
+  # pins of <branch>: commits them on top of the pipeline's commit to the new
+  # branch chore/product-base-pins-<branch>-<snapshot>, starts the testing
+  # (compile only, the required checks) and nightly-packages (pr-run, all
+  # images: the product images built and scanned with the new pins)
+  # pipelines on it, then opens the pull request into <branch> through the
+  # GitHub App (scripts/ci/github-app-token.sh, scripts/ci/product_base.py
+  # open-pr). Older pull requests are not looked at; a rerun for the same
+  # snapshot updates its own. A pipeline that does not start is said in the
+  # pull request and fails the job at the end.
   product-base-pr:
     parameters:
       testing-definition-id:
@@ -1276,19 +1278,6 @@ jobs:
             # One branch per update, named after its snapshot.
             SNAPSHOT="$(bash scripts/ci/image-pins.sh base product | cut -d ' ' -f 2)"
             echo "export PRODUCT_BASE_PR_BRANCH=chore/product-base-pins-${CIRCLE_BRANCH}-${SNAPSHOT}" >> "$BASH_ENV"
-      - run:
-          name: Stop if an open pull request proposes the same update
-          command: |
-            set -eu
-            cd /home/circleci/project
-            TOKEN="$(bash scripts/ci/github-app-token.sh arangodb/arangodb)"
-            PROPOSED="$(GITHUB_TOKEN="${TOKEN}" python3 scripts/ci/product_base.py proposed \
-              --repo arangodb/arangodb --base "${CIRCLE_BRANCH}" \
-              --fingerprint "$(cat /tmp/workspace/product-base/fingerprint)")"
-            if [ -n "${PROPOSED}" ]; then
-              echo "${PROPOSED} proposes the same update already."
-              circleci-agent step halt
-            fi
       - commit-and-push:
           message: "chore: update product image base pins"
           branch: "${PRODUCT_BASE_PR_BRANCH}"
@@ -1317,7 +1306,7 @@ jobs:
               --head "${PRODUCT_BASE_PR_BRANCH}" \
               --template .circleci/templates/product-base-pins-pr.md \
               --why "${W}/why.md" --changes "${W}/changes.md" --changelogs "${W}/changelogs.md" \
-              --diff "${W}/versions.diff" --ci "${W}/ci.md" --fingerprint-file "${W}/fingerprint" \
+              --diff "${W}/versions.diff" --ci "${W}/ci.md" \
               --version-file ARANGO-VERSION \
               --new-pins "$(bash scripts/ci/image-pins.sh base product)" \
               --run-url "https://app.circleci.com/pipelines/workflows/${CIRCLE_WORKFLOW_ID}"
