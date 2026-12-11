@@ -921,35 +921,38 @@ static Result DropVocbaseColCoordinator(LogicalCollection* collection,
     graph::GraphManager gm(coll.vocbase(),
                            transaction::OperationOriginREST{
                                "checking graph membership of collection"});
-    res = gm.applyOnAllGraphs([&collName](std::unique_ptr<graph::Graph> graph)
-                                  -> Result {
-      TRI_ASSERT(graph != nullptr);
-      if (graph->hasOrphanCollection(collName)) {
-        return {TRI_ERROR_GRAPH_MUST_NOT_DROP_COLLECTION,
-                absl::StrCat(
-                    TRI_errno_string(TRI_ERROR_GRAPH_MUST_NOT_DROP_COLLECTION),
-                    ": collection '", collName,
-                    "' is an orphan collection inside graph '", graph->name(),
-                    "'")};
-      }
-      if (graph->hasEdgeCollection(collName)) {
-        return {
-            TRI_ERROR_GRAPH_MUST_NOT_DROP_COLLECTION,
-            absl::StrCat(
-                TRI_errno_string(TRI_ERROR_GRAPH_MUST_NOT_DROP_COLLECTION),
-                ": collection '", collName,
-                "' is an edge collection inside graph '", graph->name(), "'")};
-      }
-      if (graph->hasVertexCollection(collName)) {
-        return {
-            TRI_ERROR_GRAPH_MUST_NOT_DROP_COLLECTION,
-            absl::StrCat(
-                TRI_errno_string(TRI_ERROR_GRAPH_MUST_NOT_DROP_COLLECTION),
-                ": collection '", collName,
-                "' is a vertex collection inside graph '", graph->name(), "'")};
-      }
-      return {};
-    });
+    {
+      ExecContextSuperuserScope const superuserScope;
+      res = gm.applyOnAllGraphs([&collName](std::unique_ptr<graph::Graph> graph)
+                                    -> Result {
+        TRI_ASSERT(graph != nullptr);
+        if (graph->hasOrphanCollection(collName)) {
+          return {TRI_ERROR_GRAPH_MUST_NOT_DROP_COLLECTION,
+                  absl::StrCat(TRI_errno_string(
+                                   TRI_ERROR_GRAPH_MUST_NOT_DROP_COLLECTION),
+                               ": collection '", collName,
+                               "' is an orphan collection inside graph '",
+                               graph->name(), "'")};
+        }
+        if (graph->hasEdgeCollection(collName)) {
+          return {TRI_ERROR_GRAPH_MUST_NOT_DROP_COLLECTION,
+                  absl::StrCat(TRI_errno_string(
+                                   TRI_ERROR_GRAPH_MUST_NOT_DROP_COLLECTION),
+                               ": collection '", collName,
+                               "' is an edge collection inside graph '",
+                               graph->name(), "'")};
+        }
+        if (graph->hasVertexCollection(collName)) {
+          return {TRI_ERROR_GRAPH_MUST_NOT_DROP_COLLECTION,
+                  absl::StrCat(TRI_errno_string(
+                                   TRI_ERROR_GRAPH_MUST_NOT_DROP_COLLECTION),
+                               ": collection '", collName,
+                               "' is a vertex collection inside graph '",
+                               graph->name(), "'")};
+        }
+        return {};
+      });
+    }
 
     if (res.fail()) {
       events::DropCollection(coll.vocbase().name(), coll.name(),
