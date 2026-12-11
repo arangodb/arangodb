@@ -1,6 +1,9 @@
 3.12.15 (XXXX-XX-XX)
 --------------------
 
+* Rebuilt included rclone v1.75.1 with go1.27.5 and non-vulnerable
+  dependencies.
+
 * Updated ArangoDB Starter to v0.19.35.
 
 * COR-1342: Remove duplicate code.
@@ -54,9 +57,6 @@
    CVE-2026-83608, CVE-2026-83610, CVE-2026-83611, CVE-2026-83613,
    CVE-2026-83614, CVE-2026-83615, CVE-2026-83616 and CVE-2026-83619
  - minimatch 10.2.5 patched with the upstream fix to resolve CVE-2026-118764
-
-* Rebuilt included rclone v1.75.1 with go1.26.11 and non-vulnerable
-  dependencies.
 
 * BTS-2543: Fix memory and file handle leaks in the zip file functions when a
   path access check failed or threw an exception.
