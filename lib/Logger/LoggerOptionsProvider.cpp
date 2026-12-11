@@ -51,8 +51,6 @@ void LoggerOptionsProvider::declareOptionsImpl(
     std::shared_ptr<ProgramOptions> opts, LoggerOptions& options) {
   opts->addSection("log", "logging");
 
-  opts->addOldOption("log.escape", "log.escape-control-chars");
-
   opts->addOption("--log",
                   "Set the topic-specific log level, using `--log level` "
                   "for the general topic or `--log topic=level` for the "
