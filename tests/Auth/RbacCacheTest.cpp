@@ -25,6 +25,9 @@
 #include "Auth/Rbac/HashMap.h"
 #include "Auth/Rbac/RequestItem.h"
 #include "Futures/Promise.h"
+#include "Logger/LogMacros.h"
+#include "Logger/Logger.h"
+#include "Mocks/TestLogger.h"
 
 #include <gtest/gtest.h>
 
@@ -606,6 +609,107 @@ TEST(RbacCacheTest, size_is_number_of_items_in_hash_map) {
                     {Key{"token", "A", "db:collection"}, true},
                     {Key{"token", "B", "db:collection"}, false}}));
   EXPECT_EQ(cache.size(), 2);
+}
+
+// logging of cache hits as access control security events
+
+class RbacCacheLoggingTest : public ::testing::Test {
+ protected:
+  RbacCacheLoggingTest() {
+    appender->setLogLevel(Logger::AUTHORIZATION, LogLevel::DEBUG);
+    _testLogger.restart(/*useJson*/ false, appender);
+    Logger::AUTHORIZATION.setLogLevel(LogLevel::DEBUG);
+  }
+  ~RbacCacheLoggingTest() override {
+    Logger::AUTHORIZATION.setLogLevel(_oldLevel);
+  }
+
+  std::vector<std::string> collect() { return appender->take(); }
+
+  LogLevel const _oldLevel = Logger::AUTHORIZATION.level();
+  tests::ScopedTestLogger _testLogger;
+  std::shared_ptr<tests::CapturingLogAppender> appender =
+      std::make_shared<tests::CapturingLogAppender>();
+};
+
+TEST_F(RbacCacheLoggingTest, allowed_cache_hit_is_logged) {
+  auto cache =
+      CacheImpl(std::make_unique<MockBackend>(),
+                std::make_unique<MockHashMap>(std::unordered_map<Key, bool>{
+                    {Key{"token", "db:read", "db:collection"}, true}}));
+  std::ignore = cache.lookup(
+      JwtToken{"token"},
+      RequestItems{.items = {RequestItem{.action = "db:read",
+                                         .resource = "db:collection"}}});
+  EXPECT_EQ(collect(), std::vector<std::string>{
+                           "{authorization} "
+                           "[arango-security-event-access-control] "
+                           "RBAC cache hit: action 'db:read' on resource "
+                           "'db:collection' allowed\n"});
+}
+
+TEST_F(RbacCacheLoggingTest, denied_cache_hit_is_logged) {
+  auto cache =
+      CacheImpl(std::make_unique<MockBackend>(),
+                std::make_unique<MockHashMap>(std::unordered_map<Key, bool>{
+                    {Key{"token", "db:write", "db:collection"}, false}}));
+  std::ignore = cache.lookup(
+      JwtToken{"token"},
+      RequestItems{.items = {RequestItem{.action = "db:write",
+                                         .resource = "db:collection"}}});
+  EXPECT_EQ(collect(), std::vector<std::string>{
+                           "{authorization} "
+                           "[arango-security-event-access-control,"
+                           "arango-security-event-violations] "
+                           "RBAC cache hit: action 'db:write' on resource "
+                           "'db:collection' denied\n"});
+}
+
+TEST_F(RbacCacheLoggingTest, cache_miss_is_not_logged) {
+  auto cache = CacheImpl(std::make_unique<MockBackend>(respondWith({true})),
+                         std::make_unique<MockHashMap>());
+  std::ignore = cache.lookup(
+      JwtToken{"token"},
+      RequestItems{.items = {RequestItem{.action = "db:read",
+                                         .resource = "db:collection"}}});
+  EXPECT_EQ(collect(), std::vector<std::string>{});
+}
+
+TEST_F(RbacCacheLoggingTest, each_hit_of_a_batch_is_logged_but_no_miss) {
+  auto cache =
+      CacheImpl(std::make_unique<MockBackend>(respondWith({true})),
+                std::make_unique<MockHashMap>(std::unordered_map<Key, bool>{
+                    {Key{"token", "A", "db:collection"}, true},
+                    {Key{"token", "C", "db:collection"}, false}}));
+  std::ignore = cache.lookup(
+      JwtToken{"token"},
+      RequestItems{
+          .items = {RequestItem{.action = "A", .resource = "db:collection"},
+                    RequestItem{.action = "B", .resource = "db:collection"},
+                    RequestItem{.action = "C", .resource = "db:collection"}}});
+  EXPECT_EQ(collect(),
+            (std::vector<std::string>{
+                "{authorization} [arango-security-event-access-control] "
+                "RBAC cache hit: action 'A' on resource 'db:collection' "
+                "allowed\n",
+                "{authorization} [arango-security-event-access-control,"
+                "arango-security-event-violations] "
+                "RBAC cache hit: action 'C' on resource 'db:collection' "
+                "denied\n"}));
+}
+
+TEST_F(RbacCacheLoggingTest, cache_hit_does_not_log_the_token) {
+  auto cache =
+      CacheImpl(std::make_unique<MockBackend>(),
+                std::make_unique<MockHashMap>(std::unordered_map<Key, bool>{
+                    {Key{"secret-jwt", "db:read", "db:collection"}, true}}));
+  std::ignore = cache.lookup(
+      JwtToken{"secret-jwt"},
+      RequestItems{.items = {RequestItem{.action = "db:read",
+                                         .resource = "db:collection"}}});
+  auto messages = collect();
+  ASSERT_EQ(messages.size(), 1);
+  EXPECT_EQ(messages[0].find("secret-jwt"), std::string::npos);
 }
 
 }  // namespace

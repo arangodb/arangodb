@@ -120,8 +120,6 @@ VALUES = {
     "changelogs": "CHANGELOGS\n",
     "diff": "-A\n+B\n",
     "ci": "- CI\n",
-    "others": "Supersedes #1.\n",
-    "fingerprint": "f" * 64,
     "run_url": "https://ci/run",
     "branch": "devel",
     "version": "4.0.0",
@@ -136,14 +134,14 @@ def test_template():
     assert "CHANGES" in body and "-A\n+B\n```" in body and "https://ci/run" in body
     assert "`devel`" in body
     assert body.index("### Why\n\nWHY") < body.index("### Updated\n\nCHANGES") < body.index("CHANGELOGS")
-    assert "### CI\n\n- CI\nSupersedes #1.\n" in body
-    # how proposed recognizes the update
-    assert pb.marker("f" * 64) in body
+    assert "### CI\n\n- CI\n\nPipeline: https://ci/run" in body
+    # nothing about other pull requests: each one stands alone
+    assert "Supersedes" not in body and "<!--" not in body
     assert "{{" not in body
 
 
 def test_template_needs_every_value():
-    for missing in ("version", "changes", "why", "changelogs", "ci", "fingerprint"):
+    for missing in ("version", "changes", "why", "changelogs", "ci"):
         values = {k: v for k, v in VALUES.items() if k != missing}
         with pytest.raises(ValueError, match=f"no value for .*{missing}"):
             pb.render(TEMPLATE.read_text(encoding="utf-8"), values)
@@ -165,7 +163,7 @@ def test_snapshot_date():
 
 def test_render_command(tmp_path):
     files = {"why": "WHY\n", "changes": "CHANGES\n", "changelogs": "CHANGELOGS\n", "diff": "-A\n+B\n",
-             "ci": "- CI\n", "fingerprint-file": "f" * 64 + "\n"}
+             "ci": "- CI\n"}
     args = []
     for option, text in files.items():
         (tmp_path / option).write_text(text, encoding="utf-8")
@@ -180,7 +178,7 @@ def test_render_command(tmp_path):
     assert out.returncode == 0, out.stderr
     rendered = json.loads(out.stdout)
     assert rendered["title"] == "[4.0.0] Update the product image base pins to the 2026-12-15 snapshot"
-    assert pb.marker("f" * 64) in rendered["body"]
+    assert "CHANGELOGS" in rendered["body"]
 
 
 @pytest.mark.parametrize(
@@ -268,26 +266,34 @@ def test_gate_refuses_a_malformed_report(tmp_path, data):
     assert verdict == ""
 
 
-def test_gate_fixable_counts_only_findings_with_a_fix(tmp_path):
-    data = report([("CVE-1", "linux-libc-dev", "HIGH"), ("CVE-2", "dbus", "HIGH")],
-                  secrets=[("aws-access-key-id", "CRITICAL")])
-    data["Results"][0]["Vulnerabilities"][1]["FixedVersion"] = "1.16.2-2ubuntu2"
-    path = tmp_path / "report.json"
-    path.write_text(json.dumps(data), encoding="utf-8")
+def test_gate_secrets_counts_only_secrets(tmp_path):
+    vulnerabilities = [("CVE-1", "linux-libc-dev", "HIGH"), ("CVE-2", "dbus", "CRITICAL")]
+    data = report(vulnerabilities, secrets=[("aws-access-key-id", "CRITICAL"), ("generic-api-key", "LOW")])
+    clean = report(vulnerabilities)
+    for d in (data, clean):
+        d["Results"][0]["Vulnerabilities"][1]["FixedVersion"] = "1.16.2-2ubuntu4.1"
     (tmp_path / "w.json").write_text('{"waivers": []}', encoding="utf-8")
     verdicts = tmp_path / "v.txt"
-    for mode, count in (("all", 3), ("fixable", 2)):
-        out = subprocess.run(
+
+    def run(data, mode):
+        path = tmp_path / "report.json"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        return subprocess.run(
             ["bash", str(GATE), str(path), "HIGH", str(tmp_path / "w.json"), mode, str(verdicts), mode],
             capture_output=True, text=True,
         )
+
+    for mode, count in (("all", 3), ("secrets", 1)):
+        out = run(data, mode)
         assert out.returncode == 0, out.stderr
         assert verdicts.read_text(encoding="utf-8").splitlines()[-1] == f"FAIL {mode} {count}"
-    out = subprocess.run(
-        ["bash", str(GATE), str(path), "HIGH", str(tmp_path / "w.json"), "x", str(verdicts), "some"],
-        capture_output=True, text=True,
-    )
-    assert out.returncode != 0
+    out = run(clean, "secrets")
+    assert out.returncode == 0, out.stderr
+    assert verdicts.read_text(encoding="utf-8").splitlines()[-1] == "PASS secrets 0"
+    for unknown in ("fixable", "some"):
+        out = run(data, unknown)
+        assert out.returncode == 2
+        assert verdicts.read_text(encoding="utf-8").splitlines()[-1] == "PASS secrets 0"
 
 
 INFRA = yaml.safe_load((CIRCLECI / "base_infrastructure.yml").read_text(encoding="utf-8"))
@@ -336,8 +342,27 @@ def test_ci_image_scan_covers_every_ci_image():
         assert i["variable"] in resolve or i["variable"].startswith("SCAN_REF_TEST_"), i
     for arch_scan in INFRA["commands"]["scan-ci-image"]["steps"]:
         params = arch_scan["scan-image"]
-        assert params["counted"] == "fixable" and params["image-src"] == "remote"
+        assert params["counted"] == "secrets" and params["image-src"] == "remote"
         assert params["waivers"] == ".circleci/trivy-gate-waivers-ci.json"
+        assert params["secret-config"] == "/home/circleci/project/.circleci/trivy-secret-ci.yaml"
+
+
+def test_ci_secret_allow_rules_match_only_the_known_fixtures():
+    text = (CIRCLECI / "trivy-secret-ci.yaml").read_text(encoding="utf-8")
+    assert re.search(r"review-by: \d{4}-\d{2}-\d{2}", text)
+    rules = {r["id"]: r for r in yaml.safe_load(text)["allow-rules"]}
+    maven = re.compile(rules["maven-stock-settings-examples"]["regex"])
+    for stock in ("<password>proxypass</password>", "<password>repopwd</password>",
+                  "<passphrase>optional; leave empty if not used.</passphrase>"):
+        assert maven.search(stock), stock
+    assert not maven.search("<password>s3cr3t-repopwd2</password>")
+    key = re.compile(rules["driver-test-server-key"]["path"])
+    for path in ("/spring-data/docker/server.pem", "arangodb-spark-datasource/docker/server.pem",
+                 "/arangodb-spark-datasource/demo/docker/server.pem"):
+        assert key.search(path), path
+    for path in ("/spring-data/docker/client.pem", "/x-spring-data/docker/server.pem",
+                 "/root/.ssh/server.pem"):
+        assert not key.search(path), path
 
 
 def test_product_base_scan_covers_both_images_and_architectures():
@@ -678,7 +703,8 @@ def test_explain_names_the_cves_and_the_changes(tmp_path):
     assert "<summary>glibc 2.43-2ubuntu2.6 to 2.43-2ubuntu2.8 (libc-bin, libc6)</summary>" in result.changelogs
     assert "2.43-2ubuntu2.6) resolute-security" not in result.changelogs
     assert "@example.com" not in result.changelogs
-    assert result.fingerprint == pb.fingerprint(tmp_path, NEW_SNAPSHOT)
+    # what the CHANGELOG record names; zlib is unchanged
+    assert result.packages == {"glibc": "2.43-2ubuntu2.8", "gnupg2": "2.4.8-4ubuntu3.2"}
 
 
 def test_explain_without_lookups(tmp_path):
@@ -693,16 +719,7 @@ def test_explain_without_lookups(tmp_path):
     assert "https://github.com/docker-library/repo-info/commits/master/repos/ubuntu/remote/26.04.md" in result.why
 
 
-def test_fingerprint_is_of_what_the_pins_install(tmp_path):
-    write_lists(tmp_path, BASE_PACKAGES, BASE_PACKAGES)
-    same = pb.fingerprint(tmp_path, NEW_SNAPSHOT)
-    assert same == pb.fingerprint(tmp_path, OLD)  # another snapshot, the same packages
-    assert same != pb.fingerprint(tmp_path, NEW_BASE)
-    write_lists(tmp_path, BASE_PACKAGES, dict(BASE_PACKAGES, openssl="9"))
-    assert same != pb.fingerprint(tmp_path, NEW_SNAPSHOT)
-
-
-CHANGELOG = """4.0.0-devel (2026-XX-XX)
+CHANGELOG ="""4.0.0-devel (2026-XX-XX)
 ------------------------
 
 * Updated FAISS to v1.16.1.
@@ -722,13 +739,14 @@ CHANGELOG = """4.0.0-devel (2026-XX-XX)
 
 def test_changelog_record_replaces_the_earlier_one():
     """One product base record in the unreleased section, on top, naming the
-    CVEs of every update in it; released sections stay as they are."""
-    text = pb.update_changelog(CHANGELOG, "2026-12-17", ["CVE-2026-1111"])
+    packages and CVEs of every update in it (the earlier record here names
+    CVEs only, as the first ones did); released sections stay as they are."""
+    text = pb.update_changelog(CHANGELOG, "2026-12-17", ["CVE-2026-1111"], {"glibc": "2.43-2ubuntu2.8"})
     first, header, rest = text.partition("4.0.0-beta.1 (2026-11-28)")
     assert first.startswith(
         "4.0.0-devel (2026-XX-XX)\n------------------------\n\n"
         "* Updated the Ubuntu base of the Docker images to the 2026-12-17 package\n"
-        "  snapshot to resolve CVE-2026-0005 and CVE-2026-1111.\n\n"
+        "  snapshot: glibc 2.43-2ubuntu2.8, to resolve CVE-2026-0005 and CVE-2026-1111.\n\n"
         "* Updated FAISS to v1.16.1.\n\n* COR-1: Fix something.\n"
     )
     assert first.count("Ubuntu base of the Docker images") == 1
@@ -736,7 +754,12 @@ def test_changelog_record_replaces_the_earlier_one():
     assert all(len(line) <= 80 for line in text.splitlines())
 
 
-def test_changelog_record_without_cves():
+def test_changelog_record_forms():
+    record = "\n".join(pb.changelog_record("2026-12-11", {"gnupg2": "2.4.8-4ubuntu3.2"}, []))
+    assert record == ("* Updated the Ubuntu base of the Docker images to the 2026-12-11 package\n"
+                      "  snapshot: gnupg2 2.4.8-4ubuntu3.2.")
+    record = "\n".join(pb.changelog_record("2026-12-11", {}, ["CVE-2026-1111"]))
+    assert record.endswith("  snapshot to resolve CVE-2026-1111.")
     text = pb.update_changelog("devel\n-----\n\n* Something.\n", "2026-12-17", [])
     assert text == ("devel\n-----\n\n* Updated the Ubuntu base of the Docker images to the 2026-12-17 package\n"
                     "  snapshot.\n\n* Something.\n")
@@ -744,52 +767,55 @@ def test_changelog_record_without_cves():
         pb.update_changelog("* no section header\n", "2026-12-17", [])
 
 
+def test_changelog_record_carries_the_earlier_packages_and_cves():
+    """An earlier update's packages stay named in their newer version, its
+    CVEs stay named."""
+    earlier = ("devel\n-----\n\n"
+               "* Updated the Ubuntu base of the Docker images to the 2026-12-10 package\n"
+               "  snapshot: glibc 2.43-2ubuntu2.8 and tar 1.35+dfsg-4ubuntu0.5, to resolve\n"
+               "  CVE-2026-0005.\n\n* Something.\n")
+    text = pb.update_changelog(
+        earlier, "2026-12-17", ["CVE-2026-1111"],
+        {"glibc": "2.43-2ubuntu2.9", "tar": "1.35+dfsg-4ubuntu0.4", "gnupg2": "2.4.8-4ubuntu3.2"},
+    )
+    record = text.split("\n\n")[1]
+    packages, cves = pb.record_contents(record)
+    assert packages == {"glibc": "2.43-2ubuntu2.9", "gnupg2": "2.4.8-4ubuntu3.2", "tar": "1.35+dfsg-4ubuntu0.5"}
+    assert cves == {"CVE-2026-0005", "CVE-2026-1111"}
+    assert text.count("Ubuntu base of the Docker images") == 1 and text.endswith("\n\n* Something.\n")
+
+
+def test_changelog_record_keeps_packages_with_their_versions():
+    packages = {f"lib{name}": "1:2.43-2ubuntu2.8+dfsg-0ubuntu0.26.04.1" for name in "abcdefgh"}
+    cves = [f"CVE-2026-{number}" for number in range(100000, 100012)]
+    lines = pb.changelog_record("2026-12-17", packages, cves)
+    assert all(len(line) <= 80 for line in lines)
+    assert all(line.startswith("  ") for line in lines[1:])
+    for name, version in packages.items():
+        assert any(f"{name} {version}" in line for line in lines), name
+    for cve in cves:
+        assert any(cve in line for line in lines), cve
+    assert pb.record_contents("\n".join(lines)) == (packages, set(cves))
+
+
 def test_changelog_command(tmp_path):
     (tmp_path / "CHANGELOG").write_text(CHANGELOG, encoding="utf-8")
     (tmp_path / "cves.txt").write_text("CVE-2026-1111\n", encoding="utf-8")
+    (tmp_path / "packages.txt").write_text("glibc 2.43-2ubuntu2.8\n", encoding="utf-8")
     command = [sys.executable, str(CI / "product_base.py"), "changelog", "--file", str(tmp_path / "CHANGELOG"),
-               "--pins", NEW_SNAPSHOT, "--cves", str(tmp_path / "cves.txt")]
+               "--pins", NEW_SNAPSHOT, "--packages", str(tmp_path / "packages.txt"),
+               "--cves", str(tmp_path / "cves.txt")]
     out = subprocess.run(command, capture_output=True, text=True)
     assert out.returncode == 0, out.stderr
-    assert ("to the 2026-12-15 package\n  snapshot to resolve CVE-2026-0005 and CVE-2026-1111.\n"
-            in (tmp_path / "CHANGELOG").read_text(encoding="utf-8"))
-    (tmp_path / "cves.txt").write_text("not a CVE\n", encoding="utf-8")
-    assert subprocess.run(command, capture_output=True, text=True).returncode != 0
+    assert ("to the 2026-12-15 package\n  snapshot: glibc 2.43-2ubuntu2.8, to resolve CVE-2026-0005 and"
+            " CVE-2026-1111.\n" in (tmp_path / "CHANGELOG").read_text(encoding="utf-8"))
+    for packages, cves in (("glibc 2.43-2ubuntu2.8\n", "not a CVE\n"), ("glibc\n", "CVE-2026-1111\n")):
+        (tmp_path / "packages.txt").write_text(packages, encoding="utf-8")
+        (tmp_path / "cves.txt").write_text(cves, encoding="utf-8")
+        assert subprocess.run(command, capture_output=True, text=True).returncode != 0
 
 
-class FakeGitHub:
-    repo = "arangodb/arangodb"
-
-    def __init__(self, pulls):
-        self.pulls = pulls
-
-    def call(self, method, path, data=None):
-        assert method == "GET" and path.startswith("/pulls?"), path
-        return self.pulls if "page=1" in path else []
-
-
-def pull(number, ref, body, repo="arangodb/arangodb"):
-    return {"number": number, "html_url": f"https://github.com/pull/{number}", "body": body,
-            "head": {"ref": ref, "repo": {"full_name": repo}}}
-
-
-def test_proposed_finds_the_open_pull_request_of_the_same_update():
-    fingerprint = "f" * 64
-    github = FakeGitHub([
-        pull(1, "feature/x", pb.marker(fingerprint)),
-        pull(2, "chore/product-base-pins-devel-20261210T220000Z", pb.marker(fingerprint), repo="someone/arangodb"),
-        pull(3, "chore/product-base-pins-devel-20261210T220000Z", f"text\n{pb.marker(fingerprint)}\n"),
-        pull(4, "chore/product-base-pins-devel", "an older one, without a fingerprint"),
-    ])
-    assert pb.proposed(github, "devel", fingerprint) == "https://github.com/pull/3"
-    assert pb.proposed(github, "devel", "0" * 64) is None
-    others = pb.open_pin_prs(github, "devel")
-    assert [pr["number"] for pr in others] == [3, 4]
-    assert pb.others_line(others) == "Supersedes the open product base pin pull requests #3, #4.\n"
-    assert pb.others_line([]) == ""
-
-
-TESTING_RUN = 'testing|851832b1-d9f3-4751-b668-1404a27579e0|{"without-instrumentation": false}'
+TESTING_RUN ='testing|851832b1-d9f3-4751-b668-1404a27579e0|{"without-instrumentation": false}'
 NIGHTLY_RUN = 'nightly-packages|c43e432c-6408-4fb2-bb58-04cc506cf797|{"pr-run": true, "build-fips-image": true}'
 
 
@@ -831,9 +857,9 @@ def run_command(step):
 
 
 def test_each_update_gets_a_pull_request_of_its_own():
-    """A branch and a pull request per update, unless an open pull request
-    proposes it already; its pipelines start before the pull request opens,
-    which links them."""
+    """A branch and a pull request for every run with changes, whatever
+    other pull requests are open; its pipelines start before the pull
+    request opens, which links them."""
     job = INFRA["jobs"]["product-base-pr"]
     steps = job["steps"]
 
@@ -841,11 +867,11 @@ def test_each_update_gets_a_pull_request_of_its_own():
         return next(i for i, step in enumerate(steps) if predicate(step))
 
     stage = steps.index("stage-product-base")
-    proposed = index(lambda s: "product_base.py proposed" in run_command(s))
     push = index(lambda s: isinstance(s, dict) and "commit-and-push" in s)
     ci = index(lambda s: "product_base.py start-ci" in run_command(s))
     pr = index(lambda s: "product_base.py open-pr" in run_command(s))
-    assert stage < proposed < push < ci < pr
+    assert stage < push < ci < pr
+    assert not any("proposed" in run_command(s) for s in steps)
     assert steps[push]["commit-and-push"]["branch"] == "${PRODUCT_BASE_PR_BRANCH}"
     assert (f"PRODUCT_BASE_PR_BRANCH={pb.HEAD_PREFIX}${{CIRCLE_BRANCH}}-${{SNAPSHOT}}"
             in run_command(steps[stage + 1]))
@@ -878,4 +904,18 @@ def test_staging_explains_the_updates_and_records_them_in_the_changelog():
     assert 'export PRODUCT_BASE_OLD="%s"' in run_command(steps[0])
     explain = next(run_command(s) for s in steps if "product_base.py explain" in run_command(s))
     assert "product_base.py changelog --file CHANGELOG" in explain
+    assert "--packages /tmp/workspace/product-base/packages.txt" in explain
     assert "git add CHANGELOG" in explain
+
+
+def test_no_push_pipeline_for_the_pull_request_branches():
+    """The testing pipeline runs no setup for pushes to the pull request
+    branches; the infrastructure pipeline starts their testing itself."""
+    setup = yaml.safe_load((CIRCLECI / "config.yml").read_text(encoding="utf-8"))["workflows"]["setup"]
+    equal, matches = setup["when"]["not"]["and"]
+    assert equal == {"equal": ["webhook", "<< pipeline.trigger_source >>"]}
+    assert matches["matches"]["value"] == "<< pipeline.git.branch >>"
+    pattern = matches["matches"]["pattern"]
+    assert re.search(pattern, f"{pb.HEAD_PREFIX}devel-20261211T100000Z")
+    for other in ("devel", "chore/other", f"x{pb.HEAD_PREFIX}devel"):
+        assert not re.search(pattern, other), other
