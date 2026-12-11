@@ -28,7 +28,6 @@
 #include "Cluster/ServerState.h"
 #include "Logger/LogMacros.h"
 #include "Logger/LogSecurity.h"
-#include "Utils/ExecContext.h"
 
 #include <velocypack/Builder.h>
 #include <velocypack/Slice.h>
@@ -95,8 +94,7 @@ arangodb::Result Options::applyUserRestrictions(velocypack::Slice slice) {
   if (slice.isObject() && slice.get("allowImplicit").isTrue()) {
     LOG_SECURITY("d0a4e", DEBUG, Logger::TRANSACTIONS, LogSecurity::DataAccess)
         << "dml: request denied, 'allowImplicit' is not allowed in FedRAMP "
-           "High mode, user '"
-        << ExecContext::current().user() << "'";
+           "High mode";
     return {TRI_ERROR_BAD_PARAMETER,
             "'allowImplicit' must not be true in FedRAMP High mode"};
   }

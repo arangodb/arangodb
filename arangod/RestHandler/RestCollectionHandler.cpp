@@ -191,8 +191,7 @@ async<void> RestCollectionHandler::handleCommandGet() {
   LOG_SECURITY_IF("2c7e0", DEBUG, Logger::REQUESTS, LogSecurity::DataAccess,
                   ServerState::instance()->isSingleServerOrCoordinator())
       << "ddl-read: read collection " << sub << " requested, collection '"
-      << name << "', database '" << _vocbase.name() << "', user '"
-      << _context.user() << "'";
+      << name << "', database '" << _vocbase.name() << "'";
 
   if (sub == "checksum") {
     // /_api/collection/<identifier>/checksum
@@ -376,8 +375,7 @@ async<void> RestCollectionHandler::handleCommandPost() {
       << "ddl: create collection requested, collection '"
       << VelocyPackHelper::getStringView(body, StaticStrings::DataSourceName,
                                          std::string_view{})
-      << "', database '" << _vocbase.name() << "', user '" << _context.user()
-      << "'";
+      << "', database '" << _vocbase.name() << "'";
   auto& cluster = _vocbase.server().getFeature<ClusterFeature>();
   bool waitForSyncReplication = _request->parsedValue(
       "waitForSyncReplication", cluster.createWaitsForSyncReplication());
@@ -463,14 +461,13 @@ async<void> RestCollectionHandler::handleCommandPut() {
                   ServerState::instance()->isSingleServerOrCoordinator() &&
                       sub == "truncate")
       << "dml: truncate requested, collection '" << name << "', database '"
-      << _vocbase.name() << "', user '" << _context.user() << "'";
+      << _vocbase.name() << "'";
   LOG_SECURITY_IF("b9d27", DEBUG, Logger::REQUESTS,
                   LogSecurity::ConfigurationChanges,
                   ServerState::instance()->isSingleServerOrCoordinator() &&
                       (sub == "properties" || sub == "rename"))
       << "ddl: change collection " << sub << " requested, collection '" << name
-      << "', database '" << _vocbase.name() << "', user '" << _context.user()
-      << "'";
+      << "', database '" << _vocbase.name() << "'";
 
   if (sub != "responsibleShard" && !body.isObject()) {
     // if the caller has sent an empty body. for convenience, let's turn this
@@ -738,8 +735,7 @@ async<void> RestCollectionHandler::handleCommandDelete() {
                   LogSecurity::ConfigurationChanges,
                   ServerState::instance()->isSingleServerOrCoordinator())
       << "ddl: drop collection requested, collection '" << name
-      << "', database '" << _vocbase.name() << "', user '" << _context.user()
-      << "'";
+      << "', database '" << _vocbase.name() << "'";
 
   bool allowDropSystem =
       _request->parsedValue(StaticStrings::DataSourceSystem, false);

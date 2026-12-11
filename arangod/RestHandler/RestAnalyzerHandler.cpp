@@ -95,8 +95,7 @@ void RestAnalyzerHandler::createAnalyzer(  // create
                   LogSecurity::ConfigurationChanges,
                   ServerState::instance()->isSingleServerOrCoordinator())
       << "ddl: create analyzer requested, analyzer '" << nameSlice.stringView()
-      << "', database '" << _vocbase.name() << "', user '" << _context.user()
-      << "'";
+      << "', database '" << _vocbase.name() << "'";
   auto splittedAnalyzerName =
       IResearchAnalyzerFeature::splitAnalyzerName(getStringRef(nameSlice));
   if (!IResearchAnalyzerFeature::analyzerReachableFromDb(
@@ -235,8 +234,7 @@ arangodb::RestStatus RestAnalyzerHandler::execute() {
       << "ddl: drop analyzer requested, analyzer '"
       << (suffixes.empty() ? std::string{}
                            : basics::StringUtils::urlDecode(suffixes[0]))
-      << "', database '" << _vocbase.name() << "', user '" << _context.user()
-      << "'";
+      << "', database '" << _vocbase.name() << "'";
   LOG_SECURITY_IF(
       "8d0e6", DEBUG, Logger::VIEWS, LogSecurity::DataAccess,
       logsSecurity && type == rest::RequestType::GET && suffixes.size() <= 1)
@@ -245,8 +243,7 @@ arangodb::RestStatus RestAnalyzerHandler::execute() {
               ? std::string{"list analyzers requested"}
               : absl::StrCat("read analyzer requested, analyzer '",
                              basics::StringUtils::urlDecode(suffixes[0]), "'"))
-      << ", database '" << _vocbase.name() << "', user '" << _context.user()
-      << "'";
+      << ", database '" << _vocbase.name() << "'";
 
   switch (type) {
     case arangodb::rest::RequestType::DELETE_REQ:

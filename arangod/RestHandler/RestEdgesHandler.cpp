@@ -64,8 +64,7 @@ RestStatus RestEdgesHandler::execute() {
       << (_request->decodedSuffixes().empty()
               ? std::string_view{}
               : std::string_view{_request->decodedSuffixes()[0]})
-      << "', database '" << _vocbase.name() << "', user '" << _context.user()
-      << "'";
+      << "', database '" << _vocbase.name() << "'";
 
   // execute one of the CRUD methods
   switch (type) {

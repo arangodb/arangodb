@@ -124,13 +124,12 @@ RestStatus RestViewHandler::execute() {
                       type != rest::RequestType::POST)
       << "ddl: " << (type == rest::RequestType::DELETE_REQ ? "drop" : "modify")
       << " view requested, view '" << suffixes[0] << "', database '"
-      << _vocbase.name() << "', user '" << _context.user() << "'";
+      << _vocbase.name() << "'";
   LOG_SECURITY_IF("a8f31", DEBUG, Logger::VIEWS, LogSecurity::DataAccess,
                   logsSecurity && type == rest::RequestType::GET &&
                       suffixes.size() == 2 && suffixes[1] == "properties")
       << "ddl-read: read view properties requested, view '" << suffixes[0]
-      << "', database '" << _vocbase.name() << "', user '" << _context.user()
-      << "'";
+      << "', database '" << _vocbase.name() << "'";
 
   if (type == rest::RequestType::POST) {
     createView();
@@ -196,8 +195,7 @@ void RestViewHandler::createView() {
                   LogSecurity::ConfigurationChanges,
                   ServerState::instance()->isSingleServerOrCoordinator())
       << "ddl: create view requested, view '" << nameSlice.stringView()
-      << "', database '" << _vocbase.name() << "', user '" << _context.user()
-      << "'";
+      << "', database '" << _vocbase.name() << "'";
 
   if (!typeSlice.isString()) {
     generateError(rest::ResponseCode::BAD, TRI_ERROR_BAD_PARAMETER,

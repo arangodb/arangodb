@@ -907,8 +907,7 @@ futures::Future<futures::Unit> Query::execute(
                               logsDataAccess(_queryString, _queryOptions))
                   << "dml: read-only AQL query answered from cache, query "
                   << _queryId << streamingTransactionField(*_transactionContext)
-                  << ", database '" << _vocbase.name() << "', user '"
-                  << ExecContext::current().user() << "', reading ["
+                  << ", database '" << _vocbase.name() << "', reading ["
                   << dataSourceNames(cacheEntry->_dataSources) << "]";
               // Note: cached queries were never done with dirty reads,
               // so we can always hand out the result here without extra
@@ -1604,9 +1603,9 @@ void Query::logDataAccessAtStart() const {
       << "dml: " << (writes.empty() ? "read-only" : "modifying")
       << " AQL query started, query " << _queryId
       << streamingTransactionField(*_transactionContext) << ", database '"
-      << _vocbase.name() << "', user '" << ExecContext::current().user()
-      << "', reading [" << accessedCollectionNames(collections(), false)
-      << "], writing [" << writes << "]";
+      << _vocbase.name() << "', reading ["
+      << accessedCollectionNames(collections(), false) << "], writing ["
+      << writes << "]";
 }
 
 void Query::logAtEnd() const {

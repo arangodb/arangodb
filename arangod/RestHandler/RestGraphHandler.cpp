@@ -66,8 +66,7 @@ std::string_view operationName(arangodb::rest::RequestType type) {
 
 // suffixes: [graph [, vertex|edge [, collection [, key]]]]
 void logGharialAccess(arangodb::GeneralRequest const& request,
-                      std::string_view transaction, std::string_view database,
-                      std::string_view user) {
+                      std::string_view transaction, std::string_view database) {
   using namespace arangodb;
   using arangodb::rest::RequestType;
   if (!ServerState::instance()->isSingleServerOrCoordinator()) {
@@ -83,7 +82,7 @@ void logGharialAccess(arangodb::GeneralRequest const& request,
         << "dml: graph " << suffixes[1] << " " << operationName(type)
         << " requested, collection '" << suffixes[2] << "', graph '"
         << suffixes[0] << "'" << transaction << ", database '" << database
-        << "', user '" << user << "'";
+        << "'";
     return;
   }
   if (type == RequestType::GET) {
@@ -92,7 +91,7 @@ void logGharialAccess(arangodb::GeneralRequest const& request,
         << (suffixes.empty() ? std::string{"list graphs requested"}
                              : absl::StrCat("read graph requested, graph '",
                                             suffixes[0], "'"))
-        << ", database '" << database << "', user '" << user << "'";
+        << ", database '" << database << "'";
     return;
   }
   LOG_SECURITY("1a9b5", DEBUG, Logger::GRAPHS,
@@ -103,7 +102,7 @@ void logGharialAccess(arangodb::GeneralRequest const& request,
               ? absl::StrCat("drop graph requested, graph '", suffixes[0], "'")
               : absl::StrCat("modify graph requested, graph '", suffixes[0],
                              "'"))
-      << ", database '" << database << "', user '" << user << "'";
+      << ", database '" << database << "'";
 }
 }  // namespace
 
@@ -118,8 +117,7 @@ RestGraphHandler::RestGraphHandler(
 
 // Mounted at /_api/gharial (prefix)
 auto RestGraphHandler::executeAsync() -> futures::Future<futures::Unit> {
-  logGharialAccess(*_request, streamingTransactionField(), _vocbase.name(),
-                   _context.user());
+  logGharialAccess(*_request, streamingTransactionField(), _vocbase.name());
   auto res = co_await executeGharial();
   if (res.fail()) {
     TRI_ASSERT(!_response->isResponseEmpty());

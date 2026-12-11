@@ -279,8 +279,7 @@ futures::Future<futures::Unit> RestTransactionHandler::executeBegin() {
       LOG_SECURITY("8c2e5", DEBUG, Logger::TRANSACTIONS,
                    LogSecurity::DataAccess)
           << "dml: streaming transaction started, transaction " << res.get()
-          << ", database '" << _vocbase.name() << "', user '" << _context.user()
-          << "', collections "
+          << ", database '" << _vocbase.name() << "', collections "
           << (slice.get("collections").isObject()
                   ? slice.get("collections").toJson()
                   : std::string{"{}"});

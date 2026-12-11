@@ -82,7 +82,7 @@ auto RestImportHandler::executeAsync() -> futures::Future<futures::Unit> {
                       ServerState::instance()->isSingleServerOrCoordinator())
           << "dml: bulk import requested, collection '"
           << _request->value("collection") << "', database '" << _vocbase.name()
-          << "', user '" << _context.user() << "'";
+          << "'";
       std::string const& from = _request->value("fromPrefix", found);
       if (found) {
         _fromPrefix = from;

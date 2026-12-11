@@ -96,7 +96,7 @@ RestStatus RestDatabaseHandler::getDatabases() {
           !suffixes.empty() &&
           (suffixes[0] == "current" || suffixes[0] == "shardStatistics"))
       << "ddl-read: read database " << suffixes[0] << " requested, database '"
-      << _vocbase.name() << "', user '" << _context.user() << "'";
+      << _vocbase.name() << "'";
 
   Result res;
   VPackBuilder builder;
@@ -182,8 +182,7 @@ RestStatus RestDatabaseHandler::createDatabase() {
   LOG_SECURITY_IF("e5f19", DEBUG, Logger::REQUESTS,
                   LogSecurity::ConfigurationChanges,
                   ServerState::instance()->isSingleServerOrCoordinator())
-      << "ddl: create database requested, database '" << dbName << "', user '"
-      << _context.user() << "'";
+      << "ddl: create database requested, database '" << dbName << "'";
 
   auto& engine = server().getFeature<StorageEngine>();
   Result res = methods::Databases::create(server(), engine, _context, dbName,
@@ -222,8 +221,7 @@ RestStatus RestDatabaseHandler::deleteDatabase() {
   LOG_SECURITY_IF("6a3c0", DEBUG, Logger::REQUESTS,
                   LogSecurity::ConfigurationChanges,
                   ServerState::instance()->isSingleServerOrCoordinator())
-      << "ddl: drop database requested, database '" << dbName << "', user '"
-      << _context.user() << "'";
+      << "ddl: drop database requested, database '" << dbName << "'";
 
   Result res = methods::Databases::drop(_context, &_vocbase, dbName);
 

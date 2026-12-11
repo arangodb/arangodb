@@ -531,7 +531,7 @@ auto RestReplicationHandler::executeAsync() -> futures::Future<futures::Unit> {
           << "ddl-read: "
           << (_request->parsedValue("global", false) ? "global " : "")
           << "replication inventory requested, database '" << _vocbase.name()
-          << "', user '" << _context.user() << "'";
+          << "'";
       if (ServerState::instance()->isCoordinator()) {
         handleUnforwardedTrampolineCoordinator();
       } else {
@@ -626,7 +626,7 @@ auto RestReplicationHandler::executeAsync() -> futures::Future<futures::Unit> {
                       ServerState::instance()->isSingleServerOrCoordinator())
           << "dml: replication dump batch requested, collection '"
           << _request->value("collection") << "', database '" << _vocbase.name()
-          << "', user '" << _context.user() << "'";
+          << "'";
       if (ServerState::instance()->isCoordinator()) {
         handleUnforwardedTrampolineCoordinator();
       } else {
@@ -668,7 +668,7 @@ auto RestReplicationHandler::executeAsync() -> futures::Future<futures::Unit> {
         LOG_SECURITY("27d4b", DEBUG, Logger::REPLICATION,
                      LogSecurity::DataAccess)
             << "ddl-read: cluster inventory requested, database '"
-            << _vocbase.name() << "', user '" << _context.user() << "'";
+            << _vocbase.name() << "'";
         handleCommandClusterInventory();
       }
     } else if (command == AddFollower) {
@@ -804,7 +804,7 @@ RestReplicationHandler::forwardingTarget() {
                         _request->requestType() == rest::RequestType::GET)
         << "dml: replication dump batch requested, collection '"
         << _request->value("collection") << "', database '" << _vocbase.name()
-        << "', user '" << _request->user() << "'";
+        << "'";
     // if DBserver property present, remove auth header
     return std::make_pair(DBserver, true);
   }
@@ -1012,8 +1012,7 @@ RestReplicationHandler::handleCommandRestoreCollection() {
                   LogSecurity::ConfigurationChanges,
                   ServerState::instance()->isSingleServerOrCoordinator())
       << "ddl: restore collection requested, collection '" << collectionName
-      << "', database '" << _vocbase.name() << "', user '" << _context.user()
-      << "'";
+      << "', database '" << _vocbase.name() << "'";
   if (collectionName.empty()) {
     generateError(
         Result(TRI_ERROR_HTTP_BAD_PARAMETER, "empty collection name"));
@@ -1089,8 +1088,7 @@ void RestReplicationHandler::handleCommandRestoreIndexes() {
       << (body.isObject() && body.get({"parameters", "name"}).isString()
               ? body.get({"parameters", "name"}).stringView()
               : std::string_view{})
-      << "', database '" << _vocbase.name() << "', user '" << _context.user()
-      << "'";
+      << "', database '" << _vocbase.name() << "'";
 
   Result res;
   if (ServerState::instance()->isCoordinator()) {
@@ -1127,8 +1125,7 @@ RestReplicationHandler::handleCommandRestoreData() {
   LOG_SECURITY_IF("f0d38", DEBUG, Logger::REPLICATION, LogSecurity::DataAccess,
                   ServerState::instance()->isSingleServerOrCoordinator())
       << "dml: restore data batch requested, collection '" << colName
-      << "', database '" << _vocbase.name() << "', user '" << _context.user()
-      << "'";
+      << "', database '" << _vocbase.name() << "'";
 
   Result res = co_await processRestoreData(colName);
 
@@ -2031,8 +2028,7 @@ void RestReplicationHandler::handleCommandRestoreView() {
                   LogSecurity::ConfigurationChanges,
                   ServerState::instance()->isSingleServerOrCoordinator())
       << "ddl: restore view requested, view '" << nameSlice.stringView()
-      << "', database '" << _vocbase.name() << "', user '" << _context.user()
-      << "'";
+      << "', database '" << _vocbase.name() << "'";
 
   auto& exec = ExecContext::current();
   std::string name = nameSlice.copyString();

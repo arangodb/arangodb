@@ -274,8 +274,7 @@ async<void> RestIndexHandler::getIndexes() {
     LOG_SECURITY_IF("71c5a", DEBUG, Logger::REQUESTS, LogSecurity::DataAccess,
                     ServerState::instance()->isSingleServerOrCoordinator())
         << "ddl-read: list indexes requested, collection '" << cName
-        << "', database '" << _vocbase.name() << "', user '" << _context.user()
-        << "'";
+        << "', database '" << _vocbase.name() << "'";
     auto collRes = collection(cName);
     if (collRes.fail()) {
       generateError(collRes.result());
@@ -649,8 +648,7 @@ async<void> RestIndexHandler::getIndexes() {
     LOG_SECURITY_IF("0e6d3", DEBUG, Logger::REQUESTS, LogSecurity::DataAccess,
                     ServerState::instance()->isSingleServerOrCoordinator())
         << "ddl-read: read index requested, index '" << iid << "', collection '"
-        << cName << "', database '" << _vocbase.name() << "', user '"
-        << _context.user() << "'";
+        << cName << "', database '" << _vocbase.name() << "'";
     VPackBuilder tmp;
     tmp.add(VPackValue(cName + TRI_INDEX_HANDLE_SEPARATOR_CHR + iid));
 
@@ -915,7 +913,7 @@ async<void> RestIndexHandler::createIndex() {
       << VelocyPackHelper::getStringView(body, StaticStrings::IndexType,
                                          std::string_view{})
       << "', collection '" << cName << "', database '" << _vocbase.name()
-      << "', user '" << _context.user() << "'";
+      << "'";
 
   auto collRes = collection(cName);
   if (collRes.fail()) {
@@ -1043,8 +1041,7 @@ async<void> RestIndexHandler::dropIndex() {
                   LogSecurity::ConfigurationChanges,
                   ServerState::instance()->isSingleServerOrCoordinator())
       << "ddl: drop index requested, index '" << iid << "', collection '"
-      << cName << "', database '" << _vocbase.name() << "', user '"
-      << _context.user() << "'";
+      << cName << "', database '" << _vocbase.name() << "'";
   VPackBuilder idBuilder;
   if (iid.starts_with(cName + TRI_INDEX_HANDLE_SEPARATOR_CHR)) {
     idBuilder.add(VPackValue(iid));

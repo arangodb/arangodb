@@ -137,7 +137,7 @@ auto RestDocumentHandler::executeAsync() -> futures::Future<futures::Unit> {
               ? std::string_view{}
               : std::string_view{_request->decodedSuffixes()[0]})
       << "'" << streamingTransactionField() << ", database '" << _vocbase.name()
-      << "', user '" << _context.user() << "'";
+      << "'";
   // execute one of the CRUD methods
   switch (type) {
     case rest::RequestType::DELETE_REQ:

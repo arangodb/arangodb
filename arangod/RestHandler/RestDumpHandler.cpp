@@ -355,7 +355,6 @@ Result RestDumpHandler::validateRequest() {
         }
         LOG_SECURITY("7a0f4", DEBUG, Logger::DUMP, LogSecurity::DataAccess)
             << "dml: dump started, database '" << _request->databaseName()
-            << "', user '" << ExecContext::current().user()
             << "', collections [" << collectionNames << "]";
       }
     }
