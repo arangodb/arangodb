@@ -284,7 +284,9 @@ rest::ResponseCode GeneralResponse::responseCode(ErrorCode code) {
   TRI_ASSERT(code != TRI_ERROR_NO_ERROR);
 
   switch (static_cast<int>(code)) {
+    case static_cast<int>(TRI_ERROR_HTTP_BAD_PARAMETER):
     case static_cast<int>(TRI_ERROR_HTTP_CORRUPTED_JSON):
+    case static_cast<int>(TRI_ERROR_HTTP_SUPERFLUOUS_SUFFICES):
     case static_cast<int>(TRI_ERROR_HTTP_API_VERSION_MISMATCH):
     case static_cast<int>(TRI_ERROR_BAD_PARAMETER):
     case static_cast<int>(TRI_ERROR_ARANGO_DATABASE_NAME_INVALID):
@@ -412,15 +414,24 @@ rest::ResponseCode GeneralResponse::responseCode(ErrorCode code) {
     case static_cast<int>(TRI_ERROR_REPLICATION_REPLICATED_STATE_NOT_FOUND):
       return ResponseCode::NOT_FOUND;
 
+    case static_cast<int>(TRI_ERROR_HTTP_METHOD_NOT_ALLOWED):
+      return ResponseCode::METHOD_NOT_ALLOWED;
+
+    case static_cast<int>(TRI_ERROR_HTTP_NOT_ACCEPTABLE):
     case static_cast<int>(TRI_ERROR_CLUSTER_SHARD_LEADER_REFUSES_REPLICATION):
     case static_cast<int>(TRI_ERROR_CLUSTER_SHARD_FOLLOWER_REFUSES_OPERATION):
       return ResponseCode::NOT_ACCEPTABLE;
 
+    case static_cast<int>(TRI_ERROR_HTTP_REQUEST_TIMEOUT):
+      return ResponseCode::REQUEST_TIMEOUT;
+
+    case static_cast<int>(TRI_ERROR_HTTP_GONE):
     case static_cast<int>(TRI_ERROR_REQUEST_CANCELED):
     case static_cast<int>(TRI_ERROR_QUERY_KILLED):
     case static_cast<int>(TRI_ERROR_TRANSACTION_ABORTED):
       return ResponseCode::GONE;
 
+    case static_cast<int>(TRI_ERROR_HTTP_CONFLICT):
     case static_cast<int>(TRI_ERROR_ARANGO_CONFLICT):
     case static_cast<int>(TRI_ERROR_ARANGO_DUPLICATE_NAME):
     case static_cast<int>(TRI_ERROR_ARANGO_UNIQUE_CONSTRAINT_VIOLATED):
@@ -437,6 +448,7 @@ rest::ResponseCode GeneralResponse::responseCode(ErrorCode code) {
         TRI_ERROR_CLUSTER_CREATE_COLLECTION_PRECONDITION_FAILED):
       return ResponseCode::PRECONDITION_FAILED;
 
+    case static_cast<int>(TRI_ERROR_HTTP_SERVER_ERROR):
     case static_cast<int>(TRI_ERROR_DEADLOCK):
     case static_cast<int>(TRI_ERROR_ARANGO_OUT_OF_KEYS):
     case static_cast<int>(TRI_ERROR_CLUSTER_SHARD_GONE):
@@ -449,9 +461,13 @@ rest::ResponseCode GeneralResponse::responseCode(ErrorCode code) {
     case static_cast<int>(TRI_ERROR_TRANSACTION_INTERNAL):
       return ResponseCode::SERVER_ERROR;
 
+    case static_cast<int>(TRI_ERROR_HTTP_ENHANCE_YOUR_CALM):
+      return ResponseCode::ENHANCE_YOUR_CALM;
+
     case static_cast<int>(TRI_ERROR_CLUSTER_SHARD_LEADER_RESIGNED):
       return ResponseCode::MISDIRECTED_REQUEST;
 
+    case static_cast<int>(TRI_ERROR_HTTP_SERVICE_UNAVAILABLE):
     case static_cast<int>(TRI_ERROR_CLUSTER_BACKEND_UNAVAILABLE):
     case static_cast<int>(TRI_ERROR_CLUSTER_LEADERSHIP_CHALLENGE_ONGOING):
     case static_cast<int>(TRI_ERROR_CLUSTER_NOT_LEADER):
@@ -471,6 +487,9 @@ rest::ResponseCode GeneralResponse::responseCode(ErrorCode code) {
     case static_cast<int>(TRI_ERROR_CLUSTER_ONLY_ON_COORDINATOR):
     case static_cast<int>(TRI_ERROR_CLUSTER_ONLY_ON_DBSERVER):
       return ResponseCode::NOT_IMPLEMENTED;
+
+    case static_cast<int>(TRI_ERROR_HTTP_GATEWAY_TIMEOUT):
+      return ResponseCode::GATEWAY_TIMEOUT;
 
     default:
       return ResponseCode::SERVER_ERROR;
