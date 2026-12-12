@@ -1,6 +1,10 @@
 4.0.0-devel (2026-XX-XX)
 ------------------------
 
+* Removed the unused `pebble` binary of the Ubuntu base from the Docker images
+  to resolve CVE-2026-97044, CVE-2026-97047, CVE-2026-97048, CVE-2026-97049,
+  CVE-2026-97050, CVE-2026-97053 and CVE-2026-97054.
+
 * Rebuilt included rclone v1.75.1 with go1.27.5 and non-vulnerable
   dependencies.
 
