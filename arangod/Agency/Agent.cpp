@@ -945,29 +945,30 @@ std::tuple<futures::Future<query_t>, bool, std::string> Agent::poll(
     }
   }
 
-  {
-    READ_LOCKER(oLocker, _outputLock);
-    auto ci = _commitIndex.load(std::memory_order_relaxed);
-    if (index == 0 || index < _state.firstIndex()) {  // deliver as if index = 0
-      builder = std::make_shared<VPackBuilder>();
-      VPackObjectBuilder r(builder.get(), /*allowUnindexed*/ true);
-      builder->add(VPackValue("result"));
-      VPackObjectBuilder r2(builder.get(), /*allowUnindexed*/ true);
-      builder->add("commitIndex", VPackValue(ci));
-      builder->add("firstIndex", VPackValue(0));
-      builder->add(VPackValue("readDB"));
-      _readDB.get("", *builder, true);
-    } else if (index <= ci) {
-      // deliver immediately all logs since index
-      builder = std::make_shared<VPackBuilder>();
-      VPackObjectBuilder r(builder.get(), /*allowUnindexed*/ true);
-      builder->add(VPackValue("result"));
-      VPackObjectBuilder r2(builder.get(), /*allowUnindexed*/ true);
-      builder->add(VPackValue("log"));
-      auto firstIndex = _state.toVelocyPack(*builder, index, ci);
-      builder->add("commitIndex", VPackValue(ci));
-      builder->add("firstIndex", VPackValue(firstIndex));
-    }
+  // Keeping the read lock until the promise is registered prevents this poll
+  // from missing a commit index update between the check and the registration.
+  READ_LOCKER(oLocker, _outputLock);
+
+  auto ci = _commitIndex.load(std::memory_order_relaxed);
+  if (index == 0 || index < _state.firstIndex()) {  // deliver as if index = 0
+    builder = std::make_shared<VPackBuilder>();
+    VPackObjectBuilder r(builder.get(), /*allowUnindexed*/ true);
+    builder->add(VPackValue("result"));
+    VPackObjectBuilder r2(builder.get(), /*allowUnindexed*/ true);
+    builder->add("commitIndex", VPackValue(ci));
+    builder->add("firstIndex", VPackValue(0));
+    builder->add(VPackValue("readDB"));
+    _readDB.get("", *builder, true);
+  } else if (index <= ci) {
+    // deliver immediately all logs since index
+    builder = std::make_shared<VPackBuilder>();
+    VPackObjectBuilder r(builder.get(), /*allowUnindexed*/ true);
+    builder->add(VPackValue("result"));
+    VPackObjectBuilder r2(builder.get(), /*allowUnindexed*/ true);
+    builder->add(VPackValue("log"));
+    auto firstIndex = _state.toVelocyPack(*builder, index, ci);
+    builder->add("commitIndex", VPackValue(ci));
+    builder->add("firstIndex", VPackValue(firstIndex));
   }
 
   if (builder != nullptr) {
@@ -975,9 +976,7 @@ std::tuple<futures::Future<query_t>, bool, std::string> Agent::poll(
         futures::makeFuture(std::move(builder)), true, std::string()};
   }
 
-  TRI_IF_FAILURE("Agent::poll::delay") {
-    std::this_thread::sleep_for(2s);
-  }
+  TRI_IF_FAILURE("Agent::poll::delay") { std::this_thread::sleep_for(2s); }
 
   auto tp = steady_clock::now() +
             duration_cast<milliseconds>(duration<double>(timeout));
