@@ -976,8 +976,6 @@ std::tuple<futures::Future<query_t>, bool, std::string> Agent::poll(
         futures::makeFuture(std::move(builder)), true, std::string()};
   }
 
-  TRI_IF_FAILURE("Agent::poll::delay") { std::this_thread::sleep_for(2s); }
-
   auto tp = steady_clock::now() +
             duration_cast<milliseconds>(duration<double>(timeout));
 
