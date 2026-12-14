@@ -909,6 +909,9 @@ async<void> RestAdminClusterHandler::createMoveShard(
     co_return;
   }
 
+  // only a moved leader can stay on as a follower
+  bool const remainsFollower = isLeader && ctx->remainsFollower;
+
   std::string jobId = std::to_string(_clusterFeature.clusterInfo().uniqid());
   auto jobToDoPath =
       arangodb::cluster::paths::root()->arango()->target()->toDo()->job(jobId);
@@ -928,9 +931,7 @@ async<void> RestAdminClusterHandler::createMoveShard(
                    builder.add("fromServer", VPackValue(ctx->fromServer));
                    builder.add("toServer", VPackValue(ctx->toServer));
                    builder.add("isLeader", VPackValue(isLeader));
-                   builder.add("remainsFollower",
-                               isLeader ? VPackValue(ctx->remainsFollower)
-                                        : VPackValue(false));
+                   builder.add("remainsFollower", VPackValue(remainsFollower));
                    builder.add("tryUndo", VPackValue(ctx->tryUndo));
                    builder.add("creator",
                                VPackValue(ServerState::instance()->getId()));
@@ -951,7 +952,8 @@ async<void> RestAdminClusterHandler::createMoveShard(
         << "moveShard job '" << jobId << "' created for shard '"
         << ctx->database << "/" << ctx->collection << "/" << ctx->shard
         << "' from server '" << ctx->fromServer << "' to server '"
-        << ctx->toServer << "', isLeader: " << isLeader;
+        << ctx->toServer << "', isLeader: " << (isLeader ? "true" : "false")
+        << ", remainsFollower: " << (remainsFollower ? "true" : "false");
     VPackBuilder builder;
     {
       VPackObjectBuilder ob(&builder);
