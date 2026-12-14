@@ -1,4 +1,4 @@
-3.12.15 (XXXX-XX-XX)
+3.12.15 (2026-12-14)
 --------------------
 
 * Updated timezone database as of 14.12.2026.
@@ -8,8 +8,7 @@
   rule was moving `LIMIT` before `WINDOW`, causing the window to aggregate
   incomplete input.
 
-* Rebuilt included rclone v1.75.1 with go1.27.5 and non-vulnerable
-  dependencies.
+* Rebuilt included rclone v1.75.1 with go1.27.5 and non-vulnerable dependencies.
 
 * Updated ArangoDB Starter to v0.19.35.
 
@@ -20,8 +19,8 @@
   enabled by default and is controlled by the new startup options
   `--server.rbac-cache` (default: `true`), `--server.rbac-cache-item-lifetime`
   (default: 60 seconds) and `--server.rbac-cache-max-items` (default: 1000000).
-  Changed permissions can take up to the item lifetime to become effective.
-  The options have no effect unless `--server.external-rbac-service` is set.
+  Changed permissions can take up to the item lifetime to become effective. The
+  options have no effect unless `--server.external-rbac-service` is set.
 
 * COR-1302: Fixed `DATE_TRUNC()` with a timezone throwing an error when the
   truncated local time is ambiguous or skipped due to a daylight saving time
@@ -36,20 +35,19 @@
 * Updated FAISS to v1.16.1.
 
 * COR-1113: Fix a hang when `fullCount` is enabled for
-  `FOR [k, v] IN ENTRIES(obj)` with a LIMIT. The object iterator skipped
-  entries already consumed instead of the entries still left in the object.
+  `FOR [k, v] IN ENTRIES(obj)` with a LIMIT. The object iterator skipped entries
+  already consumed instead of the entries still left in the object.
 
 * Upgraded OpenSSL to 3.5.10.
 
-* COR-1112: Count the single row of a COLLECT AGGREGATE without group keys
-  when that row is skipped. `fullCount` was 0 for `LIMIT 1, 1` and `LIMIT 0, 0`.
+* COR-1112: Count the single row of a COLLECT AGGREGATE without group keys when
+  that row is skipped. `fullCount` was 0 for `LIMIT 1, 1` and `LIMIT 0, 0`.
 
 * When a full node is lost we must not leave behind stale transactions.
 
-* BTS-2511: arangod sets up its temporary directory once, in a thread-safe
-  way. Operations that need it at the same time, such as a hot backup upload
-  and download that start right after server start, all use the same
-  directory.
+* BTS-2511: arangod sets up its temporary directory once, in a thread-safe way.
+  Operations that need it at the same time, such as a hot backup upload and
+  download that start right after server start, all use the same directory.
 
 * BTS-2542: Fix `/_admin/cluster/shardDistribution` reporting the shards of
   SmartGraph edge collections as never in sync, because their `Current` entries
@@ -58,8 +56,6 @@
 * COR-1287: Documents with a missing or malformed vector attribute are now
   rejected while a vector index is ingesting, instead of being accepted and
   making the index build fail. Addresses GitHub issue #23696.
-
-* Updated ArangoDB Starter to v0.19.34.
 
 * BTS-2480: Fixed LogicalCollection cleanup on errors in openExistingDatabase().
 
@@ -72,9 +68,9 @@
 * BTS-2543: Fix memory and file handle leaks in the zip file functions when a
   path access check failed or threw an exception.
 
-* COR-1108: Fixed an issue where AQL modification queries (such as INSERT) 
-  combined with    LIMIT 1 could cause the server to abort during query 
-  execution when processing multiple batches of documents
+* COR-1108: Fixed an issue where AQL modification queries (such as INSERT)
+  combined with LIMIT 1 could cause the server to abort during query execution
+  when processing multiple batches of documents.
 
 
 3.12.14 (2026-11-19)

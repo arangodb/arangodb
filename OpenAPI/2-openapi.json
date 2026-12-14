@@ -10,7 +10,7 @@
   },
   "license": {
    "name": "Business Source License 1.1",
-   "url": "https://github.com/arangodb/arangodb/blob/devel/LICENSE"
+   "url": "https://github.com/arangodb/arangodb/blob/3.12/LICENSE"
   },
   "summary": "The HTTP API of the ArangoDB graph database system",
   "title": "ArangoDB Core API",
@@ -29,6 +29,15 @@
       "in": "path",
       "name": "database-name",
       "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Returns the activities of the specified Coordinator (`CRDN-...`) or\nDB-Server (`PRMR-...`) instead of the asked Coordinator. Agents are\nnot supported, but you can get their activities via the\n[endpoint for all servers](https://docs.arango.ai/arangodb/3.12/develop/http-api/monitoring/activities/#get-the-activities-of-all-servers-experimental).\nThis parameter is only meaningful on Coordinators.\nForwarding the request to another server works from v3.12.13 onward.\n",
+      "in": "query",
+      "name": "serverId",
+      "required": false,
       "schema": {
        "type": "string"
       }
@@ -144,7 +153,7 @@
         }
        }
       },
-      "description": "The credentials are wrong or the user account is inactive.\n"
+      "description": "The credentials are wrong, the user account is inactive, or the\nspecified database doesn't exist and the user account has no default\naccess to it.\n"
      },
      "403": {
       "content": {
@@ -180,7 +189,7 @@
         }
        }
       },
-      "description": "The request is not authorized due to a lack of permissions.\nThe reason depends on the setting of the\n`--activities.only-superuser-enabled` startup option:\n\n- `false`: The endpoint is restricted to admin users but the\n  user account you authenticated with lacks write access to the\n  `_system` database.\n- `true`: The endpoint requires a superuser JWT but you\n  didn't use one.\n"
+      "description": "The request is not authorized due to a lack of permissions.\nThe possible reasons are the following:\n\n- The user account you authenticated with has no access to the\n  specified database.\n- The `--activities.only-superuser-enabled` startup option is\n  `false` and the user account you authenticated with lacks write\n  access to the `_system` database.\n- The `--activities.only-superuser-enabled` startup option is `true`\n  and you didn't use a superuser JWT.\n\nIn v3.12.11, a lack of database access resulted in an HTTP `404`\nerror with the `ERROR_ARANGO_DATABASE_NOT_FOUND` (`1228`) error\nnumber instead. Up to v3.12.10, it resulted in an HTTP `401` error\nwith the `ERROR_FORBIDDEN` (`11`) error number.\n"
      },
      "404": {
       "content": {
@@ -202,7 +211,7 @@
            "type": "string"
           },
           "errorNum": {
-           "description": "The ArangoDB error number for the error that occurred.\n",
+           "description": "The ArangoDB error number for the error that occurred.\nIt is `1228` (`ERROR_ARANGO_DATABASE_NOT_FOUND`) for a\ndatabase and `400` (`ERROR_HTTP_BAD_PARAMETER`) for a server.\n",
            "type": "integer"
           }
          },
@@ -216,7 +225,7 @@
         }
        }
       },
-      "description": "The specified database doesn't exist, or the user account you\nauthenticate with has no access to this database.\n\nUp to v3.12.10, a lack of database access resulted in an HTTP `401`\nerror with the `ERROR_FORBIDDEN` (`11`) error number instead of an\nHTTP `404` error with the `ERROR_ARANGO_DATABASE_NOT_FOUND` (`1228`)\nerror number.\n"
+      "description": "The specified database doesn't exist (if you have no access to a\ndatabase of this name, you get an HTTP `401` error instead), or the\n`serverId` query parameter specifies a server that is unknown in the\ncluster or that is an Agent.\n"
      },
      "405": {
       "content": {
@@ -258,6 +267,18 @@
     "summary": "Get the activities (experimental)",
     "tags": [
      "Monitoring"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     },
+     {
+      "action": "db:AdminMonitoringInternal"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -338,7 +359,7 @@
         }
        }
       },
-      "description": "The user account you authenticated with lacks read access for the\nspecified database, the credentials are wrong, or the user account\nis inactive.\n"
+      "description": "The credentials are wrong, the user account is inactive, or the\nspecified database doesn't exist and the user account has no default\naccess to it.\n"
      },
      "403": {
       "content": {
@@ -374,7 +395,7 @@
         }
        }
       },
-      "description": "The request is not authorized. The possible reasons are the\nfollowing:\n\n- You called the endpoint on a server other than a Coordinator.\n- The `--activities.only-superuser-enabled` startup option is\n  `false` and the user account you authenticated with lacks write\n  access to the `_system` database.\n- The `--activities.only-superuser-enabled` startup option is `true`\n  and you didn't use a superuser JWT.\n"
+      "description": "The request is not authorized. The possible reasons are the\nfollowing:\n\n- The user account you authenticated with has no access to the\n  specified database.\n- You called the endpoint on a server other than a Coordinator.\n- The `--activities.only-superuser-enabled` startup option is\n  `false` and the user account you authenticated with lacks write\n  access to the `_system` database.\n- The `--activities.only-superuser-enabled` startup option is `true`\n  and you didn't use a superuser JWT.\n\nIn v3.12.11, a lack of database access resulted in an HTTP `404`\nerror with the `ERROR_ARANGO_DATABASE_NOT_FOUND` (`1228`) error\nnumber instead. Up to v3.12.10, it resulted in an HTTP `401` error\nwith the `ERROR_FORBIDDEN` (`11`) error number.\n"
      },
      "405": {
       "content": {
@@ -416,6 +437,15 @@
     "summary": "Get the activities of all servers (experimental)",
     "tags": [
      "Monitoring"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     },
+     {
+      "action": "db:AdminMonitoringInternal"
+     }
     ]
    }
   },
@@ -681,7 +711,7 @@
         }
        }
       },
-      "description": "The specified database doesn't exist.\nrevealed.\n"
+      "description": "The specified database doesn't exist. Without access to a database\nof this name, you get an HTTP `401` error instead, so that it isn't\nrevealed whether the database exists.\n"
      },
      "405": {
       "content": {
