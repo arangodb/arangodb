@@ -465,7 +465,7 @@ the first whitespace is ignored), in the directory corresponding to its language
 
 ## License
 
-Copyright (c) 2017-2023 ArangoDB GmbH
+Copyright (c) 2017-2026 ArangoDB GmbH
 
 Copyright (c) 2016-2017 EMC Corporation
 

@@ -92,7 +92,7 @@ def test_pipelines_keep_tags_only():
 def pins(pattern):
     found = {}
     for path in sorted(CIRCLECI.glob("*.yml")):
-        if path.name == "infrastructure.yml":
+        if path.name in ("infrastructure.yml", "base_infrastructure.yml"):
             continue
         for ref in pattern.findall(path.read_text(encoding="utf-8")):
             found.setdefault(ref, []).append(path.name)
@@ -139,6 +139,33 @@ def test_every_base_is_pinned(path):
         ), f"{path.relative_to(DOCKER)}: FROM {ref} is not pinned"
         if stage:
             stages.add(stage)
+
+
+@pytest.mark.parametrize(
+    "path", [f for files in FAMILIES.values() for f in files], ids=lambda p: str(p.relative_to(DOCKER))
+)
+def test_apt_retries_and_fails_on_a_missing_index(path):
+    """apt retries failed downloads, and an update fails when an index could not
+    be fetched: by default it only warns, and upgrade and install then work from
+    an incomplete index (seen while snapshot.ubuntu.com answered 503)."""
+    text = path.read_text(encoding="utf-8")
+    snapshot_ca = re.search(r"AS snapshot-ca\n(.*?)\n\n", text, re.S)[1]
+    assert "apt-get -o Acquire::Retries=10 update --error-on=any" in snapshot_ca
+    if path in FAMILIES["product"]:
+        assert re.search(r'APT="apt-get [^"]*-o Acquire::Retries=10 ', text)
+        assert "$APT update --error-on=any" in text
+        assert not re.search(r"\$APT update(?! --error-on=any)", text)
+        # the whole sequence is retried: a download can fail after the update
+        loop = re.search(r"for attempt in 1 2 3; do \\\n(.*?)done && \\\n", text, re.S)
+        assert loop, "no retry loop"
+        for step in ("$APT update", "$APT upgrade", "$APT install", "break;"):
+            assert step in loop[1], step
+    else:
+        # kept in the image: later stages and the images built on it inherit it
+        assert (
+            "printf 'Acquire::Retries \"10\";\\nAPT::Update::Error-Mode \"any\";\\n' "
+            "> /etc/apt/apt.conf.d/51retries" in text
+        )
 
 
 @pytest.mark.parametrize("path", CI_DOCKERFILES, ids=lambda p: str(p.relative_to(DOCKER)))
@@ -269,18 +296,21 @@ def test_fips_provider_built_once():
 
 def test_pin_product_base_switch():
     """pin-product-base re-pins the product base alone (rebuild-images none) or
-    in the one commit of the rebuilt images."""
-    infra = yaml.safe_load((CIRCLECI / "infrastructure.yml").read_text(encoding="utf-8"))
+    in the one commit of the rebuilt images, in both cases only through
+    stage-product-base, which commits new pins only if they change something.
+    The workflows per selection are checked in test_generate_infrastructure_config.py."""
+    infra = yaml.safe_load((CIRCLECI / "base_infrastructure.yml").read_text(encoding="utf-8"))
     params = infra["parameters"]
     assert params["rebuild-images"]["enum"] == ["test", "build", "all", "none"]
     assert params["pin-product-base"]["type"] == "boolean"
     assert params["pin-product-base"]["default"] is False
     switch = "<< pipeline.parameters.pin-product-base >>"
-    commits = 0
-    for name, workflow in infra["workflows"].items():
-        for entry in workflow["jobs"]:
-            job, args = next(iter(entry.items())) if isinstance(entry, dict) else (entry, {})
-            if job in ("pin-ubuntu-bases", "commit-image-tags"):
-                assert args.get("pin-product-base") == switch, (name, job)
-                commits += job == "commit-image-tags"
-    assert commits == 3, "not every image workflow commits the product pins"
+    pin = infra["jobs"]["pin-ubuntu-bases"]["steps"]
+    assert any(isinstance(s, dict) and s.get("when", {}).get("condition") == switch for s in pin)
+    commit = infra["jobs"]["commit-image-tags"]["steps"]
+    assert {"when": {"condition": switch, "steps": ["stage-product-base"]}} in commit
+    for job in ("pin-product-base", "product-base-pr"):
+        assert "stage-product-base" in infra["jobs"][job]["steps"], job
+    staging = infra["commands"]["stage-product-base"]["steps"][0]["run"]["command"]
+    assert "image-pins.sh set-base product" in staging
+    assert "pin-base product" not in staging

@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -385,6 +385,9 @@ class Logger {
                                   std::optional<LogSecurity> security,
                                   std::string_view message, uint32_t& offset,
                                   bool& shrunk);
+
+  // whether a LogContext value is shown in a log message
+  static bool showLogContextParam(std::string_view key, bool isSecurityEvent);
 
   // these variables might be changed asynchronously
   static std::atomic<bool> _active;

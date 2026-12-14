@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -140,7 +140,13 @@ AqlValue functions::SchemaValidate(ExpressionContext* expressionContext,
       validator->setLevel(storedLevel);
     });
 
-    res = validator->validateOne(docValue.slice(), vopts);
+    try {
+      res = validator->validateOne(docValue.slice(), vopts);
+    } catch (std::runtime_error& e) {
+      THROW_ARANGO_EXCEPTION_MESSAGE(
+          TRI_ERROR_BAD_PARAMETER,
+          "matching regular expression exceeded quadratic step bound.");
+    }
   }
 
   auto resultBuilder = ThreadLocalBuilderLeaser::lease();

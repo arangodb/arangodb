@@ -133,7 +133,10 @@ configure multiple parameters:
 --log.structured-param username=false`
 
 You can adjust the parameter settings at runtime using the
-`/_admin/log/structured` HTTP API.)");
+`/_admin/log/structured` HTTP API.
+
+Security events always include the `username` and `url` parameters whenever
+they are available, regardless of this setting.)");
 
   opts->addOption("--log.output,-o",
                   "Log destination(s), e.g. "
