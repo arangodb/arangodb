@@ -24,6 +24,7 @@
 
 #include <chrono>
 
+#include <absl/strings/str_cat.h>
 #include <boost/functional/hash.hpp>
 
 #include <velocypack/Buffer.h>
@@ -654,6 +655,12 @@ async<void> RestAdminClusterHandler::handlePostRemoveServer(
 
   try {
     co_await tryDeleteServer(std::move(ctx));
+    // The removal is decided in callbacks without the request's LogContext,
+    // so log here, where it is restored. Only success answers with 200.
+    LOG_SECURITY_IF("6c1e4", INFO, Logger::CLUSTER,
+                    LogSecurity::ConfigurationChanges,
+                    response()->responseCode() == rest::ResponseCode::OK)
+        << "server '" << server << "' removed from the cluster";
   } catch (VPackException const& e) {
     generateError(Result{TRI_ERROR_HTTP_SERVER_ERROR, e.what()});
   } catch (std::exception const& e) {
@@ -1233,6 +1240,9 @@ async<void> RestAdminClusterHandler::handleCancelJob() {
             }
           }
 
+          LOG_SECURITY("b5e19", INFO, Logger::CLUSTER,
+                       LogSecurity::ConfigurationChanges)
+              << "abort requested for " << type << " job '" << jobId << "'";
           VPackBuffer<uint8_t> payload;
           {
             VPackBuilder builder(payload);
@@ -1333,6 +1343,15 @@ async<void> RestAdminClusterHandler::handleCreateSingleServerJob(
         co_await AsyncAgencyComm().setValue(20s, jobToDoPath, builder.slice());
 
     if (result.ok() && result.statusCode() == 200) {
+      VPackSlice undoMoves = builder.slice().get("undoMoves");
+      LOG_SECURITY("4a7d2", INFO, Logger::CLUSTER,
+                   LogSecurity::ConfigurationChanges)
+          << job << " job '" << jobId << "' created for server '" << serverId
+          << "'"
+          << (undoMoves.isBoolean()
+                  ? absl::StrCat(", undoMoves: ",
+                                 undoMoves.isTrue() ? "true" : "false")
+                  : std::string{});
       VPackBuilder builder;
       {
         VPackObjectBuilder ob(&builder);
