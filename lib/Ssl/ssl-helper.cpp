@@ -164,8 +164,8 @@ std::unordered_set<uint64_t> arangodb::availableSslProtocols() {
 }
 
 std::string arangodb::availableSslProtocolsDescription() {
-  return "The SSL protocol (1 = SSLv2 (unsupported), 2 = SSLv2 or SSLv3 "
-         "(negotiated), 3 = SSLv3, 4 = TLSv1, 5 = TLSv1.2, 6 = TLSv1.3, "
+  return "The TLS protocol version (1 = SSLv2 (unsupported), 2 = same as 9, "
+         "3 = SSLv3 (unsupported), 4 = TLSv1, 5 = TLSv1.2, 6 = TLSv1.3, "
          "9 = generic TLS (negotiated))";
 }
 

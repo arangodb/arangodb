@@ -204,7 +204,9 @@ other means (e.g. TCP/IP) are not affected by this option.)");
                   new StringParameter(&options.jwtSecretKeyfileProgramOption))
       .setLongDescription(R"(ArangoDB uses JSON Web Tokens to authenticate
 requests. Using this option lets you specify a JWT secret stored in a file.
-A raw secret (not a PEM-encoded key) must be at most 64 bytes long.
+A raw secret (not a PEM-encoded key) must be at most 64 bytes long. Use at
+least 32 bytes, as RFC 7518 requires for HS256 signatures. Later versions of
+ArangoDB reject shorter secrets.
 
 **Warning**: Avoid whitespace characters in the secret because they may get
 trimmed, leading to authentication problems:

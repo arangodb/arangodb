@@ -156,9 +156,6 @@ for TLS 1.2 connections.
 The server reads the keyfile at startup. To replace the certificate without a
 restart, overwrite the file and call `POST /_admin/server/tls` as a superuser.
 
-If FIPS mode is enabled (`--server.fips-enable`), the server doesn't support
-TLS and ignores this option.
-
 For further information, see the manuals of the tools you use to create
 the certificate.)");
 
@@ -243,15 +240,18 @@ protocol to be used. The default value is `9` (generic TLS), which allows the
 negotiation of the TLS version between the client and the server, dynamically
 choosing the highest mutually supported version of TLS.
 
-The value `2` (SSLv2) is unsupported and aborts the startup. The values `3` and
-`4` (effectively SSLv3) are discouraged.
+The value `2` behaves like `9`. It doesn't enable SSLv2 or SSLv3.
+
+SSLv2 and SSLv3 are not supported. The value `1` (SSLv2) aborts the startup.
+The value `3` (SSLv3) aborts the startup if you configure a TLS-encrypted
+endpoint.
 
 The other values restrict the server to exactly one TLS version. For example,
 use `--ssl.protocol 6` to only accept TLS 1.3 connections.
 
 With the default OpenSSL security level, the server only accepts TLS 1.2 and
-TLS 1.3 connections. SSLv2, SSLv3, TLS 1.0, and TLS 1.1 are insecure and require
-lowering the security level with `--ssl.cipher-list`
+TLS 1.3 connections. TLS 1.0 and TLS 1.1 (including `--ssl.protocol 4`) are
+insecure and require lowering the security level with `--ssl.cipher-list`
 (e.g. `HIGH:!aNULL:@SECLEVEL=0`). This is not recommended.)");
 
   options
@@ -343,7 +343,12 @@ arangod --ssl.ecdh-curve "" ...
 The defaults of OpenSSL don't include the post-quantum group `MLKEM1024`, and
 you cannot enable it with this option. It requires the `Groups` setting in an
 OpenSSL configuration file that you point the `OPENSSL_CONF` environment
-variable to, and this option set to an empty string.)");
+variable to, and this option set to an empty string.
+
+OpenSSL doesn't report errors in this file. If the path is wrong or a setting
+contains a typo, the server silently uses the defaults instead. Check that
+clients with `MLKEM1024` can connect and that other clients are rejected, for
+example, with `openssl s_client -groups MLKEM1024` and `openssl s_client`.)");
 
   options->addOption("--ssl.prefer-http1-in-alpn",
                      "Allows to let the server prefer HTTP/1.1 over HTTP/2 in "
