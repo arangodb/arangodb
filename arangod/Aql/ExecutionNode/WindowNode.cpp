@@ -148,8 +148,7 @@ bool WindowBounds::unboundedPreceding() const {
 
 bool WindowBounds::needsFollowingRows() const {
   if (_type == Type::Row) {
-    return _numPrecedingRows == std::numeric_limits<int64_t>::max() &&
-           _numFollowingRows == 0;
+    return _numFollowingRows > 0;
   }
   TRI_ASSERT(_type == Type::Range);
   if (_rangeType == RangeType::Date) {
@@ -160,6 +159,21 @@ bool WindowBounds::needsFollowingRows() const {
   }
   TRI_ASSERT(_rangeType == RangeType::Numeric);
   return _followingNumber > 0.0;
+}
+
+bool WindowBounds::needsPrecedingRows() const {
+  if (_type == Type::Row) {
+    return _numPrecedingRows > 0;
+  }
+  TRI_ASSERT(_type == Type::Range);
+  if (_rangeType == RangeType::Date) {
+    return _precedingDuration.years > 0 || _precedingDuration.months > 0 ||
+           _precedingDuration.days > 0 || _precedingDuration.hours > 0 ||
+           _precedingDuration.minutes > 0 || _precedingDuration.seconds > 0 ||
+           _precedingDuration.milliseconds > 0;
+  }
+  TRI_ASSERT(_rangeType == RangeType::Numeric);
+  return _precedingNumber > 0.0;
 }
 
 namespace {
@@ -515,4 +529,8 @@ std::vector<Variable const*> WindowNode::getVariablesSetHere() const {
 // does this WINDOW need to look at rows following the current one
 bool WindowNode::needsFollowingRows() const {
   return _bounds.needsFollowingRows();
+}
+
+bool WindowNode::needsPrecedingRows() const {
+  return _bounds.needsPrecedingRows();
 }
