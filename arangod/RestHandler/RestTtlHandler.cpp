@@ -25,11 +25,17 @@
 #include "ApplicationFeatures/ApplicationServer.h"
 #include "Cluster/ClusterInfo.h"
 #include "Cluster/ServerState.h"
+#include "Logger/LogMacros.h"
+#include "Logger/Logger.h"
 #include "RestServer/TtlFeature.h"
 #include "VocBase/Methods/Ttl.h"
 #include "VocBase/vocbase.h"
 
+#include <absl/strings/str_cat.h>
 #include <velocypack/Builder.h>
+
+#include <optional>
+#include <string>
 
 using namespace arangodb;
 using namespace arangodb::basics;
@@ -85,13 +91,33 @@ RestStatus RestTtlHandler::handleProperties() {
       return RestStatus::DONE;
     }
 
+    auto& ttlFeature = _vocbase.server().getFeature<TtlFeature>();
+    // A coordinator only forwards the change to all DB-Servers, each of which
+    // logs its own old value. Reading it here would cost another round trip
+    // to all of them.
+    std::optional<VPackBuilder> oldProperties;
+    if (!ServerState::instance()->isCoordinator()) {
+      oldProperties.emplace();
+      if (methods::Ttl::getProperties(ttlFeature, *oldProperties).fail()) {
+        // not knowing the previous value must not prevent the change
+        oldProperties.reset();
+      }
+    }
+
     VPackBuilder builder;
-    Result result = methods::Ttl::setProperties(
-        _vocbase.server().getFeature<TtlFeature>(), body, builder);
+    Result result = methods::Ttl::setProperties(ttlFeature, body, builder);
 
     if (result.fail()) {
       generateError(result);
     } else {
+      LOG_SECURITY("a301d", INFO, Logger::CONFIG,
+                   LogSecurity::ConfigurationChanges)
+          << "TTL index background thread properties changed, "
+          << (oldProperties.has_value()
+                  ? absl::StrCat("old properties: ",
+                                 oldProperties->slice().toJson(), ", ")
+                  : std::string{})
+          << "new properties: " << builder.slice().toJson();
       generateOk(rest::ResponseCode::OK, builder.slice());
     }
 
