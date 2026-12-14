@@ -320,7 +320,12 @@ arangod --tls.ecdh-curve "" ...
 The defaults of OpenSSL don't include the post-quantum group `MLKEM1024`, and
 you cannot enable it with this option. It requires the `Groups` setting in an
 OpenSSL configuration file that you point the `OPENSSL_CONF` environment
-variable to, and this option set to an empty string.)");
+variable to, and this option set to an empty string.
+
+OpenSSL doesn't report errors in this file. If the path is wrong or a setting
+contains a typo, the server silently uses the defaults instead. Check that
+clients with `MLKEM1024` can connect and that other clients are rejected, for
+example, with `openssl s_client -groups MLKEM1024` and `openssl s_client`.)");
 
   options->addOption("--tls.prefer-http1-in-alpn",
                      "Allows to let the server prefer HTTP/1.1 over HTTP/2 in "

@@ -70,7 +70,8 @@ certificate using the `--tls.keyfile` option.
 TLS-encrypted endpoints are not available if FIPS mode is enabled
 (`--server.fips-enable`), and the server refuses to start with them. To encrypt
 the connections in this case, terminate TLS outside of the server, for example,
-in a proxy or service mesh.
+in a proxy or service mesh. To stay FIPS-compliant, it needs to use
+FIPS-validated cryptography, too.
 
 ```bash
 arangod \

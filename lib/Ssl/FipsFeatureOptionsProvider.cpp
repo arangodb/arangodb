@@ -57,11 +57,13 @@ to start if you configure them:
   `--tls.keyfile` and `--tls.cafile` options are ignored. To encrypt
   connections, terminate TLS outside of the server, for example, in a proxy or
   service mesh. This also applies to the communication between the servers of
-  a cluster.
+  a cluster. To stay FIPS-compliant, the proxy or service mesh needs to use
+  FIPS-validated cryptography, too.
 - Encryption at rest (the `--rocksdb.encryption-*` options) and the encryption
   of temporary files (`--temp.intermediate-results-encryption`). To protect the
   data on disk, encrypt the underlying volume or block device instead, which
-  covers all files of the server.
+  covers all files of the server. To stay FIPS-compliant, use FIPS-validated
+  encryption for this, too.
 
 The provider is loaded from `/opt/lib/ossl-modules/fips.so` with the
 configuration in `/opt/ssl/fips-only.cnf`, which includes the

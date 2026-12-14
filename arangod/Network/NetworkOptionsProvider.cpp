@@ -61,11 +61,11 @@ cluster verify the certificate of the server they connect to when they
 communicate with each other via TLS:
 
 - The certificate chain must lead to a CA that the server trusts. The server
-  uses the CA certificates of the operating system for this, not the ones of
-  the `--tls.cafile` option. To trust a private CA or a self-signed certificate,
-  add it to the CA store of the operating system, or set the `SSL_CERT_FILE`
+  doesn't use the CA certificates of the operating system for this, nor the
+  ones of the `--tls.cafile` option. To trust a CA, set the `SSL_CERT_FILE`
   environment variable to the path of a PEM file with the CA certificates when
-  starting the server.
+  starting the server. Alternatively, set the `SSL_CERT_DIR` environment
+  variable to a folder with CA certificates prepared with `openssl rehash`.
 - The certificate needs to list the host name or IP address of the endpoint
   that is used to connect to the server, as advertised in the cluster, in its
   Subject Alternative Name (SAN) extension.
