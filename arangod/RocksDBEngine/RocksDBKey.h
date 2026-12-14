@@ -206,6 +206,11 @@ class RocksDBKey {
   void constructVectorIndexTrainedData(uint64_t indexId,
                                        vector::FormatVersion version);
 
+  /// @brief Build the key of a packed list (FormatVersion::kV3), which holds
+  /// all entries of one centroid in a single value.
+  void constructVectorIndexPackedList(uint64_t indexId,
+                                      std::uint64_t centroidId);
+
   //////////////////////////////////////////////////////////////////////////////
   /// @brief Create a fully-specified key for revision tree for a collection
   //////////////////////////////////////////////////////////////////////////////
@@ -324,6 +329,8 @@ class RocksDBKey {
   static zkd::byte_string_view mdiUniqueIndexCurveValue(
       rocksdb::Slice const& slice);
   static std::size_t vectorVPackIndexListValue(rocksdb::Slice const& slice);
+  static std::uint64_t vectorIndexPackedListCentroid(
+      rocksdb::Slice const& slice);
 
   //////////////////////////////////////////////////////////////////////////////
   /// @brief Extracts log index from key
