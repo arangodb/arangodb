@@ -1,6 +1,14 @@
 4.0.0-devel (2026-XX-XX)
 ------------------------
 
+* Updated the Ubuntu base of the Docker images to the 2026-12-14 package
+  snapshot: apt 3.2.2ubuntu0.1, gcc-16 16-20260322-1ubuntu1.1,
+  glibc 2.43-2ubuntu2.8, gnupg2 2.4.8-4ubuntu3.2, libarchive 3.8.5-1ubuntu2.4,
+  openldap 2.6.13+dfsg-0ubuntu0.26.04.1 and tar 1.35+dfsg-4ubuntu0.5, to resolve
+  CVE-2026-17591, CVE-2026-18477, CVE-2026-18508, CVE-2026-100290,
+  CVE-2026-102010, CVE-2026-115819, CVE-2026-121758, CVE-2026-124024,
+  CVE-2026-126765 and CVE-2026-136270.
+
 * COR-1329: Removed the startup options that were already obsolete in 3.12.
   Setting them now causes a startup error:
   `--replication.active-failover-leader-grace-period`,
@@ -38,12 +46,6 @@
   dependencies.
 
 * Updated ArangoDB Starter to v0.20.0.
-
-* Updated the Ubuntu base of the Docker images to the 2026-12-11 package
-  snapshot: apt 3.2.2ubuntu0.1, glibc 2.43-2ubuntu2.8, gnupg2 2.4.8-4ubuntu3.2,
-  openldap 2.6.13+dfsg-0ubuntu0.26.04.1 and tar 1.35+dfsg-4ubuntu0.5, to resolve
-  CVE-2026-18477, CVE-2026-18508, CVE-2026-100290, CVE-2026-115819,
-  CVE-2026-121758, CVE-2026-124024, CVE-2026-126765 and CVE-2026-136270.
 
 * COR-1317: Added a cache for the permissions received from the external RBAC
   service, which greatly reduces the number of requests to it. The cache is
