@@ -23,6 +23,7 @@
 #include "RocksDBEngine/RocksDBVectorIndex.h"
 #include "RocksDBEngine/RocksDBVectorIndexBuilder.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -47,10 +48,12 @@
 #include "RocksDBEngine/RocksDBTransactionMethods.h"
 #include "RocksDBEngine/RocksDBValue.h"
 #include "RocksDBEngine/RocksDBVectorIndexList.h"
+#include "RocksDBEngine/RocksDBVectorIndexPackedList.h"
 #include "RocksDBIndex.h"
 #include "RocksDBEngine/RocksDBColumnFamilyManager.h"
 #include "Transaction/Helpers.h"
 #include "VectorIndex/FaissFactory.h"
+#include "VectorIndex/Ivf/ListAssignment.h"
 #include <velocypack/Builder.h>
 #include <velocypack/SharedSlice.h>
 #include <velocypack/Slice.h>
@@ -693,8 +696,7 @@ Result RocksDBVectorIndex::insert(transaction::Methods& trx,
     return {};
   }
   if (_formatVersion == vector::FormatVersion::kV3) {
-    return {TRI_ERROR_NOT_IMPLEMENTED,
-            "packed list vector index storage is not implemented yet"};
+    return insertPacked(trx, methods, documentId, doc, input);
   }
 
   faiss::idx_t listId{0};
@@ -750,8 +752,7 @@ Result RocksDBVectorIndex::remove(transaction::Methods& /*trx*/,
     return {};
   }
   if (_formatVersion == vector::FormatVersion::kV3) {
-    return {TRI_ERROR_NOT_IMPLEMENTED,
-            "packed list vector index storage is not implemented yet"};
+    return removePacked(methods, documentId, input);
   }
 
   faiss::idx_t listId{0};
@@ -767,6 +768,137 @@ Result RocksDBVectorIndex::remove(transaction::Methods& /*trx*/,
     THROW_ARANGO_EXCEPTION_MESSAGE(res.errorNumber(), res.errorMessage());
   }
 
+  return {};
+}
+
+Result RocksDBVectorIndex::insertPacked(transaction::Methods& trx,
+                                        RocksDBMethods* methods,
+                                        LocalDocumentId documentId,
+                                        velocypack::Slice doc,
+                                        std::vector<float> const& input) {
+  velocypack::SharedSlice storedValues;
+  if (hasStoredValues()) {
+    storedValues =
+        transaction::extractAttributeValues(trx, _storedValues, doc, true)
+            ->get()
+            ->sharedSlice();
+  }
+  auto const storedValue =
+      hasStoredValues() ? storedValues.slice() : velocypack::Slice::noneSlice();
+
+  auto const codeSize = _faissIndex->code_size;
+  std::vector<std::uint8_t> code(codeSize);
+  RocksDBKey key;
+  auto const assignments = vector::assignToLists(*_faissIndex, 1, input.data());
+  for (auto const listId : assignments.listIds) {
+    _faissIndex->encode_vectors(1, input.data(), &listId, code.data());
+    key.constructVectorIndexPackedList(objectId(), listId);
+    rocksdb::PinnableSlice current;
+    auto status = methods->GetForUpdate(_cf, key.string(), &current);
+    if (!status.ok() && !status.IsNotFound()) {
+      return rocksutils::convertStatus(status);
+    }
+    auto value = vector::addToPackedList(
+        status.ok() ? rocksdb::Slice{current} : rocksdb::Slice{}, codeSize,
+        documentId, code, storedValue);
+    if (value.fail()) {
+      return value.result();
+    }
+    status = methods->Put(_cf, key, value->string(), /*assume_tracked*/ true);
+    if (!status.ok()) {
+      return rocksutils::convertStatus(status);
+    }
+  }
+  return {};
+}
+
+Result RocksDBVectorIndex::removePacked(RocksDBMethods* methods,
+                                        LocalDocumentId documentId,
+                                        std::vector<float> const& input) {
+  auto const assignments = vector::assignToLists(*_faissIndex, 1, input.data());
+  bool foundInAll = true;
+  for (auto const listId : assignments.listIds) {
+    auto found = removeFromList(methods, listId, documentId);
+    if (found.fail()) {
+      return found.result();
+    }
+    foundInAll = foundInAll && found.get();
+  }
+  if (foundInAll) {
+    return {};
+  }
+
+  LOG_VECTOR_INDEX("cc14a", WARN, Logger::ENGINES)
+      << "document " << documentId.id()
+      << " is missing from its assigned lists, scanning all lists";
+  return removeFromUnassignedLists(methods, documentId, assignments.listIds);
+}
+
+ResultT<bool> RocksDBVectorIndex::removeFromList(RocksDBMethods* methods,
+                                                 vector::LabelId listId,
+                                                 LocalDocumentId documentId) {
+  RocksDBKey key;
+  key.constructVectorIndexPackedList(objectId(), listId);
+  rocksdb::PinnableSlice current;
+  auto status = methods->GetForUpdate(_cf, key.string(), &current);
+  if (status.IsNotFound()) {
+    return false;
+  }
+  if (!status.ok()) {
+    return rocksutils::convertStatus(status);
+  }
+  auto value =
+      vector::removeFromPackedList(current, _faissIndex->code_size, documentId);
+  if (value.fail()) {
+    return value.result();
+  }
+  if (!value->has_value()) {
+    return false;
+  }
+  status = methods->Put(_cf, key, (*value)->string(), /*assume_tracked*/ true);
+  if (!status.ok()) {
+    return rocksutils::convertStatus(status);
+  }
+  return true;
+}
+
+Result RocksDBVectorIndex::removeFromUnassignedLists(
+    RocksDBMethods* methods, LocalDocumentId documentId,
+    std::vector<vector::LabelId> const& assignedListIds) {
+  RocksDBKey key;
+  auto const nLists = static_cast<vector::LabelId>(_faissIndex->nlist);
+  for (vector::LabelId listId = 0; listId < nLists; ++listId) {
+    if (std::ranges::find(assignedListIds, listId) != assignedListIds.end()) {
+      continue;
+    }
+    // Plain read first so that only lists holding the document get locked
+    key.constructVectorIndexPackedList(objectId(), listId);
+    rocksdb::PinnableSlice current;
+    auto const status =
+        methods->Get(_cf, key.string(), &current, ReadOwnWrites::yes);
+    if (status.IsNotFound()) {
+      continue;
+    }
+    if (!status.ok()) {
+      return rocksutils::convertStatus(status);
+    }
+    auto list =
+        RocksDBValue::vectorIndexPackedList(current, _faissIndex->code_size);
+    if (list.fail()) {
+      return list.result();
+    }
+    bool contains = false;
+    for (std::size_t i = 0; i < list->count && !contains; ++i) {
+      contains = list->docId(i) == documentId.id();
+    }
+    if (!contains) {
+      continue;
+    }
+    if (auto removed = removeFromList(methods, listId, documentId);
+        removed.fail()) {
+      return removed.result();
+    }
+  }
   return {};
 }
 

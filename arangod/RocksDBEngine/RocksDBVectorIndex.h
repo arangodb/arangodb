@@ -190,6 +190,21 @@ class RocksDBVectorIndex final : public RocksDBIndex {
 
   vector::Metadata loadVectorIndexMetadata(velocypack::Slice info) const;
 
+  Result insertPacked(transaction::Methods& trx, RocksDBMethods* methods,
+                      LocalDocumentId documentId, velocypack::Slice doc,
+                      std::vector<float> const& input);
+
+  Result removePacked(RocksDBMethods* methods, LocalDocumentId documentId,
+                      std::vector<float> const& input);
+
+  /// @brief false when the list does not contain documentId
+  ResultT<bool> removeFromList(RocksDBMethods* methods, vector::LabelId listId,
+                               LocalDocumentId documentId);
+
+  Result removeFromUnassignedLists(
+      RocksDBMethods* methods, LocalDocumentId documentId,
+      std::vector<vector::LabelId> const& assignedListIds);
+
   vector::UserDefinition _definition;
   std::shared_ptr<faiss::IndexIVF> _faissIndex;
   vector::TrainedData _trainedData;
