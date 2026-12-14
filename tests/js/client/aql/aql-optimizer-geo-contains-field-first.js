@@ -4,7 +4,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
 // /
-// / Copyright 2014-2024 ArangoDB GmbH, Hyderabad, India
+// / Copyright 2014-2026 ArangoDB GmbH, Hyderabad, India
 // / Copyright 2004-2014 triAGENS GmbH, Hyderabad, India
 // /
 // / Licensed under the Business Source License 1.1 (the "License");

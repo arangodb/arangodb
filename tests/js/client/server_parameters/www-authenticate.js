@@ -4,7 +4,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
 // /
-// / Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+// / Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 // / Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 // /
 // / Licensed under the Business Source License 1.1 (the "License");
@@ -26,7 +26,7 @@
 if (getOptions === true) {
   return {
     'server.authentication': 'true',
-    'server.jwt-secret': 'haxxmann',
+    'server.jwt-secret': 'ThisIsAThirtyTwoByteJwtSecret123',
   };
 }
 const jsunity = require('jsunity');
@@ -56,7 +56,7 @@ function HttpAuthenticateSuite() {
     },
 
     testAuthorized: function() {
-      const jwtSecret = 'haxxmann';
+      const jwtSecret = 'ThisIsAThirtyTwoByteJwtSecret123';
       const jwtRoot = crypto.jwtEncode(jwtSecret, {
         "preferred_username": "root",
         "iss": "arangodb",

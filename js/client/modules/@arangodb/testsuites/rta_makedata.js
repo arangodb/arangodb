@@ -5,7 +5,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
 // /
-// / Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+// / Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 // / Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 // /
 // / Licensed under the Business Source License 1.1 (the "License");
@@ -471,7 +471,7 @@ function makeDataWrapper(options) {
       localOptions.dbServers = 3;
     }
     localOptions.password = "cluster";
-    localOptions.jwtSecret = "makedata_jwt_secret"; // cluster Waitdata needs JWT to access _users
+    localOptions.jwtSecret = "ThisIsAThirtyTwoByteJwtSecret123"; // cluster Waitdata needs JWT to access _users
   } else {
     localOptions.password = "single";
   }

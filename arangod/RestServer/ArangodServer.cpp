@@ -31,6 +31,7 @@
 #include "Logger/Logger.h"
 #include "RestServer/FedRAMPHigh.h"
 #include "RocksDBEngine/ISortingPolicy.h"
+#include "Transaction/Options.h"
 
 // The list of includes for the features is defined in the following file -
 // please add new includes there!
@@ -141,6 +142,8 @@ ArangodServer::ArangodServer(
     // processFedRAMPHighOptions()/processOptions().
     applyFedRAMPHighLoggerDefaults(mutableOptions<LoggerOptionsProvider>());
     applyFedRAMPHighFipsDefaults(mutableOptions<FipsFeatureOptionsProvider>());
+    applyFedRAMPHighQueryDefaults(
+        mutableOptions<QueryRegistryOptionsProvider>());
   }
 }
 
@@ -166,6 +169,13 @@ void ArangodServer::processFedRAMPHighOptions() {
     LOG_TOPIC("74d26", FATAL, Logger::STARTUP) << result.errorMessage();
     FATAL_ERROR_EXIT();
   }
+  if (auto const result = checkFedRAMPHighQueryOptions(
+          getOptions<QueryRegistryOptionsProvider>());
+      result.fail()) {
+    LOG_TOPIC("74d27", FATAL, Logger::STARTUP) << result.errorMessage();
+    FATAL_ERROR_EXIT();
+  }
+  transaction::Options::forbidImplicitCollectionsForRead();
 }
 
 void ArangodServer::processOptions() {

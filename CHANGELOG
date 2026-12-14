@@ -1,6 +1,50 @@
 4.0.0-devel (2026-XX-XX)
 ------------------------
 
+* Removed the unused `pebble` binary of the Ubuntu base from the Docker images
+  to resolve CVE-2026-97044, CVE-2026-97047, CVE-2026-97048, CVE-2026-97049,
+  CVE-2026-97050, CVE-2026-97053 and CVE-2026-97054.
+
+* Rebuilt included rclone v1.75.1 with go1.27.5 and non-vulnerable
+  dependencies.
+
+* Updated ArangoDB Starter to v0.20.0.
+
+* Updated the Ubuntu base of the Docker images to the 2026-12-11 package
+  snapshot: apt 3.2.2ubuntu0.1, glibc 2.43-2ubuntu2.8, gnupg2 2.4.8-4ubuntu3.2,
+  openldap 2.6.13+dfsg-0ubuntu0.26.04.1 and tar 1.35+dfsg-4ubuntu0.5, to resolve
+  CVE-2026-18477, CVE-2026-18508, CVE-2026-100290, CVE-2026-115819,
+  CVE-2026-121758, CVE-2026-124024, CVE-2026-126765 and CVE-2026-136270.
+
+* COR-1317: Added a cache for the permissions received from the external RBAC
+  service, which greatly reduces the number of requests to it. The cache is
+  enabled by default and is controlled by the new startup options
+  `--server.rbac-cache` (default: `true`), `--server.rbac-cache-item-lifetime`
+  (default: 60 seconds) and `--server.rbac-cache-max-items` (default: 1000000).
+  Changed permissions can take up to the item lifetime to become effective.
+  The options have no effect unless `--server.external-rbac-service` is set.
+
+* The API `POST /_api/cursor/json` is now only available in maintainer-mode
+  builds.
+
+* Updated FAISS to v1.16.1.
+
+* COR-1325: Updated the OpenSSL FIPS provider to 3.5.9 and enabled its strict
+  checks (`openssl fipsinstall -pedantic`). With `--server.fips-enable`, JWT
+  secrets (`--server.jwt-secret-keyfile`, `--server.jwt-secret-folder`) must
+  now be at least 32 bytes (256 bits) long, as shorter HMAC keys are refused.
+
+* COR-924: Force the JWT secret key to be at minimum 32 bytes.
+  This is a breaking change shorter secrets will be rejected on server start.
+
+* COR-1275: Improved query planning performance for fixed length MATCH patterns 
+  by introducing early filtering of edge relationships. Source to edge conditions 
+  are now evaluated immediately after edge enumeration, before target vertex 
+  enumeration, allowing irrelevant edges to be eliminated earlier. This reduces 
+  unnecessary processing during query planning, particularly for patterns with 
+  multiple relationship hops, and helps prevent planning time from increasing 
+  rapidly as the path length grows.
+
 * Updated @xmldom/xmldom to 0.8.15 to resolve CVE-2026-83605, CVE-2026-83607,
   CVE-2026-83608, CVE-2026-83610, CVE-2026-83611, CVE-2026-83613,
   CVE-2026-83614, CVE-2026-83615, CVE-2026-83616 and CVE-2026-83619.
@@ -31,6 +75,10 @@
 * COR-1112: Count the single row of a COLLECT AGGREGATE without group keys
   when that row is skipped. `fullCount` was 0 for `LIMIT 1, 1` and `LIMIT 0, 0`.
 
+* COR-1108: Fixed an issue where AQL modification queries (such as INSERT) 
+  combined with    LIMIT 1 could cause the server to abort during query 
+  execution when processing multiple batches of documents.
+
 * COR-1116: Count ignored errors in `fullCount` for a silent INSERT, UPDATE,
   REPLACE, REMOVE, or UPSERT with `ignoreErrors`. Those operations return one
   row per input, including failed writes, so a LIMIT must report the same total.
@@ -59,6 +107,12 @@
   Previously, it was treated as a variable-length traversal, causing the edge
   variable to hold a path object and undirected self-loops to be matched twice.
 
+* The AQL MATCH statement opens a loop scope, the same way FOR does.
+  `RETURN DISTINCT` can follow a MATCH, and a COLLECT after a MATCH ends the
+  scope of the pattern variables. Queries that used a pattern variable after
+  such a COLLECT got its value from an arbitrary row. They now fail with a
+  "collection or view not found" error.
+
 * COR-1016: Added query time budgeting to NFA to DFA pattern determinization.
 
 * COR-1234: Reject a MATCH variable-length relationship whose lower bound is
@@ -76,6 +130,10 @@
 
 * COR-1299: Prevent --tls.cafile / --tls.keyfile to work with
   --server.fips-enable.
+
+* COR-1302: Fixed `DATE_TRUNC()` with a timezone throwing an error when the
+  truncated local time is ambiguous or skipped due to a daylight saving time
+  transition. Results now match PostgreSQL's `date_trunc()`.
 
 * BTS-2480: Fixed LogicalCollection cleanup on errors in openExistingDatabase().
 

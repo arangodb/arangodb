@@ -2992,7 +2992,7 @@ async<void> RestAdminClusterHandler::handleVPackSortMigration(
     std::string const& subCommand) {
   // First we do the authentication: We only allow superuser access, since
   // this is a critical migration operation:
-  if (!ExecContext::current().isSuperuserOrDisabled()) {
+  if (!ExecContext::current().isSuperuserOrDisabledForPrivilegedOperation()) {
     generateError(rest::ResponseCode::FORBIDDEN, TRI_ERROR_FORBIDDEN,
                   "only superusers may run vpack index migration");
     co_return;
