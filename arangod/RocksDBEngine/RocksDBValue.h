@@ -29,6 +29,7 @@
 #include <velocypack/SharedSlice.h>
 #include <velocypack/Slice.h>
 
+#include "Basics/ResultT.h"
 #include "RocksDBEngine/RocksDBTypes.h"
 #include "VocBase/Identifiers/LocalDocumentId.h"
 #include "VocBase/Identifiers/RevisionId.h"
@@ -76,6 +77,12 @@ class RocksDBValue {
   static RocksDBValue VectorIndexValueV2(
       uint8_t const* encodedValue, size_t encodedSize,
       velocypack::SharedSlice const& storedValues);
+  /// @brief Build a packed list value, see RocksDBVectorIndexPackedList.
+  /// storedValues is either empty or has one entry per docId.
+  static RocksDBValue VectorIndexPackedList(
+      std::span<std::uint64_t const> docIds,
+      std::span<std::uint8_t const> codes,
+      std::span<velocypack::Slice const> storedValues);
   static RocksDBValue View(VPackSlice data);
   static RocksDBValue KeyGeneratorValue(VPackSlice data);
   static RocksDBValue S2Value(S2Point const& c);
@@ -142,6 +149,10 @@ class RocksDBValue {
   /// codeSize comes from the index and is fixed across the index's lifetime.
   //////////////////////////////////////////////////////////////////////////////
   static RocksDBVectorIndexEntryValue vectorIndexEntryValueV2(
+      rocksdb::Slice const& slice, size_t codeSize);
+
+  /// codeSize comes from the index and is fixed across the index's lifetime.
+  static ResultT<RocksDBVectorIndexPackedList> vectorIndexPackedList(
       rocksdb::Slice const& slice, size_t codeSize);
 
   //////////////////////////////////////////////////////////////////////////////
