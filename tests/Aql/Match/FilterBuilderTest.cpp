@@ -152,8 +152,8 @@ TEST_F(FilterBuilderTest, createEdgeTargetFilterInboundIsEq) {
   Variable const* left = ast.variables()->createTemporaryVariable();
   Variable const* edge = ast.variables()->createTemporaryVariable();
   Variable const* right = ast.variables()->createTemporaryVariable();
-  auto [calc, filter] = filters.createEdgeTargetFilter(
-      left, edge, right, EdgeDirection::kInbound);
+  auto [calc, filter] = filters.createEdgeTargetFilter(left, edge, right,
+                                                       EdgeDirection::kInbound);
   AstNode const* expr = exprRoot(calc);
   EXPECT_EQ(NODE_TYPE_OPERATOR_BINARY_EQ, expr->type);
   EXPECT_TRUE(mentionsAttr(expr, "_from"));
