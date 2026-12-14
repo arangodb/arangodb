@@ -1,6 +1,8 @@
 4.0.0-devel (2026-XX-XX)
 ------------------------
 
+* Updated timezone database as of 14.12.2026.
+
 * Updated the Ubuntu base of the Docker images to the 2026-12-14 package
   snapshot: apt 3.2.2ubuntu0.1, gcc-16 16-20260322-1ubuntu1.1,
   glibc 2.43-2ubuntu2.8, gnupg2 2.4.8-4ubuntu3.2, libarchive 3.8.5-1ubuntu2.4,
