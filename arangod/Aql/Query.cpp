@@ -1746,6 +1746,10 @@ void Query::setResult(Result&& res) noexcept {
 
 /// @brief enter a new state
 void Query::enterState(QueryExecutionState::ValueType state) {
+  if (killed()) {
+    THROW_ARANGO_EXCEPTION(TRI_ERROR_QUERY_KILLED);
+  }
+
   LOG_TOPIC("d8767", DEBUG, Logger::QUERIES)
       << elapsedSince(_startTime)
       << " Query::enterState: " << QueryExecutionState::toString(state)
