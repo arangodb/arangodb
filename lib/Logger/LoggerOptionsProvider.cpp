@@ -51,17 +51,6 @@ void LoggerOptionsProvider::declareOptionsImpl(
     std::shared_ptr<ProgramOptions> opts, LoggerOptions& options) {
   opts->addSection("log", "logging");
 
-  opts->addOption("--log",
-                  "Set the topic-specific log level, using `--log level` "
-                  "for the general topic or `--log topic=level` for the "
-                  "specified topic (can be specified multiple times). "
-                  "Available log levels: fatal, error, warning, info, debug, "
-                  "trace.",
-                  new VectorParameter<StringParameter>(&options.levels),
-                  arangodb::options::makeDefaultFlags(
-                      arangodb::options::Flags::Uncommon))
-      .setDeprecatedIn(30500);
-
   opts->addOption(
       "--log.color", "Use colors for TTY logging.",
       new BooleanParameter(&options.useColor),

@@ -164,8 +164,6 @@ If the dump should be restored into versions of ArangoDB older than 3.12, this
 option should be turned off.)")
       .setIntroducedIn(31008)
       .setIntroducedIn(31102);
-  // option was renamed in 3.12
-  options->addOldOption("--use-experimental-dump", "--parallel-dump");
 
   options
       ->addOption(
