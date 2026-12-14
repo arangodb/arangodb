@@ -9,7 +9,11 @@ const semver = require('semver');
 
 const isWin = process.platform === 'win32';
 const isExecutableRegExp = /\.(?:com|exe)$/i;
-const isCmdShimRegExp = /node_modules[\\/].bin[\\/][^\\/]+\.cmd$/i;
+const isBatchFileRegExp = /\.(?:bat|cmd)$/i;
+// Windows strips trailing dots and spaces from file names, so `cmd.exe` runs `foo.bat ` as `foo.bat`
+// Other trailing whitespace, such as tabs, is treated the same way to be safe
+// See CVE-2024-36138 for the equivalent Node.js vulnerability
+const trailingDotsAndSpacesRegExp = /[.\s]+$/;
 
 // `options.shell` is supported in Node ^4.8.0, ^5.7.0 and >= 6.0.0
 const supportsShellOption = niceTry(() => semver.satisfies(process.version, '^4.8.0 || ^5.7.0 || >= 6.0.0', true)) || false;
@@ -29,10 +33,28 @@ function detectShebang(parsed) {
     return parsed.file;
 }
 
+function isBatchFile(parsed, commandFile) {
+    if (commandFile) {
+        return isBatchFileRegExp.test(commandFile.replace(trailingDotsAndSpacesRegExp, ''));
+    }
+
+    // The command couldn't be resolved, but cmd.exe might still find a batch file after stripping
+    // trailing dots and spaces, e.g.: `foo ` might run `foo.bat`
+    const command = parsed.command.replace(trailingDotsAndSpacesRegExp, '');
+    const file = command !== parsed.command ? resolveCommand(Object.assign({}, parsed, { command })) : null;
+
+    return isBatchFileRegExp.test(file || command);
+}
+
 function parseNonShell(parsed) {
     if (!isWin) {
         return parsed;
     }
+
+    // Windows file names can't contain double quotes, and cmd.exe ignores them in command names, so remove them
+    // Otherwise a quoted command, e.g. `"foo.bat"`, wouldn't be found and could be run as a batch file without
+    // being detected as one
+    parsed.command = parsed.command.replace(/"/g, '');
 
     // Detect & add support for shebangs
     const commandFile = detectShebang(parsed);
@@ -43,23 +65,29 @@ function parseNonShell(parsed) {
     // If a shell is required, use cmd.exe and take care of escaping everything correctly
     // Note that `forceShell` is an hidden option used only in tests
     if (parsed.options.forceShell || needsShell) {
-        // Need to double escape meta chars if the command is a cmd-shim located in `node_modules/.bin/`
-        // The cmd-shim simply calls execute the package bin file with NodeJS, proxying any argument
-        // Because the escape of metachars with ^ gets interpreted when the cmd.exe is first called,
-        // we need to double escape them
-        const needsDoubleEscapeMetaChars = isCmdShimRegExp.test(commandFile);
-
         // Normalize posix paths into OS compatible paths (e.g.: foo/bar -> foo\bar)
         // This is necessary otherwise it will always fail with ENOENT in those cases
         parsed.command = path.normalize(parsed.command);
 
         // Escape command & arguments
-        parsed.command = escape.command(parsed.command);
-        parsed.args = parsed.args.map((arg) => escape.argument(arg, needsDoubleEscapeMetaChars));
+        // Batch files need a different escaping strategy, see `lib/util/escape.js` for more information
+        if (isBatchFile(parsed, commandFile)) {
+            // Run the batch file by its resolved path, if it was found, otherwise as written
+            // When a batch file is run through a quoted name found in PATH, e.g. `"gradle"`, cmd.exe sets `%~dp0` to
+            // the current directory instead of the batch file's directory, which breaks batch files that use it to
+            // find their own files, such as Gradle's
+            parsed.command = escape.batchCommand(commandFile ? path.normalize(commandFile) : parsed.command);
+            parsed.args = parsed.args.map((arg) => escape.batchArgument(arg));
+        } else {
+            parsed.command = escape.command(parsed.command);
+            parsed.args = parsed.args.map((arg) => escape.argument(arg));
+        }
 
         const shellCommand = [parsed.command].concat(parsed.args).join(' ');
 
-        parsed.args = ['/d', '/s', '/c', `"${shellCommand}"`];
+        // Enable command extensions with /e:on, needed by the %cd:~,% trick, as they might be disabled in the registry
+        // Disable delayed expansion with /v:off, otherwise !VAR! would be expanded if enabled in the registry
+        parsed.args = ['/d', '/e:on', '/v:off', '/s', '/c', `"${shellCommand}"`];
         parsed.command = process.env.comspec || 'cmd.exe';
         parsed.options.windowsVerbatimArguments = true; // Tell node's spawn that the arguments are already escaped
     }

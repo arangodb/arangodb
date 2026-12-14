@@ -1231,7 +1231,7 @@ License Id: MIT
 #### cross-spawn
 
 Name: cross-spawn
-Version: 6.0.6
+Version: 6.0.10
 Project Home: https://github.com/moxystudio/node-cross-spawn
 License: https://raw.githubusercontent.com/arangodb/arangodb/devel/js/node/node_modules/eslint/node_modules/cross-spawn/LICENSE
 License Name: MIT License
