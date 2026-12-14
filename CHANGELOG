@@ -61,13 +61,8 @@
 * COR-924: Force the JWT secret key to be at minimum 32 bytes.
   This is a breaking change shorter secrets will be rejected on server start.
 
-* COR-1275: Improved query planning performance for fixed length MATCH patterns 
-  by introducing early filtering of edge relationships. Source to edge conditions 
-  are now evaluated immediately after edge enumeration, before target vertex 
-  enumeration, allowing irrelevant edges to be eliminated earlier. This reduces 
-  unnecessary processing during query planning, particularly for patterns with 
-  multiple relationship hops, and helps prevent planning time from increasing 
-  rapidly as the path length grows.
+* COR-1275: Improved query planning time for fixed-length MATCH patterns with 
+  multiple hops.
 
 * Updated @xmldom/xmldom to 0.8.15 to resolve CVE-2026-83605, CVE-2026-83607,
   CVE-2026-83608, CVE-2026-83610, CVE-2026-83611, CVE-2026-83613,

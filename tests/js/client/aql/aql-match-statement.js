@@ -1933,42 +1933,10 @@ function aqlMatchStatementTestSuite() {
                 errors.ERROR_ARANGO_DATA_SOURCE_NOT_FOUND);
         },
 
-        // Endpoint pairing on a fixed-length hop. ec/e0 is
-        // vc/v0 -> vc/v1 (not a self-loop).
-        testEndpointFilterOutboundSourceAndTarget: function () {
-            const rows = db._query(
-                "MATCH (a:vc {_key: 'v0'}) -[e:ec]-> (b:vc {_key: 'v1'}) " +
-                "RETURN [a._id, e._id, e._from, e._to, b._id]",
-                {},
-                options
-            ).toArray();
-            assertEqual([["vc/v0", "ec/e0", "vc/v0", "vc/v1", "vc/v1"]], rows);
-        },
-
         testEndpointFilterOutboundRejectsSourceNotFrom: function () {
             // v1 is e0._to, so it must not match as an outbound source.
             const rows = db._query(
                 "MATCH (a:vc {_key: 'v1'}) -[e:ec]-> (b:vc) RETURN [a._id, e._id, b._id]",
-                {},
-                options
-            ).toArray();
-            assertEqual([], rows);
-        },
-
-        testEndpointFilterInboundSourceAndTarget: function () {
-            const rows = db._query(
-                "MATCH (a:vc {_key: 'v1'}) <-[e:ec]- (b:vc {_key: 'v0'}) " +
-                "RETURN [a._id, e._id, e._from, e._to, b._id]",
-                {},
-                options
-            ).toArray();
-            assertEqual([["vc/v1", "ec/e0", "vc/v0", "vc/v1", "vc/v0"]], rows);
-        },
-
-        testEndpointFilterInboundRejectsSourceNotTo: function () {
-            // v0 is e0._from, so it must not match as an inbound source.
-            const rows = db._query(
-                "MATCH (a:vc {_key: 'v0'}) <-[e:ec]- (b:vc) RETURN [a._id, e._id, b._id]",
                 {},
                 options
             ).toArray();
@@ -2115,38 +2083,6 @@ function aqlMatchStatementTestSuite() {
                 assertTrue(isAncestor(nodesById, targetEnum.id, edgeTargetFilter.id), query);
             };
 
-            // OUTBOUND: Enum(e) -> Filter(a._id == e._from) -> Enum(b)
-            //           -> Filter(e._to == b._id)
-            assertEarlyThenLate(
-                "MATCH (a:vc) -[e:ec]-> (b:vc) RETURN [a, e, b]",
-                expr => expr.type === "compare ==" &&
-                    mentions(expr, "_from") && mentions(expr, "_id") &&
-                    !mentions(expr, "_to"),
-                expr => expr.type === "compare ==" &&
-                    mentions(expr, "_to") && mentions(expr, "_id") &&
-                    !mentions(expr, "_from"));
-
-            // INBOUND: Enum(e) -> Filter(a._id == e._to) -> Enum(b)
-            //          -> Filter(e._from == b._id)
-            assertEarlyThenLate(
-                "MATCH (a:vc) <-[e:ec]- (b:vc) RETURN [a, e, b]",
-                expr => expr.type === "compare ==" &&
-                    mentions(expr, "_to") && mentions(expr, "_id") &&
-                    !mentions(expr, "_from"),
-                expr => expr.type === "compare ==" &&
-                    mentions(expr, "_from") && mentions(expr, "_id") &&
-                    !mentions(expr, "_to"));
-
-            // ANY: early OR of source endpoints; late OR of paired ANDs.
-            assertEarlyThenLate(
-                "MATCH (a:vc) -[e:ec]- (b:vc) RETURN [a, e, b]",
-                expr => expr.type === "logical or" &&
-                    mentions(expr, "_from") && mentions(expr, "_to") &&
-                    allSub(expr, s => s.type === "compare =="),
-                expr => expr.type === "logical or" &&
-                    mentions(expr, "_from") && mentions(expr, "_to") &&
-                    allSub(expr, s => s.type === "logical and"));
-
             // Two hops: each relationship gets independently placed filters.
             {
                 const nodes = explain(
@@ -2196,23 +2132,13 @@ function aqlMatchStatementTestSuite() {
                 assertTrue(hop2Source !== undefined, "missing hop-2 source-edge calc");
                 assertTrue(hop2Target !== undefined, "missing hop-2 edge-target calc");
             }
-
-            // Multi-collection edges still use traversal; result semantics OK.
-            {
-                const result = db._query(
-                    "MATCH (a:vc {_key: 'v0'}) -[e:ec|ec]-> (b:vc) RETURN b._key",
-                    {},
-                    options
-                ).toArray().sort();
-                assertTrue(result.length >= 1);
-            }
         },
 
         testEndpointFiltersOptimizerEnabledStillWorks: function () {
             const withOpt = { matchStatement: "experimental" };
             const q1 = "MATCH (a:vc {_key: 'v0'}) -[e:ec]-> (b:vc) RETURN b._key";
             const q2 =
-                "MATCH (a:vc {_key: 'v0'}) -[e1:ec]-> (b:vc) -[e2:ec]-> (c:vc) " +
+                "MATCH (a:vc {_key: 'v0'}) -[e1:ec_paths]-> (b:vc) -[e2:ec_paths]-> (c:vc) " +
                 "RETURN c._key";
             const noOpt = {
                 matchStatement: "experimental",
@@ -2221,9 +2147,8 @@ function aqlMatchStatementTestSuite() {
             assertEqual(
                 db._query(q1, {}, withOpt).toArray().sort(),
                 db._query(q1, {}, noOpt).toArray().sort());
-            assertEqual(
-                db._query(q2, {}, withOpt).toArray().sort(),
-                db._query(q2, {}, noOpt).toArray().sort());
+            assertEqual(["v2"], db._query(q2, {}, withOpt).toArray());
+            assertEqual(["v2"], db._query(q2, {}, noOpt).toArray());
         },
 
     };

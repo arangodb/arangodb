@@ -36,18 +36,18 @@
 namespace arangodb::aql::match {
 namespace {
 
-int directionFilterBits(EdgeDirection direction) {
-  switch (direction) {
-    case EdgeDirection::kInbound:
-      return 1;
-    case EdgeDirection::kOutbound:
-      return 2;
-    case EdgeDirection::kAny:
-      return 3;
-  }
-  THROW_ARANGO_EXCEPTION_MESSAGE(TRI_ERROR_INTERNAL,
-                                 "invalid direction for match expression");
-}
+// int directionFilterBits(EdgeDirection direction) {
+//   switch (direction) {
+//     case EdgeDirection::kInbound:
+//       return 1;
+//     case EdgeDirection::kOutbound:
+//       return 2;
+//     case EdgeDirection::kAny:
+//       return 3;
+//   }
+//   THROW_ARANGO_EXCEPTION_MESSAGE(TRI_ERROR_INTERNAL,
+//                                  "invalid direction for match expression");
+// }
 
 }  // namespace
 
@@ -71,7 +71,6 @@ std::tuple<CalculationNode*, FilterNode*> FilterBuilder::createCalcFilter(
   FilterNode* filter =
       _plan.createNode<FilterNode>(&_plan, _plan.nextId(), filterVar);
   filter->addDependency(calc);
-  // return std::make_tuple(calc, filter);
   return {calc, filter};
 }
 
@@ -108,79 +107,129 @@ std::tuple<CalculationNode*, FilterNode*> FilterBuilder::createPropertiesFilter(
 
 std::tuple<CalculationNode*, FilterNode*> FilterBuilder::createSourceEdgeFilter(
     Variable const* leftVertex, Variable const* edge, EdgeDirection direction) {
+  // AstNode* root = nullptr;
+  // int const bits = directionFilterBits(direction);
+
+  // // Outbound: left._id == edge._from
+  // if (bits & 2) {
+  //   auto leftVertexId = createPropertyAccess(leftVertex, "_id");
+  //   auto edgeFrom = createPropertyAccess(edge, "_from");
+  //   root = _ast->createNodeBinaryOperator(NODE_TYPE_OPERATOR_BINARY_EQ,
+  //                                         leftVertexId, edgeFrom);
+  // }
+  // // Inbound: left._id == edge._to
+  // if (bits & 1) {
+  //   auto leftVertexId = createPropertyAccess(leftVertex, "_id");
+  //   auto edgeTo = createPropertyAccess(edge, "_to");
+  //   auto inbound =
+  //   _ast->createNodeBinaryOperator(NODE_TYPE_OPERATOR_BINARY_EQ,
+  //                                                 leftVertexId, edgeTo);
+  //   if (root) {
+  //     // ANY direction: the source vertex can match either edge endpoint.
+  //     root = _ast->createNodeBinaryOperator(NODE_TYPE_OPERATOR_BINARY_OR,
+  //     root,
+  //                                           inbound);
+  //   } else {
+  //     root = inbound;
+  //   }
+  // }
+  auto const leftIdEquals = [&](std::string_view edgeAttribute) {
+    return _ast->createNodeBinaryOperator(
+        NODE_TYPE_OPERATOR_BINARY_EQ, createPropertyAccess(leftVertex, "_id"),
+        createPropertyAccess(edge, edgeAttribute));
+  };
   AstNode* root = nullptr;
-  int const bits = directionFilterBits(direction);
-
-  // Outbound: left._id == edge._from
-  if (bits & 2) {
-    auto leftVertexId = createPropertyAccess(leftVertex, "_id");
-    auto edgeFrom = createPropertyAccess(edge, "_from");
-    root = _ast->createNodeBinaryOperator(NODE_TYPE_OPERATOR_BINARY_EQ,
-                                          leftVertexId, edgeFrom);
+  switch (direction) {
+    case EdgeDirection::kOutbound:
+      root = leftIdEquals("_from");
+      break;
+    case EdgeDirection::kInbound:
+      root = leftIdEquals("_to");
+      break;
+    case EdgeDirection::kAny:
+      root = _ast->createNodeBinaryOperator(NODE_TYPE_OPERATOR_BINARY_OR,
+                                            leftIdEquals("_from"),
+                                            leftIdEquals("_to"));
+      break;
   }
-  // Inbound: left._id == edge._to
-  if (bits & 1) {
-    auto leftVertexId = createPropertyAccess(leftVertex, "_id");
-    auto edgeTo = createPropertyAccess(edge, "_to");
-    auto inbound = _ast->createNodeBinaryOperator(NODE_TYPE_OPERATOR_BINARY_EQ,
-                                                  leftVertexId, edgeTo);
-    if (root) {
-      // ANY direction: the source vertex can match either edge endpoint.
-      root = _ast->createNodeBinaryOperator(NODE_TYPE_OPERATOR_BINARY_OR, root,
-                                            inbound);
-    } else {
-      root = inbound;
-    }
-  }
-
   return createCalcFilter(root);
 }
 
 std::tuple<CalculationNode*, FilterNode*> FilterBuilder::createEdgeTargetFilter(
     Variable const* leftVertex, Variable const* edge,
     Variable const* rightVertex, EdgeDirection direction) {
+  // AstNode* root = nullptr;
+  // int const bits = directionFilterBits(direction);
+
+  // // Outbound: edge._to == right._id
+  // if (bits & 2) {
+  //   auto rightVertexId = createPropertyAccess(rightVertex, "_id");
+  //   auto edgeTo = createPropertyAccess(edge, "_to");
+  //   auto outbound =
+  //   _ast->createNodeBinaryOperator(NODE_TYPE_OPERATOR_BINARY_EQ,
+  //                                                  edgeTo, rightVertexId);
+  //   if ((bits & 1) == 0) {
+  //     root = outbound;
+  //   } else {
+  //     // Any keeps the paired conjunction so endpoint orientation stays
+  //     // consistent with the early source-edge filter.
+  //     auto leftVertexId = createPropertyAccess(leftVertex, "_id");
+  //     auto edgeFrom = createPropertyAccess(edge, "_from");
+  //     auto leftMatchesFrom = _ast->createNodeBinaryOperator(
+  //         NODE_TYPE_OPERATOR_BINARY_EQ, leftVertexId, edgeFrom);
+  //     root = _ast->createNodeBinaryOperator(NODE_TYPE_OPERATOR_BINARY_AND,
+  //                                           leftMatchesFrom, outbound);
+  //   }
+  // }
+  // // Inbound: edge._from == right._id
+  // if (bits & 1) {
+  //   auto rightVertexId = createPropertyAccess(rightVertex, "_id");
+  //   auto edgeFrom = createPropertyAccess(edge, "_from");
+  //   auto inbound =
+  //   _ast->createNodeBinaryOperator(NODE_TYPE_OPERATOR_BINARY_EQ,
+  //                                                 edgeFrom, rightVertexId);
+  //   if ((bits & 2) == 0) {
+  //     root = inbound;
+  //   } else {
+  //     auto leftVertexId = createPropertyAccess(leftVertex, "_id");
+  //     auto edgeTo = createPropertyAccess(edge, "_to");
+  //     auto leftMatchesTo = _ast->createNodeBinaryOperator(
+  //         NODE_TYPE_OPERATOR_BINARY_EQ, leftVertexId, edgeTo);
+  //     auto andNode = _ast->createNodeBinaryOperator(
+  //         NODE_TYPE_OPERATOR_BINARY_AND, leftMatchesTo, inbound);
+  //     root = _ast->createNodeBinaryOperator(NODE_TYPE_OPERATOR_BINARY_OR,
+  //     root,
+  //                                           andNode);
+  //   }
+  // }
+  auto edgeEquals = [&](std::string_view edgeAttribute,
+                        Variable const* vertex) {
+    return _ast->createNodeBinaryOperator(
+        NODE_TYPE_OPERATOR_BINARY_EQ, createPropertyAccess(edge, edgeAttribute),
+        createPropertyAccess(vertex, "_id"));
+  };
+  auto pairedEndpoints = [&](std::string_view sourceAttribute,
+                             std::string_view targetAttribute) {
+    return _ast->createNodeBinaryOperator(
+        NODE_TYPE_OPERATOR_BINARY_AND, edgeEquals(sourceAttribute, leftVertex),
+        edgeEquals(targetAttribute, rightVertex));
+  };
+
   AstNode* root = nullptr;
-  int const bits = directionFilterBits(direction);
-
-  // Outbound: edge._to == right._id
-  if (bits & 2) {
-    auto rightVertexId = createPropertyAccess(rightVertex, "_id");
-    auto edgeTo = createPropertyAccess(edge, "_to");
-    auto outbound = _ast->createNodeBinaryOperator(NODE_TYPE_OPERATOR_BINARY_EQ,
-                                                   edgeTo, rightVertexId);
-    if ((bits & 1) == 0) {
-      root = outbound;
-    } else {
-      // Any keeps the paired conjunction so endpoint orientation stays
-      // consistent with the early source-edge filter.
-      auto leftVertexId = createPropertyAccess(leftVertex, "_id");
-      auto edgeFrom = createPropertyAccess(edge, "_from");
-      auto leftMatchesFrom = _ast->createNodeBinaryOperator(
-          NODE_TYPE_OPERATOR_BINARY_EQ, leftVertexId, edgeFrom);
-      root = _ast->createNodeBinaryOperator(NODE_TYPE_OPERATOR_BINARY_AND,
-                                            leftMatchesFrom, outbound);
-    }
+  switch (direction) {
+    case EdgeDirection::kOutbound:
+      root = edgeEquals("_to", rightVertex);
+      break;
+    case EdgeDirection::kInbound:
+      root = edgeEquals("_from", rightVertex);
+      break;
+    case EdgeDirection::kAny:
+      // Pair the endpoints so orientation matches the source-edge filter.
+      root = _ast->createNodeBinaryOperator(NODE_TYPE_OPERATOR_BINARY_OR,
+                                            pairedEndpoints("_from", "_to"),
+                                            pairedEndpoints("_to", "_from"));
+      break;
   }
-  // Inbound: edge._from == right._id
-  if (bits & 1) {
-    auto rightVertexId = createPropertyAccess(rightVertex, "_id");
-    auto edgeFrom = createPropertyAccess(edge, "_from");
-    auto inbound = _ast->createNodeBinaryOperator(NODE_TYPE_OPERATOR_BINARY_EQ,
-                                                  edgeFrom, rightVertexId);
-    if ((bits & 2) == 0) {
-      root = inbound;
-    } else {
-      auto leftVertexId = createPropertyAccess(leftVertex, "_id");
-      auto edgeTo = createPropertyAccess(edge, "_to");
-      auto leftMatchesTo = _ast->createNodeBinaryOperator(
-          NODE_TYPE_OPERATOR_BINARY_EQ, leftVertexId, edgeTo);
-      auto andNode = _ast->createNodeBinaryOperator(
-          NODE_TYPE_OPERATOR_BINARY_AND, leftMatchesTo, inbound);
-      root = _ast->createNodeBinaryOperator(NODE_TYPE_OPERATOR_BINARY_OR, root,
-                                            andNode);
-    }
-  }
-
   return createCalcFilter(root);
 }
 
