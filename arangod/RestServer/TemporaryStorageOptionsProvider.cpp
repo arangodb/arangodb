@@ -107,9 +107,7 @@ query result in RAM, use a streaming query.)");
           "the AES-NI instruction set. "
           "If turned off, then OpenSSL is used, which may use "
           "hardware-accelerated encryption, too.",
-          arangodb::options::makeDefaultFlags(
-              arangodb::options::Flags::Enterprise,
-              arangodb::options::Flags::Experimental))
+          false)
       .setIntroducedIn(31000);
 #endif
 }
