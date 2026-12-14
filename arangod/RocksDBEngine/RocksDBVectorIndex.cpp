@@ -50,6 +50,7 @@
 #include "RocksDBIndex.h"
 #include "RocksDBEngine/RocksDBColumnFamilyManager.h"
 #include "Transaction/Helpers.h"
+#include "VectorIndex/FaissFactory.h"
 #include <velocypack/Builder.h>
 #include <velocypack/SharedSlice.h>
 #include <velocypack/Slice.h>
@@ -183,9 +184,9 @@ RocksDBVectorIndex::~RocksDBVectorIndex() = default;
 
 vector::Metadata RocksDBVectorIndex::loadVectorIndexMetadata(
     velocypack::Slice info) const {
-  // Try the V2 slot first, then fall back to the V1 slot. The slots are
-  // distinct so an old binary that only knows the V1 slot will simply miss
-  // V2 metadata after a downgrade and treat the index as unusable
+  // Try the newest slot first. The slots are distinct so an old binary that
+  // does not know a newer slot will simply miss its metadata after a
+  // downgrade and treat the index as unusable
   auto readSlot = [&](vector::FormatVersion version, std::string& raw) -> bool {
     RocksDBKey key;
     key.constructVectorIndexTrainedData(objectId(), version);
@@ -195,7 +196,8 @@ vector::Metadata RocksDBVectorIndex::loadVectorIndexMetadata(
 
   vector::Metadata result;
   std::string raw;
-  if (readSlot(vector::FormatVersion::kV2, raw) ||
+  if (readSlot(vector::FormatVersion::kV3, raw) ||
+      readSlot(vector::FormatVersion::kV2, raw) ||
       readSlot(vector::FormatVersion::kV1, raw)) {
     auto slice =
         velocypack::Slice(reinterpret_cast<uint8_t const*>(raw.data()));
@@ -206,10 +208,11 @@ vector::Metadata RocksDBVectorIndex::loadVectorIndexMetadata(
     // stays at the default kV1.
     velocypack::deserialize(data, result.trainedData);
   } else {
-    // Brand-new index: stamp it with the current on-disk format. Has no
-    // effect for indexes without storedValues since their entry layout is
-    // already format-agnostic.
-    result.formatVersion = vector::kCurrentVectorIndexFormatVersion;
+    auto formatVersion = vector::resolveFormatVersion(_definition);
+    if (formatVersion.fail()) {
+      THROW_ARANGO_EXCEPTION(formatVersion.result());
+    }
+    result.formatVersion = formatVersion.get();
   }
   return result;
 }
@@ -689,6 +692,10 @@ Result RocksDBVectorIndex::insert(transaction::Methods& trx,
     // sparse or index or indexes in unusable/training state
     return {};
   }
+  if (_formatVersion == vector::FormatVersion::kV3) {
+    return {TRI_ERROR_NOT_IMPLEMENTED,
+            "packed list vector index storage is not implemented yet"};
+  }
 
   faiss::idx_t listId{0};
   TRI_ASSERT(_faissIndex->quantizer != nullptr);
@@ -741,6 +748,10 @@ Result RocksDBVectorIndex::remove(transaction::Methods& /*trx*/,
   if (input.empty()) {
     // sparse or index or indexes in unusable/training state
     return {};
+  }
+  if (_formatVersion == vector::FormatVersion::kV3) {
+    return {TRI_ERROR_NOT_IMPLEMENTED,
+            "packed list vector index storage is not implemented yet"};
   }
 
   faiss::idx_t listId{0};

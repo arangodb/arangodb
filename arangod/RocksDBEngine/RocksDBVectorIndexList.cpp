@@ -24,6 +24,7 @@
 
 #include "Aql/DocumentExpressionContext.h"
 #include "Aql/LateMaterializedExpressionContext.h"
+#include "Basics/Exceptions.h"
 #include "Indexes/IndexIterator.h"
 #include "Logger/LogMacros.h"
 #include "RocksDBEngine/RocksDBTransactionMethods.h"
@@ -55,6 +56,10 @@ faiss::InvertedListsIterator* makeWithStoredValuesByVersion(
       return new Iter<WithStoredValuesV1Strategy>(std::forward<Args>(args)...);
     case FormatVersion::kV2:
       return new Iter<WithStoredValuesV2Strategy>(std::forward<Args>(args)...);
+    case FormatVersion::kV3:
+      THROW_ARANGO_EXCEPTION_MESSAGE(
+          TRI_ERROR_NOT_IMPLEMENTED,
+          "packed list vector index storage is not implemented yet");
   }
   ADB_UNREACHABLE;
 }

@@ -76,6 +76,10 @@ Result ingestVectors(RocksDBVectorIndex& index, rocksdb::DB* rootDB,
   auto* cf = index.columnFamily();
   auto const oid = index.objectId();
   auto const formatVersion = index.formatVersion();
+  if (formatVersion == FormatVersion::kV3) {
+    return {TRI_ERROR_NOT_IMPLEMENTED,
+            "packed list vector index storage is not implemented yet"};
+  }
 
   auto const shardName = index.collection().name();
   auto const indexId = index.id().id();

@@ -193,8 +193,7 @@ class RocksDBVectorIndex final : public RocksDBIndex {
   vector::UserDefinition _definition;
   std::shared_ptr<faiss::IndexIVF> _faissIndex;
   vector::TrainedData _trainedData;
-  vector::FormatVersion _formatVersion{
-      vector::kCurrentVectorIndexFormatVersion};
+  vector::FormatVersion _formatVersion;
   StoredValues const _storedValues;
 
   std::size_t _trainingThreshold{0};

@@ -48,6 +48,8 @@ constexpr std::uint64_t vectorIndexMetadataSlot(
       return std::numeric_limits<std::uint64_t>::max();
     case vector::FormatVersion::kV2:
       return std::numeric_limits<std::uint64_t>::max() - 1;
+    case vector::FormatVersion::kV3:
+      return std::numeric_limits<std::uint64_t>::max() - 2;
   }
 }
 
