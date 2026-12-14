@@ -177,6 +177,7 @@ class TestRequirements:
     )
     coverage: Optional[bool] = None  # Include/exclude for coverage builds only
     fips: Optional[bool] = None  # Include/exclude for FIPS builds
+    run_upgrade_tests: Optional[bool] = None
     architecture: Optional[Architecture] = None  # Allowed architecture (None = all)
 
     @classmethod
@@ -204,6 +205,8 @@ class TestRequirements:
             kwargs["coverage"] = data["coverage"]
         if "fips" in data:
             kwargs["fips"] = data["fips"]
+        if "run-upgrade-tests" in data:
+            kwargs["run_upgrade_tests"] = data["run-upgrade-tests"]
 
         # Handle arch field
         if "arch" in data and data["arch"] is not None:
@@ -227,6 +230,7 @@ class TestRequirements:
                 instrumentation=self.instrumentation,
                 coverage=self.coverage,
                 fips=self.fips,
+                run_upgrade_tests=self.run_upgrade_tests,
                 architecture=self.architecture,
             )
 
@@ -238,6 +242,9 @@ class TestRequirements:
             instrumentation=merge_field(override.instrumentation, self.instrumentation),
             coverage=merge_field(override.coverage, self.coverage),
             fips=merge_field(override.fips, self.fips),
+            run_upgrade_tests=merge_field(
+                override.run_upgrade_tests, self.run_upgrade_tests
+            ),
             architecture=merge_field(override.architecture, self.architecture),
         )
 
