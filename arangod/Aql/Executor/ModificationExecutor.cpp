@@ -288,14 +288,33 @@ ModificationExecutor<FetcherType, ModifierType>::skipRowsRange(
   _skipCount = 0;
 
   auto skipData = SkipData(call, *_modifier);
-  auto&& [state, localStats, upstreamCall] = produceOrSkip(input, skipData);
+  ExecutionState state = ExecutionState::HASMORE;
+  AqlCall upstreamCall{};
 
-  _stats += localStats;
+  while (true) {
+    ModificationStats localStats;
+    // Ignored errors are SkipRow and do not count toward the offset, so one
+    // batch can be consumed while the offset is still open. Keep reading this
+    // input. Returning here would make ExecutionBlockImpl fetch upstream
+    // even though upstream is already DONE.
+    size_t const rowsBefore = input.countDataRows();
+    std::tie(state, localStats, upstreamCall) = produceOrSkip(input, skipData);
+    _stats += localStats;
 
-  if (state == ExecutionState::WAITING) {
-    // save the skip count until the next call
-    _skipCount = call.getSkipCount();
-    return {state, ModificationStats{}, 0, upstreamCall};
+    if (state == ExecutionState::WAITING) {
+      // The block reports nothing while WAITING and reapplies _skipCount
+      // on the next entry. Give back the offset this call already counted
+      // so it is applied only once.
+      _skipCount = call.getSkipCount();
+      call.offset += _skipCount;
+      call.resetSkipCount();
+      return {state, ModificationStats{}, 0, upstreamCall};
+    }
+
+    if (call.getOffset() == 0 || !input.hasDataRow() ||
+        input.countDataRows() == rowsBefore) {
+      break;
+    }
   }
 
   auto stats = ModificationStats{};
