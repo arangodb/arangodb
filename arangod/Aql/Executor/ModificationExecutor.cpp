@@ -247,22 +247,27 @@ ModificationExecutor<FetcherType, ModifierType>::skipRowsRange(
     ~SkipData() final = default;
 
     void doOutput() final {
-      auto const skipped = std::invoke([&] {
-        if (_call.needsFullCount()) {
-          // If we need to do full count the nr of writes we did
-          // in this batch is always correct.
-          // If we are in offset phase and need to produce data
-          // after the toSkip is limited to offset().
-          // otherwise we need to report everything we write
-          return _modifier.nrOfWritesExecuted();
-        } else {
-          // If we do not need to report fullcount.
-          // we cannot report more than offset
-          // but also not more than the operations we
-          // have successfully executed
-          return (std::min)(_call.getOffset(), _modifier.nrOfWritesExecuted());
+      // Count all rows returned by this batch. Silent modifications also return
+      // rows for ignored errors, so fullCount must include them, not just
+      // successful writes.
+      size_t produced = 0;
+      typename ModifierType::OutputIterator modifierOutputIterator(_modifier);
+      for (auto const& modifierOutput : modifierOutputIterator) {
+        switch (modifierOutput.getType()) {
+          case ModifierOutput::Type::ReturnIfRequired:
+          case ModifierOutput::Type::CopyRow:
+            ++produced;
+            break;
+          case ModifierOutput::Type::SkipRow:
+            break;
         }
-      });
+      }
+
+      // During the offset phase, count only the rows needed to reach the
+      // offset. fullCount should include all returned rows.
+      size_t const skipped = _call.needsFullCount()
+                                 ? produced
+                                 : (std::min)(_call.getOffset(), produced);
       _call.didSkip(skipped);
     }
     std::size_t maxOutputRows() override {
@@ -283,14 +288,33 @@ ModificationExecutor<FetcherType, ModifierType>::skipRowsRange(
   _skipCount = 0;
 
   auto skipData = SkipData(call, *_modifier);
-  auto&& [state, localStats, upstreamCall] = produceOrSkip(input, skipData);
+  ExecutionState state = ExecutionState::HASMORE;
+  AqlCall upstreamCall{};
 
-  _stats += localStats;
+  while (true) {
+    ModificationStats localStats;
+    // Ignored errors are SkipRow and do not count toward the offset, so one
+    // batch can be consumed while the offset is still open. Keep reading this
+    // input. Returning here would make ExecutionBlockImpl fetch upstream
+    // even though upstream is already DONE.
+    size_t const rowsBefore = input.countDataRows();
+    std::tie(state, localStats, upstreamCall) = produceOrSkip(input, skipData);
+    _stats += localStats;
 
-  if (state == ExecutionState::WAITING) {
-    // save the skip count until the next call
-    _skipCount = call.getSkipCount();
-    return {state, ModificationStats{}, 0, upstreamCall};
+    if (state == ExecutionState::WAITING) {
+      // The block reports nothing while WAITING and reapplies _skipCount
+      // on the next entry. Give back the offset this call already counted
+      // so it is applied only once.
+      _skipCount = call.getSkipCount();
+      call.offset += _skipCount;
+      call.resetSkipCount();
+      return {state, ModificationStats{}, 0, upstreamCall};
+    }
+
+    if (call.getOffset() == 0 || !input.hasDataRow() ||
+        input.countDataRows() == rowsBefore) {
+      break;
+    }
   }
 
   auto stats = ModificationStats{};

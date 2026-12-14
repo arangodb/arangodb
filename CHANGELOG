@@ -27,6 +27,10 @@
   truncated local time is ambiguous or skipped due to a daylight saving time
   transition. Results now match PostgreSQL's `date_trunc()`.
 
+* COR-1116: Count ignored errors in `fullCount` for a silent INSERT, UPDATE,
+  REPLACE, REMOVE, or UPSERT with `ignoreErrors`. Those operations return one
+  row per input, including failed writes, so a LIMIT must report the same total.
+
 * COR-1016: Added query time budgeting to NFA to DFA pattern determinization.
 
 * Updated FAISS to v1.16.1.
