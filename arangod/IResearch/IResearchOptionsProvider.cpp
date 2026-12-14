@@ -35,8 +35,8 @@ namespace arangodb::iresearch {
 namespace {
 
 std::string const COMMIT_THREADS_PARAM("--arangosearch.commit-threads");
-std::string const CONSOLIDATION_THREADS_IDLE_PARAM(
-    "--arangosearch.consolidation-threads-idle");
+std::string const CONSOLIDATION_THREADS_PARAM(
+    "--arangosearch.consolidation-threads");
 std::string const FAIL_ON_OUT_OF_SYNC(
     "--arangosearch.fail-queries-on-out-of-sync");
 std::string const SEARCH_THREADS_LIMIT(
