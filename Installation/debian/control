@@ -14,7 +14,7 @@ Description: a multi-purpose NoSQL database
  SQL-like query language or JavaScript extensions.
  .
  Copyright: 2012-2013 by triAGENS GmbH
- Copyright: 2014-2015 by ArangoDB GmbH
+ Copyright: 2014-2026 by ArangoDB GmbH
  ArangoDB Software
  https://arango.ai
 
@@ -28,7 +28,7 @@ Description: stand-alone shell
  SQL-like query language or JavaScript extensions.
  .
  Copyright: 2012-2013 by triAGENS GmbH
- Copyright: 2014-2015 by ArangoDB GmbH
+ Copyright: 2014-2026 by ArangoDB GmbH
  ArangoDB Software
  https://arango.ai
 

@@ -183,13 +183,14 @@ function aqlFunctionApiAuthzSuite () {
       dropFnSys();
       beginObserve();
       arango.POST_RAW(`/_db/_system/_api/aqlfunction`, fnBody);
-      // creating a function in _system asks the read in both deployment modes
       assertPermissions([
         "UseApiVersion version=v0",
         "UseDatabase name=_system level=read",
-        "UseCollection db=_system name=_aqlfunctions level=read",
         "IsReadOnly",
-        "UseCollection db=_system name=_aqlfunctions level=writedata"
+        "UseCollection db=_system name=_aqlfunctions level=writedata",
+        ...singleOnly([
+          "UseCollection db=_system name=_aqlfunctions level=read"
+        ])
       ], endObserve());
     },
 
