@@ -31,6 +31,7 @@
 #include "Cluster/CollectionInfoCurrent.h"
 #include "Cluster/FollowerInfo.h"
 #include "Cluster/MaintenanceFeature.h"
+#include "Cluster/ServerState.h"
 #include "Futures/Utilities.h"
 #include "Logger/LogMacros.h"
 #include "Logger/Logger.h"
@@ -246,8 +247,13 @@ static void handleLeadership(uint64_t planIndex, LogicalCollection& collection,
     followers->takeOverLeadership(failoverCandidates, realInsyncFollowers);
     transaction::cluster::abortFollowerTransactionsOnShard(collection.id());
 
-    LOG_SECURITY("0f4a1", INFO, Logger::MAINTENANCE,
-                 LogSecurity::ConfigurationChanges)
+    // After a restart, Maintenance re-establishes leadership of every shard
+    // this server already led, which is no leader change.
+    bool const leaderChanged =
+        currentServers.empty() ||
+        currentServers[0] != ServerState::instance()->getId();
+    LOG_SECURITY_IF("0f4a1", INFO, Logger::MAINTENANCE,
+                    LogSecurity::ConfigurationChanges, leaderChanged)
         << "took over leadership of shard '" << databaseName << "/"
         << collection.name() << "', previous leader: '"
         << (currentServers.empty() ? std::string{} : currentServers[0]) << "' ("

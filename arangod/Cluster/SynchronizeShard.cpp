@@ -139,8 +139,7 @@ SynchronizeShard::SynchronizeShard(MaintenanceFeature& feature,
       _tailingUpperBoundTick(0),
       _initialDocCountOnLeader(0),
       _initialDocCountOnFollower(0),
-      _docCountAtEnd(0),
-      _synchronizationAttempted(false) {
+      _docCountAtEnd(0) {
   std::stringstream error;
 
   if (!desc.has(COLLECTION)) {
@@ -734,9 +733,6 @@ bool SynchronizeShard::first() {
     feature().decreaseNumberOfSyncShardActionsQueued();
   });
 
-  // first() runs again after a requeue, so do not keep a stale value
-  _synchronizationAttempted = false;
-
   TRI_IF_FAILURE("SynchronizeShard::disable") {
     result(TRI_ERROR_FAILED);
     return false;
@@ -1030,7 +1026,6 @@ bool SynchronizeShard::first() {
 
   // Once we get here, we know that the leader is ready for sync, so we give it
   // a try:
-  _synchronizationAttempted = true;
 
   try {
     auto& df = _feature.server().getFeature<DatabaseFeature>();
@@ -1678,19 +1673,6 @@ void SynchronizeShard::setState(ActionState state) {
         // track the number of timeouts
         _feature.countTimedOutSyncAttempt();
       }
-
-      // requeues and attempt timeouts are retried, and shutdown or a dropped
-      // shard make synchronization moot, so none of these is a failure
-      bool const isSystemFailure =
-          _synchronizationAttempted && !haveRequeued && !isTimeoutExceeded &&
-          !result().is(TRI_ERROR_SHUTTING_DOWN) &&
-          !result().is(TRI_ERROR_ARANGO_DATABASE_NOT_FOUND) &&
-          !result().is(TRI_ERROR_ARANGO_DATA_SOURCE_NOT_FOUND);
-      LOG_SECURITY_IF("a4b15", WARN, Logger::MAINTENANCE,
-                      LogSecurity::SystemErrors, isSystemFailure)
-          << "SynchronizeShard: synchronization failed for "
-          << shardNameForLogging() << " with leader '"
-          << _description.get(THE_LEADER) << "': " << result().errorMessage();
     }
 
     // Acquire current version from agency and wait for it to have been dealt

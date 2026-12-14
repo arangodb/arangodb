@@ -472,8 +472,10 @@ auto RestAdminLogHandler::handleLogLevel() -> async<void> {
       auto r = co_await network::sendRequestRetry(
           _connectionPool, "server:" + serverId, requestType,
           _request->requestPath(), std::move(*body), options);
-      if (r.fail()) {
-        generateError(r.combinedResult());
+      // fail() only covers the transport, the target may still reject the
+      // change, e.g. because of an invalid level or missing permissions
+      if (auto res = r.combinedResult(); res.fail()) {
+        generateError(res);
       } else {
         // the target server only sees the cluster-internal request, so the
         // originating request is only known here. The old levels are only
