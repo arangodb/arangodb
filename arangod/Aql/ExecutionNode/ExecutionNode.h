@@ -348,6 +348,9 @@ class ExecutionNode {
   /// does not recalculate the estimate if already calculated
   CostEstimate getCost() const;
 
+  /// @brief whether the node has an estimate, without making one
+  [[nodiscard]] bool hasCostEstimate() const { return _costEstimate.isValid(); }
+
   /// @brief calls worker.before() and worker.after() exactly once for this
   /// node and every node reachable through its dependencies:
   /// - before(n) is called after before() of every parent of n.
