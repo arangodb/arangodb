@@ -45,7 +45,6 @@ struct AuthenticationOptions {
   double maximalAccessTokenExpiryTime =
       static_cast<double>(7 * 24 * 3600);  // 1 week in seconds
 
-  std::string jwtSecretProgramOption;
   std::string jwtSecretKeyfileProgramOption;
   std::string jwtSecretFolderProgramOption;
 };

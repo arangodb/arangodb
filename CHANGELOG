@@ -1,6 +1,30 @@
 4.0.0-devel (2026-XX-XX)
 ------------------------
 
+* COR-1329: Removed the startup options that were already obsolete in 3.12.
+  Setting them now causes a startup error:
+  `--replication.active-failover-leader-grace-period`,
+  `--rocksdb.use-range-delete-in-wal`, `--server.local-authentication`,
+  `--query.enable-debug-apis`, and the alias
+  `--server.authenticate-system-only`.
+
+  Removed the following deprecated startup options. Setting them now causes a
+  startup error:
+  - `--log` (deprecated since 3.5), use `--log.level` instead.
+  - `--rocksdb.wal-archive-size-limit` (deprecated since 3.12).
+  - `--arangosearch.commit-threads-idle` and
+    `--arangosearch.consolidation-threads-idle` (deprecated since 3.11.6 and
+    3.12.0).
+  - arangorestore: `--default-number-of-shards` and
+    `--default-replication-factor` (deprecated since 3.4), use
+    `--number-of-shards` and `--replication-factor` instead.
+
+  Removed the following former names of renamed options:
+  - `--database.extended-names-databases`, use `--database.extended-names`.
+  - arangodump: `--use-experimental-dump`, use `--parallel-dump`.
+  - arangoexport: `--query` and `--query-max-runtime`, use `--custom-query`
+    and `--custom-query-max-runtime`.
+
 * Removed the unused `pebble` binary of the Ubuntu base from the Docker images
   to resolve CVE-2026-97044, CVE-2026-97047, CVE-2026-97048, CVE-2026-97049,
   CVE-2026-97050, CVE-2026-97053 and CVE-2026-97054.
