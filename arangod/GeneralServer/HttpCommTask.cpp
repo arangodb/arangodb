@@ -617,27 +617,9 @@ void HttpCommTask<T>::doProcessRequest() {
 
   ServerState::Mode mode = ServerState::mode();
 
-  // scrape the auth headers to determine and authenticate the user
-  auto authToken = this->checkAuthHeader(*_request, mode);
-
-  // We want to separate superuser token traffic:
-  if (_request->authenticated() && _request->user().empty()) {
-    auto& td = this->timingData(1UL);
-    td.superuser = true;
-  }
-
-  // first check whether we allow the request to continue
-  CommTask::Flow cont = this->prepareExecution(authToken, *_request, mode);
-  if (cont != CommTask::Flow::Continue) {
-    return;  // prepareExecution sends the error message
-  }
-
-  // gzip-uncompress / zlib-deflate / lz4-uncompress
-  if (Result res = this->handleContentEncoding(*_request); res.fail()) {
-    this->sendErrorResponse(this->contentEncodingErrorCode(res),
-                            _request->contentTypeResponse(), 1,
-                            res.errorNumber(), res.errorMessage());
-    return;
+  if (this->authenticateAndPrepare(*_request, this->timingData(1UL), mode) !=
+      CommTask::Flow::Continue) {
+    return;  // authenticateAndPrepare sends the error message
   }
 
   {
