@@ -28,6 +28,8 @@
 #include "Cluster/ClusterFeature.h"
 #include "Cluster/ClusterInfo.h"
 #include "Cluster/ServerState.h"
+#include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "Random/RandomGenerator.h"
 #include "StorageEngine/StorageEngine.h"
 #include "StorageEngine/TransactionState.h"
@@ -48,6 +50,21 @@
 using namespace arangodb;
 using namespace arangodb::basics;
 using namespace arangodb::rest;
+
+namespace {
+
+// a PUT with "onlyget" reads documents rather than replacing them
+std::string_view operationName(GeneralRequest const& request) {
+  bool onlyGet = false;
+  if (request.requestType() == RequestType::PUT) {
+    std::ignore = request.value("onlyget", onlyGet);
+  }
+  return onlyGet ? "read"
+                 : RestVocbaseBaseHandler::documentOperationName(
+                       request.requestType());
+}
+
+}  // namespace
 
 RestDocumentHandler::RestDocumentHandler(
     application_features::ApplicationServer& server, GeneralRequest* request,
@@ -102,6 +119,15 @@ auto RestDocumentHandler::executeAsync() -> futures::Future<futures::Unit> {
     }
   }
 #endif
+  LOG_SECURITY_IF("4f0c1", DEBUG, Logger::REQUESTS, LogSecurity::DataAccess,
+                  ServerState::instance()->isSingleServerOrCoordinator())
+      << "dml: document " << operationName(*_request)
+      << " requested, collection '"
+      << (_request->decodedSuffixes().empty()
+              ? std::string_view{}
+              : std::string_view{_request->decodedSuffixes()[0]})
+      << "'" << streamingTransactionField() << ", database '" << _vocbase.name()
+      << "'";
   // execute one of the CRUD methods
   switch (type) {
     case rest::RequestType::DELETE_REQ:

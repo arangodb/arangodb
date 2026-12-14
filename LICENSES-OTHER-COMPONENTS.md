@@ -67,8 +67,8 @@ _Enterprise Edition only_
 ### faiss
 
 * Name: faiss
-* Version: 1.16.0
-* Date: 2026-11-09
+* Version: 1.16.1
+* Date: 2026-12-04
 * Project Home:https://github.com/facebookresearch/faiss
 * License: https://github.com/facebookresearch/faiss/blob/main/LICENSE
 * License Name: MIT License

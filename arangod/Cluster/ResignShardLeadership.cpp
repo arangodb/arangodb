@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -125,12 +125,21 @@ bool ResignShardLeadership::first() {
     // for now but we will not accept any replication operation from any
     // leader, until we have negotiated a deal with it. Then the actual
     // name of the leader will be set.
+    // An empty local leader means we were the leader ourselves, but only if it
+    // was set explicitly: after a restart it is empty without being touched,
+    // and Maintenance resigns every follower shard, which is no leader change.
+    bool const wasLeader = col->followers()->getLeaderTouched() &&
+                           col->followers()->getLeader().empty();
     col->followers()->setTheLeader(LeaderNotYetKnownString);  // resign
     res = trx.abort();                                        // unlock
     if (res.fail()) {
       LOG_TOPIC("10c35", ERR, Logger::MAINTENANCE)
           << "Failed to abort transaction during resign leadership: " << res;
     }
+    LOG_SECURITY_IF("7c3e2", INFO, Logger::MAINTENANCE,
+                    LogSecurity::ConfigurationChanges, wasLeader)
+        << "resigned leadership of shard '" << database << "/" << collection
+        << "'";
 
     transaction::cluster::abortLeaderTransactionsOnShard(col->id());
 

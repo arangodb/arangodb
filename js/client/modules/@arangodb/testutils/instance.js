@@ -5,7 +5,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
 // /
-// / Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+// / Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 // / Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 // /
 // / Licensed under the Business Source License 1.1 (the "License");
@@ -33,6 +33,9 @@ const rp = require('@arangodb/testutils/result-processing');
 const pm = require('@arangodb/testutils/portmanager');
 const yaml = require('js-yaml');
 const internal = require('internal');
+// statusExternal() only reports the numeric exit code
+const exitCodeMessages = Object.fromEntries(
+  Object.values(internal.exitCodes).map(exitCode => [exitCode.code, exitCode.message]));
 const crypto = require('@arangodb/crypto');
 const {versionHas} = require("@arangodb/test-helper");
 const crashUtils = require('@arangodb/testutils/crash-utils');
@@ -720,7 +723,7 @@ class instance {
   }
 
   status(waitForExit) {
-    let ret = statusExternal(this.pid, waitForExit);
+    let ret = this._addFatalLogLines(statusExternal(this.pid, waitForExit));
     if (ret.status !== 'RUNNING') {
       this.processSanitizerReports();
       this._disconnect();
@@ -773,11 +776,11 @@ class instance {
     if (this.pid === null) {
       return false;
     }
-    let res = statusExternal(this.pid, false);
+    let res = this._addFatalLogLines(statusExternal(this.pid, false));
     if (res.status === 'NOT-FOUND') {
       print(`${Date()} ${this.name}: PID ${this.pid} missing on our list, retry?`);
       sleep(0.2);
-      res = statusExternal(this.pid, false);
+      res = this._addFatalLogLines(statusExternal(this.pid, false));
     }
     const running = res.status === 'RUNNING';
     if (!this.options.coreCheck && this.options.setInterruptable && !running) {
@@ -1230,11 +1233,24 @@ class instance {
 
   getInstanceProcessStatus() {
     if (this.pid !== null) {
-      this.exitStatus = statusExternal(this.pid, false);
+      this.exitStatus = this._addFatalLogLines(statusExternal(this.pid, false));
       if (this.exitStatus.status !== 'RUNNING') {
         this.pid = null;
       }
     }
+  }
+
+  // the exit status ends up in the failure summary, so the reason
+  // for an abnormal exit should travel with it.
+  _addFatalLogLines(exitStatus) {
+    const nonZeroExit = exitStatus.hasOwnProperty('exit') && exitStatus.exit !== 0;
+    if (nonZeroExit && exitCodeMessages.hasOwnProperty(exitStatus.exit)) {
+      exitStatus.exitMessage = exitCodeMessages[exitStatus.exit];
+    }
+    if (nonZeroExit || exitStatus.hasOwnProperty('signal')) {
+      exitStatus.fatalLines = this.readFatalLogLines();
+    }
+    return exitStatus;
   }
 
   suspend() {
@@ -1351,6 +1367,10 @@ class instance {
     }
     return fnLines;
   }
+  readFatalLogLines () {
+    return this.readImportantLogLines([' FATAL ']);
+  }
+
   aggregateFatalErrors(currentTest) {
     if (this.assertLines.length > 0) {
       this.assertLines.forEach(line => {

@@ -5,7 +5,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
 // /
-// / Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+// / Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 // / Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 // /
 // / Licensed under the Business Source License 1.1 (the "License");
@@ -30,6 +30,7 @@ const pu = require('@arangodb/testutils/process-utils');
 const tu = require('@arangodb/testutils/test-utils');
 const rbac = require('@arangodb/testutils/rbac');
 const im = require('@arangodb/testutils/instance-manager');
+const yaml = require('js-yaml');
 const {formatSanitizerReports} = require('@arangodb/testutils/san-file-handler');
 const time = require('internal').time;
 const sleep = require('internal').sleep;
@@ -364,7 +365,8 @@ class testRunner {
       return {
         setup: {
           status: false,
-          message: 'failed to start server!'
+          message: 'failed to start server!\n' +
+            yaml.safeDump(this.instanceManager.readFatalLogLines())
         }
       };
     }

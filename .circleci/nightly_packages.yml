@@ -34,9 +34,13 @@ parameters:
     type: string
     default: ""
     description: "Enterprise repo branch to use. Defaults to the same branch as arangodb, falling back to devel."
+  build-date:
+    type: string
+    default: ""
+    description: "Build date (UTC, \"YYYY-MM-DD HH:MM:SS\") of all binaries of this pipeline; it also gives the nightly version X.Y.Z-nightly.YYYYMMDD. Empty means the pipeline start. Fixed once by the setup job, so later workflows and reruns use the same value."
   build-docker-image:
     type: string
-    default: "public.ecr.aws/b0b8h2r4/arangodb/ubuntubuildarangodb-40:26.04-a81d3215"
+    default: "public.ecr.aws/b0b8h2r4/arangodb/ubuntubuildarangodb-40:26.04-73e8b64f"
     description: "Ubuntu build image (compiler toolchain + packaging/scan tools) the compile, packaging, scan, and sign jobs run in. The tag is bumped automatically by the infrastructure pipeline's build-image rebuild; override only to try a new build image."
   build-tarballs:
     type: boolean
@@ -153,12 +157,18 @@ jobs:
           command: |
             # Each tag must resolve to the digest the infrastructure pipeline
             # recorded in VERSIONS (see scripts/ci/image-pins.sh).
-            bash scripts/ci/image-pins.sh check "<< pipeline.parameters.build-docker-image >>"
+            REF="<< pipeline.parameters.build-docker-image >>"
+            bash scripts/ci/image-pins.sh check "${REF}"
+            # The jobs run that digest, not the tag, so a tag pushed again
+            # later cannot change the image of this pipeline.
+            PINNED="${REF%:*}@$(bash scripts/ci/image-pins.sh get "$(bash scripts/ci/image-pins.sh key "${REF}")")"
+            echo "export PINNED_BUILD_DOCKER_IMAGE=${PINNED}" >> "$BASH_ENV"
+            echo "Jobs run ${PINNED}"
       - add_ssh_keys:
           fingerprints:
             - "f9:49:75:1a:ad:44:89:10:4b:3c:70:70:ba:d3:c3:ce"
       - run:
-          name: Resolve enterprise commit and pin the nightly date
+          name: Resolve enterprise commit and pin the build date and image
           command: |
             ssh-keyscan github.com >> ~/.ssh/known_hosts
             ENTERPRISE_BRANCH="<< pipeline.parameters.enterprise-branch >>"
@@ -177,15 +187,22 @@ jobs:
               echo "Could not resolve enterprise branch '${ENTERPRISE_BRANCH}' to a commit"
               exit 1
             fi
-            NIGHTLY_DATE="$(date +%Y%m%d)"
-            echo "Using enterprise branch ${ENTERPRISE_BRANCH} (${ENTERPRISE_COMMIT}), nightly date ${NIGHTLY_DATE}"
+            BUILD_DATE="<< pipeline.parameters.build-date >>"
+            DATE_RE='^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$'
+            if [ -z "${BUILD_DATE}" ]; then
+              BUILD_DATE="$(date -u '+%Y-%m-%d %H:%M:%S')"
+            elif ! [[ "${BUILD_DATE}" =~ ${DATE_RE} ]]; then
+              echo "build-date must be \"YYYY-MM-DD HH:MM:SS\" (UTC), got '${BUILD_DATE}'"
+              exit 1
+            fi
+            echo "Using enterprise branch ${ENTERPRISE_BRANCH} (${ENTERPRISE_COMMIT}), build date ${BUILD_DATE}"
             # Handed to the continuation as computed pipeline parameters:
             # resolved exactly ONCE here, so every job of the continued
             # pipeline sees the same enterprise commit and the same date by
             # construction — no per-job re-resolution, no midnight skew, no
             # workspace file that might be missing.
-            printf '{"enterprise-commit":"%s","nightly-date":"%s"}\n' \
-              "${ENTERPRISE_COMMIT}" "${NIGHTLY_DATE}" > parameters.json
+            printf '{"enterprise-commit":"%s","pinned-build-date":"%s","pinned-build-docker-image":"%s"}\n' \
+              "${ENTERPRISE_COMMIT}" "${BUILD_DATE}" "${PINNED_BUILD_DOCKER_IMAGE}" > parameters.json
             cat parameters.json
       - run:
           name: Install dependencies
@@ -210,8 +227,8 @@ jobs:
               --pr-run "<< pipeline.parameters.pr-run >>" \
               --run-benchmarks-on-success "<< pipeline.parameters.run-benchmarks-on-success >>" \
               -o nightly_packages_continuation_config.yml
-      # Only the SETUP-COMPUTED parameters (enterprise-commit and
-      # nightly-date, declared solely in the base config) are passed to the
+      # Only the SETUP-COMPUTED parameters (enterprise-commit, pinned-build-date
+      # and pinned-build-docker-image, declared solely in the base config) are passed to the
       # continuation. Parameters set at trigger time carry over into the
       # continued pipeline automatically, and re-passing those is rejected
       # by the continuation API with "Conflicting pipeline parameters."
