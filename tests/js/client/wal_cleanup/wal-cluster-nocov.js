@@ -38,10 +38,26 @@ const {
 
 const cn = "UnitTestsWalCleanup";
 
+// getMetric() matches by prefix, which would also sum up
+// rocksdb_archived_wal_files_size, so match the exact series name here
+let getArchivedWalFiles = function(instance) {
+  const re = /^rocksdb_archived_wal_files(\{[^}]*\})?\s+([0-9.]+)\s*$/;
+  for (const line of instance.getAllMetric('').split('\n')) {
+    const match = line.match(re);
+    if (match !== null) {
+      return Number(match[2]);
+    }
+  }
+  return NaN;
+};
+
 function WalCleanupSuite () {
   'use strict';
 
-  // the second drop proves files archived after the first cleanup get deleted
+  // the second drop proves files archived after the first cleanup get deleted.
+  // archived files can get pruned within seconds (on agents there is no
+  // replication holding them back), so insertData must be short enough
+  // that every growth and every shrinkage is sampled at least once
   let run = function(insertData, getPrunableCount) {
     const steps = ['growth', 'shrinkage', 'growth', 'shrinkage'];
     let step = 0;
@@ -49,11 +65,13 @@ function WalCleanupSuite () {
     const timeout = versionHas('tsan') ? 1200 : 600;
     let time = require("internal").time;
     const start = time();
+    let count = null;
 
     while (true) {
       insertData();
 
-      let count = getPrunableCount();
+      count = getPrunableCount();
+      assertFalse(isNaN(count), "archived WAL files metric not found");
       if (peak === null) {
         peak = count;
       } else if (steps[step] === 'growth') {
@@ -72,7 +90,9 @@ function WalCleanupSuite () {
         break;
       }
 
-      assertFalse(time() - start > timeout, "time's up for this test!");
+      assertFalse(time() - start > timeout,
+                  `time's up for this test! waiting for ${steps[step]} ` +
+                  `(step ${step}), peak: ${peak}, archived WAL files: ${count}`);
     }
   };
 
@@ -97,7 +117,7 @@ function WalCleanupSuite () {
 
       let insertData = function() {
         let c = db._collection(cn);
-        for (let i = 0; i < 200; ++i) {
+        for (let i = 0; i < 20; ++i) {
           c.insert(docs);
         }
       };
@@ -110,7 +130,7 @@ function WalCleanupSuite () {
         try {
           db._drop(cn);
           db._create(cn);
-          run(insertData, () => agent.getMetric("rocksdb_archived_wal_files"));
+          run(insertData, () => getArchivedWalFiles(agent));
         } finally {
           db._drop(cn);
         }
@@ -137,7 +157,7 @@ function WalCleanupSuite () {
       let insertData = function() {
         coordinator.toThisInstance(() => {
           let c = db._collection(cn);
-          for (let i = 0; i < 250; ++i) {
+          for (let i = 0; i < 25; ++i) {
             c.insert(docs);
           }
         });
@@ -147,7 +167,7 @@ function WalCleanupSuite () {
         coordinator.toThisInstance(() => {
           db._drop(cn);
           db._create(cn, { numberOfShards: dbservers.length });
-          run(insertData, () => dbserver.getMetric("rocksdb_archived_wal_files"));
+          run(insertData, () => getArchivedWalFiles(dbserver));
         });
       } finally {
         IM.reconnectMe();
