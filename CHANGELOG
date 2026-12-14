@@ -1,6 +1,8 @@
 v3.11.14.8 (XXXX-XX-XX)
 -----------------------
 
+* Updated timezone database as of 14.12.2026.
+
 * Updated node modules:
  - cross-spawn (eslint) to 6.0.10 to resolve CVE-2026-137197, CVE-2026-137198
    and CVE-2026-137199
