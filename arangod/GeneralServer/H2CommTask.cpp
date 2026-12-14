@@ -693,26 +693,9 @@ void H2CommTask<T>::processRequest(Stream& stream,
 
   ServerState::Mode mode = ServerState::mode();
 
-  // scrape the auth headers to determine and authenticate the user
-  auto authToken = this->checkAuthHeader(*req, mode);
-
-  // We want to separate superuser token traffic:
-  if (req->authenticated() && req->user().empty()) {
-    td.superuser = true;
-  }
-
-  // first check whether we allow the request to continue
-  CommTask::Flow cont = this->prepareExecution(authToken, *req, mode);
-  if (cont != CommTask::Flow::Continue) {
-    return;  // prepareExecution sends the error message
-  }
-
-  // gzip-uncompress / zlib-deflate / lz4-uncompress
-  if (Result res = this->handleContentEncoding(*req); res.fail()) {
-    this->sendErrorResponse(this->contentEncodingErrorCode(res),
-                            req->contentTypeResponse(), messageId,
-                            res.errorNumber(), res.errorMessage());
-    return;
+  if (this->authenticateAndPrepare(*req, td, mode) !=
+      CommTask::Flow::Continue) {
+    return;  // authenticateAndPrepare sends the error message
   }
 
   // create a handler and execute

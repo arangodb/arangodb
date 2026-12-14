@@ -265,6 +265,7 @@ set(ARANGODB_TESTS_SOURCES
   Rest/PathMatchTest.cpp
   RestHandler/RestAnalyzerHandlerTest.cpp
   RestHandler/RestAuthHandlerTest.cpp
+  RestHandler/RestHandlerLogContextTest.cpp
   RestHandler/RestDocumentHandlerTest.cpp
   RestHandler/RestUsersHandlerTest.cpp
   RestHandler/RestVocbaseBaseHandlerTest.cpp

@@ -435,6 +435,11 @@ void RestHandler::handleExceptionPtr(std::exception_ptr eptr) noexcept try {
 }
 
 auto RestHandler::runHandlerStateMachine() -> futures::Future<futures::Unit> {
+  // set up before the authorization checks, so that their log messages (e.g.
+  // RBAC cache hits) carry the request context, too
+  auto const logScopeGuard =
+      LogContext::Accessor::ScopedValue(makeSharedLogContextValue());
+
   auto fail = [&]() {
     TRI_ASSERT(_state == HandlerState::FAILED);
     _timingData.requestEnd = RequestTimingData::now();
@@ -487,9 +492,6 @@ auto RestHandler::runHandlerStateMachine() -> futures::Future<futures::Unit> {
     _sendResponseCallback(this);
     co_return;
   }
-  auto const logScopeGuard =
-      LogContext::Accessor::ScopedValue(makeSharedLogContextValue());
-
   TRI_ASSERT(_state == HandlerState::PREPARE);
   prepareEngine();
 
