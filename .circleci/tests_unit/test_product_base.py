@@ -913,7 +913,7 @@ def test_no_push_pipeline_for_the_pull_request_branches():
     branches; the infrastructure pipeline starts their testing itself."""
     setup = yaml.safe_load((CIRCLECI / "config.yml").read_text(encoding="utf-8"))["workflows"]["setup"]
     equal, matches = setup["when"]["not"]["and"]
-    assert equal == {"equal": ["webhook", "<< pipeline.trigger_source >>"]}
+    assert equal == {"equal": ["github_app", "<< pipeline.trigger.type >>"]}
     assert matches["matches"]["value"] == "<< pipeline.git.branch >>"
     pattern = matches["matches"]["pattern"]
     assert re.search(pattern, f"{pb.HEAD_PREFIX}devel-20261211T100000Z")

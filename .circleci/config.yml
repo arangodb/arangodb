@@ -133,8 +133,8 @@ jobs:
             not:
               or:
                 - equal: [devel, << pipeline.git.branch >>]
-                - equal: [api, << pipeline.trigger_source >>]
-                - equal: [scheduled_pipeline, << pipeline.trigger_source >>]
+                - equal: [api, << pipeline.trigger.type >>]
+                - equal: [schedule, << pipeline.trigger.type >>]
           steps:
             - run: |
                 echo "Intentional build failure - to run an actual build please trigger a pipeline manually."
@@ -153,8 +153,8 @@ jobs:
       - run:
           name: Cancel stale infrastructure workflows on this branch
           command: |
-            if [ "<< pipeline.trigger_source >>" != "webhook" ]; then
-              echo "Not a push-triggered pipeline (<< pipeline.trigger_source >>); leaving infrastructure pipelines alone."
+            if [ "<< pipeline.trigger.type >>" != "github_app" ]; then
+              echo "Not a push-triggered pipeline (<< pipeline.trigger.type >>); leaving infrastructure pipelines alone."
               exit 0
             fi
             SUBJECT="$(curl -s --header "Circle-Token: $CIRCLECI_TOKEN" \
@@ -368,7 +368,7 @@ workflows:
     when:
       not:
         and:
-          - equal: [ webhook, << pipeline.trigger_source >> ]
+          - equal: [ github_app, << pipeline.trigger.type >> ]
           - matches:
               pattern: "^chore/product-base-pins-.+$"
               value: << pipeline.git.branch >>
