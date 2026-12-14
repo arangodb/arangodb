@@ -483,10 +483,8 @@ auto RestAdminLogHandler::handleLogLevel() -> async<void> {
         LOG_SECURITY_IF("59cae", INFO, Logger::CONFIG,
                         LogSecurity::ConfigurationChanges,
                         _request->requestType() != rest::RequestType::GET)
-            << "log levels of server '" << serverId << "' changed via "
-            << GeneralRequest::translateMethod(_request->requestType()) << " "
-            << _request->fullUrl()
-            << ", new log levels: " << r.slice().toJson();
+            << "log levels of server '" << serverId
+            << "' changed, new log levels: " << r.slice().toJson();
         generateResult(rest::ResponseCode::OK, r.slice());
       }
       co_return;

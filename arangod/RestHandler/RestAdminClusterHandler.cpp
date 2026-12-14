@@ -50,6 +50,7 @@
 #include "Cluster/ServerState.h"
 #include "GeneralServer/GeneralServer.h"
 #include "GeneralServer/GeneralServerFeature.h"
+#include "Logger/LogContext.h"
 #include "Logger/LogMacros.h"
 #include "Logger/Logger.h"
 #include "Logger/LoggerStream.h"
@@ -2472,14 +2473,11 @@ void theSimpleStupidOne(
 
 // The individual shard moves show up on the DB-Servers as leadership
 // changes and follower synchronizations, so one line per request suffices.
-void logRebalanceJobsCreated(GeneralRequest const& request,
-                             std::size_t numberOfMoves) {
+void logRebalanceJobsCreated(std::size_t numberOfMoves) {
   LOG_SECURITY("3b9f6", INFO, Logger::CLUSTER,
                LogSecurity::ConfigurationChanges)
       << "shard rebalancing with " << numberOfMoves
-      << " moveShard jobs started via "
-      << GeneralRequest::translateMethod(request.requestType()) << " "
-      << request.fullUrl();
+      << " moveShard jobs started";
 }
 }  // namespace
 
@@ -2537,16 +2535,18 @@ RestAdminClusterHandler::handlePostRebalanceShards(
 
   return AsyncAgencyComm()
       .sendWriteTransaction(20s, std::move(trx))
-      .thenValue(
+      // the callback may run on another thread, it needs the request's
+      // LogContext to attribute the security event to the user
+      .thenValue(withLogContext(
           [this, resBuilder = std::move(responseBuilder),
            numberOfMoves = moves.size()](AsyncAgencyCommResult&& result) {
             if (result.ok() && result.statusCode() == 200) {
-              logRebalanceJobsCreated(*_request, numberOfMoves);
+              logRebalanceJobsCreated(numberOfMoves);
               generateOk(rest::ResponseCode::ACCEPTED, resBuilder.slice());
             } else {
               generateError(result.asResult());
             }
-          });
+          }));
 }
 
 async<void> RestAdminClusterHandler::handleRebalanceShards() {
@@ -2763,7 +2763,7 @@ async<void> RestAdminClusterHandler::handleRebalanceExecute() {
 
   auto result = co_await executeMoveShardOperations(opts.moves, ci, idMapper);
   if (result.ok()) {
-    logRebalanceJobsCreated(*_request, opts.moves.size());
+    logRebalanceJobsCreated(opts.moves.size());
     generateOk(rest::ResponseCode::ACCEPTED, VPackSlice::noneSlice());
   } else {
     generateError(result);
@@ -2877,7 +2877,7 @@ async<void> RestAdminClusterHandler::handleRebalancePlan() {
           co_await executeMoveShardOperations(moves, ci, moveShardConverter);
       if (result.ok()) {
         if (!moves.empty()) {
-          logRebalanceJobsCreated(*_request, moves.size());
+          logRebalanceJobsCreated(moves.size());
         }
       } else {
         generateError(result);

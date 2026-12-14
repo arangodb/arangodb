@@ -256,7 +256,9 @@ void RestAdminServerHandler::handleMode() {
       return;
     }
 
-    bool const wasReadOnly = ServerState::readOnly();
+    // readOnly() also reflects a license-imposed read-only state, which this
+    // API does not change
+    bool const wasReadOnly = ServerState::readOnlyByAPI();
     Result res;
     if (modeSlice.compareString("readonly") == 0) {
       res = ServerState::instance()->propagateClusterReadOnly(true);
@@ -278,7 +280,7 @@ void RestAdminServerHandler::handleMode() {
     LOG_SECURITY("d2222", INFO, Logger::CONFIG,
                  LogSecurity::ConfigurationChanges)
         << "server mode changed from '" << modeName(wasReadOnly) << "' to '"
-        << modeName(ServerState::readOnly()) << "'";
+        << modeName(ServerState::readOnlyByAPI()) << "'";
     writeModeResult(ServerState::readOnly());
   } else {
     generateError(rest::ResponseCode::METHOD_NOT_ALLOWED,

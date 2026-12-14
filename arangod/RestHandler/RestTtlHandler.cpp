@@ -31,7 +31,11 @@
 #include "VocBase/Methods/Ttl.h"
 #include "VocBase/vocbase.h"
 
+#include <absl/strings/str_cat.h>
 #include <velocypack/Builder.h>
+
+#include <optional>
+#include <string>
 
 using namespace arangodb;
 using namespace arangodb::basics;
@@ -88,11 +92,16 @@ RestStatus RestTtlHandler::handleProperties() {
     }
 
     auto& ttlFeature = _vocbase.server().getFeature<TtlFeature>();
-    VPackBuilder oldProperties;
-    if (methods::Ttl::getProperties(ttlFeature, oldProperties).fail()) {
-      // not knowing the previous value must not prevent the change
-      oldProperties.clear();
-      oldProperties.add(VPackSlice::nullSlice());
+    // A coordinator only forwards the change to all DB-Servers, each of which
+    // logs its own old value. Reading it here would cost another round trip
+    // to all of them.
+    std::optional<VPackBuilder> oldProperties;
+    if (!ServerState::instance()->isCoordinator()) {
+      oldProperties.emplace();
+      if (methods::Ttl::getProperties(ttlFeature, *oldProperties).fail()) {
+        // not knowing the previous value must not prevent the change
+        oldProperties.reset();
+      }
     }
 
     VPackBuilder builder;
@@ -103,9 +112,12 @@ RestStatus RestTtlHandler::handleProperties() {
     } else {
       LOG_SECURITY("a301d", INFO, Logger::CONFIG,
                    LogSecurity::ConfigurationChanges)
-          << "TTL index background thread properties changed, old properties: "
-          << oldProperties.slice().toJson()
-          << ", new properties: " << builder.slice().toJson();
+          << "TTL index background thread properties changed, "
+          << (oldProperties.has_value()
+                  ? absl::StrCat("old properties: ",
+                                 oldProperties->slice().toJson(), ", ")
+                  : std::string{})
+          << "new properties: " << builder.slice().toJson();
       generateOk(rest::ResponseCode::OK, builder.slice());
     }
 
