@@ -28,6 +28,9 @@ using namespace arangodb::options;
 
 void LegacyOptionsProvider::declareOptions(
     std::shared_ptr<ProgramOptions> options) {
+  // kept for compatibility with the starter
+  options->addObsoleteOption("--server.threads", "number of threads", true);
+
   // V8DealerFeature options
   options->addObsoleteOption("--javascript.gc-frequency",
                              "Time-based garbage collection frequency for "
