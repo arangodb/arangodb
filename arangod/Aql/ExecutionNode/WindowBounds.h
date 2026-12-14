@@ -50,6 +50,7 @@ class WindowBounds final {
   int64_t numFollowingRows() const;
 
   bool needsFollowingRows() const;
+  bool needsPrecedingRows() const;
 
   Row calcRow(AqlValue const& input, QueryWarnings& q) const;
 

@@ -1,6 +1,30 @@
 4.0.0-devel (2026-XX-XX)
 ------------------------
 
+* COR-1329: Removed the startup options that were already obsolete in 3.12.
+  Setting them now causes a startup error:
+  `--replication.active-failover-leader-grace-period`,
+  `--rocksdb.use-range-delete-in-wal`, `--server.local-authentication`,
+  `--query.enable-debug-apis`, and the alias
+  `--server.authenticate-system-only`.
+
+  Removed the following deprecated startup options. Setting them now causes a
+  startup error:
+  - `--log` (deprecated since 3.5), use `--log.level` instead.
+  - `--rocksdb.wal-archive-size-limit` (deprecated since 3.12).
+  - `--arangosearch.commit-threads-idle` and
+    `--arangosearch.consolidation-threads-idle` (deprecated since 3.11.6 and
+    3.12.0).
+  - arangorestore: `--default-number-of-shards` and
+    `--default-replication-factor` (deprecated since 3.4), use
+    `--number-of-shards` and `--replication-factor` instead.
+
+  Removed the following former names of renamed options:
+  - `--database.extended-names-databases`, use `--database.extended-names`.
+  - arangodump: `--use-experimental-dump`, use `--parallel-dump`.
+  - arangoexport: `--query` and `--query-max-runtime`, use `--custom-query`
+    and `--custom-query-max-runtime`.
+
 * Removed the unused `pebble` binary of the Ubuntu base from the Docker images
   to resolve CVE-2026-97044, CVE-2026-97047, CVE-2026-97048, CVE-2026-97049,
   CVE-2026-97050, CVE-2026-97053 and CVE-2026-97054.
@@ -52,6 +76,11 @@
 * COR-1113: Fix a hang when `fullCount` is enabled for
   `FOR [k, v] IN ENTRIES(obj)` with a LIMIT. The object iterator skipped
   entries already consumed instead of the entries still left in the object.
+
+* COR-1118: Keep `LIMIT` after `WINDOW` if the window needs following rows or if
+  the `LIMIT` has an offset and the window needs preceding rows. The sort-limit
+  rule was moving `LIMIT` before `WINDOW`, causing the window to aggregate
+  incomplete input.
 
 * Updated minimatch to 11.0.10 to resolve CVE-2026-140006, CVE-2026-140007 and
   CVE-2026-140008.

@@ -76,9 +76,6 @@ void DatabaseOptionsProvider::declareOptionsImpl(
                   makeDefaultFlags(Flags::Uncommon, Flags::Experimental))
       .setIntroducedIn(30900);
 
-  opts->addOldOption("database.extended-names-databases",
-                     "database.extended-names");
-
   opts->addOption("--database.io-heartbeat",
                   "Perform I/O heartbeat to test the underlying volume.",
                   new BooleanParameter(&options.performIOHeartbeat),

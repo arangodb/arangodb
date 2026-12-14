@@ -39,8 +39,10 @@
 #include "GeneralServer/RestHandler.h"
 #include "GeneralServer/RequestTimingData.h"
 #include "GeneralServer/ServerSecurityFeature.h"
+#include "Logger/LogContext.h"
 #include "Logger/LogMacros.h"
 #include "Logger/LogSecurity.h"
+#include "Logger/LogStructuredParamsAllowList.h"
 #include "Replication/ReplicationFeature.h"
 #include "Rest/GeneralResponse.h"
 #include "RestServer/ApiRecordingFeature.h"
@@ -874,6 +876,38 @@ void CommTask::processCorsOptions(std::unique_ptr<GeneralRequest> req,
 
   // discard request and send response
   sendResponse(std::move(resp), stealTimingData(req->messageId()));
+}
+
+CommTask::Flow CommTask::authenticateAndPrepare(GeneralRequest& req,
+                                                RequestTimingData& timing,
+                                                ServerState::Mode mode) {
+  // a RestHandler sets up its own LogContext only later, so add the URL for
+  // the log messages written until then. the scope must end before
+  // executeRequest(): the scheduler carries the LogContext over into the
+  // RestHandler, which would add the URL again.
+  auto const logScope = LogContext::Accessor::ScopedValue(
+      LogContext::makeValue().with<structuredParams::UrlName>(req.fullUrl()));
+
+  // scrape the auth headers to determine and authenticate the user
+  auto authToken = checkAuthHeader(req, mode);
+
+  // We want to separate superuser token traffic:
+  if (req.authenticated() && req.user().empty()) {
+    timing.superuser = true;
+  }
+
+  // first check whether we allow the request to continue
+  if (prepareExecution(authToken, req, mode) != Flow::Continue) {
+    return Flow::Abort;  // prepareExecution sends the error message
+  }
+
+  // gzip-uncompress / zlib-deflate / lz4-uncompress
+  if (Result res = handleContentEncoding(req); res.fail()) {
+    sendErrorResponse(contentEncodingErrorCode(res), req.contentTypeResponse(),
+                      req.messageId(), res.errorNumber(), res.errorMessage());
+    return Flow::Abort;
+  }
+  return Flow::Continue;
 }
 
 auth::TokenCache::Entry CommTask::checkAuthHeader(GeneralRequest& req,

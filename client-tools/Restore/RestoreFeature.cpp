@@ -118,7 +118,7 @@ std::string escapedCollectionName(std::string const& name,
 uint64_t getReplicationFactor(arangodb::RestoreFeature::Options const& options,
                               arangodb::velocypack::Slice slice,
                               bool& isSatellite) {
-  uint64_t result = options.defaultReplicationFactor;
+  uint64_t result = 1;
   isSatellite = false;
 
   arangodb::velocypack::Slice s =
@@ -200,7 +200,7 @@ uint64_t getWriteConcern(arangodb::RestoreFeature::Options const& options,
 /// @brief return the target number of shards for the specified collection
 uint64_t getNumberOfShards(arangodb::RestoreFeature::Options const& options,
                            arangodb::velocypack::Slice slice) {
-  uint64_t result = options.defaultNumberOfShards;
+  uint64_t result = 1;
 
   arangodb::velocypack::Slice s = slice.get("numberOfShards");
   if (s.isInteger()) {

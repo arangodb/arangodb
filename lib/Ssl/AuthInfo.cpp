@@ -141,14 +141,6 @@ auto loadKeyfile(std::filesystem::path filename) -> ResultT<AuthKey> try {
 
 }  // namespace
 
-auto loadJwtSecretString(std::string key) -> ResultT<AuthInfo> {
-  auto r = loadKeyString(key);
-  if (!r.ok()) {
-    return r.result();
-  }
-  return AuthInfo{.activeSecret = std::move(r.get()), .passiveSecrets = {}};
-}
-
 /// load JWT secret from file specified at startup
 auto loadJwtSecretFile(std::filesystem::path filename) -> ResultT<AuthInfo> {
   auto r = loadKeyfile(filename);

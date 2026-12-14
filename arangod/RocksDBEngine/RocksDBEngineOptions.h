@@ -58,7 +58,6 @@ struct RocksDBEngineOptions {
 #endif
   bool debugLogging = false;
   bool verifySst = false;
-  uint64_t maxWalArchiveSizeLimit = 0;
   uint64_t autoFlushMinWalFiles = 20;
   double autoFlushCheckInterval = 60.0 * 30.0;
   bool forceLegacySortingMethod = false;
