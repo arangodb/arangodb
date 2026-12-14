@@ -1,5 +1,11 @@
-4.0.0-devel (2026-XX-XX)
+4.0.1-devel (XXXX-XX-XX)
 ------------------------
+
+*
+
+
+4.0.0 (2026-12-14)
+------------------
 
 * Updated timezone database as of 14.12.2026.
 
@@ -111,6 +117,7 @@
 
 * Add a global FEDRAMP_HIGH switch via env variable to enforce security logging
   and other settings for FedRAMP high mode.
+
 
 4.0.0-beta.1 (2026-11-28)
 -------------------------
@@ -784,6 +791,7 @@
 * Remove aardvark and system Foxx apps code.
 
 * Remove FoxxMaster code.
+
 
 3.12.14 (2026-11-19)
 --------------------
