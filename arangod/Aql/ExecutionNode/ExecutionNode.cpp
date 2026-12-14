@@ -495,6 +495,19 @@ ExecutionNode::ExecutionNode(ExecutionPlan* plan, velocypack::Slice slice)
   TRI_ASSERT(_registerPlan == nullptr);
   _registerPlan = std::make_shared<RegisterPlan>(slice, _depth);
 
+  // Keep the estimates a cached plan was serialised with: getCost would
+  // otherwise make new ones, which needs the optimizer's transaction. The
+  // restored estimates carry no subquery stack to cost a node above them on.
+  if (auto const cost = slice.get("estimatedCost");
+      cost.isNumber() && cost.getNumericValue<double>() >= 0.0) {
+    if (auto const nrItems = slice.get("estimatedNrItems");
+        nrItems.isNumber()) {
+      _costEstimate = CostEstimate(
+          cost.getNumericValue<double>(),
+          static_cast<std::size_t>(nrItems.getNumericValue<uint64_t>()));
+    }
+  }
+
   VPackSlice regsToClearList = slice.get("regsToClear");
   if (!regsToClearList.isArray()) {
     THROW_ARANGO_EXCEPTION_MESSAGE(TRI_ERROR_NOT_IMPLEMENTED,

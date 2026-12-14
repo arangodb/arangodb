@@ -348,6 +348,10 @@ class ExecutionNode {
   /// does not recalculate the estimate if already calculated
   CostEstimate getCost() const;
 
+  /// @brief getCost makes an estimate for a node that has none, which needs
+  /// the optimizer's transaction
+  [[nodiscard]] bool hasCostEstimate() const { return _costEstimate.isValid(); }
+
   /// @brief walk a complete execution plan recursively
   bool walk(WalkerWorkerBase<ExecutionNode>& worker);
 
