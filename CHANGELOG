@@ -1,6 +1,8 @@
 3.12.15 (XXXX-XX-XX)
 --------------------
 
+* Updated timezone database as of 14.12.2026.
+
 * COR-1118: Keep `LIMIT` after `WINDOW` if the window needs following rows or if
   the `LIMIT` has an offset and the window needs preceding rows. The sort-limit
   rule was moving `LIMIT` before `WINDOW`, causing the window to aggregate
