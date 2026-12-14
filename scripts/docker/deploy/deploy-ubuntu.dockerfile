@@ -71,6 +71,10 @@ RUN --mount=type=bind,from=snapshot-ca,source=/etc/ssl/certs/ca-certificates.crt
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 
+# The base ships Canonical's pebble outside any package, so apt never updates
+# it, and the image does not use it.
+RUN rm -rf /usr/bin/pebble /var/lib/pebble
+
 FROM os
 
 ARG arch
