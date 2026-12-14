@@ -1,6 +1,11 @@
 3.12.15 (XXXX-XX-XX)
 --------------------
 
+* COR-1118: Keep `LIMIT` after `WINDOW` if the window needs following rows or if
+  the `LIMIT` has an offset and the window needs preceding rows. The sort-limit
+  rule was moving `LIMIT` before `WINDOW`, causing the window to aggregate
+  incomplete input.
+
 * Rebuilt included rclone v1.75.1 with go1.27.5 and non-vulnerable
   dependencies.
 
@@ -27,11 +32,6 @@
 * COR-1113: Fix a hang when `fullCount` is enabled for
   `FOR [k, v] IN ENTRIES(obj)` with a LIMIT. The object iterator skipped
   entries already consumed instead of the entries still left in the object.
-
-* COR-1118: Keep `LIMIT` after `WINDOW` if the window needs following rows or if
-  the `LIMIT` has an offset and the window needs preceding rows. The sort-limit
-  rule was moving `LIMIT` before `WINDOW`, causing the window to aggregate
-  incomplete input.
 
 * Upgraded OpenSSL to 3.5.10.
 
