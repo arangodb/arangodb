@@ -105,6 +105,19 @@ function optimizerRuleTestSuite () {
       });
     },
 
+    // The random scan starts at a random document and wraps around.
+    // fullCount should always match the total number of documents.
+    testSortRandLimitFullCount : function () {
+      const query = "FOR i IN " + c.name() + " SORT RAND() LIMIT 1 RETURN i.value";
+      for (let run = 0; run < 10; ++run) {
+        const cursor = db._query(query, {}, {fullCount: true});
+        const rows = cursor.toArray();
+        assertEqual(1, rows.length);
+        assertTrue(rows[0] >= 0 && rows[0] < c.count());
+        assertEqual(c.count(), cursor.getExtra().stats.fullCount);
+      }
+    },
+
   };
 }
 
