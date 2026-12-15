@@ -737,11 +737,6 @@ Result GraphManager::readGraphs(velocypack::Builder& builder) const {
   return readGraphByQuery(builder, queryStr);
 }
 
-Result GraphManager::readGraphKeys(velocypack::Builder& builder) const {
-  std::string const queryStr{"FOR g IN _graphs RETURN g._key"};
-  return readGraphByQuery(builder, queryStr);
-}
-
 Result GraphManager::readGraphByQuery(velocypack::Builder& builder,
                                       std::string const& queryStr) const {
   auto query = arangodb::aql::Query::create(

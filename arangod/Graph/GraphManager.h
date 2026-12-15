@@ -53,8 +53,6 @@ class GraphManager {
 
   Result readGraphs(velocypack::Builder& builder) const;
 
-  Result readGraphKeys(velocypack::Builder& builder) const;
-
   Result readGraphByQuery(velocypack::Builder& builder,
                           std::string const& queryStr) const;
 
