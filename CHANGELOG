@@ -90,6 +90,10 @@
 
 * Upgrade jemalloc 5.3.0 -> 5.3.1
 
+* COR-1109: Fixed an issue where AQL queries using modification operations with 
+  ignoreErrors: true and a LIMIT offset could fail during execution when some 
+  operations were ignored due to errors.
+  
 * BTS-2505: Fixed an issue where UPDATE, REPLACE, or REMOVE operations on a
   SmartGraph edge, found through a join condition such as e._from == x._id or
   e._to == x._id, could fail with error 1202 (document not found) when the
