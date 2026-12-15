@@ -620,7 +620,6 @@ void crashHandlerThreadFunction() {
 ///   available.
 /// - It is not possible to generate the stack traces from other threads
 ///   without substantial efforts, so we are not even trying this.
-/// - Windows and macOS are not supported.
 
 void crashHandlerSignalHandler(int signal, siginfo_t* info, void* ucontext) {
   if (!crashHandlerInvoked.exchange(true)) {
