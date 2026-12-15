@@ -1,7 +1,7 @@
 4.0.1-devel (XXXX-XX-XX)
 ------------------------
 
-*
+* BTS-2631: Fix that the first connection after reload does not receive the old cert.
 
 
 4.0.0 (2026-12-14)
