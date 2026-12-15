@@ -9,9 +9,8 @@ the diff from top to bottom.
 make an existing item more precise. Describe the defect class, not the single
 instance: a rule, one sentence about the mechanism and, only if the shape is
 not obvious, a short code example. Put the defect that motivated the item in
-the commit message. Remove items that never find anything. Do not add what
-tools already enforce (formatting, log ID uniqueness, metric documentation)
-or what `STYLEGUIDE.md` covers.
+the commit message. Do not add what tools already enforce (formatting, log ID
+uniqueness, metric documentation) or what `STYLEGUIDE.md` covers.
 
 ## How to use it
 
