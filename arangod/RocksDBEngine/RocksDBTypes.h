@@ -25,8 +25,12 @@
 #include <rocksdb/slice.h>
 #include <velocypack/Builder.h>
 #include <velocypack/SharedSlice.h>
+#include "Basics/Endian.h"
 #include "Inspection/Blob.h"
 
+#include <cstdint>
+#include <cstring>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -138,6 +142,39 @@ struct RocksDBVectorIndexEntryValue {
     auto pair = std::make_pair(inspection::blob((x.encodedValue)),
                                std::ref(x.storedValues));
     return f.apply(pair);
+  }
+};
+
+/// @brief Packed list value of a vector index (FormatVersion::kV3), viewing
+/// the bytes of the value it was decoded from. Layout, little endian:
+/// [u32 count][count x u64 docId][count x codeSize codes]
+/// [count x u32 storedValues end offset][storedValues VPack]
+/// The storedValues part is absent when the index has none.
+struct RocksDBVectorIndexPackedList {
+  std::uint32_t count{0};
+  std::span<std::uint8_t const> docIds;
+  std::span<std::uint8_t const> codes;
+  std::span<std::uint8_t const> storedValueEnds;
+  std::span<std::uint8_t const> storedValues;
+
+  bool hasStoredValues() const noexcept { return !storedValueEnds.empty(); }
+
+  std::uint64_t docId(std::size_t i) const noexcept {
+    return read<std::uint64_t>(docIds, i);
+  }
+
+  velocypack::Slice storedValue(std::size_t i) const noexcept {
+    std::size_t const start =
+        i == 0 ? 0 : read<std::uint32_t>(storedValueEnds, i - 1);
+    return velocypack::Slice(storedValues.data() + start);
+  }
+
+ private:
+  template<typename T>
+  static T read(std::span<std::uint8_t const> data, std::size_t i) noexcept {
+    T value;
+    std::memcpy(&value, data.data() + i * sizeof(T), sizeof(T));
+    return basics::littleToHost(value);
   }
 };
 

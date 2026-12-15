@@ -26,6 +26,8 @@
 
 #include <faiss/Index.h>
 #include <faiss/IndexIVF.h>
+#include <faiss/IndexIVFRaBitQ.h>
+#include <faiss/IndexIVFRaBitQFastScan.h>
 #include <faiss/index_factory.h>
 
 #include <cstddef>
@@ -92,6 +94,25 @@ Result validateFactoryString(UserDefinition const& def) {
   // Any concrete value works for checking that the template is parseable.
   auto const& spec = std::get<NListsScalingSpec>(def.nLists);
   return createIvfIndexFromFactory(def, spec.minNLists).result();
+}
+
+ResultT<FormatVersion> resolveFormatVersion(UserDefinition const& def) {
+  if (!def.factory) {
+    return FormatVersion::kV2;
+  }
+
+  auto index = createIvfIndexFromFactory(
+      def, resolveNListsParameter(def.nLists, /*docCount*/ 0));
+  if (index.fail()) {
+    return std::move(index).result();
+  }
+
+  auto const* ivfIndex = index.get().get();
+  if (dynamic_cast<faiss::IndexIVFRaBitQ const*>(ivfIndex) != nullptr ||
+      dynamic_cast<faiss::IndexIVFRaBitQFastScan const*>(ivfIndex) != nullptr) {
+    return FormatVersion::kV3;
+  }
+  return FormatVersion::kV2;
 }
 
 }  // namespace arangodb::vector

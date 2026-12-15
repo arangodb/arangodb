@@ -23,6 +23,7 @@
 #include "RocksDBEngine/RocksDBVectorIndex.h"
 #include "RocksDBEngine/RocksDBVectorIndexBuilder.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -47,9 +48,12 @@
 #include "RocksDBEngine/RocksDBTransactionMethods.h"
 #include "RocksDBEngine/RocksDBValue.h"
 #include "RocksDBEngine/RocksDBVectorIndexList.h"
+#include "RocksDBEngine/RocksDBVectorIndexPackedList.h"
 #include "RocksDBIndex.h"
 #include "RocksDBEngine/RocksDBColumnFamilyManager.h"
 #include "Transaction/Helpers.h"
+#include "VectorIndex/FaissFactory.h"
+#include "VectorIndex/Ivf/ListAssignment.h"
 #include <velocypack/Builder.h>
 #include <velocypack/SharedSlice.h>
 #include <velocypack/Slice.h>
@@ -183,9 +187,9 @@ RocksDBVectorIndex::~RocksDBVectorIndex() = default;
 
 vector::Metadata RocksDBVectorIndex::loadVectorIndexMetadata(
     velocypack::Slice info) const {
-  // Try the V2 slot first, then fall back to the V1 slot. The slots are
-  // distinct so an old binary that only knows the V1 slot will simply miss
-  // V2 metadata after a downgrade and treat the index as unusable
+  // Try the newest slot first. The slots are distinct so an old binary that
+  // does not know a newer slot will simply miss its metadata after a
+  // downgrade and treat the index as unusable
   auto readSlot = [&](vector::FormatVersion version, std::string& raw) -> bool {
     RocksDBKey key;
     key.constructVectorIndexTrainedData(objectId(), version);
@@ -195,7 +199,8 @@ vector::Metadata RocksDBVectorIndex::loadVectorIndexMetadata(
 
   vector::Metadata result;
   std::string raw;
-  if (readSlot(vector::FormatVersion::kV2, raw) ||
+  if (readSlot(vector::FormatVersion::kV3, raw) ||
+      readSlot(vector::FormatVersion::kV2, raw) ||
       readSlot(vector::FormatVersion::kV1, raw)) {
     auto slice =
         velocypack::Slice(reinterpret_cast<uint8_t const*>(raw.data()));
@@ -206,10 +211,11 @@ vector::Metadata RocksDBVectorIndex::loadVectorIndexMetadata(
     // stays at the default kV1.
     velocypack::deserialize(data, result.trainedData);
   } else {
-    // Brand-new index: stamp it with the current on-disk format. Has no
-    // effect for indexes without storedValues since their entry layout is
-    // already format-agnostic.
-    result.formatVersion = vector::kCurrentVectorIndexFormatVersion;
+    auto formatVersion = vector::resolveFormatVersion(_definition);
+    if (formatVersion.fail()) {
+      THROW_ARANGO_EXCEPTION(formatVersion.result());
+    }
+    result.formatVersion = formatVersion.get();
   }
   return result;
 }
@@ -689,6 +695,9 @@ Result RocksDBVectorIndex::insert(transaction::Methods& trx,
     // sparse or index or indexes in unusable/training state
     return {};
   }
+  if (_formatVersion == vector::FormatVersion::kV3) {
+    return insertPacked(trx, methods, documentId, doc, input);
+  }
 
   faiss::idx_t listId{0};
   TRI_ASSERT(_faissIndex->quantizer != nullptr);
@@ -742,6 +751,9 @@ Result RocksDBVectorIndex::remove(transaction::Methods& /*trx*/,
     // sparse or index or indexes in unusable/training state
     return {};
   }
+  if (_formatVersion == vector::FormatVersion::kV3) {
+    return removePacked(methods, documentId, input);
+  }
 
   faiss::idx_t listId{0};
   TRI_ASSERT(_faissIndex->quantizer != nullptr);
@@ -756,6 +768,137 @@ Result RocksDBVectorIndex::remove(transaction::Methods& /*trx*/,
     THROW_ARANGO_EXCEPTION_MESSAGE(res.errorNumber(), res.errorMessage());
   }
 
+  return {};
+}
+
+Result RocksDBVectorIndex::insertPacked(transaction::Methods& trx,
+                                        RocksDBMethods* methods,
+                                        LocalDocumentId documentId,
+                                        velocypack::Slice doc,
+                                        std::vector<float> const& input) {
+  velocypack::SharedSlice storedValues;
+  if (hasStoredValues()) {
+    storedValues =
+        transaction::extractAttributeValues(trx, _storedValues, doc, true)
+            ->get()
+            ->sharedSlice();
+  }
+  auto const storedValue =
+      hasStoredValues() ? storedValues.slice() : velocypack::Slice::noneSlice();
+
+  auto const codeSize = _faissIndex->code_size;
+  std::vector<std::uint8_t> code(codeSize);
+  RocksDBKey key;
+  auto const assignments = vector::assignToLists(*_faissIndex, 1, input.data());
+  for (auto const listId : assignments.listIds) {
+    _faissIndex->encode_vectors(1, input.data(), &listId, code.data());
+    key.constructVectorIndexPackedList(objectId(), listId);
+    rocksdb::PinnableSlice current;
+    auto status = methods->GetForUpdate(_cf, key.string(), &current);
+    if (!status.ok() && !status.IsNotFound()) {
+      return rocksutils::convertStatus(status);
+    }
+    auto value = vector::addToPackedList(
+        status.ok() ? rocksdb::Slice{current} : rocksdb::Slice{}, codeSize,
+        documentId, code, storedValue);
+    if (value.fail()) {
+      return value.result();
+    }
+    status = methods->Put(_cf, key, value->string(), /*assume_tracked*/ true);
+    if (!status.ok()) {
+      return rocksutils::convertStatus(status);
+    }
+  }
+  return {};
+}
+
+Result RocksDBVectorIndex::removePacked(RocksDBMethods* methods,
+                                        LocalDocumentId documentId,
+                                        std::vector<float> const& input) {
+  auto const assignments = vector::assignToLists(*_faissIndex, 1, input.data());
+  bool foundInAll = true;
+  for (auto const listId : assignments.listIds) {
+    auto found = removeFromList(methods, listId, documentId);
+    if (found.fail()) {
+      return found.result();
+    }
+    foundInAll = foundInAll && found.get();
+  }
+  if (foundInAll) {
+    return {};
+  }
+
+  LOG_VECTOR_INDEX("cc14a", WARN, Logger::ENGINES)
+      << "document " << documentId.id()
+      << " is missing from its assigned lists, scanning all lists";
+  return removeFromUnassignedLists(methods, documentId, assignments.listIds);
+}
+
+ResultT<bool> RocksDBVectorIndex::removeFromList(RocksDBMethods* methods,
+                                                 vector::LabelId listId,
+                                                 LocalDocumentId documentId) {
+  RocksDBKey key;
+  key.constructVectorIndexPackedList(objectId(), listId);
+  rocksdb::PinnableSlice current;
+  auto status = methods->GetForUpdate(_cf, key.string(), &current);
+  if (status.IsNotFound()) {
+    return false;
+  }
+  if (!status.ok()) {
+    return rocksutils::convertStatus(status);
+  }
+  auto value =
+      vector::removeFromPackedList(current, _faissIndex->code_size, documentId);
+  if (value.fail()) {
+    return value.result();
+  }
+  if (!value->has_value()) {
+    return false;
+  }
+  status = methods->Put(_cf, key, (*value)->string(), /*assume_tracked*/ true);
+  if (!status.ok()) {
+    return rocksutils::convertStatus(status);
+  }
+  return true;
+}
+
+Result RocksDBVectorIndex::removeFromUnassignedLists(
+    RocksDBMethods* methods, LocalDocumentId documentId,
+    std::vector<vector::LabelId> const& assignedListIds) {
+  RocksDBKey key;
+  auto const nLists = static_cast<vector::LabelId>(_faissIndex->nlist);
+  for (vector::LabelId listId = 0; listId < nLists; ++listId) {
+    if (std::ranges::find(assignedListIds, listId) != assignedListIds.end()) {
+      continue;
+    }
+    // Plain read first so that only lists holding the document get locked
+    key.constructVectorIndexPackedList(objectId(), listId);
+    rocksdb::PinnableSlice current;
+    auto const status =
+        methods->Get(_cf, key.string(), &current, ReadOwnWrites::yes);
+    if (status.IsNotFound()) {
+      continue;
+    }
+    if (!status.ok()) {
+      return rocksutils::convertStatus(status);
+    }
+    auto list =
+        RocksDBValue::vectorIndexPackedList(current, _faissIndex->code_size);
+    if (list.fail()) {
+      return list.result();
+    }
+    bool contains = false;
+    for (std::size_t i = 0; i < list->count && !contains; ++i) {
+      contains = list->docId(i) == documentId.id();
+    }
+    if (!contains) {
+      continue;
+    }
+    if (auto removed = removeFromList(methods, listId, documentId);
+        removed.fail()) {
+      return removed.result();
+    }
+  }
   return {};
 }
 

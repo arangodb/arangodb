@@ -48,6 +48,8 @@ constexpr std::uint64_t vectorIndexMetadataSlot(
       return std::numeric_limits<std::uint64_t>::max();
     case vector::FormatVersion::kV2:
       return std::numeric_limits<std::uint64_t>::max() - 1;
+    case vector::FormatVersion::kV3:
+      return std::numeric_limits<std::uint64_t>::max() - 2;
   }
 }
 
@@ -191,6 +193,17 @@ void RocksDBKey::constructVectorIndexTrainedData(
   _buffer->reserve(keyLength);
   uint64ToPersistent(*_buffer, indexId);
   uint64ToPersistent(*_buffer, vectorIndexMetadataSlot(version));
+  TRI_ASSERT(_buffer->size() == keyLength);
+}
+
+void RocksDBKey::constructVectorIndexPackedList(uint64_t indexId,
+                                                std::uint64_t centroidId) {
+  _type = RocksDBEntryType::VectorVPackIndexValue;
+  size_t constexpr keyLength = sizeof(uint64_t) + sizeof(std::uint64_t);
+  _buffer->clear();
+  _buffer->reserve(keyLength);
+  uint64ToPersistent(*_buffer, indexId);
+  uint64ToPersistent(*_buffer, centroidId);
   TRI_ASSERT(_buffer->size() == keyLength);
 }
 
@@ -695,6 +708,12 @@ std::uint64_t RocksDBKey::vectorVPackIndexListValue(char const* data,
   TRI_ASSERT(size == vectorIndexKeySize);
 
   return uint64FromPersistent(data + size - sizeof(std::uint64_t));
+}
+
+std::uint64_t RocksDBKey::vectorIndexPackedListCentroid(
+    rocksdb::Slice const& slice) {
+  TRI_ASSERT(slice.size() == sizeof(std::uint64_t) + sizeof(std::uint64_t));
+  return uint64FromPersistent(slice.data() + sizeof(std::uint64_t));
 }
 
 namespace arangodb {

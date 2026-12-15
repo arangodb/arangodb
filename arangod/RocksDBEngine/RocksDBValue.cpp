@@ -33,6 +33,10 @@
 #include "RocksDBEngine/RocksDBFormat.h"
 #include "Transaction/Helpers.h"
 
+#include <absl/strings/str_cat.h>
+
+#include <limits>
+
 using namespace arangodb;
 using namespace arangodb::rocksutils;
 
@@ -49,6 +53,20 @@ double intToDouble(uint64_t i) {
   static_assert(sizeof(i) == sizeof(d));
   std::memcpy(&d, &i, sizeof(d));
   return d;
+}
+
+constexpr std::size_t kPackedListHeaderSize = sizeof(std::uint32_t);
+
+template<typename T>
+void appendLittle(std::string& out, T value) {
+  value = basics::hostToLittle(value);
+  out.append(reinterpret_cast<char const*>(&value), sizeof(value));
+}
+
+std::uint32_t readLittle32(std::uint8_t const* p) {
+  std::uint32_t value;
+  std::memcpy(&value, p, sizeof(value));
+  return basics::littleToHost(value);
 }
 }  // namespace
 
@@ -127,6 +145,40 @@ RocksDBValue RocksDBValue::VectorIndexValueV2(
                        encodedSize);
   value._buffer.append(reinterpret_cast<char const*>(storedSlice.start()),
                        storedSize);
+  return value;
+}
+
+RocksDBValue RocksDBValue::VectorIndexPackedList(
+    std::span<std::uint64_t const> docIds, std::span<std::uint8_t const> codes,
+    std::span<velocypack::Slice const> storedValues) {
+  TRI_ASSERT(storedValues.empty() || storedValues.size() == docIds.size());
+  TRI_ASSERT(docIds.empty() ? codes.empty()
+                            : codes.size() % docIds.size() == 0);
+
+  std::size_t storedSize = 0;
+  for (auto const& slice : storedValues) {
+    storedSize += slice.byteSize();
+  }
+
+  RocksDBValue value(RocksDBEntryType::VectorVPackIndexValue);
+  auto& buffer = value._buffer;
+  buffer.reserve(kPackedListHeaderSize + docIds.size() * sizeof(std::uint64_t) +
+                 codes.size() + storedValues.size() * sizeof(std::uint32_t) +
+                 storedSize);
+  appendLittle(buffer, static_cast<std::uint32_t>(docIds.size()));
+  for (auto const docId : docIds) {
+    appendLittle(buffer, docId);
+  }
+  buffer.append(reinterpret_cast<char const*>(codes.data()), codes.size());
+  std::uint32_t end = 0;
+  for (auto const& slice : storedValues) {
+    end += static_cast<std::uint32_t>(slice.byteSize());
+    appendLittle(buffer, end);
+  }
+  for (auto const& slice : storedValues) {
+    buffer.append(reinterpret_cast<char const*>(slice.start()),
+                  slice.byteSize());
+  }
   return value;
 }
 
@@ -247,6 +299,48 @@ RocksDBVectorIndexEntryValue RocksDBValue::vectorIndexEntryValueV2(
   buf.append(data + codeSize, storedSize);
   result.storedValues = velocypack::SharedSlice{std::move(buf)};
   return result;
+}
+
+ResultT<RocksDBVectorIndexPackedList> RocksDBValue::vectorIndexPackedList(
+    rocksdb::Slice const& slice, std::size_t codeSize) {
+  auto corrupt = [](std::string_view reason) {
+    return Result{TRI_ERROR_INTERNAL,
+                  absl::StrCat("corrupt vector index packed list: ", reason)};
+  };
+  if (slice.size() < kPackedListHeaderSize) {
+    return corrupt("value shorter than its header");
+  }
+  auto const* data = reinterpret_cast<std::uint8_t const*>(slice.data());
+  std::uint64_t const count = readLittle32(data);
+  std::uint64_t const codesSize = count * codeSize;
+  std::uint64_t const docIdsSize = count * sizeof(std::uint64_t);
+  if (slice.size() < kPackedListHeaderSize + docIdsSize + codesSize) {
+    return corrupt("value shorter than its documents and codes");
+  }
+
+  RocksDBVectorIndexPackedList list;
+  list.count = static_cast<std::uint32_t>(count);
+  std::span<std::uint8_t const> rest{data + kPackedListHeaderSize,
+                                     slice.size() - kPackedListHeaderSize};
+  list.docIds = rest.first(docIdsSize);
+  rest = rest.subspan(docIdsSize);
+  list.codes = rest.first(codesSize);
+  rest = rest.subspan(codesSize);
+  if (rest.empty()) {
+    return list;
+  }
+
+  std::uint64_t const endsSize = count * sizeof(std::uint32_t);
+  if (count == 0 || rest.size() < endsSize) {
+    return corrupt("stored values without their offsets");
+  }
+  list.storedValueEnds = rest.first(endsSize);
+  list.storedValues = rest.subspan(endsSize);
+  if (readLittle32(list.storedValueEnds.data() + endsSize -
+                   sizeof(std::uint32_t)) != list.storedValues.size()) {
+    return corrupt("stored values size does not match their offsets");
+  }
+  return list;
 }
 
 replication2::LogTerm RocksDBValue::logTerm(rocksdb::Slice const& slice) {

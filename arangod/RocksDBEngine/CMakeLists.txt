@@ -62,6 +62,7 @@ add_library(arango_rocksdb STATIC
   RocksDBValue.cpp
   RocksDBVectorIndex.cpp
   RocksDBVectorIndexList.cpp
+  RocksDBVectorIndexPackedList.cpp
   RocksDBVectorIndexBuilder.cpp
   RocksDBVectorIndexIngestion.cpp
   RocksDBWalAccess.cpp
