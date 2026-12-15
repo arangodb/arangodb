@@ -33,6 +33,9 @@ namespace tests {
 bool FakeScheduler::queueItem(RequestLane lane,
                               std::unique_ptr<WorkItemBase> item,
                               bool bounded) {
+  if (bounded && rejectBoundedItems) {
+    return false;
+  }
   _queue.emplace_back(std::move(item));
   return true;
 }
