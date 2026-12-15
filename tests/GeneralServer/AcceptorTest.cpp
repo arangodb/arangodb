@@ -19,8 +19,6 @@
 ///
 ////////////////////////////////////////////////////////////////////////////////
 
-#include <gtest/gtest.h>
-
 #include "GeneralServer/Acceptor.h"
 #include "GeneralServer/GeneralServer.h"
 #include "GeneralServer/GeneralServerFeature.h"
@@ -28,6 +26,8 @@
 #include "Metrics/MetricsFeature.h"
 #include "Mocks/LogLevels.h"
 #include "Mocks/Servers.h"
+
+#include <gtest/gtest.h>
 
 using namespace arangodb;
 using namespace arangodb::rest;

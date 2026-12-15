@@ -22,11 +22,11 @@
 
 #pragma once
 
-#include <atomic>
-
 #include "Endpoint/Endpoint.h"
 #include "GeneralServer/GeneralServerFeature.h"
 #include "GeneralServer/IoContext.h"
+
+#include <atomic>
 
 namespace arangodb::rest {
 
