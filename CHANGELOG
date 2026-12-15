@@ -1,6 +1,7 @@
 3.12.16 (XXXX-XX-XX)
 --------------------
 
+* BTS-2631: Fix that the first connection after reload does not receive the old cert.
 
 3.12.15 (2026-12-14)
 --------------------
