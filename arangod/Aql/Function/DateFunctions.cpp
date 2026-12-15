@@ -229,10 +229,12 @@ std::chrono::sys_info unlocalizeTimePoint(std::string const& timezone,
 // transition, a repeated one the offset after it.
 tp_sys_clock_ms localToSysPreferLater(std::string const& timezone,
                                       tp_sys_clock_ms localTimePoint) {
-  auto const local =
-      date::local_time<milliseconds>{localTimePoint.time_since_epoch()};
-  auto const info = date::locate_zone(timezone)->get_info(local);
-  auto const offset = info.result == date::local_info::ambiguous
+  auto const zone = std::chrono::locate_zone(timezone);  // ->get_info(local);
+  auto const local = std::chrono::local_time<std::chrono::milliseconds>{
+      localTimePoint.time_since_epoch()};
+
+  auto const info = zone->get_info(local);
+  auto const offset = info.result == std::chrono::local_info::ambiguous
                           ? info.second.offset
                           : info.first.offset;
   return tp_sys_clock_ms{local.time_since_epoch() - offset};
@@ -1021,7 +1023,7 @@ AqlValue functions::DateTrunc(ExpressionContext* expressionContext,
   basics::StringUtils::tolowerInPlace(duration);
 
   std::string inputTimezone = "UTC";
-  std::optional<date::sys_info> inputZoneInfo;
+  std::optional<std::chrono::sys_info> inputZoneInfo;
 
   if (parameters.size() == 3) {
     AqlValue const timezoneParam =
