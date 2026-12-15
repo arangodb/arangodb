@@ -22,6 +22,8 @@
 
 #pragma once
 
+#include <atomic>
+
 #include "Endpoint/Endpoint.h"
 #include "GeneralServer/GeneralServerFeature.h"
 #include "GeneralServer/IoContext.h"
@@ -55,7 +57,8 @@ class Acceptor {
   rest::IoContext& _ctx;
   Endpoint* _endpoint;
 
-  bool _open;
+  // written by close() on the shutdown thread, read on the io thread
+  std::atomic<bool> _open;
   size_t _acceptFailures;
 };
 }  // namespace arangodb::rest
