@@ -192,11 +192,15 @@ set(ARANGODB_TESTS_SOURCES
   AsyncAgencyComm/AsyncAgencyCommTest.cpp
   Auth/ClassicAuthModeTest.cpp
   Auth/RbacAuthModeTest.cpp
+  Auth/RbacCacheTest.cpp
+  Auth/RbacHashMapTest.cpp
   Auth/RbacBackendTest.cpp
   # Disabled for now, since this needs docker and does not work in CI:
   Auth/RbacIntegrationTest.cpp
   Auth/RbacSerializationTest.cpp
   Auth/SmockerClient.cpp
+  Auth/TokenCacheTest.cpp
+  Auth/UserDescriptionTest.cpp
   Auth/RbacServiceImplTest.cpp
   Auth/UserManagerClusterTest.cpp
   Auth/UserManagerTest.cpp
@@ -260,8 +264,11 @@ set(ARANGODB_TESTS_SOURCES
   Rest/HttpRequestTest.cpp
   Rest/PathMatchTest.cpp
   RestHandler/RestAnalyzerHandlerTest.cpp
+  RestHandler/RestAuthHandlerTest.cpp
+  RestHandler/RestHandlerLogContextTest.cpp
   RestHandler/RestDocumentHandlerTest.cpp
   RestHandler/RestUsersHandlerTest.cpp
+  RestHandler/RestVocbaseBaseHandlerTest.cpp
   RestHandler/RestViewHandlerTest.cpp
   RestServer/FlushFeatureTest.cpp
   RestServer/LogBufferFeatureTest.cpp
@@ -328,6 +335,7 @@ add_executable(arangodbtests
   ${ARANGODB_TESTS_SOURCES})
 
 add_subdirectory(Basics)
+add_subdirectory(Icu)
 add_subdirectory(Inspection)
 add_subdirectory(VelocyPackUtils)
 
@@ -355,6 +363,7 @@ endif()
 
 target_link_libraries(arangodbtests
   arango
+  arango_icu
   arango_tests_activities
   arango_tests_basics
   arango_tests_forest

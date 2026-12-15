@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -390,6 +390,10 @@ futures::Future<ResultT<TransactionId>> Manager::createManagedTrx(
   std::vector<std::string> reads, writes, exclusives;
 
   Result res = buildOptions(trxOpts, options, reads, writes, exclusives);
+  if (res.fail()) {
+    co_return res;
+  }
+  res = options.applyUserRestrictions(trxOpts);
   if (res.fail()) {
     co_return res;
   }

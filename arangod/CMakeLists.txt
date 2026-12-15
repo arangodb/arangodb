@@ -27,19 +27,6 @@ include_directories(BEFORE SYSTEM ${ICU64_INCLUDE_DIR})
 ## arangod executable
 ################################################################################
 
-if (MSVC AND NOT(SKIP_PACKAGING))
-  generate_product_version(ProductVersionFiles
-    NAME ${BIN_ARANGOD}
-    FILE_DESCRIPTION ${ARANGODB_FRIENDLY_STRING}
-    ICON ${ARANGO_ICON}
-    COMPANY_NAME ${ARANGODB_PACKAGE_VENDOR}
-    VERSION_MAJOR ${CPACK_PACKAGE_VERSION_MAJOR}
-    VERSION_MINOR ${CPACK_PACKAGE_VERSION_MINOR}
-    VERSION_PATCH ${CPACK_PACKAGE_VERSION_PATCH}
-    VERSION_REVISION ${BUILD_ID}
-  )
-endif ()
-
 add_executable(${BIN_ARANGOD}
   RestServer/arangod.cpp
   ${ProductVersionFiles}

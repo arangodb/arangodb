@@ -5,7 +5,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
 // /
-// / Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+// / Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 // / Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 // /
 // / Licensed under the Business Source License 1.1 (the "License");
@@ -309,8 +309,8 @@ function server_secrets(options) {
     fs.join(secretsDir, 'secret1'),
     fs.join(secretsDir, 'secret2')
   ];
-  fs.write(secretFiles[0], 'jwtsecret-1');
-  fs.write(secretFiles[1], 'jwtsecret-2');
+  fs.write(secretFiles[0], 'ThisIsAThirtyTwoByteJwtSecret-01');
+  fs.write(secretFiles[1], 'ThisIsAThirtyTwoByteJwtSecret-02');
 
   process.env["jwt-secret-folder"] = secretsDir;
 

@@ -46,13 +46,10 @@ void ExportOptionsProvider::declareOptionsImpl(
                      "Restrict the export to this collection name (can be "
                      "specified multiple times).",
                      new VectorParameter<StringParameter>(&opts.collections));
-
-  options->addOldOption("--query", "custom-query");
   options->addOption(
       "--custom-query",
       "An AQL query to run for computing the data you want to export.",
       new StringParameter(&opts.customQuery));
-  options->addOldOption("--query-max-runtime", "custom-query-max-runtime");
   options
       ->addOption(
           "--custom-query-max-runtime",

@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -145,8 +145,6 @@ auto InMemoryLogManager::getInternalLogIterator(LogIndex firstIdx) const
                 _inMemoryIter(std::move(inMemoryIter)),
                 _inMemoryRange(inMemoryRange) {}
 
-          // MSVC fails to parse a trailing return type with "final" or
-          // "override" here.
           std::optional<InMemoryLogEntry> next() final {
             // iterate over the disk until it is covered by the in memory part
             if (_diskIter) {

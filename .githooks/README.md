@@ -24,10 +24,8 @@ on an outdated version of the files that `git commit -a` will add. The usage of
 `git commit -a` is thus not supported with this pre-commit check (`git commit -a`
 should be avoided for other reasons, too...).
 
-To apply correct formatting, it is possible to run a
-[script](../scripts/clang-format.sh) that we provide:
-- `./scripts/clang-format.sh` in Bash on Linux and macOS
-- `.\scripts\clang-format.ps1` in PowerShell on Windows (wrapper for `clang-format.sh`)
+To apply correct formatting, it is possible to run `./scripts/clang-format.sh`
+in Bash on Linux and macOS.
 
 After running this script, the code should be correctly formatted. It is then
 necessary to stage the formatting changes and commit again.

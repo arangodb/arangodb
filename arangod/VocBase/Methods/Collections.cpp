@@ -403,38 +403,42 @@ Collections::create(         // create collection
   // Grant access to the collections.
   // This is identical on cluster and SingleServer
   try {
-    // in case of success we grant the creating user RW access
-    auth::UserManager* um = AuthenticationFeature::instance()->userManager();
-    if (um != nullptr && !exec.isSuperuserOrDisabled() &&
-        !internalOptions.isRestore) {
-      // this should not fail, we can not get here without database RW access
-      // however, there may be races for updating the users account, so we try
-      // a few times in case of a conflict
-      Result r = um->updateUser(
-          exec.user(),
-          [&](auth::User& entry) {
-            for (auto const& col : *results) {
-              // do not grant rights on system collections
-              if (!col->system()) {
-                entry.grantCollection(vocbase.name(), col->name(),
-                                      auth::Level::RW);
+    // this is only necessary for classic mode;
+    // in case of RBAC we don't need to do anything
+    if (exec.isClassic()) {
+      TRI_ASSERT(!exec.isSuperuserOrDisabled());
+      // in case of success we grant the creating user RW access
+      auth::UserManager* um = AuthenticationFeature::instance()->userManager();
+      if (um != nullptr && !internalOptions.isRestore) {
+        // this should not fail, we can not get here without database RW access
+        // however, there may be races for updating the users account, so we try
+        // a few times in case of a conflict
+        Result r = um->updateUser(
+            exec.user(),
+            [&](auth::User& entry) {
+              for (auto const& col : *results) {
+                // do not grant rights on system collections
+                if (!col->system()) {
+                  entry.grantCollection(vocbase.name(), col->name(),
+                                        auth::Level::RW);
+                }
               }
-            }
-            return TRI_ERROR_NO_ERROR;
-          },
-          auth::UserManager::RetryOnConflict::Yes);
-      const bool expectedResult = r.ok() || r.is(TRI_ERROR_USER_NOT_FOUND) ||
-                                  r.is(TRI_ERROR_USER_EXTERNAL);
-      if (!expectedResult) {
-        // This could be 116bb again, as soon as "old code" is removed
-        LOG_TOPIC("116bc", WARN, Logger::AUTHENTICATION)
-            << "Updating user failed with error: " << r.errorMessage()
-            << ". giving up!";
-        for (auto const& col : *results) {
-          events::CreateCollection(vocbase.name(), col->name(),
-                                   r.errorNumber());
+              return TRI_ERROR_NO_ERROR;
+            },
+            auth::UserManager::RetryOnConflict::Yes);
+        const bool expectedResult = r.ok() || r.is(TRI_ERROR_USER_NOT_FOUND) ||
+                                    r.is(TRI_ERROR_USER_EXTERNAL);
+        if (!expectedResult) {
+          // This could be 116bb again, as soon as "old code" is removed
+          LOG_TOPIC("116bc", WARN, Logger::AUTHENTICATION)
+              << "Updating user failed with error: " << r.errorMessage()
+              << ". giving up!";
+          for (auto const& col : *results) {
+            events::CreateCollection(vocbase.name(), col->name(),
+                                     r.errorNumber());
+          }
+          return r;
         }
-        return r;
       }
     }
   } catch (basics::Exception const& ex) {

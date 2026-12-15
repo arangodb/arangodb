@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -1645,7 +1645,8 @@ void SynchronizeShard::setState(ActionState state) {
     });
 
     if (COMPLETE == state) {
-      LOG_TOPIC("50827", INFO, Logger::MAINTENANCE)
+      LOG_SECURITY("50827", INFO, Logger::MAINTENANCE,
+                   LogSecurity::ConfigurationChanges)
           << "SynchronizeShard: synchronization completed for "
           << shardNameForLogging()
           << ", initial document count on leader: " << _initialDocCountOnLeader
