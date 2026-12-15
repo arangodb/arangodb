@@ -23,6 +23,7 @@
 #pragma once
 
 #include "Auth/Rbac/Actions.h"
+#include "Auth/Rbac/RequestItem.h"
 #include "Basics/ResultT.h"
 #include "Futures/Future.h"
 #include "Transaction/MethodsApi.h"
@@ -40,18 +41,6 @@ struct Backend {
   };
   struct EvaluateResponseMany : ResponseItem {
     std::vector<ResponseItem> items;
-  };
-
-  struct RequestItem {
-    // .action
-    std::string action;
-    // .resource
-    std::string resource;
-    // .context.parameters.attribute.values:
-    std::vector<std::string> attributeValues;
-  };
-  struct RequestItems {
-    std::vector<RequestItem> items;
   };
 
   // Batched token evaluation, in both an asynchronous and a synchronous form.

@@ -102,6 +102,7 @@ Currently implemented flags:
 | -noinstr               | test will not be ran if the SUT has binaries with instrumentation of tsan/alubsan/gcov                                                                                |
 | -noinstr_or_noncluster | skip when built with an instrumented build and running in cluster mode                                                                                                |
 | -fp                    | if the SUT supports failurepoints                                                                                                                                     |
+| -mtm                   | if the SUT is built with maintainer mode                                                                                                                              |
 | -r2                    | skip when running without replication 2                                                                                                                               |
 | -sjs                   | skip when running the SUT without javascript enabled                                                                                                                  |
 | _DISABLED              | should be added *after* .js to stop a test from being executed                                                                                                        |

@@ -35,12 +35,8 @@ namespace arangodb::iresearch {
 namespace {
 
 std::string const COMMIT_THREADS_PARAM("--arangosearch.commit-threads");
-std::string const COMMIT_THREADS_IDLE_PARAM(
-    "--arangosearch.commit-threads-idle");
 std::string const CONSOLIDATION_THREADS_PARAM(
     "--arangosearch.consolidation-threads");
-std::string const CONSOLIDATION_THREADS_IDLE_PARAM(
-    "--arangosearch.consolidation-threads-idle");
 std::string const FAIL_ON_OUT_OF_SYNC(
     "--arangosearch.fail-queries-on-out-of-sync");
 std::string const SEARCH_THREADS_LIMIT(
@@ -85,15 +81,6 @@ void IResearchOptionsProvider::declareOptionsImpl(
 choose a sensible number based on the number of cores in the system.)");
 
   options
-      ->addOption(
-          CONSOLIDATION_THREADS_IDLE_PARAM,
-          "The upper limit to the allowed number of idle threads to use "
-          "for consolidation tasks (0 = auto-detect).",
-          new options::UInt32Parameter(&opts.deprecatedOptions))
-      .setDeprecatedIn(3'11'06)
-      .setDeprecatedIn(3'12'00);
-
-  options
       ->addOption(COMMIT_THREADS_PARAM,
                   "The upper limit to the allowed number of commit threads "
                   "(0 = auto-detect).",
@@ -101,18 +88,6 @@ choose a sensible number based on the number of cores in the system.)");
       .setLongDescription(R"(The option value must fall in the range
 `[ 1..4 * NumberOfCores ]`. Set it to `0` to automatically choose a sensible
 number based on the number of cores in the system.)");
-
-  options
-      ->addOption(
-          COMMIT_THREADS_IDLE_PARAM,
-          "The upper limit to the allowed number of idle threads to use "
-          "for commit tasks (0 = auto-detect)",
-          new options::UInt32Parameter(&opts.deprecatedOptions))
-      .setLongDescription(R"(The option value must fall in the range
-`[ 1..arangosearch.commit-threads ]`. Set it to `0` to automatically choose a
-sensible number based on the number of cores in the system.)")
-      .setDeprecatedIn(3'11'06)
-      .setDeprecatedIn(3'12'00);
 
   options
       ->addOption(

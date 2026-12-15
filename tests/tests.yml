@@ -183,7 +183,8 @@
       priority: 250
       type: single
       suffix: _large
-      buckets: 2
+      # TODO: reduce to 2 buckets again once BTS-2579 is done
+      buckets: 3
       parallelity: 6
 
 - gtest_iresearch:

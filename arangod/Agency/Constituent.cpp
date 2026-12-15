@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -28,6 +28,7 @@
 #include "Basics/application-exit.h"
 #include "Basics/system-functions.h"
 #include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "Metrics/GaugeBuilder.h"
 #include "Metrics/MetricsFeature.h"
 #include "Network/Methods.h"
@@ -237,7 +238,8 @@ void Constituent::lead(term_t term) {
     // I'm the leader
     _role = LEADER;
 
-    LOG_TOPIC("0d93b", INFO, Logger::AGENCY)
+    LOG_SECURITY("0d93b", INFO, Logger::AGENCY,
+                 LogSecurity::ConfigurationChanges)
         << _id << ": leading in term " << _term;
     _leaderID = _id;
 

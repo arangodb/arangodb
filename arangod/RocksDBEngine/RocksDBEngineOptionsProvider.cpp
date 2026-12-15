@@ -246,10 +246,6 @@ on the write rate.)");
                       arangodb::options::Flags::Enterprise));
 #endif
 
-  opts->addObsoleteOption(
-      "--rocksdb.use-range-delete-in-wal",
-      "Enable range delete markers in the write-ahead log (WAL).", false);
-
   opts->addOption("--rocksdb.debug-logging",
                   "Whether to enable RocksDB debug logging.",
                   new BooleanParameter(&options.debugLogging),
@@ -283,45 +279,6 @@ in the `engine-rocksdb` folder in the database directory are checked for
 potential corruption and errors. The server process stops after the check and
 returns an exit code of `0` if the validation was successful, or a non-zero
 exit code if there is an error in any of the .sst files.)");
-
-  opts->addOption("--rocksdb.wal-archive-size-limit",
-                  "The maximum total size (in bytes) of archived WAL files to "
-                  "keep on the leader (0 = unlimited).",
-                  new UInt64Parameter(&options.maxWalArchiveSizeLimit),
-                  arangodb::options::makeFlags(
-                      arangodb::options::Flags::DefaultNoComponents,
-                      arangodb::options::Flags::OnDBServer,
-                      arangodb::options::Flags::OnSingle,
-                      arangodb::options::Flags::Uncommon))
-      .setDeprecatedIn(31200)
-      .setLongDescription(R"(A value of `0` does not restrict the size of the
-archive, so the leader removes archived WAL files when there are no replication
-clients needing them. Any non-zero value restricts the size of the WAL files
-archive to about the specified value and trigger WAL archive file deletion once
-the threshold is reached. You can use this to get rid of archived WAL files in
-a disk size-constrained environment.
-
-**Note**: The value is only a threshold, so the archive may get bigger than
-the configured value until the background thread actually deletes files from
-the archive. Also note that deletion from the archive only kicks in after
-`--rocksdb.wal-file-timeout-initial` seconds have elapsed after server start.
-
-Archived WAL files are normally deleted automatically after a short while when
-there is no follower attached that may read from the archive. However, in case
-when there are followers attached that may read from the archive, WAL files
-normally remain in the archive until their contents have been streamed to the
-followers. In case there are slow followers that cannot catch up, this causes a
-growth of the WAL files archive over time.
-
-You can use the option to force a deletion of WAL files from the archive even if
-there are followers attached that may want to read the archive. In case the
-option is set and a leader deletes files from the archive that followers want to
-read, this aborts the replication on the followers. Followers can restart the
-replication doing a resync, though, but they may not be able to catch up if WAL
-file deletion happens too early.
-
-Thus it is best to leave this option at its default value of `0` except in cases
-when disk size is very constrained and no replication is used.)");
 
   opts->addOption("--rocksdb.auto-flush-min-live-wal-files",
                   "The minimum number of live WAL files that triggers an "
