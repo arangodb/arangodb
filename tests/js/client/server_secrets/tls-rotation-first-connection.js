@@ -53,7 +53,8 @@ function fingerprintServedBy(hostPort) {
 function TLSRotationFirstConnection() {
   'use strict';
 
-  const jwt = crypto.jwtEncode('ThisIsAThirtyTwoByteJwtSecret-01', {
+  const jwtSecret = fs.read(fs.join(process.env["jwt-secret-folder"], "secret1"));
+  const jwt = crypto.jwtEncode(jwtSecret, {
     "server_id": "ABCD",
     "iss": "arangodb", "exp": Math.floor(Date.now() / 1000) + 3600
   }, 'HS256');
