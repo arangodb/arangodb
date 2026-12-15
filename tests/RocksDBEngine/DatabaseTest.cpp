@@ -74,8 +74,8 @@ TEST_F(StorageEngineDataTest, CursorIsRefusedDuringSoftShutdown) {
   ASSERT_NE(cursor, nullptr);
   repo.release(cursor);
 
-  softShutdown
-      .request_stop();  // softShutdown started, no more new cursor is accepted
+  // soft shutdown started, no new cursor is accepted
+  softShutdown.request_stop();
   try {
     repo.createFromQueryResult(makeResult(), 10, 30.0, false, false);
     FAIL() << "expected TRI_ERROR_SHUTTING_DOWN";
