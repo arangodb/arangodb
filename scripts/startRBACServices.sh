@@ -16,7 +16,9 @@
 #                      created if absent        (default: /tmp/arangodb-rbac)
 #   ARANGODB_ENDPOINT  arangod (coordinator) holding the policies
 #                                               (default: http://127.0.0.1:8530)
-#   RBAC_SIDECAR_MODE  --sidecar.auth.mode      (default: central-permissive)
+#   RBAC_SIDECAR_MODE  --sidecar.auth.mode      (default: central)
+#                      central-permissive only logs denials and allows
+#                      everything; the operator uses it unless RBAC is enforced
 #   RBAC_PORT_BASE     health, gateway and gRPC ports are BASE, BASE+1, BASE+2
 #                                               (default: 8107)
 #   OPERATOR           sidecar binary           (default: arangodb_operator)
@@ -27,7 +29,7 @@ JWT_DIR="$WORK/jwt"
 LOG_FILE="$WORK/sidecar.log"
 PIDFILE="$WORK/sidecar.pid"
 ARANGODB_ENDPOINT="${ARANGODB_ENDPOINT:-http://127.0.0.1:8530}"
-MODE="${RBAC_SIDECAR_MODE:-central-permissive}"
+MODE="${RBAC_SIDECAR_MODE:-central}"
 PORT_BASE="${RBAC_PORT_BASE:-8107}"
 SIDECAR_HEALTH="127.0.0.1:$PORT_BASE"
 SIDECAR_GATEWAY="127.0.0.1:$((PORT_BASE + 1))"
@@ -97,6 +99,13 @@ export INTEGRATION_ARANGO_JWT_FOLDER="$JWT_DIR"
 # /run/sidecar. Use that directory if it is writable, else give the sidecar a
 # private /run in a user+mount namespace.
 if [ -d /run/sidecar ] && [ -w /run/sidecar ]; then
+  # The socket path is shared by every sidecar on this host: a second one
+  # would take over the first one's socket.
+  SOCKET=/run/sidecar/socket/api.sock
+  if [ -S "$SOCKET" ] && python3 -c 'import socket, sys
+socket.socket(socket.AF_UNIX).connect(sys.argv[1])' "$SOCKET" 2>/dev/null; then
+    die "another sidecar is serving $SOCKET; only one sidecar per host can use /run/sidecar"
+  fi
   setsid "$OPERATOR" "${SIDECAR_ARGS[@]}" > "$LOG_FILE" 2>&1 &
 elif unshare --map-root-user --mount true 2>/dev/null; then
   mkdir -p "$WORK/run/sidecar"
