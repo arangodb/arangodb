@@ -338,6 +338,9 @@ class RocksDBAnyIndexIterator final : public IndexIterator {
         _objectId, LocalDocumentId(RandomGenerator::interval(UINT64_MAX)));
     _iterator->Seek(key.string());
 
+    // Reset the scan when starting from a new random key.
+    _returned = 0;
+
     if (checkIter()) {
       while (steps-- > 0) {
         if constexpr (forward) {
@@ -372,16 +375,20 @@ class RocksDBAnyIndexIterator final : public IndexIterator {
     while (limit > 0) {
       func();
       --limit;
-      _returned++;
+      ++_returned;
+      // The scan starts at a random key and wraps around. Stop after reading
+      // all documents to avoid returning the same documents again.
+      if (_returned >= _total) {
+        return false;
+      }
       _iterator->Next();
       if (!_iterator->Valid() || outOfRange()) {
         // validate that Iterator is in a good shape and hasn't failed
         rocksutils::checkIteratorStatus(*_iterator);
-        if (_returned < _total) {
-          _iterator->Seek(_bounds.start());
-          continue;
+        _iterator->Seek(_bounds.start());
+        if (!_iterator->Valid() || outOfRange()) {
+          return false;
         }
-        return false;
       }
     }
     return true;

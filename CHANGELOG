@@ -153,6 +153,10 @@
   the group variables, so a query such as `SORT d.a, d.b COLLECT b = d.b`
   returns each group once.
 
+* COR-1119: `SORT RAND() LIMIT 1` with `fullCount` no longer counts documents
+  twice. The random collection scan wrapped to the start and continued past
+  its original position.
+
 * Add `--http.decompressed-request-body-global-memory-limit` startup option,
   which limits the combined size of all decompressed request bodies. Requests
   that would exceed it are rejected with 503. The default is 10% of the physical
