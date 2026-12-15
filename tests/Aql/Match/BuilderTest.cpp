@@ -27,6 +27,7 @@
 #include "Aql/ExecutionNode/CalculationNode.h"
 #include "Aql/ExecutionNode/EnumerateCollectionNode.h"
 #include "Aql/ExecutionNode/ExecutionNode.h"
+#include "Aql/ExecutionNode/FilterNode.h"
 #include "Aql/ExecutionNode/TraversalNode.h"
 #include "Aql/ExecutionPlan.h"
 #include "Aql/Expression.h"
@@ -139,6 +140,247 @@ TEST_F(BuilderTest, fixedLengthSingleCollectionUsesEnumerateNotTraversal) {
   EXPECT_GE(countNodesOfType(*plan, ExecutionNode::ENUMERATE_COLLECTION), 2U);
   EXPECT_EQ(0U, countNodesOfType(*plan, ExecutionNode::TRAVERSAL));
   EXPECT_GE(countNodesOfType(*plan, ExecutionNode::FILTER), 1U);
+}
+
+namespace {
+
+bool isAncestorOf(ExecutionNode const* ancestor, ExecutionNode const* node) {
+  while (node != nullptr) {
+    if (node == ancestor) {
+      return true;
+    }
+    auto const& deps = node->getDependencies();
+    if (deps.empty()) {
+      return false;
+    }
+    node = deps.front();
+  }
+  return false;
+}
+
+EnumerateCollectionNode* findEnumerateByOutName(ExecutionPlan const& plan,
+                                                std::string_view name) {
+  for (auto* node : enumerateCollections(plan)) {
+    if (node->outVariable() != nullptr && node->outVariable()->name == name) {
+      return node;
+    }
+  }
+  return nullptr;
+}
+
+CalculationNode* filterCalculation(FilterNode const* filter) {
+  auto const& deps = filter->getDependencies();
+  if (deps.size() != 1 ||
+      deps.front()->getType() != ExecutionNode::CALCULATION) {
+    return nullptr;
+  }
+  return ExecutionNode::castTo<CalculationNode*>(deps.front());
+}
+
+bool expressionMentionsAttribute(AstNode const* node, std::string_view attr) {
+  if (node == nullptr) {
+    return false;
+  }
+  if (node->type == NODE_TYPE_ATTRIBUTE_ACCESS &&
+      node->getStringView() == attr) {
+    return true;
+  }
+  for (size_t i = 0; i < node->numMembers(); ++i) {
+    if (expressionMentionsAttribute(node->getMemberUnchecked(i), attr)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+FilterNode* findJoinFilterExcluding(ExecutionPlan const& plan,
+                                    std::string_view attrA,
+                                    std::string_view attrB,
+                                    std::string_view excluded) {
+  arangodb::containers::SmallVector<ExecutionNode*, 8> nodes;
+  plan.findNodesOfType(nodes, ExecutionNode::FILTER, true);
+  for (ExecutionNode* node : nodes) {
+    auto* filter = ExecutionNode::castTo<FilterNode*>(node);
+    auto* calc = filterCalculation(filter);
+    if (calc == nullptr || calc->expression() == nullptr) {
+      continue;
+    }
+    AstNode const* expr = calc->expression()->node();
+    if (expressionMentionsAttribute(expr, attrA) &&
+        expressionMentionsAttribute(expr, attrB) &&
+        !expressionMentionsAttribute(expr, excluded)) {
+      return filter;
+    }
+  }
+  return nullptr;
+}
+
+AstNode const* filterExpr(FilterNode const* filter) {
+  auto* calc = filterCalculation(filter);
+  if (calc == nullptr || calc->expression() == nullptr) {
+    return nullptr;
+  }
+  return calc->expression()->node();
+}
+
+bool allMembersHaveType(AstNode const* node, AstNodeType type) {
+  if (node == nullptr || node->numMembers() == 0) {
+    return false;
+  }
+  for (size_t i = 0; i < node->numMembers(); ++i) {
+    if (node->getMemberUnchecked(i)->type != type) {
+      return false;
+    }
+  }
+  return true;
+}
+
+void expectEndpointPlacement(ExecutionPlan const& plan,
+                             FilterNode const* sourceEdgeFilter,
+                             FilterNode const* edgeTargetFilter) {
+  auto* edgeEnum = findEnumerateByOutName(plan, "e");
+  auto* targetEnum = findEnumerateByOutName(plan, "w");
+  ASSERT_NE(nullptr, edgeEnum);
+  ASSERT_NE(nullptr, targetEnum);
+  ASSERT_NE(nullptr, sourceEdgeFilter);
+  ASSERT_NE(nullptr, edgeTargetFilter);
+  EXPECT_NE(sourceEdgeFilter, edgeTargetFilter);
+  EXPECT_TRUE(isAncestorOf(edgeEnum, sourceEdgeFilter));
+  EXPECT_TRUE(isAncestorOf(sourceEdgeFilter, targetEnum));
+  EXPECT_TRUE(isAncestorOf(targetEnum, edgeTargetFilter));
+}
+
+}  // namespace
+
+// Apply the source edge filter before enumerating the target vertex,
+// followed by the edge target filter. Verified in the MATCH generated plan
+// without optimizer involvement.
+TEST_F(BuilderTest, fixedLengthEndpointFiltersPlacedEarliest) {
+  auto parsed =
+      parseMatch("MATCH (v :vc) -[ e :ec ]-> (w :vc) RETURN [v, e, w]");
+  auto plan = instantiatePlan(parsed);
+  ASSERT_NE(nullptr, plan);
+
+  auto* sourceEdgeFilter =
+      findJoinFilterExcluding(*plan, "_id", "_from", "_to");
+  auto* edgeTargetFilter =
+      findJoinFilterExcluding(*plan, "_to", "_id", "_from");
+  ASSERT_NE(nullptr, sourceEdgeFilter);
+  ASSERT_NE(nullptr, edgeTargetFilter);
+  expectEndpointPlacement(*plan, sourceEdgeFilter, edgeTargetFilter);
+  EXPECT_EQ(NODE_TYPE_OPERATOR_BINARY_EQ, filterExpr(sourceEdgeFilter)->type);
+  EXPECT_EQ(NODE_TYPE_OPERATOR_BINARY_EQ, filterExpr(edgeTargetFilter)->type);
+}
+
+TEST_F(BuilderTest, fixedLengthInboundEndpointFiltersPlacedEarliest) {
+  auto parsed =
+      parseMatch("MATCH (v :vc) <-[ e :ec ]- (w :vc) RETURN [v, e, w]");
+  auto plan = instantiatePlan(parsed);
+  ASSERT_NE(nullptr, plan);
+
+  auto* sourceEdgeFilter =
+      findJoinFilterExcluding(*plan, "_id", "_to", "_from");
+  auto* edgeTargetFilter =
+      findJoinFilterExcluding(*plan, "_from", "_id", "_to");
+  ASSERT_NE(nullptr, sourceEdgeFilter);
+  ASSERT_NE(nullptr, edgeTargetFilter);
+  expectEndpointPlacement(*plan, sourceEdgeFilter, edgeTargetFilter);
+  EXPECT_EQ(NODE_TYPE_OPERATOR_BINARY_EQ, filterExpr(sourceEdgeFilter)->type);
+  EXPECT_EQ(NODE_TYPE_OPERATOR_BINARY_EQ, filterExpr(edgeTargetFilter)->type);
+}
+
+TEST_F(BuilderTest, fixedLengthAnyEndpointFiltersPreservePairing) {
+  auto parsed =
+      parseMatch("MATCH (v :vc) -[ e :ec ]- (w :vc) RETURN [v, e, w]");
+  auto plan = instantiatePlan(parsed);
+  ASSERT_NE(nullptr, plan);
+
+  arangodb::containers::SmallVector<ExecutionNode*, 8> filters;
+  plan->findNodesOfType(filters, ExecutionNode::FILTER, true);
+  FilterNode* sourceEdgeFilter = nullptr;
+  FilterNode* edgeTargetFilter = nullptr;
+  for (ExecutionNode* node : filters) {
+    auto* filter = ExecutionNode::castTo<FilterNode*>(node);
+    AstNode const* expr = filterExpr(filter);
+    if (expr == nullptr || expr->type != NODE_TYPE_OPERATOR_BINARY_OR) {
+      continue;
+    }
+    if (allMembersHaveType(expr, NODE_TYPE_OPERATOR_BINARY_EQ)) {
+      sourceEdgeFilter = filter;
+    } else if (allMembersHaveType(expr, NODE_TYPE_OPERATOR_BINARY_AND)) {
+      edgeTargetFilter = filter;
+    }
+  }
+  ASSERT_NE(nullptr, sourceEdgeFilter);
+  ASSERT_NE(nullptr, edgeTargetFilter);
+  expectEndpointPlacement(*plan, sourceEdgeFilter, edgeTargetFilter);
+  AstNode const* sourceExpr = filterExpr(sourceEdgeFilter);
+  AstNode const* targetExpr = filterExpr(edgeTargetFilter);
+  ASSERT_NE(nullptr, sourceExpr);
+  ASSERT_NE(nullptr, targetExpr);
+  EXPECT_TRUE(expressionMentionsAttribute(sourceExpr, "_from"));
+  EXPECT_TRUE(expressionMentionsAttribute(sourceExpr, "_to"));
+  EXPECT_TRUE(expressionMentionsAttribute(targetExpr, "_from"));
+  EXPECT_TRUE(expressionMentionsAttribute(targetExpr, "_to"));
+}
+
+TEST_F(BuilderTest, multiHopEndpointFiltersPlacedPerRelationship) {
+  auto parsed = parseMatch(
+      "MATCH (a :vc) -[ e1 :ec ]-> (b :vc) -[ e2 :ec ]-> (c :vc) "
+      "RETURN [a, e1, b, e2, c]");
+  auto plan = instantiatePlan(parsed);
+  ASSERT_NE(nullptr, plan);
+
+  auto* e1 = findEnumerateByOutName(*plan, "e1");
+  auto* b = findEnumerateByOutName(*plan, "b");
+  auto* e2 = findEnumerateByOutName(*plan, "e2");
+  auto* c = findEnumerateByOutName(*plan, "c");
+  ASSERT_NE(nullptr, e1);
+  ASSERT_NE(nullptr, b);
+  ASSERT_NE(nullptr, e2);
+  ASSERT_NE(nullptr, c);
+
+  // Each hop contributes its own source edge filter before the next vertex.
+  EXPECT_TRUE(isAncestorOf(e1, b));
+  EXPECT_TRUE(isAncestorOf(b, e2));
+  EXPECT_TRUE(isAncestorOf(e2, c));
+
+  arangodb::containers::SmallVector<ExecutionNode*, 8> filters;
+  plan->findNodesOfType(filters, ExecutionNode::FILTER, true);
+  size_t joinFilters = 0;
+  for (ExecutionNode* node : filters) {
+    auto* filter = ExecutionNode::castTo<FilterNode*>(node);
+    auto* calc = filterCalculation(filter);
+    if (calc == nullptr || calc->expression() == nullptr) {
+      continue;
+    }
+    AstNode const* expr = calc->expression()->node();
+    bool mentionsFrom = expressionMentionsAttribute(expr, "_from");
+    bool mentionsTo = expressionMentionsAttribute(expr, "_to");
+    if (mentionsFrom || mentionsTo) {
+      ++joinFilters;
+    }
+  }
+  // Two hops × (source edge + edge target) = 4 endpoint filters.
+  EXPECT_EQ(4U, joinFilters);
+
+  // First hop's source edge filter must sit between e1 and b.
+  bool sawSourceBeforeB = false;
+  for (ExecutionNode* node : filters) {
+    auto* filter = ExecutionNode::castTo<FilterNode*>(node);
+    auto* calc = filterCalculation(filter);
+    if (calc == nullptr || calc->expression() == nullptr) {
+      continue;
+    }
+    AstNode const* expr = calc->expression()->node();
+    if (expressionMentionsAttribute(expr, "_from") &&
+        expressionMentionsAttribute(expr, "_id") &&
+        !expressionMentionsAttribute(expr, "_to") && isAncestorOf(e1, filter) &&
+        isAncestorOf(filter, b)) {
+      sawSourceBeforeB = true;
+    }
+  }
+  EXPECT_TRUE(sawSourceBeforeB);
 }
 
 TEST_F(BuilderTest, fixedLengthMultiCollectionUsesTraversal) {

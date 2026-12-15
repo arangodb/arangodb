@@ -49,6 +49,26 @@ class FilterBuilderTest : public ::testing::Test {
   FilterBuilder filters{plan, &ast};
 };
 
+AstNode const* exprRoot(CalculationNode const* calc) {
+  return calc->expression()->node();
+}
+
+bool mentionsAttr(AstNode const* node, std::string_view attr) {
+  if (node == nullptr) {
+    return false;
+  }
+  if (node->type == NODE_TYPE_ATTRIBUTE_ACCESS &&
+      node->getStringView() == attr) {
+    return true;
+  }
+  for (size_t i = 0; i < node->numMembers(); ++i) {
+    if (mentionsAttr(node->getMemberUnchecked(i), attr)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 }  // namespace
 
 TEST_F(FilterBuilderTest, createPropertyAccessBuildsAttributeAccess) {
@@ -83,30 +103,73 @@ TEST_F(FilterBuilderTest, createPropertiesFilterEqualsProperty) {
   EXPECT_EQ(NODE_TYPE_OPERATOR_BINARY_EQ, calc->expression()->node()->type);
 }
 
-TEST_F(FilterBuilderTest, createVertexEdgeFilterOutboundIsAnd) {
+TEST_F(FilterBuilderTest, createSourceEdgeFilterOutboundIsEq) {
+  Variable const* left = ast.variables()->createTemporaryVariable();
+  Variable const* edge = ast.variables()->createTemporaryVariable();
+  auto [calc, filter] =
+      filters.createSourceEdgeFilter(left, edge, EdgeDirection::kOutbound);
+  AstNode const* expr = exprRoot(calc);
+  EXPECT_EQ(NODE_TYPE_OPERATOR_BINARY_EQ, expr->type);
+  EXPECT_TRUE(mentionsAttr(expr, "_from"));
+  EXPECT_FALSE(mentionsAttr(expr, "_to"));
+}
+
+TEST_F(FilterBuilderTest, createSourceEdgeFilterInboundIsEq) {
+  Variable const* left = ast.variables()->createTemporaryVariable();
+  Variable const* edge = ast.variables()->createTemporaryVariable();
+  auto [calc, filter] =
+      filters.createSourceEdgeFilter(left, edge, EdgeDirection::kInbound);
+  AstNode const* expr = exprRoot(calc);
+  EXPECT_EQ(NODE_TYPE_OPERATOR_BINARY_EQ, expr->type);
+  EXPECT_TRUE(mentionsAttr(expr, "_to"));
+  EXPECT_FALSE(mentionsAttr(expr, "_from"));
+}
+
+TEST_F(FilterBuilderTest, createSourceEdgeFilterAnyIsOr) {
+  Variable const* left = ast.variables()->createTemporaryVariable();
+  Variable const* edge = ast.variables()->createTemporaryVariable();
+  auto [calc, filter] =
+      filters.createSourceEdgeFilter(left, edge, EdgeDirection::kAny);
+  AstNode const* expr = exprRoot(calc);
+  EXPECT_EQ(NODE_TYPE_OPERATOR_BINARY_OR, expr->type);
+  EXPECT_TRUE(mentionsAttr(expr, "_from"));
+  EXPECT_TRUE(mentionsAttr(expr, "_to"));
+}
+
+TEST_F(FilterBuilderTest, createEdgeTargetFilterOutboundIsEq) {
   Variable const* left = ast.variables()->createTemporaryVariable();
   Variable const* edge = ast.variables()->createTemporaryVariable();
   Variable const* right = ast.variables()->createTemporaryVariable();
-  auto [calc, filter] = filters.createVertexEdgeFilter(
+  auto [calc, filter] = filters.createEdgeTargetFilter(
       left, edge, right, EdgeDirection::kOutbound);
-  ASSERT_NE(nullptr, calc->expression()->node());
-  EXPECT_EQ(NODE_TYPE_OPERATOR_BINARY_AND, calc->expression()->node()->type);
+  AstNode const* expr = exprRoot(calc);
+  EXPECT_EQ(NODE_TYPE_OPERATOR_BINARY_EQ, expr->type);
+  EXPECT_TRUE(mentionsAttr(expr, "_to"));
+  EXPECT_FALSE(mentionsAttr(expr, "_from"));
 }
 
-TEST_F(FilterBuilderTest, createVertexEdgeFilterInboundIsAnd) {
+TEST_F(FilterBuilderTest, createEdgeTargetFilterInboundIsEq) {
   Variable const* left = ast.variables()->createTemporaryVariable();
   Variable const* edge = ast.variables()->createTemporaryVariable();
   Variable const* right = ast.variables()->createTemporaryVariable();
-  auto [calc, filter] = filters.createVertexEdgeFilter(left, edge, right,
+  auto [calc, filter] = filters.createEdgeTargetFilter(left, edge, right,
                                                        EdgeDirection::kInbound);
-  EXPECT_EQ(NODE_TYPE_OPERATOR_BINARY_AND, calc->expression()->node()->type);
+  AstNode const* expr = exprRoot(calc);
+  EXPECT_EQ(NODE_TYPE_OPERATOR_BINARY_EQ, expr->type);
+  EXPECT_TRUE(mentionsAttr(expr, "_from"));
+  EXPECT_FALSE(mentionsAttr(expr, "_to"));
 }
 
-TEST_F(FilterBuilderTest, createVertexEdgeFilterAnyIsOr) {
+TEST_F(FilterBuilderTest, createEdgeTargetFilterAnyIsOr) {
   Variable const* left = ast.variables()->createTemporaryVariable();
   Variable const* edge = ast.variables()->createTemporaryVariable();
   Variable const* right = ast.variables()->createTemporaryVariable();
   auto [calc, filter] =
-      filters.createVertexEdgeFilter(left, edge, right, EdgeDirection::kAny);
-  EXPECT_EQ(NODE_TYPE_OPERATOR_BINARY_OR, calc->expression()->node()->type);
+      filters.createEdgeTargetFilter(left, edge, right, EdgeDirection::kAny);
+  AstNode const* expr = exprRoot(calc);
+  EXPECT_EQ(NODE_TYPE_OPERATOR_BINARY_OR, expr->type);
+  EXPECT_EQ(NODE_TYPE_OPERATOR_BINARY_AND, expr->getMember(0)->type);
+  EXPECT_EQ(NODE_TYPE_OPERATOR_BINARY_AND, expr->getMember(1)->type);
+  EXPECT_TRUE(mentionsAttr(expr, "_from"));
+  EXPECT_TRUE(mentionsAttr(expr, "_to"));
 }
