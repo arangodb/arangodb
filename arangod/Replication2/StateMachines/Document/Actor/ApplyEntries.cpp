@@ -33,8 +33,6 @@
 
 #include "Replication2/ReplicatedLog/LogCommon.h"
 #include "Replication2/StateMachines/Document/Actor/Transaction.h"
-// for some reason MSVC requires this include to compile
-#include "Replication2/StateMachines/Document/DocumentLeaderState.h"
 #include "Replication2/StateMachines/Document/DocumentStateShardHandler.h"
 #include "Replication2/StateMachines/Document/ReplicatedOperation.h"
 #include "Transaction/Methods.h"

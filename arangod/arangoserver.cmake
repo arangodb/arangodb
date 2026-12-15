@@ -30,8 +30,7 @@ target_link_libraries(arangoserver INTERFACE
         arango_rocksdb_rest
         arango_utils
         arango_vocbase
-        arango_scheduler
-        ${MSVC_LIBS})
+        arango_scheduler)
 
 if(USE_ENTERPRISE)
   target_link_libraries(arangoserver INTERFACE

@@ -367,7 +367,7 @@ bool TRI_CopyAttributes(std::string const& srcItem, std::string const& dstItem,
                         std::string& error);
 
 ////////////////////////////////////////////////////////////////////////////////
-/// @brief copies the symlink from source to dest; will do nothing in Windows?
+/// @brief copies the symlink from source to dest
 ////////////////////////////////////////////////////////////////////////////////
 
 bool TRI_CopySymlink(std::string const& srcItem, std::string const& dstItem,
@@ -381,7 +381,7 @@ bool TRI_CreateSymbolicLink(std::string const& target,
                             std::string const& linkpath, std::string& error);
 
 ////////////////////////////////////////////////////////////////////////////////
-/// @brief copies the symlink from source to dest; will do nothing in Windows?
+/// @brief copies the symlink from source to dest
 ////////////////////////////////////////////////////////////////////////////////
 
 bool TRI_CreateHardlink(std::string const& existingFile,
@@ -406,7 +406,6 @@ arangodb::Result TRI_GetDiskSpaceInfo(std::string const& path,
                                       uint64_t& freeSpace);
 
 /// @brief return the amount of total and free inodes for the given path.
-/// always returns 0 on Windows!
 arangodb::Result TRI_GetINodesInfo(std::string const& path,
                                    uint64_t& totalINodes, uint64_t& freeINodes);
 

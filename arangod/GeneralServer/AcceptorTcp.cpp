@@ -170,12 +170,6 @@ void AcceptorTcp<SocketType::Tcp>::asyncAccept() {
   _acceptor.async_accept(socket, peer, withLogContext(std::move(handler)));
 }
 
-template<>
-void AcceptorTcp<SocketType::Tcp>::performHandshake(
-    std::shared_ptr<AsioSocket<SocketType::Tcp>> proto) {
-  TRI_ASSERT(false);  // MSVC requires the implementation to exist
-}
-
 namespace {
 bool tls_h2_negotiated(SSL* ssl) {
   const unsigned char* next_proto = nullptr;

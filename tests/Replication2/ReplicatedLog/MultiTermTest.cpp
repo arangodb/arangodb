@@ -25,13 +25,6 @@
 #include "Replication2/ReplicatedLog/types.h"
 #include "Replication2/Helper/ReplicatedLogTestSetup.h"
 
-// TODO Remove this conditional as soon as we've upgraded MSVC.
-#ifdef DISABLE_I_HAS_SCHEDULER
-#pragma message(                                                     \
-    "Warning: Not compiling these tests due to a compiler bug, see " \
-    "IHasScheduler.h for details.")
-#else
-
 using namespace arangodb;
 using namespace arangodb::replication2;
 using namespace arangodb::replication2::replicated_log;
@@ -304,5 +297,3 @@ TEST_F(MultiTermTest, resign_leader_append_entries) {
     }
   }
 }
-
-#endif
