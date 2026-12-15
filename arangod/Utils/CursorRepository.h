@@ -121,8 +121,8 @@ class CursorRepository {
   /// @brief list of current cursors
   std::unordered_map<CursorId, std::pair<Cursor*, std::string>> _cursors;
 
-  /// @brief token, shared by ApplicationServer when soft shutdown starts
-  /// this is coordinator only
+  /// @brief token shared by ApplicationServer; stop is requested when a
+  /// coordinator soft shutdown starts
   std::stop_token _softShutdownToken;
 
   /// @brief metric to increase/decrease for the number of cursors.
