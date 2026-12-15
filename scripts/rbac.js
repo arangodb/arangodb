@@ -37,8 +37,10 @@
  *                      --server.database shop --server.jwt-token <token>
  *
  * Changes take up to ~30s to reach the sidecar's evaluator, plus arangod's
- * own RBAC cache (--server.rbac-cache-item-lifetime, default 60s). Poll
- * rbac.evaluate to see when the sidecar has them.
+ * own RBAC cache (--server.rbac-cache-item-lifetime, default 60s). The cache
+ * keeps denials too: a request made before a grant reached the sidecar locks
+ * the user out for up to 60s. Poll rbac.evaluate until it answers "Allow"
+ * before acting as the user.
  *
  * Actions are listed in arangod/Auth/Rbac/Actions.h. Resources look like
  * db:database:<db>, db:collection:<db>:<coll>, db:view:<db>:<view>,
