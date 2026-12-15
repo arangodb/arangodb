@@ -531,6 +531,26 @@ Mode:
   (using `xterm`s). Hit _ENTER_ in the original terminal where the script
   runs to continue once all processes have been started up in the debugger.
 
+The script can now set up the database in RBAC mode, but for this the
+ArangoDB operator executable must be installed in the PATH. It can be
+downloaded from:
+
+  https://github.com/arangodb/kube-arangodb/releases
+
+for amd64 and arm64 architectures.
+
+Furthermore, for this to work, one needs one directory, created as root once per boot:
+
+  sudo install -d -m 1777 /run/sidecar
+
+Why the directory is needed:
+
+The `arangodb_operator` sidecar always creates its Unix socket
+at `/run/sidecar/socket/api.sock`. The path is a constant in
+`kube-arangodb`, and no flag changes it. In k8s, the pod provides that
+directory. On a plain Linux host, /run belongs to root, so the sidecar
+can't create anything there when you run it as a normal user.
+
 ---
 
 ## Debugging

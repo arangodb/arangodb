@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Start the RBAC authorization service (the kube-arangodb sidecar) next to a
 # locally running arangod or cluster. `arangodb_operator` must be in PATH.
+# 
+# You can download it from here:
+#   https://github.com/arangodb/kube-arangodb/releases
 #
 #   scripts/startRBACServices.sh          start, wait until healthy
 #   scripts/startRBACServices.sh --stop   stop the sidecar started from $RBAC_WORK
