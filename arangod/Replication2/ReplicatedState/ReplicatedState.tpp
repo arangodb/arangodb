@@ -167,9 +167,8 @@ auto ReplicatedState<S>::createStateHandle(
 
   struct Wrapper : replicated_log::IReplicatedStateHandle {
     explicit Wrapper(ReplicatedStateManager<S>& manager) : manager(manager) {}
-    // MSVC chokes on trailing return type notation here
-    [[nodiscard]] std::unique_ptr<replicated_log::IReplicatedLogMethodsBase>
-    resignCurrentState() noexcept override {
+    [[nodiscard]] auto resignCurrentState() noexcept
+        -> std::unique_ptr<replicated_log::IReplicatedLogMethodsBase> override {
       return manager.resignCurrentState();
     }
     void leadershipEstablished(
@@ -190,8 +189,7 @@ auto ReplicatedState<S>::createStateHandle(
       return manager.updateCommitIndex(index);
     }
 
-    // MSVC chokes on trailing return type notation here
-    [[nodiscard]] Status getInternalStatus() const override {
+    [[nodiscard]] auto getInternalStatus() const -> Status override {
       return manager.getInternalStatus();
     }
 
