@@ -287,6 +287,7 @@ add_subdirectory(core)
 
 if (USE_UTILS)
   add_subdirectory(utils)
+  add_subdirectory(tools)
 endif ()
 
 if (USE_PYRESEARCH)
