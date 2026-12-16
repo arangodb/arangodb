@@ -276,9 +276,10 @@ class RocksDBAnyIndexIterator final : public IndexIterator {
 
   // cppcheck-suppress virtualCallInConstructor ; desired impl
   void resetImpl() final {
-    // the assumption is that we don't reset this iterator unless
-    // it is out of range or invalid
-    if (_total == 0 || (_iterator->Valid() && !outOfRange())) {
+    // Keep the current position if the scan is still active. If the scan is
+    // finished, seek a new random key instead of staying on the last document.
+    if (_total == 0 ||
+        (_returned < _total && _iterator->Valid() && !outOfRange())) {
       return;
     }
     // scanning forward or backward with RocksDB is expensive. we
@@ -316,7 +317,10 @@ class RocksDBAnyIndexIterator final : public IndexIterator {
   bool doNext(uint64_t limit, Func const& func) {
     TRI_ASSERT(_trx->state()->isRunning());
 
-    if (limit == 0 || !_iterator->Valid() || outOfRange()) {
+    // A finished scan stays on its last document. Stop skipAll() from counting
+    // it again when requesting another batch.
+    if (limit == 0 || _returned >= _total || !_iterator->Valid() ||
+        outOfRange()) {
       // No limit no data, or we are actually done. The last call should have
       // returned false
       TRI_ASSERT(limit > 0);  // Someone called with limit == 0. Api broken
