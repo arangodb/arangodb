@@ -513,9 +513,9 @@ the following commands in a terminal:
    `docker compose -f docker-compose.plain-build.yml up --abort-on-container-exit`
 
 7. When the docs building finishes successfully, you can find
-  `openapi-<api_version>.json` files in each `site/data/<version>/` folder.
-  For example, `site/data/4.x/` contains `openapi-v1.json` and
-  `openapi-experimental.json`.
+   `openapi-<api_version>.json` files in each `site/data/<version>/` folder.
+   For example, `site/data/3.12/` contains `openapi-v0.json`, `openapi-v1.json`,
+   and `openapi-experimental.json`.
 
 8. Copy the respective `api-docs.json` file into the ArangoDB working copy or
    installation folder under `js/apps/system/_admin/aardvark/APP/api-docs.json`
