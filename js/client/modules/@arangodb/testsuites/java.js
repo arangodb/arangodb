@@ -5,7 +5,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
 // /
-// / Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+// / Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 // / Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 // /
 // / Licensed under the Business Source License 1.1 (the "License");
@@ -188,7 +188,7 @@ class runInKafkaTest extends runWithAllureReport {
     let opts = _.clone(tu.testClientJwtAuthInfo);
     opts['password'] = 'test';
     opts['username'] = 'root';
-    opts['jwtSecret'] = "halloJava";
+    opts['jwtSecret'] = "halloJavahalloJavahalloJavahallo";
     opts['arangodConfig'] = 'arangod-auth.conf';
     _.defaults(opts, options);
     super(opts, testname, ...optionalArgs);
@@ -278,7 +278,7 @@ class runInSparkDatasourceTest extends runWithAllureReport {
     let opts = _.clone(tu.testClientJwtAuthInfo);
     opts['password'] = 'test';
     opts['username'] = 'root';
-    opts['jwtSecret'] = "halloJava";
+    opts['jwtSecret'] = "halloJavahalloJavahalloJavahallo";
     opts['arangodConfig'] = 'arangod-auth.conf';
     _.defaults(opts, options);
     super(opts, testname, ...optionalArgs);
@@ -359,7 +359,7 @@ class runInSpringDataTest extends runWithAllureReport {
     let opts = _.clone(tu.testClientJwtAuthInfo);
     opts['password'] = 'test';
     opts['username'] = 'root';
-    opts['jwtSecret'] = "halloJava";
+    opts['jwtSecret'] = "halloJavahalloJavahalloJavahallo";
     opts['arangodConfig'] = 'arangod-auth.conf';
     _.defaults(opts, options);
     super(opts, testname, ...optionalArgs);
@@ -440,7 +440,7 @@ class runInTinkerpopProvider extends runWithAllureReport {
     let opts = _.clone(tu.testClientJwtAuthInfo);
     opts['password'] = 'test';
     opts['username'] = 'root';
-    opts['jwtSecret'] = "halloJava";
+    opts['jwtSecret'] = "halloJavahalloJavahalloJavahallo";
     opts['arangodConfig'] = 'arangod-auth.conf';
     _.defaults(opts, options);
     super(opts, testname, ...optionalArgs);

@@ -5,7 +5,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
 // /
-// / Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+// / Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 // / Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 // /
 // / Licensed under the Business Source License 1.1 (the "License");
@@ -674,6 +674,7 @@ class instanceManager {
       } else {
         print(`${RED}${Date()} Startup failed! Forcefully shutting down:\n${e.message}${e.stack}\n${RESET}`);
       }
+      this._stopAliveMonitoring();
       this.arangods.forEach(arangod => {
         try {
           arangod.shutdownArangod(true);
@@ -683,6 +684,28 @@ class instanceManager {
       });
       print(e, e.stack);
       return false;
+    }
+  }
+
+  // Each monitored arangod that dies re-arms the global deadline, which makes
+  // the cleanup of all remaining instances throw. Stop watching all of them
+  // first; retry if one dies while we are doing so.
+  _stopAliveMonitoring() {
+    if (!this.options.enableAliveMonitor) {
+      return;
+    }
+    while (true) {
+      SetGlobalExecutionDeadlineTo(0.0);
+      try {
+        this.arangods
+          .filter(arangod => arangod.pid !== null)
+          .forEach(arangod => internal.removePidFromMonitor(arangod.pid));
+        return;
+      } catch (e) {
+        if (!(e instanceof ArangoError && e.errorNum === errors.ERROR_DISABLED.code)) {
+          throw e;
+        }
+      }
     }
   }
 
@@ -703,14 +726,20 @@ class instanceManager {
     this.expectAsserts = true;
   }
   readImportantLogLines (logPath) {
-    let importantLines = {};
+    return this._collectLogLines(arangod => arangod.readImportantLogLines([]));
+  }
+  readFatalLogLines () {
+    return this._collectLogLines(arangod => arangod.readFatalLogLines());
+  }
+  _collectLogLines (readLines) {
+    let linesByInstance = {};
     this.arangods.forEach(arangod => {
-      let lines = arangod.readImportantLogLines([]);
+      let lines = readLines(arangod);
       if (lines.length > 0) {
-        importantLines[arangod.name] = lines;
+        linesByInstance[arangod.name] = lines;
       }
     });
-    return importantLines;
+    return linesByInstance;
   }
 
   // //////////////////////////////////////////////////////////////////////////////
@@ -1105,6 +1134,9 @@ class instanceManager {
     this.addArgs = _.defaults(this.addArgs, moreArgs);
     if (moreArgs.hasOwnProperty('server.jwt-secret')) {
       this.jwt_secret = moreArgs['server.jwt-secret'];
+      // _.defaults() above won't replace a secret set by the first launch
+      // (e.g. the cluster default), but consumers read it from addArgs.
+      this.addArgs['server.jwt-secret'] = this.jwt_secret;
       this.arangods.forEach(arangod => {
         if (arangod.args.hasOwnProperty('server.jwt-secret-keyfile')) {
           delete arangod.args['server.jwt-secret-keyfile'];
@@ -1446,7 +1478,7 @@ class instanceManager {
           let shards = Object.keys(col.Plan);
           shards.forEach((s) => {
             try {
-              if (col.Current.hasOwnProperty(s) && (col.Plan[s].leader !== col.Current[s].leader)) {
+              if (!col.Current.hasOwnProperty(s) || (col.Plan[s].leader !== col.Current[s].leader)) {
                 ++found;
                 collections.push([c, s]);
               }
@@ -1471,8 +1503,11 @@ class instanceManager {
         break;
       }
     }
-    print(`${RED}${Date()} waitForAllShardsInSync FAILED.${RESET}`);
-    return count < 500;
+    if (count >= 500) {
+      print(`${RED}${Date()} waitForAllShardsInSync FAILED.${RESET}`);
+      return false;
+    }
+    return true;
   }
 
   stopServer(urlIDOrShortName) {
@@ -1861,6 +1896,18 @@ class instanceManager {
         arangod.getMemProfSnapshot();
       });
     }
+  }
+
+  // //////////////////////////////////////////////////////////////////////////////
+  // / @brief sanitizer reports of all instances written since the previous call,
+  // /        or null if none
+  // //////////////////////////////////////////////////////////////////////////////
+
+  getNewSanitizerReports() {
+    const reports = this.arangods
+          .map(arangod => arangod.getNewSanitizerReports())
+          .filter(report => report !== null);
+    return reports.length > 0 ? reports : null;
   }
 
   // //////////////////////////////////////////////////////////////////////////////

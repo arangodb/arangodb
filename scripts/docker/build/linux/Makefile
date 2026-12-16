@@ -25,6 +25,10 @@ REPO_ROOT    := $(realpath $(MAKEFILE_DIR)/../../../..)
 MAJOR_MINOR  := $(shell sed 's/\([0-9]*\)\.\([0-9]*\)\..*/\1\2/' \
                   "$(REPO_ROOT)/ARANGO-VERSION")
 
+# The web UI sources whose node_modules are baked into the image (named build
+# context "react" of the Dockerfiles): always those of this checkout.
+REACT_DIR    := $(REPO_ROOT)/js/apps/system/_admin/aardvark/APP/react
+
 ECR_REGISTRY := public.ecr.aws/b0b8h2r4
 ECR_IMAGE    := $(ECR_REGISTRY)/arangodb/ubuntubuildarangodb-$(MAJOR_MINOR)
 
@@ -71,12 +75,14 @@ build: build-amd64 build-arm64
 build-amd64:
 	docker build --pull --no-cache \
 	  --build-arg ARCH=x86_64 \
+	  --build-context react="$(REACT_DIR)" \
 	  -t "$(IMAGE):latest-amd64" \
 	  -f Dockerfile.x86-64 .
 
 build-arm64:
 	docker build --pull --no-cache \
 	  --build-arg ARCH=aarch64 \
+	  --build-context react="$(REACT_DIR)" \
 	  -t "$(IMAGE):latest-arm64v8" \
 	  -f Dockerfile.arm64 .
 

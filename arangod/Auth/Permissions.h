@@ -112,6 +112,7 @@ struct AdminDump {};
 struct AdminRestore {};
 struct AdminWalAccess {};
 struct AdminReadAgency {};
+struct AdminReadOnlyMode {};
 struct AdminQueryCache {};
 
 namespace detail {
@@ -123,7 +124,7 @@ using AdminList = meta::TypeList<
     AdminOptions, AdminSupervisionState, AdminRemoveServer, AdminClusterInfo,
     AdminMaintenance, AdminRebalance, AdminLicense, AdminBackup,
     AdminReadReplicatedLog, AdminWriteReplicatedLog, AdminDump, AdminRestore,
-    AdminWalAccess, AdminReadAgency, AdminQueryCache>;
+    AdminWalAccess, AdminReadAgency, AdminReadOnlyMode, AdminQueryCache>;
 }
 
 template<typename T>
@@ -363,6 +364,12 @@ struct UseApiVersion {
   ApiVersion version;
 };
 
+// ---------------------------------------------------------------------------
+// Superuser only
+// ---------------------------------------------------------------------------
+
+struct FullCompaction {};
+
 namespace detail {
 // Currently there's no need to subdivide this list, but feel free to
 // do that when it becomes useful.
@@ -383,7 +390,9 @@ using NonAdminList = meta::TypeList<
     // user permissions
     ReadUser, CreateUser, DropUser, ModifyUserProfile, GrantUserPermissions,
     // api version permissions
-    UseApiVersion>;
+    UseApiVersion,
+    // superuser-only permissions
+    FullCompaction>;
 
 using CompleteList = meta::detail::Union<AdminList, NonAdminList>::type;
 }  // namespace detail

@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2025 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -491,8 +491,8 @@ void CommTask::executeRequest(std::unique_ptr<GeneralRequest> request,
     LOG_TOPIC("90d3a", TRACE, arangodb::Logger::FIXME)
         << "no handler is known, giving up";
 
-    sendSimpleResponse(rest::ResponseCode::NOT_FOUND, respType, messageId,
-                       VPackBuffer<uint8_t>{});
+    sendErrorResponse(rest::ResponseCode::NOT_FOUND, respType, messageId,
+                      TRI_ERROR_HTTP_NOT_FOUND);
     return;
   }
 

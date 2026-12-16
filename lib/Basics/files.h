@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -337,6 +337,7 @@ std::string TRI_GetTempPath();
 
 ////////////////////////////////////////////////////////////////////////////////
 /// @brief set the system's temporary path - WARN: The directory is not created
+/// Must be called before the first call to TRI_GetTempPath.
 ////////////////////////////////////////////////////////////////////////////////
 
 void TRI_SetTempPath(std::string const& path);
