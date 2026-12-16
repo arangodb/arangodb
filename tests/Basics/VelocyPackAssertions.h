@@ -79,8 +79,16 @@ inline void collectVPackDiffs(velocypack::Slice expected,
     }
     return;
   }
-  if (expected.isArray() && actual.isArray() &&
-      expected.length() == actual.length()) {
+  auto const mismatch = [&] {
+    diffs.push_back((path.empty() ? "<root>" : path) + ": expected " +
+                    describe(expected) + ", actual " + describe(actual));
+  };
+  if (expected.isArray() && actual.isArray()) {
+    // equal() treats a missing element as null
+    if (expected.length() != actual.length()) {
+      mismatch();
+      return;
+    }
     for (velocypack::ValueLength i = 0; i < expected.length(); ++i) {
       collectVPackDiffs(expected.at(i), actual.at(i),
                         path + "[" + std::to_string(i) + "]", diffs);
@@ -88,8 +96,7 @@ inline void collectVPackDiffs(velocypack::Slice expected,
     return;
   }
   if (!sameLeaf(expected, actual)) {
-    diffs.push_back((path.empty() ? "<root>" : path) + ": expected " +
-                    describe(expected) + ", actual " + describe(actual));
+    mismatch();
   }
 }
 

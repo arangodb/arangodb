@@ -69,6 +69,8 @@ TEST(VelocyPackAssertionsTest, MissingValueIsNotNull) {
   EXPECT_FALSE(EqualsVPack(velocypack::Slice::nullSlice(),
                            velocypack::Slice::noneSlice()));
   EXPECT_FALSE(EqualsVPack(R"({"a":null})"_vpack, R"({})"_vpack));
+  EXPECT_FALSE(EqualsVPack(R"([1])"_vpack, R"([1,null])"_vpack));
+  EXPECT_FALSE(EqualsVPack(R"([1,null])"_vpack, R"([1])"_vpack));
   EXPECT_TRUE(EqualsVPack(velocypack::Slice::noneSlice(),
                           velocypack::Slice::noneSlice()));
 }

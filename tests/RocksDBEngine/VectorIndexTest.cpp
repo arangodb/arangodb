@@ -264,11 +264,12 @@ TEST_F(StorageEngineVectorIndexTest, MinimalDefinitionSerializesWithDefaults) {
 }
 
 TEST_F(StorageEngineVectorIndexTest,
-       DefinitionWithEveryOptionSerializesAllOfThem) {
+       DefinitionWithEveryOptionKeepsOnlyPersistedOnes) {
   auto index = makeIndex(fullVectorDefinition());
   ASSERT_NE(index, nullptr);
   EXPECT_EQ(trainingThresholdOf(*index), 3U);
 
+  // estimates, inBackground and parallelism aren't persisted
   auto out = toVPack(*index, Index::Serialize::Basics);
   EXPECT_TRUE(EqualsVPack(
       R"({"type":"vector","name":"vec","fields":["embedding"],)"
@@ -636,7 +637,7 @@ TEST_F(StorageEngineVectorIndexTest, StartupAndRestoreKeepWhatWasStored) {
        VPackBuilder(R"(["embedding"])"_vpack)},
       {StaticStrings::IndexStoredValues, VPackBuilder(R"(["_id"])"_vpack),
        VPackBuilder(R"(["_id"])"_vpack)},
-      // create only checks the factory since 3.12.12
+      // ensureIndex only checks the factory since 3.12.12
       {"params",
        VPackBuilder(R"({"dimension":2,"metric":"l2","nLists":3,)"
                     R"("factory":"IVF3,Random"})"_vpack),
@@ -679,6 +680,8 @@ TEST_F(StorageEngineVectorIndexTest, StartupAndRestoreDropUnknownAttributes) {
 }
 
 TEST_F(StorageEngineVectorIndexTest, IdFieldIsSkippedAtStartupButRestored) {
+  ASSERT_NE(loadIndex(storedDefinition()), nullptr);
+
   auto const stored =
       storedWith(StaticStrings::IndexFields, R"(["_id"])"_vpack);
 
@@ -694,6 +697,9 @@ TEST_F(StorageEngineVectorIndexTest, IdFieldIsSkippedAtStartupButRestored) {
 }
 
 TEST_F(StorageEngineVectorIndexTest, StartupSkipsAndRestoreRejectsUnparseable) {
+  ASSERT_NE(loadIndex(storedDefinition()), nullptr);
+  ASSERT_NE(restore(storedDefinition()), nullptr);
+
   struct Case {
     VPackBuilder stored;
     // unset when the wording depends on how the parse is built
@@ -704,7 +710,8 @@ TEST_F(StorageEngineVectorIndexTest, StartupSkipsAndRestoreRejectsUnparseable) {
        "cannot restore index without index identifier"},
       {storedWith(StaticStrings::IndexFields, R"(["embedding[*]"])"_vpack),
        "cannot use [*] expansion for this type of index"},
-      {storedWith(StaticStrings::IndexFields, R"([1])"_vpack), std::nullopt},
+      {storedWith(StaticStrings::IndexFields, R"([1])"_vpack),
+       "invalid index description"},
       {storedWith(StaticStrings::IndexStoredValues, R"(["a[*]"])"_vpack),
        "cannot use [*] expansion for this type of index"},
       {withoutKeys(storedDefinition(), {"params"}), std::nullopt},
