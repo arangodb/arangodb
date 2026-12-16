@@ -9,7 +9,6 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
-#include <regex>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -25,6 +24,8 @@
 
 #include "../external/pegtl/contrib/uri.hpp"
 #include "../external/pegtl/parse.hpp"
+
+#include "boost/regex.hpp"
 
 namespace tao::json
 {
@@ -60,8 +61,8 @@ namespace tao::json
 
       [[nodiscard]] inline bool parse_date_time( const std::string_view v )
       {
-         static std::regex re( "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:[0-5]\\d:[0-5]\\d(\\.\\d+)?(Z|[+-]\\d{2}:[0-5]\\d)$" );
-         if( !std::regex_search( v.begin(), v.end(), re ) ) {
+         static boost::regex re( "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:[0-5]\\d:[0-5]\\d(\\.\\d+)?(Z|[+-]\\d{2}:[0-5]\\d)$" );
+         if( !boost::regex_search( v.begin(), v.end(), re ) ) {
             return false;
          }
 
@@ -204,7 +205,7 @@ namespace tao::json
          std::map< std::string, std::set< std::string > > m_property_dependencies;
          std::map< std::string, const basic_value< Traits >* > m_schema_dependencies;
 
-         std::vector< std::pair< std::regex, const basic_value< Traits >* > > m_pattern_properties;
+         std::vector< std::pair< boost::regex, const basic_value< Traits >* > > m_pattern_properties;
 
          std::set< const basic_value< Traits >* > m_referenced_pointers;
 
@@ -216,7 +217,7 @@ namespace tao::json
          // string
          std::uint64_t m_max_length;
          std::uint64_t m_min_length;
-         std::unique_ptr< std::regex > m_pattern;
+         std::unique_ptr< boost::regex > m_pattern;
 
          // array
          std::uint64_t m_max_items;
@@ -547,9 +548,9 @@ namespace tao::json
                   throw std::runtime_error( "invalid JSON Schema: \"pattern\" must be of type 'string'" );
                }
                try {
-                  m_pattern = std::make_unique< std::regex >( p->get_string() );
+                  m_pattern = std::make_unique< boost::regex >( p->get_string() );
                }
-               catch( const std::regex_error& e ) {
+               catch( const boost::regex_error& e ) {
                   throw std::runtime_error( "invalid JSON Schema: \"pattern\" must be a regular expression: " + std::string( e.what() ) );
                }
             }
@@ -729,9 +730,9 @@ namespace tao::json
                }
                for( const auto& e : p->get_object() ) {
                   try {
-                     m_pattern_properties.emplace_back( std::regex( e.first ), &e.second.skip_value_ptr() );
+                     m_pattern_properties.emplace_back( boost::regex( e.first ), &e.second.skip_value_ptr() );
                   }
-                  catch( const std::regex_error& ex ) {
+                  catch( const boost::regex_error& ex ) {
                      throw std::runtime_error( "invalid JSON Schema: keys in object \"patternProperties\" must be regular expressions: " + std::string( ex.what() ) );
                   }
                   m_referenced_pointers.insert( &e.second.skip_value_ptr() );
@@ -1242,7 +1243,7 @@ namespace tao::json
                m_match = false;
             }
             if( m_match && m_node->m_pattern ) {
-               if( !std::regex_search( v.begin(), v.end(), *m_node->m_pattern ) ) {
+               if( !boost::regex_search( v.begin(), v.end(), *m_node->m_pattern ) ) {
                   m_match = false;
                }
             }
@@ -1679,7 +1680,7 @@ namespace tao::json
                   }
                }
                for( const auto& e : m_node->m_pattern_properties ) {
-                  if( std::regex_search( sv.begin(), sv.end(), e.first ) ) {
+                  if( boost::regex_search( sv.begin(), sv.end(), e.first ) ) {
                      m_properties.push_back( m_container->consumer( e.second ) );
                   }
                }

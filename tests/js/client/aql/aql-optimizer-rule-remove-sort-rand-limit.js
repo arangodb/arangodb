@@ -4,7 +4,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
 // /
-// / Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+// / Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 // / Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 // /
 // / Licensed under the Business Source License 1.1 (the "License");
@@ -103,6 +103,44 @@ function optimizerRuleTestSuite () {
           assertTrue(result.plan.nodes[collectionNode].estimatedNrItems <= 1);
         }
       });
+    },
+
+    // The random scan starts at a random document and wraps around.
+    // fullCount should always match the total number of documents.
+    testSortRandLimitFullCount : function () {
+      const query = "FOR i IN " + c.name() + " SORT RAND() LIMIT 1 RETURN i.value";
+      for (let run = 0; run < 10; ++run) {
+        const cursor = db._query(query, {}, {fullCount: true});
+        const rows = cursor.toArray();
+        assertEqual(1, rows.length);
+        assertTrue(rows[0] >= 0 && rows[0] < c.count());
+        assertEqual(c.count(), cursor.getExtra().stats.fullCount);
+      }
+    },
+
+    // skipAll reads 1000 documents per batch. LIMIT 1 on 1001 documents leaves
+    // a full batch, which must not count the last document twice.
+    testSortRandLimitFullCountAtBatchBoundary : function () {
+      const cn = "UnitTestsCollectionBatchBoundary";
+      db._drop(cn);
+      const coll = db._create(cn);
+      try {
+        let docs = [];
+        for (let i = 0; i < 1001; ++i) {
+          docs.push({ value: i });
+        }
+        coll.insert(docs);
+        const query = "FOR i IN " + coll.name() + " SORT RAND() LIMIT 1 RETURN i.value";
+        for (let run = 0; run < 10; ++run) {
+          const cursor = db._query(query, {}, {fullCount: true});
+          const rows = cursor.toArray();
+          assertEqual(1, rows.length);
+          assertTrue(rows[0] >= 0 && rows[0] < coll.count());
+          assertEqual(coll.count(), cursor.getExtra().stats.fullCount);
+        }
+      } finally {
+        db._drop(cn);
+      }
     },
 
   };

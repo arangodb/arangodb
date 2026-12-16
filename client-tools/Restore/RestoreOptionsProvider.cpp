@@ -166,27 +166,6 @@ building new in-memory buffers.)");
       "--force",
       "Continue the restore even in the face of some server-side errors.",
       new BooleanParameter(&opts.force));
-
-  // deprecated options
-  options
-      ->addOption(
-          "--default-number-of-shards",
-          "The default `numberOfShards` value if not specified in the dump.",
-          new UInt64Parameter(&opts.defaultNumberOfShards),
-          arangodb::options::makeDefaultFlags(
-              arangodb::options::Flags::Uncommon))
-      .setDeprecatedIn(30322)
-      .setDeprecatedIn(30402);
-
-  options
-      ->addOption(
-          "--default-replication-factor",
-          "The default `replicationFactor` value if not specified in the dump.",
-          new UInt64Parameter(&opts.defaultReplicationFactor),
-          arangodb::options::makeDefaultFlags(
-              arangodb::options::Flags::Uncommon))
-      .setDeprecatedIn(30322)
-      .setDeprecatedIn(30402);
 }
 
 void RestoreOptionsProvider::validateOptionsImpl(
@@ -231,21 +210,6 @@ void RestoreOptionsProvider::validateOptionsImpl(
     LOG_TOPIC("53570", WARN, Logger::RESTORE)
         << "capping --threads value to " << clamped;
     opts.threadCount = clamped;
-  }
-
-  // validate shards and replication factor
-  if (opts.defaultNumberOfShards == 0) {
-    LOG_TOPIC("248ee", FATAL, arangodb::Logger::RESTORE)
-        << "invalid value for `--default-number-of-shards`, expecting at least "
-           "1";
-    FATAL_ERROR_EXIT();
-  }
-
-  if (opts.defaultReplicationFactor == 0) {
-    LOG_TOPIC("daf22", FATAL, arangodb::Logger::RESTORE)
-        << "invalid value for `--default-replication-factor, expecting at "
-           "least 1";
-    FATAL_ERROR_EXIT();
   }
 
   for (auto& it : opts.numberOfShards) {

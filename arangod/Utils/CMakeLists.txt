@@ -7,11 +7,6 @@ add_library(arango_utils STATIC
   UrlHelper.cpp
 )
 
-if(NOT USE_ENTERPRISE)
-  target_sources(arango_utils PRIVATE
-    Events.cpp)
-endif()
-
 target_link_libraries(arango_utils
   arango::validation
   arango_basic_errors

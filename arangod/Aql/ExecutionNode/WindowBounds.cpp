@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -93,6 +93,12 @@ tp_sys_clock_ms addOrSubtractDate(
     return tp_sys_clock_ms{std::chrono::sys_days(ymd) + day_time.to_duration() +
                            ms};
   }
+}
+
+bool durationExtendsWindow(basics::ParsedDuration const& duration) {
+  return duration.years > 0 || duration.months > 0 || duration.days > 0 ||
+         duration.hours > 0 || duration.minutes > 0 || duration.seconds > 0 ||
+         duration.milliseconds > 0;
 }
 }  // namespace
 
@@ -203,18 +209,27 @@ bool WindowBounds::unboundedPreceding() const {
 
 bool WindowBounds::needsFollowingRows() const {
   if (_type == Type::Row) {
-    return _numPrecedingRows == std::numeric_limits<int64_t>::max() &&
-           _numFollowingRows == 0;
+    // Any following bound, including "unbounded".
+    return _numFollowingRows > 0;
   }
   TRI_ASSERT(_type == Type::Range);
   if (_rangeType == RangeType::Date) {
-    return _followingDuration.years > 0 || _followingDuration.months > 0 ||
-           _followingDuration.days > 0 || _followingDuration.hours > 0 ||
-           _followingDuration.minutes > 0 || _followingDuration.seconds > 0 ||
-           _followingDuration.milliseconds > 0;
+    return durationExtendsWindow(_followingDuration);
   }
   TRI_ASSERT(_rangeType == RangeType::Numeric);
   return _followingNumber > 0.0;
+}
+
+bool WindowBounds::needsPrecedingRows() const {
+  if (_type == Type::Row) {
+    return _numPrecedingRows > 0;
+  }
+  TRI_ASSERT(_type == Type::Range);
+  if (_rangeType == RangeType::Date) {
+    return durationExtendsWindow(_precedingDuration);
+  }
+  TRI_ASSERT(_rangeType == RangeType::Numeric);
+  return _precedingNumber > 0.0;
 }
 
 WindowBounds::Row WindowBounds::calcRow(AqlValue const& input,

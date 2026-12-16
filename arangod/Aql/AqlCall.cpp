@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -283,20 +283,20 @@ auto AqlCall::requestLessDataThan(AqlCall const& other) const noexcept -> bool {
   return needsFullCount() == other.needsFullCount();
 }
 
-auto operator<<(std::ostream& out, AqlCall::LimitPrinter const& printer)
+auto operator<<(std::ostream& out, AqlCall::Limit const& limit)
     -> std::ostream& {
   return std::visit(
       overload{[&out](size_t const& i) -> std::ostream& { return out << i; },
                [&out](AqlCall::Infinity const&) -> std::ostream& {
                  return out << "unlimited";
                }},
-      printer._limit);
+      limit);
 }
 
 auto operator<<(std::ostream& out, AqlCall const& call) -> std::ostream& {
   return out << "{ skip: " << call.getOffset()
-             << ", softLimit: " << AqlCall::LimitPrinter(call.softLimit)
-             << ", hardLimit: " << AqlCall::LimitPrinter(call.hardLimit)
+             << ", softLimit: " << call.softLimit
+             << ", hardLimit: " << call.hardLimit
              << ", fullCount: " << std::boolalpha << call.fullCount
              << ", skipCount: " << call.getSkipCount() << " }";
 }

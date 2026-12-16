@@ -67,8 +67,8 @@ _Enterprise Edition only_
 ### faiss
 
 * Name: faiss
-* Version: 1.16.0
-* Date: 2026-11-09
+* Version: 1.16.1
+* Date: 2026-12-04
 * Project Home:https://github.com/facebookresearch/faiss
 * License: https://github.com/facebookresearch/faiss/blob/main/LICENSE
 * License Name: MIT License
@@ -417,8 +417,8 @@ _Only shipped with FIPS-enabled distributions, such as the
 `arangodb/core-fips-preview` Docker image, as the separate module `fips.so`_
 
 * Name: OpenSSL FIPS provider
-* Version: 3.1.2
-* Date: 2023-08-01
+* Version: 3.5.9
+* Date: 2026-09-29
 * Project Home: https://www.openssl.org/
 * License: https://github.com/openssl/openssl/blob/master/LICENSE.txt
 * License Name: Apache License 2.0

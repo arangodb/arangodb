@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -34,15 +34,15 @@
 #include <thread>
 #include <type_traits>
 #include <utility>
-#include <vector>
 
-#include "Basics/debugging.h"
+#include "Assertions/Assert.h"
 
 namespace arangodb {
 
 namespace rest {
+class CommTask;
 class RestHandler;
-}
+}  // namespace rest
 
 /// @brief LogContext allows to add thread-local contextual information which
 /// will automatically be included in all log messages.
@@ -130,6 +130,7 @@ class LogContext {
     // ScopedValues to be created in some inner function where they might cause
     // significant performance overhead.
     friend class arangodb::rest::RestHandler;
+    friend class arangodb::rest::CommTask;
 
     friend struct LogContextTest;
   };

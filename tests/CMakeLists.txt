@@ -192,11 +192,15 @@ set(ARANGODB_TESTS_SOURCES
   AsyncAgencyComm/AsyncAgencyCommTest.cpp
   Auth/ClassicAuthModeTest.cpp
   Auth/RbacAuthModeTest.cpp
+  Auth/RbacCacheTest.cpp
+  Auth/RbacHashMapTest.cpp
   Auth/RbacBackendTest.cpp
   # Disabled for now, since this needs docker and does not work in CI:
   Auth/RbacIntegrationTest.cpp
   Auth/RbacSerializationTest.cpp
   Auth/SmockerClient.cpp
+  Auth/TokenCacheTest.cpp
+  Auth/UserDescriptionTest.cpp
   Auth/RbacServiceImplTest.cpp
   Auth/UserManagerClusterTest.cpp
   Auth/UserManagerTest.cpp
@@ -260,8 +264,11 @@ set(ARANGODB_TESTS_SOURCES
   Rest/HttpRequestTest.cpp
   Rest/PathMatchTest.cpp
   RestHandler/RestAnalyzerHandlerTest.cpp
+  RestHandler/RestAuthHandlerTest.cpp
+  RestHandler/RestHandlerLogContextTest.cpp
   RestHandler/RestDocumentHandlerTest.cpp
   RestHandler/RestUsersHandlerTest.cpp
+  RestHandler/RestVocbaseBaseHandlerTest.cpp
   RestHandler/RestViewHandlerTest.cpp
   RestServer/FlushFeatureTest.cpp
   RestServer/LogBufferFeatureTest.cpp

@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -42,13 +42,6 @@
 #include "Futures/Utilities.h"
 
 #include <format>
-
-// TODO Remove this conditional as soon as we've upgraded MSVC.
-#ifdef DISABLE_I_HAS_SCHEDULER
-#pragma message(                                                   \
-    "Warning: Not compiling this file due to a compiler bug, see " \
-    "IHasScheduler.h for details.")
-#else
 
 namespace arangodb::replication2::test {
 
@@ -642,5 +635,3 @@ MATCHER(MatchesMapLogEntry,
              partialLogEntry.payload));
 }
 }  // namespace arangodb::replication2::test
-
-#endif

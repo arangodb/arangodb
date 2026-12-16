@@ -4,7 +4,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
 // /
-// / Copyright 2025 ArangoDB Hyderabad, India
+// / Copyright 2025-2026 ArangoDB Hyderabad, India
 // /
 // / Licensed under the Business Source License 1.1 (the "License");
 // / you may not use this file except in compliance with the License.
