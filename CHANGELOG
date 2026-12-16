@@ -1,6 +1,10 @@
 3.12.16 (XXXX-XX-XX)
 --------------------
 
+* COR-1119: `SORT RAND() LIMIT 1` with `fullCount` no longer counts documents
+  twice. The random collection scan wrapped to the start and continued past
+  its original position.
+
 * BTS-2631: Fix that the first connection after reload does not receive the old cert.
 
 * COR-1109: Fixed an issue where AQL queries using modification operations with 
