@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -50,7 +50,7 @@ void LogAppender::logMessageGuarded(LogMessage const& message) {
     level = LogLevel::INFO;
   }
 
-  if (message._level <= level) {
+  if (message.isEnabledFor(level)) {
     // Only one thread is allowed to actually write logs to the file.
     // We use a recusive lock here, just in case writing the log message
     // causes a crash, in this case we may trigger another force-direct

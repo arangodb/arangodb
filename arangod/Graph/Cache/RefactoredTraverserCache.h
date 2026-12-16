@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -38,11 +38,11 @@ namespace arangodb::graph {
 class RefactoredTraverserCache {
  public:
   RefactoredTraverserCache(arangodb::ResourceMonitor& resourceMonitor);
+  RefactoredTraverserCache(RefactoredTraverserCache&&);
 
   ~RefactoredTraverserCache();
 
   RefactoredTraverserCache(RefactoredTraverserCache const&) = delete;
-  RefactoredTraverserCache(RefactoredTraverserCache&&) = default;
 
   RefactoredTraverserCache& operator=(RefactoredTraverserCache const&) = delete;
 

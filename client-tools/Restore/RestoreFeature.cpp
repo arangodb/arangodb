@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -56,6 +56,8 @@
 #endif
 
 #include <absl/strings/str_cat.h>
+
+#include <boost/hash2/md5.hpp>
 
 #include <velocypack/Builder.h>
 #include <velocypack/Collection.h>
@@ -116,7 +118,7 @@ std::string escapedCollectionName(std::string const& name,
 uint64_t getReplicationFactor(arangodb::RestoreFeature::Options const& options,
                               arangodb::velocypack::Slice slice,
                               bool& isSatellite) {
-  uint64_t result = options.defaultReplicationFactor;
+  uint64_t result = 1;
   isSatellite = false;
 
   arangodb::velocypack::Slice s =
@@ -198,7 +200,7 @@ uint64_t getWriteConcern(arangodb::RestoreFeature::Options const& options,
 /// @brief return the target number of shards for the specified collection
 uint64_t getNumberOfShards(arangodb::RestoreFeature::Options const& options,
                            arangodb::velocypack::Slice slice) {
-  uint64_t result = options.defaultNumberOfShards;
+  uint64_t result = 1;
 
   arangodb::velocypack::Slice s = slice.get("numberOfShards");
   if (s.isInteger()) {
@@ -683,17 +685,18 @@ arangodb::Result processInputDirectory(
                                directory.pathToFile(file),
                                "': file has wrong internal format")};
         }
-        std::string cname = VelocyPackHelper::getStringValue(
+        std::string const cname = VelocyPackHelper::getStringValue(
             parameters, StaticStrings::DataSourceName, "");
 
         // problem: collection name may contain arbitrary characters
         std::string escapedName = escapedCollectionName(cname, parameters);
         bool overwriteName = false;
+        boost::hash2::md5_128 hash;
+        hash.update(cname.c_str(), cname.size());
+        std::string const hashedCname{boost::hash2::to_string(hash.result())};
         if (cname != name && name != escapedName &&
-            name != absl::StrCat(cname, "_",
-                                 arangodb::rest::SslInterface::sslMD5(cname)) &&
-            name != absl::StrCat(escapedName, "_",
-                                 arangodb::rest::SslInterface::sslMD5(cname))) {
+            name != absl::StrCat(cname, "_", hashedCname) &&
+            name != absl::StrCat(escapedName, "_", hashedCname)) {
           // file has a different name than found in structure file
           if (options.importStructure) {
             // we cannot go on if there is a mismatch
@@ -940,15 +943,18 @@ arangodb::Result processInputDirectory(
     jobQueue.waitForIdle();
     jobs.clear();
 
+    // report errors of the restore jobs first: search-alias views reference
+    // the restored indexes, so a failed index creation would otherwise only
+    // show up as a misleading view creation error
+    Result firstError = feature.getFirstError();
+    if (firstError.fail()) {
+      return firstError;
+    }
+
     // Step 7: create search-alias views
     r = createViews("search-alias");
     if (!r.ok()) {
       return r;
-    }
-
-    Result firstError = feature.getFirstError();
-    if (firstError.fail()) {
-      return firstError;
     }
 
     // Last step: reload data into _users. Note: this can change the credentials
@@ -1445,8 +1451,9 @@ Result RestoreFeature::RestoreMainJob::restoreData(
   //  ... there are 6 possible names
   std::string escapedName =
       escapedCollectionName(collectionName, parameters.get("parameters"));
-  std::string const nameHash =
-      arangodb::rest::SslInterface::sslMD5(collectionName);
+  boost::hash2::md5_128 hash;
+  hash.update(collectionName.c_str(), collectionName.size());
+  std::string const nameHash{boost::hash2::to_string(hash.result())};
 
   auto datafile = directory.readableFile(absl::StrCat(
       escapedName, "_", nameHash, ".data.", ::getSuffix(useVPack)));

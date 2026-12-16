@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -550,8 +550,6 @@ class RocksDBEngine final : public StorageEngine, public ICompactKeyRange {
   std::string getCompressionSupport() const;
 
   [[noreturn]] void verifySstFiles(rocksdb::Options const& options) const;
-
-  [[nodiscard]] bool isTimeTravelEnabled() const;
 
 #ifdef USE_ENTERPRISE
   void prepareEnterprise();

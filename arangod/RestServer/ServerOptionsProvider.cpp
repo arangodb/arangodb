@@ -38,7 +38,7 @@ void ServerOptionsProvider::declareOptionsImpl(
       "--server.rest-server",
       "Has no effect; the REST API is always available except during "
       "database upgrade, initialization, and version check.",
-      true);
+      false);
 
   options->addOption(
       "--server.validate-utf8-strings",

@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -40,11 +40,6 @@
 #include "Basics/voc-errors.h"
 #include "Zip/unzip.h"
 #include "Zip/zip.h"
-
-#ifdef _WIN32
-#define USEWIN32IOAPI
-#include "Zip/iowin32.h"
-#endif
 
 using namespace arangodb;
 
@@ -103,15 +98,9 @@ static ErrorCode ExtractCurrentFile(
   // adjust file name
   p = filenameInZip;
   while (*p != '\0') {
-#ifdef _WIN32
-    if (*p == '/') {
-      *p = '\\';
-    }
-#else
     if (*p == '\\') {
       *p = '/';
     }
-#endif
     ++p;
   }
 
@@ -231,6 +220,7 @@ static ErrorCode ExtractCurrentFile(
                      "' for writing: " + strerror(errno);
       return TRI_ERROR_CANNOT_WRITE_FILE;
     }
+    auto foutGuard = scopeGuard([&fout]() noexcept { fclose(fout); });
 
     while (true) {
       int result = unzReadCurrentFile(uf, buffer, (unsigned int)bufferSize);
@@ -238,7 +228,6 @@ static ErrorCode ExtractCurrentFile(
       if (result < 0) {
         errorMessage =
             std::string("failed to read from zip file: ") + strerror(errno);
-        fclose(fout);
         return TRI_ERROR_CANNOT_WRITE_FILE;
       }
 
@@ -246,7 +235,6 @@ static ErrorCode ExtractCurrentFile(
         if (fwrite(buffer, result, 1, fout) != 1) {
           errorMessage = std::string("failed to write file ") + fullPath +
                          " - " + strerror(errno);
-          fclose(fout);
           return TRI_set_errno(TRI_ERROR_SYS_ERROR);
         }
       } else {
@@ -254,7 +242,6 @@ static ErrorCode ExtractCurrentFile(
         break;
       }
     }
-    fclose(fout);
   }
 
   int ret = unzCloseCurrentFile(uf);
@@ -324,9 +311,6 @@ ErrorCode TRI_ZipFile(
     std::vector<std::string> const& files, char const* password,
     std::function<bool(std::filesystem::path path)> isAllowedAccess) {
   void* buffer;
-#ifdef USEWIN32IOAPI
-  zlib_filefunc64_def ffunc;
-#endif
 
   if (TRI_ExistsFile(filename)) {
     return TRI_ERROR_CANNOT_OVERWRITE_FILE;
@@ -338,23 +322,17 @@ ErrorCode TRI_ZipFile(
   if (buffer == nullptr) {
     return TRI_ERROR_OUT_OF_MEMORY;
   }
+  auto bufferGuard = scopeGuard([buffer]() noexcept { TRI_Free(buffer); });
 
   if (!isAllowedAccess(filename)) {
     return TRI_ERROR_FORBIDDEN;
   }
 
-#ifdef USEWIN32IOAPI
-  fill_win32_filefunc64A(&ffunc);
-  zipFile zf = zipOpen2_64(filename, 0, NULL, &ffunc);
-#else
   zipFile zf = zipOpen64(filename, 0);
-#endif
-
   if (zf == nullptr) {
-    TRI_Free(buffer);
-
     return TRI_ERROR_CANNOT_WRITE_FILE;
   }
+  auto zfGuard = scopeGuard([zf]() noexcept { zipClose(zf, NULL); });
 
   auto res = TRI_ERROR_NO_ERROR;
 
@@ -431,10 +409,6 @@ ErrorCode TRI_ZipFile(
     }
   }
 
-  zipClose(zf, NULL);
-
-  TRI_Free(buffer);
-
   return res;
 }
 
@@ -499,39 +473,26 @@ ErrorCode TRI_UnzipFile(
     char const* filename, char const* outPath, bool skipPaths, bool overwrite,
     char const* password, std::string& errorMessage,
     std::function<bool(std::filesystem::path)> isAllowedAccess) {
-#ifdef USEWIN32IOAPI
-  zlib_filefunc64_def ffunc;
-#endif
   size_t bufferSize = 16384;
   void* buffer = (void*)TRI_Allocate(bufferSize);
 
   if (buffer == nullptr) {
     return TRI_ERROR_OUT_OF_MEMORY;
   }
+  // isAllowedAccess and the extraction may throw, so release via guards
+  auto bufferGuard = scopeGuard([buffer]() noexcept { TRI_Free(buffer); });
 
   if (!isAllowedAccess(filename)) {
-    TRI_Free(buffer);
     return TRI_ERROR_FORBIDDEN;
   }
 
-#ifdef USEWIN32IOAPI
-  fill_win32_filefunc64A(&ffunc);
-  unzFile uf = unzOpen2_64(filename, &ffunc);
-#else
   unzFile uf = unzOpen64(filename);
-#endif
   if (uf == nullptr) {
-    TRI_Free(buffer);
     errorMessage = std::string("unable to open zip file '") + filename + "'";
     return TRI_ERROR_INTERNAL;
   }
+  auto ufGuard = scopeGuard([uf]() noexcept { unzClose(uf); });
 
-  auto res = UnzipFile(uf, buffer, bufferSize, outPath, skipPaths, overwrite,
-                       password, errorMessage, isAllowedAccess);
-
-  unzClose(uf);
-
-  TRI_Free(buffer);
-
-  return res;
+  return UnzipFile(uf, buffer, bufferSize, outPath, skipPaths, overwrite,
+                   password, errorMessage, isAllowedAccess);
 }

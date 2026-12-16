@@ -128,10 +128,6 @@ class VectorIndexTrainer {
   BoundedDocumentIterator _docIt;
 };
 
-Result ingestVectors(RocksDBVectorIndex& index, rocksdb::DB* rootDB,
-                     std::unique_ptr<rocksdb::Iterator> documentIterator,
-                     std::stop_token stopToken = {});
-
 class VectorIndexBuilder {
  public:
   VectorIndexBuilder(RocksDBVectorIndex& index,

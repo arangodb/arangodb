@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -118,9 +118,8 @@ void CompactionManager::triggerAsyncCompaction(
 
       auto promises = std::move(guard->compactAggregator);
 
-      auto storeRes = basics::catchToResultT([&]() -> auto {
-        return guard->storage.transaction();
-      });
+      auto storeRes = basics::catchToResultT(
+          [&]() -> auto { return guard->storage.transaction(); });
       if (storeRes.fail()) {
         // The participant might be gone
         LOG_CTX("d7724", DEBUG, self->loggerContext)

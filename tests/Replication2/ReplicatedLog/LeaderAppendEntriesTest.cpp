@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -25,13 +25,6 @@
 
 #include "Basics/voc-errors.h"
 #include "Replication2/ReplicatedLog/types.h"
-
-// TODO Remove this conditional as soon as we've upgraded MSVC.
-#ifdef DISABLE_I_HAS_SCHEDULER
-#pragma message(                                                     \
-    "Warning: Not compiling these tests due to a compiler bug, see " \
-    "IHasScheduler.h for details.")
-#else
 
 using namespace arangodb;
 using namespace arangodb::replication2;
@@ -366,5 +359,3 @@ TEST_F(LeaderAppendEntriesTest, propagate_largest_common_index) {
     EXPECT_EQ(request.lowestIndexToKeep, LogIndex{1});
   }
 }
-
-#endif

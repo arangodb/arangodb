@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -36,6 +36,7 @@
 #include "Cluster/ServerState.h"
 #include "ClusterEngine/ClusterEngine.h"
 #include "Logger/Logger.h"
+#include "Mocks/TestLogger.h"
 #include "Random/RandomGenerator.h"
 #include "Rest/Version.h"
 #include "RestServer/ServerIdFeature.h"
@@ -126,8 +127,7 @@ int main(int argc, char* argv[]) {
   arangodb::Logger::setTimeFormat(
       arangodb::LogTimeFormats::TimeFormat::UTCDateStringMicros);
   arangodb::Logger::setShowThreadIdentifier(true);
-  arangodb::Logger::initialize(false, 10000);
-  arangodb::Logger::addAppender(arangodb::Logger::defaultLogGroup(), "-");
+  arangodb::tests::initializeTestLogger();
 
   sc.prepare();
 

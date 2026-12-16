@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2019 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2019-2026 ArangoDB GmbH, Cologne, Germany
 ///
 /// Licensed under the Apache License, Version 2.0 (the "License");
 /// you may not use this file except in compliance with the License.
@@ -8022,7 +8022,9 @@ TEST_P(index_column_test_case, read_write_doc_attributes) {
     auto& segment = *(reader.begin());
 
     // read attribute from invalid column
-    { ASSERT_EQ(nullptr, segment.column("invalid_column")); }
+    {
+      ASSERT_EQ(nullptr, segment.column("invalid_column"));
+    }
 
     // check number of values in the column
     {
@@ -8103,7 +8105,9 @@ TEST_P(index_column_test_case, read_write_doc_attributes) {
     auto& segment = *(reader.begin());
 
     // read attribute from invalid column
-    { ASSERT_EQ(nullptr, segment.column("invalid_column")); }
+    {
+      ASSERT_EQ(nullptr, segment.column("invalid_column"));
+    }
 
     {
       // iterate over 'name' column (not cached)

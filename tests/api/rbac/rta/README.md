@@ -173,7 +173,7 @@ through. `--rtaRbacDir` overrides where the runner is looked for.
 ### The JWT secret has to match, and the symptom does not say so
 
 The harness starts its own arangod with `--server.jwt-secret <testsecret>`
-(`haxxmann`, in `test-utils.js`), and **that arangod authenticates itself to the
+(`ThisIsAThirtyTwoByteJwtSecret123`, in `test-utils.js`), and **that arangod authenticates itself to the
 sidecar's integration services with that secret**. So the sidecar's
 `--sidecar.auth` key folder has to hold the same value.
 

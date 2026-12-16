@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2025 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -29,29 +29,24 @@
 #include "Basics/system-functions.h"
 #include "Basics/tri-strings.h"
 #include "Basics/tryEmplaceHelper.h"
-#include "Cluster/ServerState.h"
 #include "GeneralServer/GeneralServerFeature.h"
 #include "Logger/LogMacros.h"
 #include "Logger/Logger.h"
 #include "Logger/LoggerStream.h"
-#include "Random/UniformCharacter.h"
-#include "RestServer/DatabaseFeature.h"
 #include "Ssl/SslInterface.h"
 #include "Transaction/Helpers.h"
 #include "VocBase/LogicalCollection.h"
 #include "VocBase/Methods/Collections.h"
 
+#include <absl/strings/str_join.h>
 #include <velocypack/Iterator.h>
 
 #include <string_view>
+#include <vector>
 
 using namespace arangodb;
 using namespace arangodb::basics;
 using namespace arangodb::rest;
-
-namespace {
-UniformCharacter UCR(20);
-}  // namespace
 
 // create a hash in _outHash_ given a method like "sha1" and an input string.
 static ErrorCode HexHashFromData(std::string_view hashMethod,
@@ -61,6 +56,9 @@ static ErrorCode HexHashFromData(std::string_view hashMethod,
   size_t cryptedLength;
 
   if (hashMethod == "sha1") {
+    LOG_TOPIC("4c13c", WARN, arangodb::Logger::AUTHENTICATION)
+        << "SHA1 should be retired, it will be deprecated in one of the future "
+           "releases";
     arangodb::rest::SslInterface::sslSHA1(str.data(), str.size(), &buffer[0]);
     cryptedLength = 20;
   } else if (hashMethod == "sha512") {
@@ -73,11 +71,15 @@ static ErrorCode HexHashFromData(std::string_view hashMethod,
     arangodb::rest::SslInterface::sslSHA256(str.data(), str.size(), &buffer[0]);
     cryptedLength = 32;
   } else if (hashMethod == "sha224") {
+    LOG_TOPIC("5c13c", WARN, arangodb::Logger::AUTHENTICATION)
+        << "SHA224 should be retired, it will be deprecated in one of the "
+           "future releases";
     arangodb::rest::SslInterface::sslSHA224(str.data(), str.size(), &buffer[0]);
     cryptedLength = 28;
   } else if (hashMethod == "md5") {
-    arangodb::rest::SslInterface::sslMD5(str.data(), str.size(), &buffer[0]);
-    cryptedLength = 16;
+    LOG_TOPIC("6c13c", ERR, arangodb::Logger::AUTHENTICATION)
+        << "MD5 is deprecated and cannot not be used anymore!";
+    return TRI_ERROR_BAD_PARAMETER;
   } else {
     // invalid algorithm...
     LOG_TOPIC("3c13c", DEBUG, arangodb::Logger::AUTHENTICATION)
@@ -134,7 +136,12 @@ auth::User auth::User::newUser(std::string const& user,
   entry._username = user;
   entry._passwordMethod = "sha256";
 
-  std::string salt = UniformCharacter(8, "0123456789abcdef").random();
+  auto rand = SslInterface::sslRandBytes(16);
+  if (!rand.has_value()) {
+    THROW_ARANGO_EXCEPTION_MESSAGE(TRI_ERROR_INTERNAL,
+                                   "Could not generate random data");
+  }
+  std::string const salt = StringUtils::encodeHex(rand.value());
   std::string hash;
   auto res = HexHashFromData("sha256", salt + password, hash);
   if (res != TRI_ERROR_NO_ERROR) {
@@ -442,6 +449,52 @@ VPackBuilder auth::User::toVPackBuilder() const {
   return builder;
 }
 
+namespace {
+
+// for userData even a change between a missing value, null and an empty
+// object must show up in the audit trail
+bool identicalData(VPackSlice lhs, VPackSlice rhs) {
+  if (lhs.isNone() || rhs.isNone()) {
+    return lhs.isNone() && rhs.isNone();
+  }
+  return basics::VelocyPackHelper::equal(lhs, rhs, false);
+}
+
+}  // namespace
+
+std::string auth::User::describe() const {
+  std::vector<std::string_view> items;
+  items.emplace_back(_active ? "active=true" : "active=false");
+  if (!userData().isNone()) {
+    items.emplace_back("userData set");
+  }
+  return absl::StrJoin(items, ", ");
+}
+
+std::optional<std::string> auth::User::describeChangeTo(
+    User const& after) const {
+  std::vector<std::string_view> items;
+  if (_passwordHash != after._passwordHash ||
+      _passwordSalt != after._passwordSalt ||
+      _passwordMethod != after._passwordMethod) {
+    items.emplace_back("password changed");
+  }
+  if (_active != after._active) {
+    items.emplace_back(after._active ? "active: false -> true"
+                                     : "active: true -> false");
+  }
+  if (!identicalData(userData(), after.userData())) {
+    items.emplace_back("userData changed");
+  }
+  if (!identicalData(configData(), after.configData())) {
+    items.emplace_back("configData changed");
+  }
+  if (items.empty()) {
+    return std::nullopt;
+  }
+  return absl::StrJoin(items, ", ");
+}
+
 Result auth::User::createAccessToken(std::string const& name, double validUntil,
                                      VPackBuilder& builder) {
   if (name.empty()) {
@@ -455,13 +508,19 @@ Result auth::User::createAccessToken(std::string const& name, double validUntil,
     active = false;
   }
 
+  auto rand = SslInterface::sslRandBytes(32);
+  if (!rand.has_value()) {
+    THROW_ARANGO_EXCEPTION_MESSAGE(TRI_ERROR_INTERNAL,
+                                   "Could not generate random data");
+  }
+
   VPackBuilder jwt;
   {
     VPackObjectBuilder o(&jwt, true);
     o->add("e", uint64_t(validUntil));
     o->add("c", uint64_t(now));
     o->add("u", _username);
-    o->add("r", UCR.random());
+    o->add("r", StringUtils::encodeHex(rand.value()));
   }
 
   StringBuffer buffer;

@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -120,7 +120,9 @@ TEST(PromiseTest, lacksPreconditionValid) {
 #define DOIT(STMT)        \
   do {                    \
     auto p = makeValid(); \
-    { STMT; }             \
+    {                     \
+      STMT;               \
+    }                     \
     copy(std::move(p));   \
     STMT;                 \
   } while (false)

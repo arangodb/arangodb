@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -45,7 +45,7 @@ struct MyNodeList {
 
   MyNodeList(std::vector<MyData> data) : data{std::move(data)} {}
   template<typename F>
-  requires std::invocable<F, MyData::Snapshot>
+    requires std::invocable<F, MyData::Snapshot>
   auto for_node(F&& function) -> void {
     for (auto const& item : data) {
       function(item.snapshot());

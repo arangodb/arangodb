@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -995,8 +995,9 @@ TEST_F(ComputedValuesTest, createCollectionComputedValuesFailOnWarningDynamic) {
 
   EXPECT_TRUE(trx.begin().ok());
   auto doc = velocypack::Parser::fromJson("{\"value\":42}");
-  EXPECT_THROW({ trx.insert("test", doc->slice(), OperationOptions()); },
-               basics::Exception);
+  EXPECT_THROW(
+      { trx.insert("test", doc->slice(), OperationOptions()); },
+      basics::Exception);
 }
 
 TEST_F(ComputedValuesTest, createCollectionComputedValuesInvalidValuesDynamic) {

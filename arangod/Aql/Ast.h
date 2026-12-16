@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -493,7 +493,10 @@ class Ast {
   AstNode* createPatternPathVariable(std::string_view variable);
   AstNode* createPatternOutVariable(std::string_view name);
   AstNode* createPatternEdgeVariable(std::string_view name);
-  AstNode* createPatternVertexReference(std::string_view name);
+  AstNode* createPatternVertexReference(
+      std::string_view name, AstNode const* properties = nullptr,
+      AstNode const* filterExpression = nullptr,
+      AstNode const* projections = nullptr);
   AstNode* createNodeMatch();
   AstNode* createNodeMatchExpr();
   AstNode* createNodeVariableOrReference(std::string_view name);

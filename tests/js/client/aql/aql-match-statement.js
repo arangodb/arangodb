@@ -1,5 +1,5 @@
 /*jshint globalstrict:false, strict:false, maxlen: 500 */
-/*global assertEqual, assertTrue, assertFalse, print, fail */
+/*global assertEqual, assertTrue, assertFalse, fail */
 
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
@@ -1469,50 +1469,34 @@ function aqlMatchStatementTestSuite() {
             }
         },
 
-        // COR-1049: filters/constraints on externally defined MATCH references
         testRejectReferenceWithWhereFilter: function () {
-            try {
-                db._query(
-                    `LET x = DOCUMENT("vc/v1")
-                     MATCH (x WHERE x.i > 100)
-                     RETURN x._key`,
-                    {},
-                    options
-                );
-                fail();
-            } catch (err) {
-                assertEqual(err.errorNum, errors.ERROR_QUERY_PARSE.code);
-            }
+            assertRejected(
+                `LET x = DOCUMENT("vc/v1")
+                 MATCH (x WHERE x.i > 100)
+                 RETURN x._key`,
+                {},
+                errors.ERROR_QUERY_PARSE,
+                "filters or constraints are not allowed on MATCH pattern reference 'x'");
         },
 
         testRejectReferenceWithAttributeConstraint: function () {
-            try {
-                db._query(
-                    `LET x = DOCUMENT("vc/v1")
-                     MATCH (x { name: "alice" })
-                     RETURN x._key`,
-                    {},
-                    options
-                );
-                fail();
-            } catch (err) {
-                assertEqual(err.errorNum, errors.ERROR_QUERY_PARSE.code);
-            }
+            assertRejected(
+                `LET x = DOCUMENT("vc/v1")
+                 MATCH (x { name: "alice" })
+                 RETURN x._key`,
+                {},
+                errors.ERROR_QUERY_PARSE,
+                "filters or constraints are not allowed on MATCH pattern reference 'x'");
         },
 
         testRejectReferenceWithLabelAndWhere: function () {
-            try {
-                db._query(
-                    `LET x = DOCUMENT("vc/v1")
-                     MATCH (x :vc WHERE x.i > 100)
-                     RETURN x._key`,
-                    {},
-                    options
-                );
-                fail();
-            } catch (err) {
-                assertEqual(err.errorNum, errors.ERROR_QUERY_PARSE.code);
-            }
+            assertRejected(
+                `LET x = DOCUMENT("vc/v1")
+                 MATCH (x :vc WHERE x.i > 100)
+                 RETURN x._key`,
+                {},
+                errors.ERROR_QUERY_VARIABLE_REDECLARED,
+                "variable 'x' is assigned multiple times");
         },
 
         testAllowBareReferenceVertex: function () {
@@ -1534,6 +1518,37 @@ function aqlMatchStatementTestSuite() {
                 {},
                 errors.ERROR_QUERY_PARSE,
                 message);
+        },
+
+        // COR-1219: a constant LET is folded into the pattern, so a
+        // non-document binding must be a parse error rather than internal
+        // error 4.
+        testRejectNonDocumentVertexReference: function () {
+            const message = "MATCH vertex reference must be a document";
+            const queries = [
+                "LET x = null MATCH (x) -[e :ec]-> (y :vc) RETURN y",
+                "LET x = 1 MATCH (x) -[e :ec]-> (y :vc) RETURN y",
+                "LET x = 'abc' MATCH (x) -[e :ec]-> (y :vc) RETURN y",
+                "LET x = true MATCH (x) -[e :ec]-> (y :vc) RETURN y",
+                "LET x = { _key: 'v0' } MATCH (x) -[e :ec]-> (y :vc) RETURN y",
+                "LET x = [1] MATCH (x) -[e :ec]-> (y :vc) RETURN y",
+                "LET x = null MATCH (y :vc) -[e :ec]-> (x) RETURN y",
+                "LET x = null MATCH (y :vc), (x) RETURN y",
+            ];
+            for (const query of queries) {
+                assertRejected(query, {}, errors.ERROR_QUERY_PARSE, message);
+            }
+        },
+
+        testAllowDocumentVertexReference: function () {
+            const result = db._query(
+                `LET x = DOCUMENT("vc/v0")
+                 MATCH (x) -[e :ec]-> (y :vc)
+                 RETURN y._key`,
+                {},
+                options
+            ).toArray();
+            assertEqual(result, ["v1"]);
         },
 
         testAllowNormalVertexWithAttributeConstraint: function () {
@@ -1732,6 +1747,408 @@ function aqlMatchStatementTestSuite() {
             assertRejected(`MATCH (v :vc) -[ec :ec]-> (w :vc) RETURN ec`, {},
                 errors.ERROR_QUERY_PARSE,
                 "MATCH label 'ec' has the same name as a variable in scope; labels must name a collection");
+        },
+
+        testRejectDuplicateVertexVariableInSamePattern: function () {
+            assertRejected(
+                "MATCH (a:vc) -[e:ec]-> (a:vc) RETURN a",
+                {},
+                errors.ERROR_QUERY_VARIABLE_REDECLARED,
+                "variable 'a' is assigned multiple times");
+        },
+
+        testRejectLetVariableRedeclaredInMatch: function () {
+            assertRejected(
+                "LET a = 1 MATCH (a:vc) RETURN a",
+                {},
+                errors.ERROR_QUERY_VARIABLE_REDECLARED,
+                "variable 'a' is assigned multiple times");
+        },
+
+        testRejectPathVariableRedeclaredAsVertex: function () {
+            assertRejected(
+                "MATCH p = (p:vc) RETURN p",
+                {},
+                errors.ERROR_QUERY_VARIABLE_REDECLARED,
+                "variable 'p' is assigned multiple times");
+        },
+
+        testRejectDuplicateLetUnchanged: function () {
+            // Checking: existing LET redeclaration behavior must stay the same.
+            try {
+                db._query("LET a = 1 LET a = 2 RETURN a");
+                fail();
+            } catch (err) {
+                assertEqual(err.errorNum, errors.ERROR_QUERY_VARIABLE_REDECLARED.code);
+                assertEqual(err.errorMessage, "variable 'a' is assigned multiple times");
+            }
+        },
+
+        testRejectPriorMatchReferenceWithWhereFilter: function () {
+            assertRejected(
+                "MATCH (a:vc) MATCH (a WHERE a.i > 100) RETURN a",
+                {},
+                errors.ERROR_QUERY_PARSE,
+                "filters or constraints are not allowed on MATCH pattern reference 'a'");
+        },
+
+        testAllowBareReferenceToPriorMatchVariable: function () {
+            const result = db._query(
+                "MATCH (a:vc {_key: 'v0'}) -[e:ec]-> (b:vc), (a) -[e2:ec]-> (c:vc) " +
+                "RETURN [a._key, c._key]",
+                {},
+                options
+            ).toArray();
+            assertEqual([["v0", "v1"]], result);
+        },
+
+        testAllowBareReferenceAcrossMatchStatements: function () {
+            const result = db._query(
+                "MATCH (a:vc {_key: 'v0'}) -[e:ec]-> (b:vc) " +
+                "MATCH (a) " +
+                "RETURN a._key",
+                {},
+                options
+            ).toArray();
+            assertEqual(["v0"], result);
+        },
+
+        // The path variable is produced only after all pattern-level WHERE
+        // conditions have been evaluated. Referencing it from its own pattern
+        // therefore creates an invalid variable dependency. Reject such
+        // references independently of optimizer rules.
+        testRejectPathVariableSelfReferenceInWhere: function () {
+            const query =
+                "MATCH p = (a:vc WHERE p.vertices[0]._key == 'v0') RETURN a._key";
+            const message =
+                "MATCH path variable 'p' cannot be referenced in its own pattern WHERE expression";
+            const assertRejectedWith = function (queryOptions) {
+                try {
+                    db._query(query, {}, queryOptions);
+                    fail();
+                } catch (err) {
+                    assertEqual(err.errorNum, errors.ERROR_QUERY_PARSE.code, err.errorMessage);
+                    assertEqual(err.errorMessage, message);
+                }
+            };
+            assertRejectedWith(options);
+            assertRejectedWith({
+                matchStatement: "experimental",
+                optimizer: { rules: ["-all"] }
+            });
+        },
+
+        testRejectPathVariableSelfReferenceOnTargetWhere: function () {
+            assertRejected(
+                "MATCH p = (a:vc) -[e:ec]-> (b:vc WHERE p.vertices[1]._key == 'v1') RETURN b._key",
+                {},
+                errors.ERROR_QUERY_PARSE,
+                "MATCH path variable 'p' cannot be referenced in its own pattern WHERE expression");
+        },
+
+        testRejectPathVariableSelfReferenceOnEdgeWhere: function () {
+            assertRejected(
+                "MATCH p = (a:vc) -[e:ec WHERE p.edges[0]._key == 'e0']-> (b:vc) RETURN a._key",
+                {},
+                errors.ERROR_QUERY_PARSE,
+                "MATCH path variable 'p' cannot be referenced in its own pattern WHERE expression");
+        },
+
+        testAllowPathVariableReferenceAfterPattern: function () {
+            const result = db._query(
+                "MATCH p = (a:vc {_key: 'v0'}) -[e:ec]-> (b:vc) " +
+                "FILTER p.vertices[0]._key == 'v0' RETURN a._key",
+                {},
+                options
+            ).toArray();
+            assertEqual(["v0"], result);
+        },
+
+        testAllowWhereWithoutPathVariable: function () {
+            const result = db._query(
+                "MATCH (a:vc WHERE a._key == 'v0') RETURN a._key",
+                {},
+                options
+            ).toArray();
+            assertEqual(["v0"], result);
+        },
+
+        testAllowPriorPathVariableInLaterPatternWhere: function () {
+            // p is constructed by the first comma-separated pattern before the
+            // second pattern's WHERE runs, so referencing p there is valid.
+            const result = db._query(
+                "MATCH p = (a:vc {_key: 'v0'}) -[e:ec]-> (b:vc), " +
+                "(c:vc WHERE c._key == p.vertices[0]._key) RETURN c._key",
+                {},
+                options
+            ).toArray();
+            assertEqual(["v0"], result);
+        },
+
+        testReturnDistinct: function () {
+            const result = db._query(
+                "MATCH (a:vc) -[e:ec]-> (b:vc) RETURN DISTINCT e.j",
+                {},
+                options
+            ).toArray().sort((l, r) => l - r);
+            assertEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], result);
+        },
+
+        testReturnDistinctInSubquery: function () {
+            const result = db._query(
+                "FOR k IN ['v0', 'v2'] " +
+                "LET targets = (MATCH (a:vc {_key: k}) -[e:ec]-> (b:vc) RETURN DISTINCT b._key) " +
+                "RETURN targets",
+                {},
+                options
+            ).toArray();
+            assertEqual([["v1"], ["v3"]], result);
+        },
+
+        testReturnDistinctAfterMatchInsideFor: function () {
+            const result = db._query(
+                "FOR k IN ['v0', 'v2', 'v0'] " +
+                "MATCH (a:vc {_key: k}) -[e:ec]-> (b:vc) RETURN DISTINCT b._key",
+                {},
+                options
+            ).toArray().sort();
+            assertEqual(["v1", "v3"], result);
+        },
+
+        testCollectAfterMatch: function () {
+            const result = db._query(
+                "MATCH (a:vc) -[e:ec]-> (b:vc) COLLECT j = e.j WITH COUNT INTO n RETURN [j, n]",
+                {},
+                options
+            ).toArray();
+            assertEqual([[0, 5], [1, 5], [2, 5], [3, 5], [4, 5], [5, 5], [6, 5], [7, 5], [8, 5], [9, 5]], result);
+        },
+
+        testCollectHidesMatchVariables: function () {
+            // Once COLLECT has hidden `a`, AQL reads the bare name as a
+            // collection, exactly as it does after FOR.
+            assertRejected(
+                "MATCH (a:vc) -[e:ec]-> (b:vc) COLLECT j = e.j RETURN a",
+                {},
+                errors.ERROR_ARANGO_DATA_SOURCE_NOT_FOUND);
+        },
+
+        testEndpointFilterOutboundRejectsSourceNotFrom: function () {
+            // v1 is e0._to, so it must not match as an outbound source.
+            const rows = db._query(
+                "MATCH (a:vc {_key: 'v1'}) -[e:ec]-> (b:vc) RETURN [a._id, e._id, b._id]",
+                {},
+                options
+            ).toArray();
+            assertEqual([], rows);
+        },
+
+        testEndpointFilterAnyForwardOrientation: function () {
+            const rows = db._query(
+                "MATCH (a:vc {_key: 'v0'}) -[e:ec]- (b:vc {_key: 'v1'}) " +
+                "RETURN [a._id, e._id, b._id]",
+                {},
+                options
+            ).toArray();
+            assertEqual([["vc/v0", "ec/e0", "vc/v1"]], rows);
+        },
+
+        testEndpointFilterAnyReverseOrientation: function () {
+            const rows = db._query(
+                "MATCH (a:vc {_key: 'v1'}) -[e:ec]- (b:vc {_key: 'v0'}) " +
+                "RETURN [a._id, e._id, b._id]",
+                {},
+                options
+            ).toArray();
+            assertEqual([["vc/v1", "ec/e0", "vc/v0"]], rows);
+        },
+
+        testEndpointFilterAnyRejectsBothVerticesOnFrom: function () {
+            // Independently matching either endpoint would keep this row:
+            // both vertices equal e._from on a non-self-loop.
+            const rows = db._query(
+                "MATCH (a:vc {_key: 'v0'}) -[e:ec]- (b:vc {_key: 'v0'}) " +
+                "RETURN [a._id, e._id, b._id]",
+                {},
+                options
+            ).toArray();
+            assertEqual([], rows);
+        },
+
+        testEndpointFilterAnyRejectsBothVerticesOnTo: function () {
+            const rows = db._query(
+                "MATCH (a:vc {_key: 'v1'}) -[e:ec]- (b:vc {_key: 'v1'}) " +
+                "RETURN [a._id, e._id, b._id]",
+                {},
+                options
+            ).toArray();
+            assertEqual([], rows);
+        },
+
+        testEndpointFilterAnySelfLoopNoDuplicate: function () {
+            const rows = db._query(
+                "MATCH (a:vc {_key: 'v3'}) -[e:ec_loops]- (b:vc {_key: 'v3'}) " +
+                "RETURN [a._id, e._id, b._id]",
+                {},
+                options
+            ).toArray();
+            assertEqual([["vc/v3", "ec_loops/e3", "vc/v3"]], rows);
+        },
+
+        // MATCH itself must place endpoint filters at the earliest
+        // valid points, independent of optimizer rules.
+        testEndpointFiltersPlacedWithoutOptimizer: function () {
+            const noOpt = {
+                matchStatement: "experimental",
+                optimizer: { rules: ["-all"] },
+                verbosePlans: true
+            };
+            const explain = function (query) {
+                return db._createStatement({query, options: noOpt}).explain();
+            };
+            const byId = function (nodes) {
+                const map = {};
+                for (const n of nodes) {
+                    map[n.id] = n;
+                }
+                return map;
+            };
+            const isAncestor = function (nodesById, ancestorId, nodeId) {
+                let cur = nodeId;
+                const seen = {};
+                while (cur !== undefined && cur !== null && !seen[cur]) {
+                    if (cur === ancestorId) {
+                        return true;
+                    }
+                    seen[cur] = true;
+                    const n = nodesById[cur];
+                    if (!n || !n.dependencies || n.dependencies.length === 0) {
+                        return false;
+                    }
+                    cur = n.dependencies[0];
+                }
+                return false;
+            };
+            const findEnum = function (nodes, outName) {
+                return nodes.find(n => n.type === "EnumerateCollectionNode" &&
+                    n.outVariable && n.outVariable.name === outName);
+            };
+            const findCalc = function (nodes, pred) {
+                return nodes.find(n => n.type === "CalculationNode" &&
+                    n.expression && pred(n.expression));
+            };
+            const mentions = function (expr, attr) {
+                if (!expr) {
+                    return false;
+                }
+                if (expr.type === "attribute access" && expr.name === attr) {
+                    return true;
+                }
+                if (Array.isArray(expr.subNodes)) {
+                    return expr.subNodes.some(s => mentions(s, attr));
+                }
+                return false;
+            };
+            const allSub = function (expr, pred) {
+                return Array.isArray(expr.subNodes) &&
+                    expr.subNodes.length > 0 &&
+                    expr.subNodes.every(pred);
+            };
+            const filterForCalc = function (nodes, calc) {
+                return nodes.find(n =>
+                    n.type === "FilterNode" &&
+                    n.dependencies && n.dependencies[0] === calc.id);
+            };
+            const assertEarlyThenLate = function (query, sourcePred, targetPred) {
+                const nodes = explain(query).plan.nodes;
+                const nodesById = byId(nodes);
+                const edgeEnum = findEnum(nodes, "e");
+                const targetEnum = findEnum(nodes, "b");
+                assertTrue(edgeEnum !== undefined, "missing edge enum: " + query);
+                assertTrue(targetEnum !== undefined, "missing target enum: " + query);
+
+                const sourceEdgeCalc = findCalc(nodes, sourcePred);
+                const edgeTargetCalc = findCalc(nodes, targetPred);
+                assertTrue(sourceEdgeCalc !== undefined, "missing source-edge calc: " + query);
+                assertTrue(edgeTargetCalc !== undefined, "missing edge-target calc: " + query);
+                assertTrue(sourceEdgeCalc.id !== edgeTargetCalc.id, query);
+
+                const sourceEdgeFilter = filterForCalc(nodes, sourceEdgeCalc);
+                const edgeTargetFilter = filterForCalc(nodes, edgeTargetCalc);
+                assertTrue(sourceEdgeFilter !== undefined, "missing source-edge filter: " + query);
+                assertTrue(edgeTargetFilter !== undefined, "missing edge-target filter: " + query);
+
+                assertTrue(isAncestor(nodesById, edgeEnum.id, sourceEdgeFilter.id), query);
+                assertTrue(isAncestor(nodesById, sourceEdgeFilter.id, targetEnum.id), query);
+                assertTrue(isAncestor(nodesById, targetEnum.id, edgeTargetFilter.id), query);
+            };
+
+            // Two hops: each relationship gets independently placed filters.
+            {
+                const nodes = explain(
+                    "MATCH (a:vc) -[e1:ec]-> (b:vc) -[e2:ec]-> (c:vc) " +
+                    "RETURN [a, e1, b, e2, c]"
+                ).plan.nodes;
+                const nodesById = byId(nodes);
+                const e1 = findEnum(nodes, "e1");
+                const b = findEnum(nodes, "b");
+                const e2 = findEnum(nodes, "e2");
+                const c = findEnum(nodes, "c");
+                assertTrue(e1 && b && e2 && c);
+
+                assertTrue(isAncestor(nodesById, e1.id, b.id));
+                assertTrue(isAncestor(nodesById, b.id, e2.id));
+                assertTrue(isAncestor(nodesById, e2.id, c.id));
+
+                const hop1Source = nodes.find(n =>
+                    n.type === "CalculationNode" && n.expression &&
+                    n.expression.type === "compare ==" &&
+                    mentions(n.expression, "_from") && mentions(n.expression, "_id") &&
+                    !mentions(n.expression, "_to") &&
+                    isAncestor(nodesById, e1.id, n.id) &&
+                    isAncestor(nodesById, n.id, b.id));
+                const hop1Target = nodes.find(n =>
+                    n.type === "CalculationNode" && n.expression &&
+                    n.expression.type === "compare ==" &&
+                    mentions(n.expression, "_to") && mentions(n.expression, "_id") &&
+                    !mentions(n.expression, "_from") &&
+                    isAncestor(nodesById, b.id, n.id) &&
+                    isAncestor(nodesById, n.id, e2.id));
+                const hop2Source = nodes.find(n =>
+                    n.type === "CalculationNode" && n.expression &&
+                    n.expression.type === "compare ==" &&
+                    mentions(n.expression, "_from") && mentions(n.expression, "_id") &&
+                    !mentions(n.expression, "_to") &&
+                    isAncestor(nodesById, e2.id, n.id) &&
+                    isAncestor(nodesById, n.id, c.id));
+                const hop2Target = nodes.find(n =>
+                    n.type === "CalculationNode" && n.expression &&
+                    n.expression.type === "compare ==" &&
+                    mentions(n.expression, "_to") && mentions(n.expression, "_id") &&
+                    !mentions(n.expression, "_from") &&
+                    isAncestor(nodesById, c.id, n.id));
+                assertTrue(hop1Source !== undefined, "missing hop-1 source-edge calc");
+                assertTrue(hop1Target !== undefined, "missing hop-1 edge-target calc");
+                assertTrue(hop2Source !== undefined, "missing hop-2 source-edge calc");
+                assertTrue(hop2Target !== undefined, "missing hop-2 edge-target calc");
+            }
+        },
+
+        testEndpointFiltersOptimizerEnabledStillWorks: function () {
+            const withOpt = { matchStatement: "experimental" };
+            const q1 = "MATCH (a:vc {_key: 'v0'}) -[e:ec]-> (b:vc) RETURN b._key";
+            const q2 =
+                "MATCH (a:vc {_key: 'v0'}) -[e1:ec_paths]-> (b:vc) -[e2:ec_paths]-> (c:vc) " +
+                "RETURN c._key";
+            const noOpt = {
+                matchStatement: "experimental",
+                optimizer: { rules: ["-all"] }
+            };
+            assertEqual(
+                db._query(q1, {}, withOpt).toArray().sort(),
+                db._query(q1, {}, noOpt).toArray().sort());
+            assertEqual(["v2"], db._query(q2, {}, withOpt).toArray());
+            assertEqual(["v2"], db._query(q2, {}, noOpt).toArray());
         },
 
     };

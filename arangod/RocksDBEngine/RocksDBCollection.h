@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -156,9 +156,6 @@ class RocksDBCollection final : public RocksDBMetaCollection {
                 OperationOptions const& options) override;
 
   bool cacheEnabled() const noexcept override;
-
-  ResultT<std::optional<std::uint64_t>> currentVersionTimestamp(
-      std::string_view key) const override;
 
   bool hasDocuments() override;
 

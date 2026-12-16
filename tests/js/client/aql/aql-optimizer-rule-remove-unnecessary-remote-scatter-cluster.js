@@ -4,7 +4,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
 // /
-// / Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+// / Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 // / Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 // /
 // / Licensed under the Business Source License 1.1 (the "License");
@@ -26,7 +26,6 @@
 var db = require("@arangodb").db;
 var jsunity = require("jsunity");
 var helper = require("@arangodb/aql-helper");
-const _ = require('lodash');
 
 ////////////////////////////////////////////////////////////////////////////////
 /// @brief test suite
@@ -95,32 +94,6 @@ function optimizerRuleTestSuite () {
         var result = db._createStatement({query: query, bindVars:  { }, options:  rulesNone}).explain();
         assertEqual([ "scatter-in-cluster" ], result.plan.rules, query);
 
-      });
-    },
-
-    testRulesNoneSerial : function () {
-      var queries = [ 
-        "FOR d IN " + cn1 + " SORT d.Hallo1 RETURN d",
-        "LET A=1 LET B=2 FOR d IN " + cn1 + " SORT d.Hallo1 RETURN d",
-        "LET A=1 LET B=2 FOR d IN " + cn1 + " SORT d.Hallo1 LIMIT 10 RETURN d",
-        "FOR e in " + cn1 + " SORT e.Hallo2 FOR d IN " + cn1 + " SORT d.Hallo1 LIMIT 10 RETURN d"
-      ];
-
-      var opts = _.clone(rulesNone);
-      opts.allPlans = true;
-      opts.verbosePlans = true;
-
-      queries.forEach(function(query) {
-        var total = db._query(query);
-        var plans = db._createStatement({query: query, bindVars:  { }, options:  opts}).explain().plans;
-        plans.forEach(function(plan) {
-          var result = helper.executeJson(plan, rulesNone).json;
-          assertTrue(_.isEqual(total.toArray(), result),
-                      query +'\n' +
-                      'result: ' + JSON.stringify(result) + '\n' +
-                      'reference: ' + JSON.stringify(total.toArray()) + '\n' +
-                      'plan: ' + JSON.stringify(plan));
-        });
       });
     },
 

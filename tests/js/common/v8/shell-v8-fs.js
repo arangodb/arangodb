@@ -4,7 +4,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
 // /
-// / Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+// / Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 // / Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 // /
 // / Licensed under the Business Source License 1.1 (the "License");
@@ -1074,17 +1074,6 @@ function FileSystemSuite () {
       fs.writeFileSync(file, '');
       const checksum = fs.adler32(file);
       assertEqual(checksum, '1');
-    },
-
-////////////////////////////////////////////////////////////////////////////////
-/// @brief test alder32()
-////////////////////////////////////////////////////////////////////////////////
-
-    testAdler32File : function() {
-      const internal = require('internal');
-      const file = fs.makeAbsolute(fs.join(internal.pathForTesting('common'), 'test-data', 'foxx','toomanysecrets.txt'));
-      const checksum = fs.adler32(file);
-      assertEqual(checksum, '583533794');
     },
 
 ////////////////////////////////////////////////////////////////////////////////

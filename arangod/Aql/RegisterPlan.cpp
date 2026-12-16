@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -51,5 +51,5 @@ auto MissingVariablesException::node() const noexcept -> ExecutionNode const* {
 
 template struct aql::RegisterPlanT<ExecutionNode>;
 template struct aql::RegisterPlanWalkerT<ExecutionNode>;
-template std::ostream& aql::operator<<<ExecutionNode>(
+template std::ostream& aql::operator<< <ExecutionNode>(
     std::ostream& os, const RegisterPlanT<ExecutionNode>& r);

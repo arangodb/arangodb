@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -27,6 +27,8 @@
 #include "Logger/LogMacros.h"
 #include "Logger/Logger.h"
 #include "Logger/LoggerStream.h"
+
+#include <ranges>
 
 using namespace arangodb;
 using namespace arangodb::basics;
@@ -92,8 +94,8 @@ void EndpointList::apply(
 ////////////////////////////////////////////////////////////////////////////////
 
 bool EndpointList::hasSsl() const {
-  for (auto& it : _endpoints) {
-    if (it.first.starts_with("http+ssl://")) {
+  for (const auto& endpoint : _endpoints | std::views::values) {
+    if (endpoint->encryption() == Endpoint::EncryptionType::SSL) {
       return true;
     }
   }

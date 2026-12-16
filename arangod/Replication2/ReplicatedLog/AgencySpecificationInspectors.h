@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -99,7 +99,7 @@ struct EnumStruct {
   EnumStruct() : code{0}, message{} {};
   EnumStruct(Enum e)
       : code(static_cast<std::underlying_type_t<Enum>>(e)),
-        message(to_string(e)){};
+        message(to_string(e)) {};
 
   [[nodiscard]] auto get() const -> Enum { return static_cast<Enum>(code); }
 

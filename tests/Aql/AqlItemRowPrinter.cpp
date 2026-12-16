@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -74,7 +74,7 @@ std::ostream& arangodb::aql::operator<<(std::ostream& stream,
   return stream;
 }
 
-template std::ostream& arangodb::aql::operator<<<InputAqlItemRow>(
+template std::ostream& arangodb::aql::operator<< <InputAqlItemRow>(
     std::ostream& stream, InputAqlItemRow const& row);
-template std::ostream& arangodb::aql::operator<<<ShadowAqlItemRow>(
+template std::ostream& arangodb::aql::operator<< <ShadowAqlItemRow>(
     std::ostream& stream, ShadowAqlItemRow const& row);

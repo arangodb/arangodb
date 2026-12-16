@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -66,7 +66,7 @@
 #include "FeaturePhases/BasicFeaturePhaseServer.h"
 #include "FeaturePhases/ClusterFeaturePhase.h"
 #include "FeaturePhases/DatabaseFeaturePhase.h"
-#include "VectorIndex/Feature.h"
+#include "VectorIndex/Feature/Feature.h"
 #include "GeneralServer/AuthenticationFeature.h"
 #include "GeneralServer/ServerSecurityFeature.h"
 #include "IResearch/AgencyMock.h"
@@ -77,7 +77,6 @@
 #include "IResearch/IResearchLinkDefinition.h"
 #include "IResearch/IResearchOptionsProvider.h"
 #include "IResearch/common.h"
-#include "Indexes/IndexTypeCatalog.h"
 #include "Logger/LogMacros.h"
 #include "Logger/LogTopic.h"
 #include "Logger/Logger.h"
@@ -570,11 +569,6 @@ MockClusterServer::MockClusterServer(bool useAgencyMockPool,
 }
 
 MockClusterServer::~MockClusterServer() {
-  // must unregister before _iresearchLinkDefinition is destroyed
-  if (_iresearchLinkDefinition != nullptr) {
-    _engine->indexTypeCatalog().remove(
-        iresearch::StaticStrings::ViewArangoSearchType);
-  }
   _server.getFeature<ClusterFeature>().shutdown();
 }
 
@@ -612,13 +606,10 @@ void MockClusterServer::startFeatures() {
 
   // register the arangosearch link, same as
   // IResearchFeature::registerIndexFactory does for a real ClusterEngine
-  auto& indexFactory = const_cast<IndexFactory&>(_engine->indexFactory());
-  indexFactory.setLinkCreator(&iresearch::createLinkCoordinator);
-  _iresearchLinkDefinition =
-      std::make_unique<iresearch::IResearchLinkDefinition>(server());
-  auto r = _engine->indexTypeCatalog().add(
+  _engine->setLinkCreator(&iresearch::createLinkCoordinator);
+  auto r = _engine->registerIndexDefinition(
       iresearch::StaticStrings::ViewArangoSearchType,
-      *_iresearchLinkDefinition);
+      std::make_unique<iresearch::IResearchLinkDefinition>(server()));
   TRI_ASSERT(r.ok());
   _server.getFeature<ClusterFeature>().clusterInfo().startSyncers();
 }

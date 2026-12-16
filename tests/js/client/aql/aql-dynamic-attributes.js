@@ -4,7 +4,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
 // /
-// / Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+// / Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 // / Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 // /
 // / Licensed under the Business Source License 1.1 (the "License");
@@ -25,7 +25,6 @@
 
 var jsunity = require("jsunity");
 const db = require('internal').db;
-const executeJson =  require("@arangodb/aql-helper").executeJson;
 
 ////////////////////////////////////////////////////////////////////////////////
 /// @brief test suite
@@ -283,31 +282,6 @@ function ahuacatlDynamicAttributesTestSuite () {
         expected.push(doc);
       }
       var actual = db._query("FOR i IN 1..100 RETURN { [ i < 50 ? CONCAT('whatever', i) : CONCAT(i, 'something-completely-different') ] : i < 50 ? i : i * 2 }").toArray();
-      assertEqual(expected, actual);
-    },
-
-////////////////////////////////////////////////////////////////////////////////
-/// @brief test dynamic explain
-////////////////////////////////////////////////////////////////////////////////
-
-    testDynamicExplain : function () {
-      var expected = [ ];
-      for (var i = 1; i <= 100; ++i) {
-        var doc = { };
-        if (i < 50) {
-          doc["whatever" + i] = i;
-        }
-        else {
-          doc[i + "something-completely-different"] = i * 2;
-        }
-        expected.push(doc);
-      }
-      let query = "FOR i IN 1..100 RETURN { [ i < 50 ? CONCAT('whatever', i) : CONCAT(i, 'something-completely-different') ] : i < 50 ? i : i * 2 }";
-      let stmt = db._createStatement({query, bindVars: null, options: { verbosePlans: true }});
-
-      var plan = stmt.explain().plan;
-      var actual = executeJson(plan).json;
-
       assertEqual(expected, actual);
     }
 

@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -435,6 +435,11 @@ void RestHandler::handleExceptionPtr(std::exception_ptr eptr) noexcept try {
 }
 
 auto RestHandler::runHandlerStateMachine() -> futures::Future<futures::Unit> {
+  // set up before the authorization checks, so that their log messages (e.g.
+  // RBAC cache hits) carry the request context, too
+  auto const logScopeGuard =
+      LogContext::Accessor::ScopedValue(makeSharedLogContextValue());
+
   auto fail = [&]() {
     TRI_ASSERT(_state == HandlerState::FAILED);
     _timingData.requestEnd = RequestTimingData::now();
@@ -487,9 +492,6 @@ auto RestHandler::runHandlerStateMachine() -> futures::Future<futures::Unit> {
     _sendResponseCallback(this);
     co_return;
   }
-  auto const logScopeGuard =
-      LogContext::Accessor::ScopedValue(makeSharedLogContextValue());
-
   TRI_ASSERT(_state == HandlerState::PREPARE);
   prepareEngine();
 
@@ -727,15 +729,6 @@ async<RestHandler::AuthenticationGrant> RestHandler::checkUserAuthentication()
   if (!auth->isActive()) {
     co_return AuthenticationGrant::GRANTED_EARLY;
   }
-
-#ifdef ARANGODB_HAVE_DOMAIN_SOCKETS
-  auto const& ci = request()->connectionInfo();
-  if (ci.endpointType == Endpoint::DomainType::UNIX &&
-      !auth->authenticationUnixSockets()) {
-    // no authentication required for unix domain socket connections
-    co_return AuthenticationGrant::GRANTED_EARLY;
-  }
-#endif
 
   if (request()->authenticated()) {
     if (auth->rbacEnabled() && request()->authenticationMethod() ==

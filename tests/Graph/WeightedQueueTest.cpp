@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -79,7 +79,7 @@ template<typename Step>
 struct MockNeighbourCursor {
   auto next() -> std::vector<Step> { return {}; };
   auto hasMore() -> bool { return false; };
-  auto markForDeletion() -> void{};
+  auto markForDeletion() -> void {};
 };
 TEST_F(WeightedQueueTest, it_should_be_empty_if_new_queue_initialized) {
   auto queue = WeightedQueue<Step>(_resourceMonitor);

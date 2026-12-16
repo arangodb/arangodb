@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -578,6 +578,33 @@ RestVocbaseBaseHandler::createTransaction(
   co_return trx;
 }
 
+std::string RestVocbaseBaseHandler::streamingTransactionField() const {
+  std::string const& value = _request->header(StaticStrings::TransactionId);
+  if (value.empty()) {
+    return {};
+  }
+  return absl::StrCat(", transaction ", basics::StringUtils::uint64(value));
+}
+
+std::string_view RestVocbaseBaseHandler::documentOperationName(
+    RequestType type) {
+  switch (type) {
+    case RequestType::GET:
+    case RequestType::HEAD:
+      return "read";
+    case RequestType::POST:
+      return "insert";
+    case RequestType::PUT:
+      return "replace";
+    case RequestType::PATCH:
+      return "update";
+    case RequestType::DELETE_REQ:
+      return "remove";
+    default:
+      return "illegal";
+  }
+}
+
 // create proper transaction context, including the proper IDs
 futures::Future<std::shared_ptr<transaction::Context>>
 RestVocbaseBaseHandler::createTransactionContext(
@@ -649,4 +676,13 @@ RestVocbaseBaseHandler::createTransactionContext(
   }
   ctx->setStreaming();
   co_return ctx;
+}
+
+auto RestVocbaseBaseHandler::makeSharedLogContextValue() const
+    -> std::shared_ptr<LogContext::Values> {
+  return LogContext::makeValue()
+      .with<structuredParams::UrlName>(_request->fullUrl())
+      .with<structuredParams::UserName>(_request->user())
+      .with<structuredParams::DatabaseName>(_vocbase.name())
+      .share();
 }

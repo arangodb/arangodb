@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -94,7 +94,7 @@ class SoftShutdownTracker
   };
 
   explicit SoftShutdownTracker(application_features::ApplicationServer& server);
-  ~SoftShutdownTracker(){};
+  ~SoftShutdownTracker() {};
 
   void initiateSoftShutdown();
 

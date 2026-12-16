@@ -4,7 +4,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
 // /
-// / Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+// / Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 // / Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 // /
 // / Licensed under the Business Source License 1.1 (the "License");
@@ -65,41 +65,23 @@ function CollectionSuite () {
     },
 
     testCreateWithInvalidIndexes1 : function () {
-      // invalid indexes will simply be ignored
-      // This ignorance is only in Backwards compatibility with 3.11
-      // The commented test below will be used in the future
-      db._create(cn, {indexes: [{id: "1", type: "edge", fields: ["_from"]}]});
-      let indexes = db[cn].indexes();
-      assertEqual(1, indexes.length);
-      assertEqual("primary", indexes[0].type);
-      /*
-      // invalid indexes will be rejected
+      // invalid indexes are rejected
       try {
         db._create(cn, { indexes: [{ id: "1", type: "edge", fields: ["_from"] }] });
         fail();
       } catch (err) {
         assertEqual(ERRORS.ERROR_BAD_PARAMETER.code, err.errorNum);
       }
-      */
     },
     
     testCreateWithInvalidIndexes2 : function () {
-      // invalid indexes will simply be ignored
-      // This ignorance is only in Backwards compatibility with 3.11
-      // The commented test below will be used in the future
-      db._create(cn, { indexes: [{ id: "1234", type: "persistent", fields: ["a"] }] });
-      let indexes = db[cn].indexes();
-      assertEqual(1, indexes.length);
-      assertEqual("primary", indexes[0].type);
-      /*
-      // invalid indexes will be rejected
+      // invalid indexes are rejected
       try {
         db._create(cn, { indexes: [{ id: "1234", type: "persistent", fields: ["a"] }] });
         fail();
       } catch (err) {
         assertEqual(ERRORS.ERROR_BAD_PARAMETER.code, err.errorNum);
       }
-      */
     },
 
     testTruncateSelectivityEstimates : function () {

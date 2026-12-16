@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -465,6 +465,7 @@ ClusterIndex::coveredFields() const {
     case IndexType::Zkd:
     case IndexType::MDI:
     case IndexType::MDIPrefixed:
+    case IndexType::Vector:
     case IndexType::NoAccess: {
       return Index::emptyCoveredFields;
     }

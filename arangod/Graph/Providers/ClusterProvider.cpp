@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -102,6 +102,17 @@ ClusterProvider<StepImpl>::ClusterProvider(
       _resourceMonitor(&resourceMonitor),
       _opts(std::move(opts)),
       _stats{} {}
+
+template<class StepImpl>
+ClusterProvider<StepImpl>::ClusterProvider(ClusterProvider<StepImpl>&& other)
+    : _trx(std::move(other._trx)),
+      _query(other._query),
+      _resourceMonitor(other._resourceMonitor),
+      _opts(std::move(other._opts)),
+      _stats(std::move(other._stats)),
+      _vertexConnectedEdges(std::move(other._vertexConnectedEdges)) {
+  other._vertexConnectedEdges.clear();
+}
 
 template<class StepImpl>
 ClusterProvider<StepImpl>::~ClusterProvider() {
@@ -609,14 +620,9 @@ auto ClusterProvider<StepImpl>::expand(
 template<class StepImpl>
 auto ClusterProvider<StepImpl>::createNeighbourCursor(Step const& step,
                                                       size_t position)
-    -> ClusterNeighbourCursor<Step>& {
-  _neighbourCursors.remove_if([](ClusterNeighbourCursor<Step> const& cursor) {
-    return cursor._deletable;
-  });
-
-  _neighbourCursors.emplace_back(
-      ClusterNeighbourCursor<Step>{step, position, _trx.get(), _opts, _stats});
-  return _neighbourCursors.back();
+    -> std::unique_ptr<NeighbourCursor> {
+  return std::make_unique<NeighbourCursor>(step, position, _trx.get(), _opts,
+                                           _stats);
 }
 
 template<class StepImpl>

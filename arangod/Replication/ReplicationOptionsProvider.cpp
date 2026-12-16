@@ -72,13 +72,6 @@ void ReplicationOptionsProvider::declareOptionsImpl(
                       arangodb::options::Flags::DefaultNoComponents,
                       arangodb::options::Flags::OnDBServer))
       .setIntroducedIn(31006);
-
-  opts->addObsoleteOption(
-      "--replication.active-failover-leader-grace-period",
-      "The amount of time (in seconds) for which the current leader will "
-      "continue to assume its leadership even if it lost connection to the "
-      "agency (0 = unlimited)",
-      true);
 }
 
 void ReplicationOptionsProvider::processOptionsImpl(

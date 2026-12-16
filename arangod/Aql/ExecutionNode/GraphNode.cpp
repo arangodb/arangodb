@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -424,9 +424,6 @@ GraphNode::GraphNode(ExecutionPlan* plan, velocypack::Slice base)
   }
 
   QueryContext& query = plan->getAst()->query();
-  // MSVC did throw an internal compiler error with auto instead of std::string
-  // here at the time of this writing (some MSVC 2019 14.25.28610). Could
-  // reproduce it only in our CI, my local MSVC (same version) ran fine...
   auto getAqlCollectionFromName =
       [&](std::string const& name) -> aql::Collection& {
     // if the collection was already existent in the query, addCollection will

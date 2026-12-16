@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -398,7 +398,7 @@ void MaintenanceFeature::stop() {
     while (itWorker->isRunning()) {
       _workerCompletion.cv.wait_for(cLock, std::chrono::milliseconds(10));
     }  // if
-  }    // for
+  }  // for
 }
 
 void MaintenanceFeature::countTimedOutSyncAttempt() {
@@ -678,7 +678,7 @@ std::shared_ptr<Action> MaintenanceFeature::findReadyAction(
           } else {
             ++loop;
           }  // else
-        }    // for
+        }  // for
         if (actions_removed > 0) {
           TRI_ASSERT(_action_done_counter != nullptr);
           _action_done_counter->count(actions_removed);
@@ -786,7 +786,9 @@ arangodb::Result MaintenanceFeature::storeShardError(
     eb.add(StaticStrings::ErrorMessage, VPackValue(failure.errorMessage()));
     eb.add(StaticStrings::ErrorNum, VPackValue(failure.errorNumber()));
     eb.add(VPackValue("indexes"));
-    { VPackArrayBuilder a(&eb); }  // []
+    {
+      VPackArrayBuilder a(&eb);
+    }  // []
     eb.add(VPackValue("servers"));
     {
       VPackArrayBuilder a(&eb);  // [serverId]

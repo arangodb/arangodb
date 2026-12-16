@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2019 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2019-2026 ArangoDB GmbH, Cologne, Germany
 ///
 /// Licensed under the Apache License, Version 2.0 (the "License");
 /// you may not use this file except in compliance with the License.
@@ -199,7 +199,7 @@ class parametric_states {
       return static_cast<uint64_t>(reinterpret_cast<uintptr_t>(SEED));
     }
 
-    bool operator()(const parametric_state& state) const noexcept {
+    size_t operator()(const parametric_state& state) const noexcept {
       size_t value = parametric_state_hash::seed();
       for (auto& pos : state) {
         // cppcheck-suppress unreadVariable

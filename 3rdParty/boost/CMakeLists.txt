@@ -11,6 +11,8 @@ set(BOOST_INCLUDE_LIBRARIES
   container_hash
   core
   crc
+  hash2
+  intrusive
   lockfree
   predef
   property_tree

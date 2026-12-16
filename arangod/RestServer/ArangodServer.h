@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -36,11 +36,8 @@ class ArangodServer : public OptionProvidingServer<ArangodOptionProviders> {
       std::shared_ptr<options::ProgramOptions> options, char const* binaryPath,
       std::string binaryName, int* ret,
       std::shared_ptr<crash_handler::DumpManager> dumpManager,
-      std::shared_ptr<crash_handler::DataSourceRegistry> dataSourceRegistry)
-      : OptionProvidingServer<ArangodOptionProviders>(
-            options, binaryPath, std::move(binaryName), ret),
-        _dumpManager(dumpManager),
-        _dataSourceRegistry(dataSourceRegistry) {}
+      std::shared_ptr<crash_handler::DataSourceRegistry> dataSourceRegistry,
+      bool fedRAMPHigh);
 
  protected:
   // Called by server::run() after collect & validate.
@@ -50,10 +47,15 @@ class ArangodServer : public OptionProvidingServer<ArangodOptionProviders> {
 
   void validateOptions() final;
 
+  void prepare() final;
+
  private:
   static ServerState::RoleEnum resolveRole(ClusterOptions const& clusterOptions,
                                            AgencyOptions const& agencyOptions);
 
+  void processFedRAMPHighOptions();
+
+  bool const _fedRAMPHigh;
   std::shared_ptr<crash_handler::DumpManager> _dumpManager;
   std::shared_ptr<crash_handler::DataSourceRegistry> _dataSourceRegistry;
 };

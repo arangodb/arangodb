@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -49,13 +49,13 @@ struct NodeLoadInspectorImpl
       LoadInspectorBase<NodeLoadInspectorImpl, consensus::Node const*, Context>;
 
  public:
-  explicit NodeLoadInspectorImpl(
-      consensus::Node const* node,
-      ParseOptions options = {}) requires(!Base::hasContext)
+  explicit NodeLoadInspectorImpl(consensus::Node const* node,
+                                 ParseOptions options = {})
+    requires(!Base::hasContext)
       : Base(options), _node(node) {}
-  explicit NodeLoadInspectorImpl(
-      consensus::NodePtr const& node,
-      ParseOptions options = {}) requires(!Base::hasContext)
+  explicit NodeLoadInspectorImpl(consensus::NodePtr const& node,
+                                 ParseOptions options = {})
+    requires(!Base::hasContext)
       : Base(options), _node(node.get()) {}
 
   explicit NodeLoadInspectorImpl(consensus::Node const* node,

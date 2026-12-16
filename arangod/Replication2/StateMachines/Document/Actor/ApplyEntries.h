@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -194,9 +194,9 @@ struct ApplyEntriesHandler : HandlerBase<Runtime, ApplyEntriesState> {
   auto applyDataDefinitionEntry(ReplicatedOperation::ModifyShard const& op)
       -> Result;
   template<class T>
-  requires IsAnyOf<T, ReplicatedOperation::CreateShard,
-                   ReplicatedOperation::CreateIndex,
-                   ReplicatedOperation::DropIndex>
+    requires IsAnyOf<T, ReplicatedOperation::CreateShard,
+                     ReplicatedOperation::CreateIndex,
+                     ReplicatedOperation::DropIndex>
   auto applyDataDefinitionEntry(T const& op) -> Result;
 
   template<class T>

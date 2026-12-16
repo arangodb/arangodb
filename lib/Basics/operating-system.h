@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -103,7 +103,6 @@
 #define TRI_HAVE_POSIX 1
 
 #define TRI_HAVE_LINUX_PROC 1
-#define ARANGODB_HAVE_DOMAIN_SOCKETS 1
 #define TRI_HAVE_POSIX_PWD_GRP 1
 #define TRI_HAVE_POSIX_THREADS 1
 
@@ -245,7 +244,6 @@
 
 #define TRI_HAVE_POSIX 1
 
-#define ARANGODB_HAVE_DOMAIN_SOCKETS 1
 #define ARANGODB_HAVE_THREAD_AFFINITY 1
 #define TRI_HAVE_LINUX_PROC 1
 #define TRI_HAVE_POSIX_PWD_GRP 1

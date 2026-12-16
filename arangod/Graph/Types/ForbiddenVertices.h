@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -34,7 +34,7 @@ template<typename T>
 concept HasForbidden = requires(T t) {
   {
     t.setForbiddenVertices(std::make_shared<VertexSet>())
-    } -> std::same_as<void>;
+  } -> std::same_as<void>;
 };
 
 }  // namespace graph

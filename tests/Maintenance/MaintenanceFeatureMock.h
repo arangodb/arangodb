@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -173,7 +173,7 @@ class TestMaintenanceFeature : public arangodb::MaintenanceFeature {
                   << check->_progress << std::endl;
         good = false;
       }  // if
-    }    // for
+    }  // for
 
     if (registry.end() != action) {
       std::cerr << "Found more actions in registry than expected!" << std::endl;

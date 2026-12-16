@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2019 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2019-2026 ArangoDB GmbH, Cologne, Germany
 ///
 /// Licensed under the Apache License, Version 2.0 (the "License");
 /// you may not use this file except in compliance with the License.
@@ -3323,7 +3323,9 @@ TEST_P(format_test_case, columns_rw) {
     ASSERT_TRUE(reader->prepare(dir(), meta1));
 
     // try to read invalild column
-    { ASSERT_EQ(nullptr, reader->column(irs::field_limits::invalid())); }
+    {
+      ASSERT_EQ(nullptr, reader->column(irs::field_limits::invalid()));
+    }
 
     // iterate over field0 values (not cached)
     {

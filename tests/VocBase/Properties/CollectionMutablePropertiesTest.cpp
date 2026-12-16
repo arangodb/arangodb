@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -92,7 +92,9 @@ TEST_F(CollectionMutablePropertiesTest, test_empty_input) {
   // but applyDefaultsAndValidate() rejects it, which is tested in the
   // CreateCollectionRequestTest.
   VPackBuilder body;
-  { VPackObjectBuilder guard(&body); }
+  {
+    VPackObjectBuilder guard(&body);
+  }
   auto testee = parse(body.slice());
   ASSERT_TRUE(testee.ok()) << " On body " << body.toJson();
   EXPECT_TRUE(testee->name.empty());

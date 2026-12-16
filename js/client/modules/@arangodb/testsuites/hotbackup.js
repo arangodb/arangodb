@@ -5,7 +5,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
 // /
-// / Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+// / Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 // / Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 // /
 // / Licensed under the Business Source License 1.1 (the "License");
@@ -98,7 +98,7 @@ function hotBackup (options) {
   try {
     if (!PTK.runSetupSuite(setupFile) ||
         !PTK.runRtaMakedata() ||
-        !PTK.runRtaWaitdata() ||
+        !PTK.runRtaWaitData() ||
         !PTK.dumpFrom('UnitTestsDumpSrc') ||
         !PTK.restartInstance() ||
         !PTK.restoreTo('UnitTestsDumpDst') ||
@@ -112,7 +112,7 @@ function hotBackup (options) {
         !PTK.runReTests(dumpRecheck,'UnitTestsDumpDst') ||
         !PTK.isAlive() ||
         !PTK.restoreHotBackup() ||
-        !PTK.instanceManager.waitForAllShardsInSync() ||
+        !PTK.waitForAllShardsInSync() ||
         !PTK.runTests(dumpCheck, 'UnitTestsDumpDst')||
         !PTK.runRtaCheckData() ||
         !PTK.tearDown(tearDownFile)) {
@@ -206,7 +206,7 @@ function hotBackup_load_backend (options, which, args) {
         !PTK.createHotBackup() ||
         !PTK.stopStressArangosh() ||
         !PTK.restoreHotBackup() ||
-        !PTK.instanceManager.waitForAllShardsInSync() ||
+        !PTK.waitForAllShardsInSync() ||
         !isInstrumentedSleep() ||
         !retryWaitRestore(args.postRestoreFn, args.args)
         //!PTK.runRtaCheckData()

@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -40,8 +40,8 @@ auto SkipResult::didSkip(size_t skipped) -> void {
 }
 
 template<int depthOffset>
-requires(depthOffset == 0 || depthOffset == -1)  //
-    auto SkipResult::didSkipSubquery(size_t skipped, size_t depth) -> void {
+  requires(depthOffset == 0 || depthOffset == -1)  //
+auto SkipResult::didSkipSubquery(size_t skipped, size_t depth) -> void {
   TRI_ASSERT(!_skipped.empty());
   TRI_ASSERT(_skipped.size() > depth + 1 + depthOffset);
   size_t index = _skipped.size() - depth - 2 - depthOffset;
