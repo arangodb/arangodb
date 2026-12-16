@@ -272,7 +272,9 @@ inspecting the content.
 | Anything else | Raw bytes used as an HMAC secret; signs and verifies | Raw bytes used as an HMAC secret; verifies |
 
 A raw secret must be at most 64 bytes long. If any file in the folder doesn't
-meet this requirement, loading the secrets fails.)");
+meet this requirement, loading the secrets fails. Use at least 32 bytes, as
+RFC 7518 requires for HS256 signatures. Later versions of ArangoDB reject
+shorter secrets.)");
 }
 
 void AuthenticationOptionsProvider::validateOptionsImpl(
