@@ -118,6 +118,31 @@ function optimizerRuleTestSuite () {
       }
     },
 
+    // skipAll reads 1000 documents per batch. LIMIT 1 on 1001 documents leaves
+    // a full batch, which must not count the last document twice.
+    testSortRandLimitFullCountAtBatchBoundary : function () {
+      const cn = "UnitTestsCollectionBatchBoundary";
+      db._drop(cn);
+      const coll = db._create(cn);
+      try {
+        let docs = [];
+        for (let i = 0; i < 1001; ++i) {
+          docs.push({ value: i });
+        }
+        coll.insert(docs);
+        const query = "FOR i IN " + coll.name() + " SORT RAND() LIMIT 1 RETURN i.value";
+        for (let run = 0; run < 10; ++run) {
+          const cursor = db._query(query, {}, {fullCount: true});
+          const rows = cursor.toArray();
+          assertEqual(1, rows.length);
+          assertTrue(rows[0] >= 0 && rows[0] < coll.count());
+          assertEqual(coll.count(), cursor.getExtra().stats.fullCount);
+        }
+      } finally {
+        db._drop(cn);
+      }
+    },
+
   };
 }
 
