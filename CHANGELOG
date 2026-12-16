@@ -1,6 +1,8 @@
 4.0.1-devel (XXXX-XX-XX)
 ------------------------
 
+* BTS-2644: Fix potential use-after-free in shutdown race on AgencyCache
+
 * BTS-2631: Fix that the first connection after reload does not receive the old cert.
 
 * Updated the Ubuntu base of the Docker images to the 2026-12-15 package
