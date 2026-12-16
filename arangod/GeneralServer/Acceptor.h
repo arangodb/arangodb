@@ -26,6 +26,8 @@
 #include "GeneralServer/GeneralServerFeature.h"
 #include "GeneralServer/IoContext.h"
 
+#include <atomic>
+
 namespace arangodb::rest {
 
 /// Abstract class handling the socket acceptor
@@ -55,7 +57,8 @@ class Acceptor {
   rest::IoContext& _ctx;
   Endpoint* _endpoint;
 
-  bool _open;
+  // written by close() on the shutdown thread, read on the io thread
+  std::atomic<bool> _open;
   size_t _acceptFailures;
 };
 }  // namespace arangodb::rest

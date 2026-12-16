@@ -1,6 +1,8 @@
 4.0.1-devel (XXXX-XX-XX)
 ------------------------
 
+* BTS-2631: Fix that the first connection after reload does not receive the old cert.
+  
 * Updated the Ubuntu base of the Docker images to the 2026-12-15 package
   snapshot: rust-coreutils 0.10.0-1ubuntu2~26.04.2, to resolve CVE-2026-35370.
 
