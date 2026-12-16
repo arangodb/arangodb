@@ -1,6 +1,10 @@
 3.12.16 (XXXX-XX-XX)
 --------------------
 
+* COR-1119: `SORT RAND() LIMIT 1` with `fullCount` no longer counts documents
+  twice. The random collection scan wrapped to the start and continued past
+  its original position.
+
 * COR-1109: Fixed an issue where AQL queries using modification operations with 
   ignoreErrors: true and a LIMIT offset could fail during execution when some 
   operations were ignored due to errors.
@@ -152,10 +156,6 @@
   group variables are the leading keys of that SORT. Otherwise it adds a SORT on
   the group variables, so a query such as `SORT d.a, d.b COLLECT b = d.b`
   returns each group once.
-
-* COR-1119: `SORT RAND() LIMIT 1` with `fullCount` no longer counts documents
-  twice. The random collection scan wrapped to the start and continued past
-  its original position.
 
 * Add `--http.decompressed-request-body-global-memory-limit` startup option,
   which limits the combined size of all decompressed request bodies. Requests
