@@ -41,6 +41,7 @@ target_compile_features(arango-validation PUBLIC cxx_std_17)
 target_link_libraries(arango-validation PUBLIC
    taocpp::json
    velocypack
+   boost_boost
 )
 target_include_directories(arango-validation PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -56,6 +57,7 @@ target_compile_features(arango-validation-shared PUBLIC cxx_std_17)
 target_link_libraries(arango-validation-shared PUBLIC
    taocpp::json
    velocypack
+   boost_boost
 )
 target_include_directories(arango-validation-shared PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>

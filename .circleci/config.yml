@@ -89,11 +89,11 @@ parameters:
     description: "Additional arguments to pass to arangosh during tests (see arangosh --help)"
   test-docker-image:
     type: string
-    default: public.ecr.aws/b0b8h2r4/test-ubuntu:24.04-82782bf8f
+    default: public.ecr.aws/b0b8h2r4/test-ubuntu:24.04-ef221da19
     description: "Docker image to use for testing ArangoDB - only relevant when trying new test images"
   build-docker-image:
     type: string
-    default: "public.ecr.aws/b0b8h2r4/arangodb/ubuntubuildarangodb-312:24.04-b6c8a8886"
+    default: "public.ecr.aws/b0b8h2r4/arangodb/ubuntubuildarangodb-312:24.04-d4daaede5"
     description: "Docker image to use for building ArangoDB - only relevant when trying new build images"
   # Rarely used options
   replication-two:
@@ -125,8 +125,8 @@ jobs:
             not:
               or:
                 - equal: ["3.12", << pipeline.git.branch >>]
-                - equal: [api, << pipeline.trigger_source >>]
-                - equal: [scheduled_pipeline, << pipeline.trigger_source >>]
+                - equal: [api, << pipeline.trigger.type >>]
+                - equal: [schedule, << pipeline.trigger.type >>]
           steps:
             - run: |
                 echo "Intentional build failure - to run an actual build please trigger a pipeline manually."
@@ -145,8 +145,8 @@ jobs:
       - run:
           name: Cancel stale infrastructure workflows on this branch
           command: |
-            if [ "<< pipeline.trigger_source >>" != "webhook" ]; then
-              echo "Not a push-triggered pipeline (<< pipeline.trigger_source >>); leaving infrastructure pipelines alone."
+            if [ "<< pipeline.trigger.type >>" != "github_app" ]; then
+              echo "Not a push-triggered pipeline (<< pipeline.trigger.type >>); leaving infrastructure pipelines alone."
               exit 0
             fi
             SUBJECT="$(curl -s --header "Circle-Token: $CIRCLECI_TOKEN" \
@@ -257,10 +257,19 @@ jobs:
           command: |
             git clone -n --depth=1 --filter=tree:0 https://github.com/arangodb/arangodb
             cd arangodb
-            git sparse-checkout set --no-cone tests/*txt tests/*.yml .circleci
+            # scripts/ci: the scripts the unit tests run
+            git sparse-checkout set --no-cone tests/*txt tests/*.yml .circleci /VERSIONS /scripts/ci/image-pins.sh /scripts/ci/check_copyright.py
             git checkout $CIRCLE_SHA1
             mv tests ..
             mv .circleci ..
+            mv VERSIONS ..
+            mkdir -p ../scripts/ci && mv scripts/ci/image-pins.sh scripts/ci/check_copyright.py ../scripts/ci/
+      - run:
+          name: Check the Docker images against their VERSIONS digests
+          command: |
+            # Each tag must resolve to the digest the infrastructure pipeline
+            # recorded in VERSIONS (see scripts/ci/image-pins.sh).
+            bash scripts/ci/image-pins.sh check-ci "<< pipeline.parameters.build-docker-image >>" "<< pipeline.parameters.test-docker-image >>"
       - add_ssh_keys:
           fingerprints:
             - "f9:49:75:1a:ad:44:89:10:4b:3c:70:70:ba:d3:c3:ce"

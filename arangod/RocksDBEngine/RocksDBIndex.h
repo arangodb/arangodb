@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -104,6 +104,10 @@ class RocksDBIndex : public Index {
   /// Default implementation is a no-op.
   virtual Result prepareIndex(std::unique_ptr<rocksdb::Iterator> it,
                               rocksdb::Slice upper, RocksDBMethods* methods);
+
+  /// @brief Checks that the document can be indexed, independent of the
+  /// index contents. Default implementation accepts every document.
+  virtual Result validateDocument(velocypack::Slice doc) const;
 
   /// performs a preflight check for an insert operation, not carrying out any
   /// modifications to the index.

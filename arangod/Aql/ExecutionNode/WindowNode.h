@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -67,6 +67,7 @@ class WindowBounds final {
   int64_t numFollowingRows() const;
 
   bool needsFollowingRows() const;
+  bool needsPrecedingRows() const;
 
   Row calcRow(AqlValue const& input, QueryWarnings& q) const;
 
@@ -147,6 +148,9 @@ class WindowNode : public ExecutionNode {
 
   // does this WINDOW need to look at rows following the current one
   bool needsFollowingRows() const;
+
+  // does this WINDOW need to look at rows preceding the current one
+  bool needsPrecedingRows() const;
 
  protected:
   /// @brief export to VelocyPack

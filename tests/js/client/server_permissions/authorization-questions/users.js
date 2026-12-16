@@ -80,9 +80,6 @@ const {
   disableObserve,
   assertPermissions
 } = require('@arangodb/testutils/permissions-observer');
-const { singleOnly } = require('@arangodb/testutils/apitest-fixtures');
-// a single server reads the _users collection while storing a user or a
-// permission; a coordinator writes it via the agency and asks nothing
 
 function userApiAuthzSuite () {
   const testuser = 'testuser';
@@ -128,9 +125,7 @@ function userApiAuthzSuite () {
         "UseDatabase name=_system level=read",
         "AdminReadUsers",
         "ReadUser name=root",
-        ...singleOnly([
-          "UseCollection db=_system name=_users level=read"
-        ])
+        "UseCollection db=_system name=_users level=read"
       ], endObserve());
     },
 
@@ -146,10 +141,8 @@ function userApiAuthzSuite () {
         "UseDatabase name=_system level=read",
         "IsReadOnly",
         "CreateUser name=testuser",
-        ...singleOnly([
-          "UseCollection db=_system name=_users level=read",
-          "UseCollection db=_system name=_users level=writedata"
-        ])
+        "UseCollection db=_system name=_users level=read",
+        "UseCollection db=_system name=_users level=writedata"
       ], endObserve());
       dropTestuser();
     },
@@ -235,10 +228,8 @@ function userApiAuthzSuite () {
         "UseApiVersion version=v0",
         "IsReadOnly",
         "ModifyUserProfile name=testuser",
-        ...singleOnly([
-          "UseCollection db=_system name=_users level=read",
-          "UseCollection db=_system name=_users level=writedata"
-        ])
+        "UseCollection db=_system name=_users level=read",
+        "UseCollection db=_system name=_users level=writedata"
       ], endObserve());
     },
 
@@ -251,10 +242,8 @@ function userApiAuthzSuite () {
         "UseApiVersion version=v0",
         "IsReadOnly",
         "ModifyUserProfile name=testuser",
-        ...singleOnly([
-          "UseCollection db=_system name=_users level=read",
-          "UseCollection db=_system name=_users level=writedata"
-        ])
+        "UseCollection db=_system name=_users level=read",
+        "UseCollection db=_system name=_users level=writedata"
       ], endObserve());
     },
 
@@ -268,10 +257,8 @@ function userApiAuthzSuite () {
         "UseApiVersion version=v0",
         "IsReadOnly",
         "ModifyUserProfile name=testuser",
-        ...singleOnly([
-          "UseCollection db=_system name=_users level=read",
-          "UseCollection db=_system name=_users level=writedata"
-        ])
+        "UseCollection db=_system name=_users level=read",
+        "UseCollection db=_system name=_users level=writedata"
       ], endObserve());
     },
 
@@ -286,10 +273,8 @@ function userApiAuthzSuite () {
         "UseApiVersion version=v0",
         "IsReadOnly",
         "GrantUserPermissions name=testuser",
-        ...singleOnly([
-          "UseCollection db=_system name=_users level=read",
-          "UseCollection db=_system name=_users level=writedata"
-        ])
+        "UseCollection db=_system name=_users level=read",
+        "UseCollection db=_system name=_users level=writedata"
       ], endObserve());
     },
 
@@ -306,10 +291,8 @@ function userApiAuthzSuite () {
         "UseApiVersion version=v0",
         "IsReadOnly",
         "GrantUserPermissions name=testuser",
-        ...singleOnly([
-          "UseCollection db=_system name=_users level=read",
-          "UseCollection db=_system name=_users level=writedata"
-        ])
+        "UseCollection db=_system name=_users level=read",
+        "UseCollection db=_system name=_users level=writedata"
       ], endObserve());
     },
 
@@ -322,10 +305,8 @@ function userApiAuthzSuite () {
         "UseApiVersion version=v0",
         "IsReadOnly",
         "DropUser name=testuser",
-        ...singleOnly([
-          "UseCollection db=_system name=_users level=read",
-          "UseCollection db=_system name=_users level=writedata"
-        ])
+        "UseCollection db=_system name=_users level=read",
+        "UseCollection db=_system name=_users level=writedata"
       ], endObserve());
     },
 
@@ -340,10 +321,8 @@ function userApiAuthzSuite () {
         "UseApiVersion version=v0",
         "IsReadOnly",
         "ModifyUserProfile name=testuser",
-        ...singleOnly([
-          "UseCollection db=_system name=_users level=read",
-          "UseCollection db=_system name=_users level=writedata"
-        ])
+        "UseCollection db=_system name=_users level=read",
+        "UseCollection db=_system name=_users level=writedata"
       ], endObserve());
     },
 
@@ -359,10 +338,8 @@ function userApiAuthzSuite () {
         "UseApiVersion version=v0",
         "IsReadOnly",
         "GrantUserPermissions name=testuser",
-        ...singleOnly([
-          "UseCollection db=_system name=_users level=read",
-          "UseCollection db=_system name=_users level=writedata"
-        ])
+        "UseCollection db=_system name=_users level=read",
+        "UseCollection db=_system name=_users level=writedata"
       ], endObserve());
     },
 
@@ -380,10 +357,8 @@ function userApiAuthzSuite () {
         "UseApiVersion version=v0",
         "IsReadOnly",
         "GrantUserPermissions name=testuser",
-        ...singleOnly([
-          "UseCollection db=_system name=_users level=read",
-          "UseCollection db=_system name=_users level=writedata"
-        ])
+        "UseCollection db=_system name=_users level=read",
+        "UseCollection db=_system name=_users level=writedata"
       ], endObserve());
     },
   };

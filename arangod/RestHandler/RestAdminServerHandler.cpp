@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -200,7 +200,7 @@ void RestAdminServerHandler::handleMode() {
     writeModeResult(ServerState::readOnly());
   } else if (requestType == rest::RequestType::PUT) {
     if (auto r = ExecContext::current().canUseAdminAction(
-            auth::perms::AdminMaintenance{});
+            auth::perms::AdminReadOnlyMode{});
         r.fail()) {
       generateError(rest::ResponseCode::FORBIDDEN, TRI_ERROR_FORBIDDEN,
                     r.errorMessage());

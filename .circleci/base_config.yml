@@ -22,11 +22,11 @@ parameters:
     default: ""
   build-docker-image:
     type: string
-    default: "public.ecr.aws/b0b8h2r4/arangodb/ubuntubuildarangodb-312:24.04-b6c8a8886"
+    default: "public.ecr.aws/b0b8h2r4/arangodb/ubuntubuildarangodb-312:24.04-d4daaede5"
     description: "Docker image to use for building ArangoDB - only relevant when trying new build images"
   test-docker-image:
     type: string
-    default: public.ecr.aws/b0b8h2r4/test-ubuntu:24.04-82782bf8f
+    default: public.ecr.aws/b0b8h2r4/test-ubuntu:24.04-ef221da19
   # Unused here, but it will be forwarded from config and will cause errors if not defined
   enterprise-branch:
     type: string
@@ -661,6 +661,20 @@ jobs:
           command: |
             python3 utils/checkLogIds.py
 
+  # Every ArangoDB copyright line of the sources (enterprise included) must
+  # end in the year of the last commit (scripts/ci/check_copyright.py; its
+  # --fix updates a branch at the turn of a year).
+  check-copyright:
+    docker:
+      - image: cimg/python:3.11.1
+    resource_class: small
+    steps:
+      - attach_workspace:
+          at: .
+      - run:
+          name: Check the copyright year
+          command: python3 scripts/ci/check_copyright.py
+
   check-metrics-docs:
     docker:
       - image: cimg/python:3.11.1
@@ -1217,7 +1231,7 @@ jobs:
           - KAFKA_CFG_INTER_BROKER_LISTENER_NAME: PLAINTEXT
           - KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT,CONTROLLER:PLAINTEXT
       # waits for the kafka brokers before starting, see scripts/docker/cp-schema-registry
-      - image: public.ecr.aws/b0b8h2r4/test-ubuntu-cp-schema-registry:24.04-82782bf8f
+      - image: public.ecr.aws/b0b8h2r4/test-ubuntu-cp-schema-registry:24.04-ef221da19
         name: kafka-schema-registry
         environment:
           - SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS=PLAINTEXT://kafka-1:19092,PLAINTEXT://kafka-2:29092,PLAINTEXT://kafka-3:39092
@@ -1590,6 +1604,10 @@ workflows:
           name: minimal-checkout
       - check-log-ids:
           name: check-log-ids
+          requires:
+            - minimal-checkout
+      - check-copyright:
+          name: check-copyright
           requires:
             - minimal-checkout
       - check-metrics-docs:

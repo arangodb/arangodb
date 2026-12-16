@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -566,8 +566,8 @@ EnumerateListObjectExecutor::skipRowsRange(AqlItemBlockInputRange& inputRange,
           return call.getOffset();
         } else {
           TRI_ASSERT(call.needsFullCount());
-          // fullCount phase - skippen bis zum ende
-          return _objIterator.index();
+          // Skip the remaining entries in this object.
+          return _objIterator.size() - _objIterator.index();
         }
       });
       auto const skipped = skipElement(skip);

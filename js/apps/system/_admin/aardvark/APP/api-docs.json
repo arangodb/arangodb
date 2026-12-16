@@ -10,11 +10,11 @@
   },
   "license": {
    "name": "Business Source License 1.1",
-   "url": "https://github.com/arangodb/arangodb/blob/devel/LICENSE"
+   "url": "https://github.com/arangodb/arangodb/blob/3.12/LICENSE"
   },
   "summary": "The HTTP API of the ArangoDB graph database system",
   "title": "ArangoDB Core API",
-  "version": "3.12.15 (API v0)"
+  "version": "3.12.16 (API v0)"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -66,6 +66,18 @@
     "summary": "Create a backup",
     "tags": [
      "Hot Backups"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     },
+     {
+      "action": "db:AdminBackup"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -105,6 +117,18 @@
     "summary": "Delete a backup",
     "tags": [
      "Hot Backups"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     },
+     {
+      "action": "db:AdminBackup"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -168,6 +192,18 @@
     "summary": "Download a backup from a remote repository",
     "tags": [
      "Hot Backups"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     },
+     {
+      "action": "db:AdminBackup"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -207,6 +243,18 @@
     "summary": "List all backups",
     "tags": [
      "Hot Backups"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     },
+     {
+      "action": "db:AdminBackup"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -243,6 +291,18 @@
     "summary": "Restore a backup",
     "tags": [
      "Hot Backups"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     },
+     {
+      "action": "db:AdminBackup"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -302,6 +362,18 @@
     "summary": "Upload a backup to a remote repository",
     "tags": [
      "Hot Backups"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     },
+     {
+      "action": "db:AdminBackup"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -317,6 +389,17 @@
     "summary": "Get the cluster health",
     "tags": [
      "Cluster"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -352,6 +435,18 @@
     "summary": "Set the cluster maintenance mode",
     "tags": [
      "Cluster"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     },
+     {
+      "action": "db:AdminMaintenance"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -428,6 +523,18 @@
     "summary": "Get the maintenance status of a DB-Server",
     "tags": [
      "Cluster"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     },
+     {
+      "action": "db:AdminMaintenance"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    },
    "put": {
@@ -510,6 +617,18 @@
     "summary": "Set the maintenance status of a DB-Server",
     "tags": [
      "Cluster"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     },
+     {
+      "action": "db:AdminMaintenance"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -676,6 +795,18 @@
     "summary": "Get the current cluster imbalance",
     "tags": [
      "Cluster"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     },
+     {
+      "action": "db:AdminRebalance"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    },
    "post": {
@@ -1052,6 +1183,15 @@
     "summary": "Compute a set of move shard operations to improve balance",
     "tags": [
      "Cluster"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     },
+     {
+      "action": "db:AdminRebalance"
+     }
     ]
    },
    "put": {
@@ -1428,6 +1568,18 @@
     "summary": "Compute and execute a set of move shard operations to improve balance",
     "tags": [
      "Cluster"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     },
+     {
+      "action": "db:AdminRebalance"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -1501,6 +1653,15 @@
     "summary": "Execute a set of move shard operations",
     "tags": [
      "Cluster"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     },
+     {
+      "action": "db:AdminRebalance"
+     }
     ]
    }
   },
@@ -1534,6 +1695,17 @@
     "summary": "Get the statistics of a DB-Server",
     "tags": [
      "Cluster"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -1638,6 +1810,18 @@
     "summary": "Reserve globally unique IDs",
     "tags": [
      "Cluster"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     },
+     {
+      "action": "db:AdminMaintenance"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -1671,13 +1855,14 @@
       "description": "Compaction started successfully\n"
      },
      "401": {
-      "description": "if the request was not authenticated as a user with sufficient rights\n"
+      "description": "The request is not authenticated with a superuser JWT.\n"
      }
     },
     "summary": "Compact all databases",
     "tags": [
      "Administration"
-    ]
+    ],
+    "x-rbac-predefined-roles": []
    }
   },
   "/_admin/database/target-version": {
@@ -1693,6 +1878,17 @@
     "summary": "Get the required database version (deprecated)",
     "tags": [
      "Administration"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -1839,6 +2035,18 @@
     "summary": "Get the global server logs (deprecated)",
     "tags": [
      "Monitoring"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     },
+     {
+      "action": "db:AdminReadLogs"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -1937,6 +2145,18 @@
     "summary": "Get the global server logs",
     "tags": [
      "Monitoring"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     },
+     {
+      "action": "db:AdminReadLogs"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -1966,6 +2186,18 @@
     "summary": "Reset the server log levels",
     "tags": [
      "Monitoring"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     },
+     {
+      "action": "db:AdminSetLogLevel"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    },
    "get": {
@@ -2003,6 +2235,18 @@
     "summary": "Get the server log levels",
     "tags": [
      "Monitoring"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     },
+     {
+      "action": "db:AdminReadLogs"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    },
    "put": {
@@ -2269,6 +2513,18 @@
     "summary": "Set the server log levels",
     "tags": [
      "Monitoring"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     },
+     {
+      "action": "db:AdminSetLogLevel"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -2290,6 +2546,18 @@
     "summary": "Get the structured log settings",
     "tags": [
      "Monitoring"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     },
+     {
+      "action": "db:AdminReadLogs"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    },
    "put": {
@@ -2332,6 +2600,18 @@
     "summary": "Set the structured log settings",
     "tags": [
      "Monitoring"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     },
+     {
+      "action": "db:AdminSetLogLevel"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -2350,7 +2630,8 @@
     "summary": "Return whether or not a server is available",
     "tags": [
      "Administration"
-    ]
+    ],
+    "x-rbac-access": "public"
    }
   },
   "/_admin/server/encryption": {
@@ -2420,7 +2701,8 @@
     "summary": "Rotate the encryption at rest key",
     "tags": [
      "Security"
-    ]
+    ],
+    "x-rbac-predefined-roles": []
    }
   },
   "/_admin/server/id": {
@@ -2438,6 +2720,17 @@
     "summary": "Get the server ID",
     "tags": [
      "Cluster"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -2539,7 +2832,8 @@
     "summary": "Hot-reload the JWT secret(s) from disk",
     "tags": [
      "Authentication"
-    ]
+    ],
+    "x-rbac-predefined-roles": []
    }
   },
   "/_admin/server/role": {
@@ -2595,6 +2889,17 @@
     "summary": "Get the server role",
     "tags": [
      "Cluster"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -2613,7 +2918,8 @@
     "summary": "Reload the TLS data",
     "tags": [
      "Security"
-    ]
+    ],
+    "x-rbac-predefined-roles": []
    }
   },
   "/_api/cluster/endpoints": {
@@ -2671,6 +2977,12 @@
     "summary": "List all Coordinator endpoints",
     "tags": [
      "Cluster"
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin",
+     "tenant-admin"
     ]
    }
   },
@@ -2858,6 +3170,16 @@
     "summary": "List all access tokens",
     "tags": [
      "Authentication"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:user:{user}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin",
+     "tenant-admin"
     ]
    },
    "post": {
@@ -3131,6 +3453,16 @@
     "summary": "Create an access token",
     "tags": [
      "Authentication"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:WriteMeta",
+      "resource": "db:user:{user}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin",
+     "tenant-admin"
     ]
    }
   },
@@ -3281,12 +3613,22 @@
     "summary": "Delete an access token",
     "tags": [
      "Authentication"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:WriteMeta",
+      "resource": "db:user:{user}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin",
+     "tenant-admin"
     ]
    }
   },
   "/_db/_system/_admin/options": {
    "get": {
-    "description": "Return the effective configuration of the queried _arangod_ instance as\nset by startup options on the command-line and via a configuration file.\n\n\u003e **SECURITY**\n\u003e\n\u003e This endpoint may reveal sensitive information about the deployment!\n\nThe endpoint can only be accessed via the `_system` database. In addition, the\n[`--server.options-api` startup option](https://docs.arango.ai/arangodb/3.12/components/arangodb-server/options/#--serveroptions-api)\ncontrols the required privileges to access the option endpoints and allows\nyou to disable them entirely. The option can have the following values:\n- `disabled`: This endpoint is disabled.\n- `jwt`: This endpoint can only be accessed using a [superuser JWT](https://docs.arango.ai/arangodb/3.12/develop/http-api/authentication/#jwt-superuser-tokens) (default).\n- `admin`: This endpoint can only be accessed by users with\n  `rw` access to the `_system` database.\n- `public`: Every user with read access to the `_system` database can\n  access this endpoint.",
+    "description": "Return the effective configuration of the queried _arangod_ instance as\nset by startup options on the command-line and via a configuration file.\n\n\u003e **SECURITY**\n\u003e\n\u003e This endpoint may reveal sensitive information about the deployment!\n\nThe endpoint can only be accessed via the `_system` database. In addition, the\n[`--server.options-api` startup option](https://docs.arango.ai/arangodb/3.12/components/arangodb-server/options/#--serveroptions-api)\ncontrols the required privileges to access the option endpoints and allows\nyou to disable them entirely. The option can have the following values:\n- `disabled`: This endpoint is disabled.\n- `jwt`: This endpoint can only be accessed using a [superuser JWT](https://docs.arango.ai/arangodb/3.12/develop/http-api/authentication/#jwt-superuser-tokens) (default).\n- `admin`: This endpoint can only be accessed by user accounts with\n  `rw` access to the `_system` database.\n- `public`: Every user account with at least `ro` access to the\n  `_system` database can access this endpoint.",
     "operationId": "getEffectiveStartupOptions",
     "responses": {
      "200": {
@@ -3333,7 +3675,7 @@
         }
        }
       },
-      "description": "You tried to authenticate with user credentials but a superuser JWT\nis required (`--server.options-api` set\nto `jwt`), you lack read access to the `_system` database\n(`--server.options-api` set to `public`), the credentials are wrong,\nor the user account is inactive.\n"
+      "description": "The user account you authenticate with has `none` access to the\n`_system` database (`--server.options-api` set to `public`), the\ncredentials are wrong, or the user account is inactive.\n"
      },
      "403": {
       "content": {
@@ -3369,7 +3711,7 @@
         }
        }
       },
-      "description": "You don't have `rw` access to the `_system` database\n(`--server.options-api` set to `admin`) or you tried to access the\nendpoint using a database other than `_system`.\n"
+      "description": "You tried to authenticate with user credentials but a superuser JWT\nis required (`--server.options-api` set to `jwt`), the user account\nyou authenticate with lacks `rw` access to the `_system` database\n(`--server.options-api` set to `admin`), or you tried to access the\nendpoint using a database other than `_system`.\n"
      },
      "405": {
       "content": {
@@ -3411,12 +3753,13 @@
     "summary": "Get the startup option configuration",
     "tags": [
      "Administration"
-    ]
+    ],
+    "x-rbac-predefined-roles": []
    }
   },
   "/_db/_system/_admin/options-description": {
    "get": {
-    "description": "Return the startup options available to configure the queried _arangod_\ninstance, similar to the `--dump-options` startup option.\n\nThe endpoint can only be accessed via the `_system` database. In addition, the\n[`--server.options-api` startup option](https://docs.arango.ai/arangodb/3.12/components/arangodb-server/options/#--serveroptions-api)\ncontrols the required privileges to access the option endpoints and allows\nyou to disable them entirely. The option can have the following values:\n- `disabled`: This endpoint is disabled.\n- `jwt`: This endpoint can only be accessed using a [superuser JWT](https://docs.arango.ai/arangodb/3.12/develop/http-api/authentication/#jwt-superuser-tokens) (default).\n- `admin`: This endpoint can only be accessed by users with\n  `rw` access to the `_system` database.\n- `public`: Every user with read access to the `_system` database can\n  access this endpoint.\n",
+    "description": "Return the startup options available to configure the queried _arangod_\ninstance, similar to the `--dump-options` startup option.\n\nThe endpoint can only be accessed via the `_system` database. In addition, the\n[`--server.options-api` startup option](https://docs.arango.ai/arangodb/3.12/components/arangodb-server/options/#--serveroptions-api)\ncontrols the required privileges to access the option endpoints and allows\nyou to disable them entirely. The option can have the following values:\n- `disabled`: This endpoint is disabled.\n- `jwt`: This endpoint can only be accessed using a [superuser JWT](https://docs.arango.ai/arangodb/3.12/develop/http-api/authentication/#jwt-superuser-tokens) (default).\n- `admin`: This endpoint can only be accessed by user accounts with\n  `rw` access to the `_system` database.\n- `public`: Every user account with at least `ro` access to the\n  `_system` database can access this endpoint.\n",
     "operationId": "getAvailableStartupOptions",
     "responses": {
      "200": {
@@ -3463,7 +3806,7 @@
         }
        }
       },
-      "description": "You tried to authenticate with user credentials but a superuser JWT\nis required, the credentials are wrong, or the user account is inactive.\n"
+      "description": "The credentials are wrong or the user account is inactive.\n"
      },
      "403": {
       "content": {
@@ -3499,7 +3842,7 @@
         }
        }
       },
-      "description": "You don't have `rw` access to the `_system` database or you tried\nto access the endpoint using a database other than `_system`.\n"
+      "description": "You tried to authenticate with user credentials but a superuser JWT\nis required, the user account you authenticate with lacks `rw` access\nto the `_system` database, or you tried to access the endpoint using\na database other than `_system`.\n"
      },
      "405": {
       "content": {
@@ -3541,7 +3884,8 @@
     "summary": "Get the available startup options",
     "tags": [
      "Administration"
-    ]
+    ],
+    "x-rbac-predefined-roles": []
    }
   },
   "/_db/_system/_admin/support-info": {
@@ -3584,6 +3928,18 @@
     "summary": "Get information about the deployment",
     "tags": [
      "Administration"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     },
+     {
+      "action": "db:AdminMonitoring"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -3605,6 +3961,17 @@
     "summary": "List all databases",
     "tags": [
      "Databases"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "post": {
@@ -3698,6 +4065,19 @@
     "summary": "Create a database",
     "tags": [
      "Databases"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     },
+     {
+      "action": "db:Create",
+      "resource": "db:database:\u003cdatabase\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -3733,6 +4113,19 @@
     "summary": "Drop a database",
     "tags": [
      "Databases"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     },
+     {
+      "action": "db:Drop",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -3755,12 +4148,23 @@
     "summary": "List the endpoints of a single server (deprecated)",
     "tags": [
      "Administration"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
   "/_db/{database-name}/_admin/crashes": {
    "get": {
-    "description": "\u003csmall\u003eIntroduced in: v3.12.8\u003c/small\u003e\n\nReturn the list of crash dump directory identifiers (UUIDs).\n\nWhen the server crashes, the crash handler writes diagnostic data into\na per-crash directory under `\u003cdatabase-directory\u003e/crashes/\u003cuuid\u003e/`.\nEach dump includes information such as recent API calls and AQL queries,\na backtrace, and system information.\n\nThe server keeps the most recent 10 crash dumps. Older ones are removed\nduring startup.\n\nThis endpoint requires `rw` access to the `_system` database.\n",
+    "description": "\u003csmall\u003eIntroduced in: v3.12.8\u003c/small\u003e\n\nReturn the list of crash dump directory identifiers (UUIDs).\n\nWhen the server crashes, the crash handler writes diagnostic data into\na per-crash directory under `\u003cdatabase-directory\u003e/crashes/\u003cuuid\u003e/`.\nEach dump includes information such as recent API calls and AQL queries,\na backtrace, and system information.\n\nThe server keeps the most recent 10 crash dumps. Older ones are removed\nduring startup.\n\nThe user account you authenticate with needs `rw` access to the\n`_system` database.\n",
     "operationId": "listCrashDumps",
     "parameters": [
      {
@@ -3842,7 +4246,7 @@
         }
        }
       },
-      "description": "Returned if authentication is enabled and the user does not have at\nleast read access to the specified database, the credentials are\nwrong, or the user account is inactive.\n"
+      "description": "Returned if authentication is enabled and the user account you\nauthenticate with has `none` access to the specified database, the\ncredentials are wrong, or the user account is inactive.\n"
      },
      "403": {
       "content": {
@@ -3878,7 +4282,7 @@
         }
        }
       },
-      "description": "Returned if authentication is enabled and the user does not have\n`rw` access to the `_system` database.\n"
+      "description": "Returned if authentication is enabled and the user account you\nauthenticate with lacks `rw` access to the `_system` database.\n"
      },
      "503": {
       "content": {
@@ -3920,12 +4324,24 @@
     "summary": "List crash dumps",
     "tags": [
      "Administration"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:AdminCrashHandler"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
   "/_db/{database-name}/_admin/crashes/{crashId}": {
    "delete": {
-    "description": "\u003csmall\u003eIntroduced in: v3.12.8\u003c/small\u003e\n\nDelete a specific crash dump directory and its contents. Crash dumps are\nstored under `\u003cdatabase-directory\u003e/crashes/\u003cuuid\u003e/`. The server keeps the\nmost recent 10 crash dumps. Older ones are removed during startup.\n\nThis endpoint requires `rw` access to the `_system` database.\n",
+    "description": "\u003csmall\u003eIntroduced in: v3.12.8\u003c/small\u003e\n\nDelete a specific crash dump directory and its contents. Crash dumps are\nstored under `\u003cdatabase-directory\u003e/crashes/\u003cuuid\u003e/`. The server keeps the\nmost recent 10 crash dumps. Older ones are removed during startup.\n\nThe user account you authenticate with needs `rw` access to the\n`_system` database.\n",
     "operationId": "deleteCrashDump",
     "parameters": [
      {
@@ -4026,7 +4442,7 @@
         }
        }
       },
-      "description": "Returned if authentication is enabled and the user does not have at\nleast read access to the specified database, the credentials are\nwrong, or the user account is inactive.\n"
+      "description": "Returned if authentication is enabled and the user account you\nauthenticate with has `none` access to the specified database, the\ncredentials are wrong, or the user account is inactive.\n"
      },
      "403": {
       "content": {
@@ -4062,7 +4478,7 @@
         }
        }
       },
-      "description": "Returned if authentication is enabled and the user does not have\n`rw` access to the `_system` database.\n"
+      "description": "Returned if authentication is enabled and the user account you\nauthenticate with lacks `rw` access to the `_system` database.\n"
      },
      "404": {
       "content": {
@@ -4140,10 +4556,22 @@
     "summary": "Delete a crash dump",
     "tags": [
      "Administration"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:AdminCrashHandler"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    },
    "get": {
-    "description": "\u003csmall\u003eIntroduced in: v3.12.8\u003c/small\u003e\n\nReturn the contents of a specific crash dump. The response includes all\nfiles from the crash directory (e.g. `backtrace.txt`, `system_info.txt`,\n`ApiRecording.json`, `AsyncRegistry.json`) as an object mapping filenames\nto their contents. Crash dumps are stored under\n`\u003cdatabase-directory\u003e/crashes/\u003cuuid\u003e/`.\n\nThis endpoint requires `rw` access to the `_system` database.\n",
+    "description": "\u003csmall\u003eIntroduced in: v3.12.8\u003c/small\u003e\n\nReturn the contents of a specific crash dump. The response includes all\nfiles from the crash directory (e.g. `backtrace.txt`, `system_info.txt`,\n`ApiRecording.json`, `AsyncRegistry.json`) as an object mapping filenames\nto their contents. Crash dumps are stored under\n`\u003cdatabase-directory\u003e/crashes/\u003cuuid\u003e/`.\n\nThe user account you authenticate with needs `rw` access to the\n`_system` database.\n",
     "operationId": "getCrashDump",
     "parameters": [
      {
@@ -4248,7 +4676,7 @@
         }
        }
       },
-      "description": "Returned if authentication is enabled and the user does not have at\nleast read access to the specified database, the credentials are\nwrong, or the user account is inactive.\n"
+      "description": "Returned if authentication is enabled and the user account you\nauthenticate with has `none` access to the specified database, the\ncredentials are wrong, or the user account is inactive.\n"
      },
      "403": {
       "content": {
@@ -4284,7 +4712,7 @@
         }
        }
       },
-      "description": "Returned if authentication is enabled and the user does not have\n`rw` access to the `_system` database.\n"
+      "description": "Returned if authentication is enabled and the user account you\nauthenticate with lacks `rw` access to the `_system` database.\n"
      },
      "404": {
       "content": {
@@ -4362,6 +4790,18 @@
     "summary": "Get a crash dump",
     "tags": [
      "Administration"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:AdminCrashHandler"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -4436,12 +4876,23 @@
         }
        }
       },
-      "description": "The user account has insufficient permissions for the selected database.\n"
+      "description": "The user account you authenticate with has `none` access to the\nspecified database.\n"
      }
     },
     "summary": "Get the deployment ID",
     "tags": [
      "Administration"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -4677,6 +5128,17 @@
     "summary": "Execute a script",
     "tags": [
      "Administration"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -4801,6 +5263,18 @@
     "summary": "Get information about the current license",
     "tags": [
      "Administration"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:AdminLicense"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    },
    "put": {
@@ -4950,6 +5424,18 @@
     "summary": "Set a new license",
     "tags": [
      "Administration"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:AdminLicense"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -5030,6 +5516,18 @@
     "summary": "Get the metrics",
     "tags": [
      "Monitoring"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:AdminMonitoring"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -5111,12 +5609,24 @@
     "summary": "Get the metrics (deprecated)",
     "tags": [
      "Monitoring"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:AdminMonitoring"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
   "/_db/{database-name}/_admin/options-public": {
    "get": {
-    "description": "Return a small, curated subset of the configured server startup options\nthat are safe to expose to any authenticated user with read access to the\nrequested database.\n\nAdministrative tools can use this endpoint to adapt their behavior to the server\nconfiguration. For example, they can show the valid range for `replicationFactor`\nwhen creating a collection, or respect `--database.extended-names` when\nvalidating names on the client-side.\n\nThis endpoint is available regardless of the\n[`--server.options-api` startup option](https://docs.arango.ai/arangodb/3.12/components/arangodb-server/options/#--serveroptions-api)\nsetting, so that the Arango Contextual Data Platform web interface for\ninstance can always access the public options.\n",
+    "description": "Return a small, curated subset of the configured server startup options\nthat are safe to expose to any user account with at least `ro` access to\nthe requested database.\n\nAdministrative tools can use this endpoint to adapt their behavior to the server\nconfiguration. For example, they can show the valid range for `replicationFactor`\nwhen creating a collection, or respect `--database.extended-names` when\nvalidating names on the client-side.\n\nThis endpoint is available regardless of the\n[`--server.options-api` startup option](https://docs.arango.ai/arangodb/3.12/components/arangodb-server/options/#--serveroptions-api)\nsetting, so that the Arango Contextual Data Platform web interface for\ninstance can always access the public options.\n",
     "operationId": "getPublicStartupOptions",
     "parameters": [
      {
@@ -5209,7 +5719,7 @@
         }
        }
       },
-      "description": "Authentication is enabled and the user account you authenticated with\ndoesn't have at least `ro` access to the specified database, the\ncredentials are wrong, or the user account is inactive.\n"
+      "description": "Authentication is enabled and the user account you authenticated with\nhas `none` access to the specified database, the\ncredentials are wrong, or the user account is inactive.\n"
      },
      "405": {
       "content": {
@@ -5251,6 +5761,17 @@
     "summary": "Get the public startup option configuration",
     "tags": [
      "Administration"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -5279,6 +5800,17 @@
     "summary": "Reload the routing table",
     "tags": [
      "Administration"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -5409,7 +5941,7 @@
         }
        }
       },
-      "description": "The user account has insufficient permissions for the selected database.\n"
+      "description": "The user account you authenticate with has `none` access to the\nspecified database, the credentials are wrong, or the user account\nis inactive.\n"
      },
      "403": {
       "content": {
@@ -5445,7 +5977,7 @@
         }
        }
       },
-      "description": "The recording API has been disabled.\n"
+      "description": "The recording API has been disabled, the user account you\nauthenticate with lacks `rw` access to the `_system` database, or\nyou tried to authenticate with user credentials but a superuser JWT\nis required.\n"
      },
      "501": {
       "content": {
@@ -5487,6 +6019,18 @@
     "summary": "Get recent API calls",
     "tags": [
      "Monitoring"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:AdminApiCalls"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -5609,7 +6153,7 @@
         }
        }
       },
-      "description": "The user account has insufficient permissions for the selected database.\n"
+      "description": "The user account you authenticate with has `none` access to the\nspecified database, the credentials are wrong, or the user account\nis inactive.\n"
      },
      "403": {
       "content": {
@@ -5645,7 +6189,7 @@
         }
        }
       },
-      "description": "The recording API has been disabled.\n"
+      "description": "The recording API has been disabled, the user account you\nauthenticate with lacks `rw` access to the `_system` database, or\nyou tried to authenticate with user credentials but a superuser JWT\nis required.\n"
      },
      "501": {
       "content": {
@@ -5687,6 +6231,18 @@
     "summary": "Get recent AQL queries",
     "tags": [
      "Monitoring"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:AdminAqlQueries"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -5769,6 +6325,17 @@
     "summary": "Get the encryption at rest key hashes",
     "tags": [
      "Security"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -5845,6 +6412,17 @@
     "summary": "Get the hashes of the loaded JWT secrets",
     "tags": [
      "Authentication"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -5872,10 +6450,21 @@
     "summary": "Return whether or not a server is in read-only mode",
     "tags": [
      "Administration"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "put": {
-    "description": "Update mode information about a server. The JSON response will contain\na field `mode` with the value `readonly` or `default`. In a read-only server\nall write operations will fail with an error code of `1004` (_ERROR_READ_ONLY_).\nCreating or dropping of databases and collections will also fail with error\ncode `11` (_ERROR_FORBIDDEN_).\n\nThis is a protected API. It requires authentication and administrative\nserver rights.\n",
+    "description": "Update mode information about a server. The JSON response will contain\na field `mode` with the value `readonly` or `default`. In a read-only server\nall write operations will fail with an error code of `1004` (_ERROR_READ_ONLY_).\nCreating or dropping of databases and collections will also fail with error\ncode `11` (_ERROR_FORBIDDEN_).\n\nThe user account you authenticate with needs `rw` access to the\n`_system` database.\n",
     "operationId": "setServerMode",
     "parameters": [
      {
@@ -5912,12 +6501,24 @@
       "description": "This API will return HTTP 200 if everything is ok\n"
      },
      "401": {
-      "description": "if the request was not authenticated as a user with sufficient rights\n"
+      "description": "The request is not authenticated or the user account you\nauthenticate with lacks `rw` access to the `_system` database.\n"
      }
     },
     "summary": "Set the server mode to read-only or default",
     "tags": [
      "Administration"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:AdminMaintenance"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -5945,12 +6546,23 @@
     "summary": "Get the TLS data",
     "tags": [
      "Security"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
   "/_db/{database-name}/_admin/shutdown": {
    "delete": {
-    "description": "This call initiates a clean shutdown sequence. Requires administrative privileges.\n",
+    "description": "This call initiates a clean shutdown sequence.\n\nThe user account you authenticate with needs `rw` access to the\n`_system` database.\n",
     "operationId": "startShutdown",
     "parameters": [
      {
@@ -5982,6 +6594,18 @@
     "summary": "Start the shutdown sequence",
     "tags": [
      "Administration"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:AdminShutdown"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    },
    "get": {
@@ -6058,6 +6682,18 @@
     "summary": "Query the soft shutdown progress",
     "tags": [
      "Administration"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:AdminShutdown"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -6586,6 +7222,18 @@
     "summary": "Get the statistics",
     "tags": [
      "Monitoring"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:AdminMonitoring"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -6710,6 +7358,18 @@
     "summary": "Get the statistics description",
     "tags": [
      "Monitoring"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:AdminMonitoring"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -6856,7 +7516,7 @@
              "type": "string"
             },
             "progress": {
-             "description": "Startup and recovery information.\n\nYou can check for changes to determine whether progress was made between two\ncalls, but you should not rely on specific values as they may change between\nArangoDB versions. The values are only expected to change during the startup and\nshutdown, i.e. while `maintenance` is `true`.\n\nYou need to start _arangod_ with the `--server.early-connections` startup option\nenabled to be able to query the endpoint during the startup process.\nIf authentication is enabled, then you need to use the super-user JWT for the\nrequest because the user management is not available during the startup.\n",
+             "description": "Startup and recovery information.\n\nYou can check for changes to determine whether progress was made between two\ncalls, but you should not rely on specific values as they may change between\nArangoDB versions. The values are only expected to change during the startup and\nshutdown, i.e. while `maintenance` is `true`.\n\nYou need to start _arangod_ with the `--server.early-connections` startup option\nenabled to be able to query the endpoint during the startup process.\nIf authentication is enabled, then you need to use a [superuser JWT](https://docs.arango.ai/arangodb/3.12/develop/http-api/authentication/#jwt-superuser-tokens) for the\nrequest because the user management is not available during the startup.\n",
              "properties": {
               "feature": {
                "description": "Internal name of the feature that is currently being prepared, started,\nstopped or unprepared.\n",
@@ -6938,6 +7598,18 @@
     "summary": "Get server status information",
     "tags": [
      "Administration"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:AdminMonitoring"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -6993,6 +7665,17 @@
     "summary": "Get the system time",
     "tags": [
      "Administration"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -7073,6 +7756,18 @@
     "summary": "Get the usage metrics",
     "tags": [
      "Monitoring"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:AdminMonitoringInternal"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -7100,6 +7795,25 @@
     "summary": "List all Analyzers",
     "tags": [
      "Analyzers"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:analyzer:{database-name}:\u003canalyzer\u003e"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:database:_system"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "post": {
@@ -7176,6 +7890,29 @@
     "summary": "Create an Analyzer",
     "tags": [
      "Analyzers"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:WriteMeta",
+      "resource": "db:analyzer:{database-name}:\u003canalyzer\u003e"
+     },
+     {
+      "action": "db:WriteData",
+      "resource": "db:collection:{database-name}:_analyzers"
+     },
+     {
+      "action": "db:Read",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:_analyzers"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -7234,6 +7971,29 @@
     "summary": "Remove an Analyzer",
     "tags": [
      "Analyzers"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:WriteMeta",
+      "resource": "db:analyzer:{database-name}:{analyzer-name}"
+     },
+     {
+      "action": "db:WriteData",
+      "resource": "db:collection:{database-name}:_analyzers"
+     },
+     {
+      "action": "db:Read",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:_analyzers"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "get": {
@@ -7271,6 +8031,21 @@
     "summary": "Get an Analyzer definition",
     "tags": [
      "Analyzers"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:analyzer:{database-name}:{analyzer-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -7394,6 +8169,21 @@
     "summary": "List the registered user-defined AQL functions",
     "tags": [
      "Queries"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:_aqlfunctions"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "post": {
@@ -7543,6 +8333,25 @@
     "summary": "Create a user-defined AQL function",
     "tags": [
      "Queries"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:WriteData",
+      "resource": "db:collection:{database-name}:_aqlfunctions"
+     },
+     {
+      "action": "db:Read",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:_aqlfunctions"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -7690,6 +8499,25 @@
     "summary": "Remove a user-defined AQL function",
     "tags": [
      "Queries"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:WriteData",
+      "resource": "db:collection:{database-name}:_aqlfunctions"
+     },
+     {
+      "action": "db:Read",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:_aqlfunctions"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -7839,6 +8667,53 @@
     "summary": "List all collections",
     "tags": [
      "Collections"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:_aqlfunctions"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:_apps"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:_graphs"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:_queues"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:_appbundles"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:_jobs"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:_frontend"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:_analyzers"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "post": {
@@ -8371,6 +9246,23 @@
     "summary": "Create a collection",
     "tags": [
      "Collections"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Create",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -8517,6 +9409,27 @@
     "summary": "Drop a collection",
     "tags": [
      "Collections"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Drop",
+      "resource": "db:collection:{database-name}:{collection-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:{collection-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:_graphs"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    },
    "get": {
@@ -8645,6 +9558,21 @@
     "summary": "Get the collection information",
     "tags": [
      "Collections"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:{collection-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -8772,6 +9700,21 @@
     "summary": "Get the collection checksum",
     "tags": [
      "Collections"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:{collection-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -8895,12 +9838,27 @@
         }
        }
       },
-      "description": "If the request was not authenticated as a user with sufficient rights.\n"
+      "description": "Authentication is enabled and the user account you authenticate with\nhas `none` access to the specified database, the credentials are\nwrong, or the user account is inactive.\n"
      }
     },
     "summary": "Compact a collection",
     "tags": [
      "Collections"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:{collection-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -9220,6 +10178,21 @@
     "summary": "Get the document count of a collection",
     "tags": [
      "Collections"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:{collection-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -9686,6 +10659,21 @@
     "summary": "Get the collection statistics",
     "tags": [
      "Collections"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:{collection-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -9856,6 +10844,21 @@
     "summary": "Load a collection",
     "tags": [
      "Collections"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:{collection-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -9993,6 +10996,21 @@
     "summary": "Load collection indexes into memory",
     "tags": [
      "Collections"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:{collection-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -10361,6 +11379,21 @@
     "summary": "Get the properties of a collection",
     "tags": [
      "Collections"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:{collection-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "put": {
@@ -10836,6 +11869,28 @@
     "summary": "Change the properties of a collection",
     "tags": [
      "Collections"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:{collection-name}"
+     },
+     {
+      "action": "db:WriteMeta",
+      "resource": "db:collection:{database-name}:{collection-name}"
+     },
+     {
+      "action": "db:WriteData",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:{collection-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -11365,6 +12420,27 @@
     "summary": "Rename a collection",
     "tags": [
      "Collections"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:{collection-name}"
+     },
+     {
+      "action": "db:WriteMeta",
+      "resource": "db:collection:{database-name}:{collection-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -11547,6 +12623,21 @@
     "summary": "Get the responsible shard for a document",
     "tags": [
      "Collections"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:{collection-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -11920,6 +13011,21 @@
     "summary": "Get the collection revision ID",
     "tags": [
      "Collections"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:{collection-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -12338,6 +13444,21 @@
     "summary": "Get the shard IDs of a collection",
     "tags": [
      "Collections"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:{collection-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -12539,6 +13660,24 @@
     "summary": "Truncate a collection",
     "tags": [
      "Collections"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:{collection-name}"
+     },
+     {
+      "action": "db:WriteData",
+      "resource": "db:collection:{database-name}:{collection-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -12705,6 +13844,21 @@
     "summary": "Unload a collection",
     "tags": [
      "Collections"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:{collection-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -13289,6 +14443,23 @@
     "summary": "Create a cursor",
     "tags": [
      "Queries"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     {
+      "coredb-reader": "Only for queries that don't modify data"
+     },
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -13328,6 +14499,17 @@
     "summary": "Delete a cursor",
     "tags": [
      "Queries"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "post": {
@@ -13709,6 +14891,17 @@
     "summary": "Read the next batch from a cursor",
     "tags": [
      "Queries"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "put": {
@@ -13756,6 +14949,17 @@
     "summary": "Read the next batch from a cursor (deprecated)",
     "tags": [
      "Queries"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -14181,6 +15385,17 @@
     "summary": "Read a batch from the cursor again",
     "tags": [
      "Queries"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -14214,16 +15429,27 @@
     "summary": "Get information about the current database",
     "tags": [
      "Databases"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
   "/_db/{database-name}/_api/database/user": {
    "get": {
-    "description": "Retrieves the list of all databases the current user can access without\nspecifying a different username or password.\n",
+    "description": "Retrieves the list of all databases the user account you authenticate\nwith can access, i.e. the databases for which it has at least `ro`\naccess.\n\nYou don't need to know the name of a database you have access to in\norder to call this endpoint. This lets you find out which databases\nyou can use, for example, directly after logging in.\n\nThis endpoint is also available if you use\n[Role-Based Access Control (RBAC)](https://docs.arango.ai/arangodb/3.12/release-notes/version-3.12/whats-new-in-3-12/#external-service-for-rbac).\nThe result then includes the databases you are allowed to read.\n",
     "operationId": "listUserAccessibleDatabases",
     "parameters": [
      {
-      "description": "The name of a database. Which database you use doesn't matter as long\nas the user account you authenticate with has at least `ro` access\nto this database.\n",
+      "description": "The name of an existing database. Which database you use doesn't\nmatter. The user account you authenticate with doesn't need any\naccess to this database. You can always use `_system` because this\ndatabase always exists.\n\nUp to v3.12.11, the user account needed at least `ro` access to the\nspecified database.\n",
       "example": "_system",
       "in": "path",
       "name": "database-name",
@@ -14239,11 +15465,29 @@
      },
      "400": {
       "description": "is returned if the request is invalid.\n"
+     },
+     "401": {
+      "description": "The credentials are wrong, the user account is inactive, or the\nspecified database doesn't exist and the user account has no default\naccess to it.\n"
      }
     },
     "summary": "List the accessible databases",
     "tags": [
      "Databases"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:database:\u003cdatabase\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -14363,6 +15607,25 @@
     "summary": "Remove multiple documents",
     "tags": [
      "Documents"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:WriteData",
+      "resource": "db:collection:{database-name}:{collection}"
+     },
+     {
+      "action": "db:Read",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:{collection}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "patch": {
@@ -14525,6 +15788,25 @@
     "summary": "Update multiple documents",
     "tags": [
      "Documents"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:WriteData",
+      "resource": "db:collection:{database-name}:{collection}"
+     },
+     {
+      "action": "db:Read",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:{collection}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "post": {
@@ -14703,6 +15985,25 @@
     "summary": "Create a document",
     "tags": [
      "Documents"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:WriteData",
+      "resource": "db:collection:{database-name}:{collection}"
+     },
+     {
+      "action": "db:Read",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:{collection}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "put": {
@@ -14845,6 +16146,25 @@
     "summary": "Replace multiple documents",
     "tags": [
      "Documents"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:WriteData",
+      "resource": "db:collection:{database-name}:{collection}"
+     },
+     {
+      "action": "db:Read",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:{collection}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -14938,6 +16258,26 @@
     "summary": "Get multiple documents",
     "tags": [
      "Documents"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:WriteData",
+      "resource": "db:collection:{database-name}:{collection}"
+     },
+     {
+      "action": "db:Read",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:{collection}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -15118,6 +16458,25 @@
     "summary": "Create multiple documents",
     "tags": [
      "Documents"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:WriteData",
+      "resource": "db:collection:{database-name}:{collection}"
+     },
+     {
+      "action": "db:Read",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:{collection}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -15241,6 +16600,25 @@
     "summary": "Remove a document",
     "tags": [
      "Documents"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:WriteData",
+      "resource": "db:collection:{database-name}:{collection}"
+     },
+     {
+      "action": "db:Read",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:{collection}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "get": {
@@ -15332,6 +16710,21 @@
     "summary": "Get a document",
     "tags": [
      "Documents"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:{collection}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "head": {
@@ -15423,6 +16816,21 @@
     "summary": "Get a document header",
     "tags": [
      "Documents"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:{collection}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "patch": {
@@ -15606,6 +17014,25 @@
     "summary": "Update a document",
     "tags": [
      "Documents"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:WriteData",
+      "resource": "db:collection:{database-name}:{collection}"
+     },
+     {
+      "action": "db:Read",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:{collection}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "put": {
@@ -15769,6 +17196,25 @@
     "summary": "Replace a document",
     "tags": [
      "Documents"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:WriteData",
+      "resource": "db:collection:{database-name}:{collection}"
+     },
+     {
+      "action": "db:Read",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:{collection}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -15844,6 +17290,21 @@
     "summary": "Get inbound and outbound edges",
     "tags": [
      "Graphs"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:{collection}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -15994,12 +17455,23 @@
         }
        }
       },
-      "description": "Missing read access to the given database.\n"
+      "description": "The user account you authenticate with has `none` access to the\nspecified database.\n"
      }
     },
     "summary": "Get the storage engine type",
     "tags": [
      "Administration"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -16065,7 +17537,7 @@
         }
        }
       },
-      "description": "The user account you authenticated with lacks read access to the\nspecified database, the credentials are wrong, or the user account\nis inactive.\n"
+      "description": "The user account you authenticate with has `none` access to the\nspecified database, the credentials are wrong, or the user account\nis inactive.\n"
      },
      "403": {
       "content": {
@@ -16107,6 +17579,18 @@
     "summary": "Get the storage engine statistics",
     "tags": [
      "Administration"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:AdminMonitoringInternal"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -16218,6 +17702,21 @@
     "summary": "Explain an AQL query",
     "tags": [
      "Queries"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -17361,6 +18860,25 @@
     "summary": "List all graphs",
     "tags": [
      "Graphs"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:_graphs"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:graph:{database-name}:\u003cgraph\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "post": {
@@ -17848,6 +19366,39 @@
     "summary": "Create a graph",
     "tags": [
      "Graphs"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:_graphs"
+     },
+     {
+      "action": "db:Create",
+      "resource": "db:graph:{database-name}:\u003cgraph\u003e"
+     },
+     {
+      "action": "db:Create",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:WriteData",
+      "resource": "db:collection:{database-name}:_graphs"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:graph:{database-name}:\u003cgraph\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -17995,6 +19546,43 @@
     "summary": "Drop a graph",
     "tags": [
      "Graphs"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:graph:{database-name}:{graph}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:_graphs"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:graph:{database-name}:\u003cgraph\u003e"
+     },
+     {
+      "action": "db:Drop",
+      "resource": "db:graph:{database-name}:{graph}"
+     },
+     {
+      "action": "db:Drop",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:WriteData",
+      "resource": "db:collection:{database-name}:_graphs"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    },
    "get": {
@@ -18187,6 +19775,25 @@
     "summary": "Get a graph",
     "tags": [
      "Graphs"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:graph:{database-name}:{graph}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:_graphs"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -18290,6 +19897,25 @@
     "summary": "List edge collections",
     "tags": [
      "Graphs"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:graph:{database-name}:{graph}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:_graphs"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "post": {
@@ -18726,6 +20352,39 @@
     "summary": "Add an edge definition",
     "tags": [
      "Graphs"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:graph:{database-name}:{graph}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:_graphs"
+     },
+     {
+      "action": "db:WriteMeta",
+      "resource": "db:graph:{database-name}:{graph}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:Create",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:WriteData",
+      "resource": "db:collection:{database-name}:_graphs"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -19109,6 +20768,47 @@
     "summary": "Remove an edge definition",
     "tags": [
      "Graphs"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:graph:{database-name}:{graph}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:_graphs"
+     },
+     {
+      "action": "db:WriteMeta",
+      "resource": "db:graph:{database-name}:{graph}"
+     },
+     {
+      "action": "db:WriteMeta",
+      "resource": "db:collection:{database-name}:{collection}"
+     },
+     {
+      "action": "db:WriteData",
+      "resource": "db:collection:{database-name}:_graphs"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:graph:{database-name}:\u003cgraph\u003e"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:{collection}"
+     },
+     {
+      "action": "db:Drop",
+      "resource": "db:collection:{database-name}:{collection}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    },
    "post": {
@@ -19531,6 +21231,37 @@
     "summary": "Create an edge",
     "tags": [
      "Graphs"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:graph:{database-name}:{graph}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:_graphs"
+     },
+     {
+      "action": "db:WriteData",
+      "resource": "db:collection:{database-name}:{collection}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:Read",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:{collection}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "put": {
@@ -19995,6 +21726,51 @@
     "summary": "Replace an edge definition",
     "tags": [
      "Graphs"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:graph:{database-name}:{graph}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:_graphs"
+     },
+     {
+      "action": "db:WriteMeta",
+      "resource": "db:graph:{database-name}:{graph}"
+     },
+     {
+      "action": "db:WriteMeta",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:{collection}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:Create",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:graph:{database-name}:\u003cgraph\u003e"
+     },
+     {
+      "action": "db:WriteData",
+      "resource": "db:collection:{database-name}:_graphs"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -20355,6 +22131,33 @@
     "summary": "Remove an edge",
     "tags": [
      "Graphs"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:graph:{database-name}:{graph}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:_graphs"
+     },
+     {
+      "action": "db:WriteData",
+      "resource": "db:collection:{database-name}:{collection}"
+     },
+     {
+      "action": "db:Read",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:{collection}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "get": {
@@ -20671,6 +22474,29 @@
     "summary": "Get an edge",
     "tags": [
      "Graphs"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:graph:{database-name}:{graph}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:_graphs"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:{collection}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "patch": {
@@ -21183,6 +23009,33 @@
     "summary": "Update an edge",
     "tags": [
      "Graphs"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:graph:{database-name}:{graph}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:_graphs"
+     },
+     {
+      "action": "db:WriteData",
+      "resource": "db:collection:{database-name}:{collection}"
+     },
+     {
+      "action": "db:Read",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:{collection}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "put": {
@@ -21709,6 +23562,37 @@
     "summary": "Replace an edge",
     "tags": [
      "Graphs"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:graph:{database-name}:{graph}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:_graphs"
+     },
+     {
+      "action": "db:WriteData",
+      "resource": "db:collection:{database-name}:{collection}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:Read",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:{collection}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -21812,6 +23696,25 @@
     "summary": "List node collections",
     "tags": [
      "Graphs"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:graph:{database-name}:{graph}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:_graphs"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "post": {
@@ -22232,6 +24135,39 @@
     "summary": "Add a node collection",
     "tags": [
      "Graphs"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:graph:{database-name}:{graph}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:_graphs"
+     },
+     {
+      "action": "db:WriteMeta",
+      "resource": "db:graph:{database-name}:{graph}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:Create",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:WriteData",
+      "resource": "db:collection:{database-name}:_graphs"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -22642,6 +24578,25 @@
     "summary": "Remove a node collection",
     "tags": [
      "Graphs"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:graph:{database-name}:{graph}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:_graphs"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "post": {
@@ -22974,6 +24929,33 @@
     "summary": "Create a node",
     "tags": [
      "Graphs"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:graph:{database-name}:{graph}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:_graphs"
+     },
+     {
+      "action": "db:WriteData",
+      "resource": "db:collection:{database-name}:{collection}"
+     },
+     {
+      "action": "db:Read",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:{collection}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -23314,6 +25296,42 @@
     "summary": "Remove a node",
     "tags": [
      "Graphs"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:graph:{database-name}:{graph}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:_graphs"
+     },
+     {
+      "action": "db:WriteData",
+      "resource": "db:collection:{database-name}:{collection}"
+     },
+     {
+      "action": "db:WriteData",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:Read",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:{collection}"
+     },
+     {
+      "action": "db:Read",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "get": {
@@ -23620,6 +25638,29 @@
     "summary": "Get a node",
     "tags": [
      "Graphs"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:graph:{database-name}:{graph}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:_graphs"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:{collection}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "patch": {
@@ -24072,6 +26113,33 @@
     "summary": "Update a node",
     "tags": [
      "Graphs"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:graph:{database-name}:{graph}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:_graphs"
+     },
+     {
+      "action": "db:WriteData",
+      "resource": "db:collection:{database-name}:{collection}"
+     },
+     {
+      "action": "db:Read",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:{collection}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "put": {
@@ -24524,6 +26592,33 @@
     "summary": "Replace a node",
     "tags": [
      "Graphs"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:graph:{database-name}:{graph}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:_graphs"
+     },
+     {
+      "action": "db:WriteData",
+      "resource": "db:collection:{database-name}:{collection}"
+     },
+     {
+      "action": "db:Read",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:{collection}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -24739,7 +26834,7 @@
   },
   "/_db/{database-name}/_api/index": {
    "get": {
-    "description": "Returns an object with an `indexes` attribute containing an array of all\nindex descriptions for the given collection. The same information is also\navailable in the `identifiers` attribute as an object with the index identifiers\nas object keys.\n",
+    "description": "Returns an object with an `indexes` attribute containing an array of all\nindex descriptions for the given collection. The same information is also\navailable in the `identifiers` attribute as an object with the index identifiers\nas object keys.\n\nThe user account you authenticate with needs at least `ro` access to\nthe collection. In cluster deployments, Coordinators didn't check\nthis access level for all requests up to v3.12.12.\n",
     "operationId": "listIndexes",
     "parameters": [
      {
@@ -24785,11 +26880,29 @@
     "responses": {
      "200": {
       "description": "returns a JSON object containing a list of indexes on that collection.\n"
+     },
+     "403": {
+      "description": "The user account you authenticate with has `none` access to the\ncollection.\n"
      }
     },
     "summary": "List all indexes of a collection",
     "tags": [
      "Indexes"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "post": {
@@ -24843,6 +26956,28 @@
     "summary": "Create an index",
     "tags": [
      "Indexes"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:WriteMeta",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:WriteData",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -24930,6 +27065,28 @@
     "summary": "Create a full-text index",
     "tags": [
      "Indexes"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:WriteMeta",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:WriteData",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -25020,6 +27177,28 @@
     "summary": "Create a geo-spatial index",
     "tags": [
      "Indexes"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:WriteMeta",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:WriteData",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -25412,6 +27591,28 @@
     "summary": "Create an inverted index",
     "tags": [
      "Indexes"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:WriteMeta",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:WriteData",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -25531,6 +27732,28 @@
     "summary": "Create a multi-dimensional index",
     "tags": [
      "Indexes"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:WriteMeta",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:WriteData",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -25646,6 +27869,28 @@
     "summary": "Create a persistent index",
     "tags": [
      "Indexes"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:WriteMeta",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:WriteData",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -25733,6 +27978,28 @@
     "summary": "Create a TTL index",
     "tags": [
      "Indexes"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:WriteMeta",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:WriteData",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -26221,6 +28488,28 @@
     "summary": "Create a vector index",
     "tags": [
      "Indexes"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:WriteMeta",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:WriteData",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -26260,10 +28549,36 @@
     "summary": "Delete an index",
     "tags": [
      "Indexes"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:WriteMeta",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:WriteMeta",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:WriteData",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    },
    "get": {
-    "description": "The result is an object describing the index. It has at least the following\nattributes:\n\n- `id`: the identifier of the index\n\n- `type`: the index type\n\nAll other attributes are type-dependent. For example, some indexes provide\n`unique` or `sparse` flags, whereas others don't. Some indexes also provide\na selectivity estimate in the `selectivityEstimate` attribute of the result.\n",
+    "description": "The result is an object describing the index. It has at least the following\nattributes:\n\n- `id`: the identifier of the index\n\n- `type`: the index type\n\nAll other attributes are type-dependent. For example, some indexes provide\n`unique` or `sparse` flags, whereas others don't. Some indexes also provide\na selectivity estimate in the `selectivityEstimate` attribute of the result.\n\nThe user account you authenticate with needs at least `ro` access to\nthe collection. In cluster deployments, Coordinators didn't check\nthis access level for all requests up to v3.12.12.\n",
     "operationId": "getIndex",
     "parameters": [
      {
@@ -26290,6 +28605,9 @@
      "200": {
       "description": "If the index exists, then a *HTTP 200* is returned.\n"
      },
+     "403": {
+      "description": "The user account you authenticate with has `none` access to the\ncollection.\n"
+     },
      "404": {
       "description": "If the index does not exist, then a *HTTP 404*\nis returned.\n"
      }
@@ -26297,6 +28615,21 @@
     "summary": "Get an index",
     "tags": [
      "Indexes"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -26431,6 +28764,17 @@
     "summary": "Delete async job results",
     "tags": [
      "Jobs"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "get": {
@@ -26561,6 +28905,17 @@
     "summary": "List async jobs by status or get the status of specific job",
     "tags": [
      "Jobs"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "put": {
@@ -26670,6 +29025,17 @@
     "summary": "Get the results of an async job",
     "tags": [
      "Jobs"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -26795,6 +29161,17 @@
     "summary": "Cancel an async job",
     "tags": [
      "Jobs"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -26854,6 +29231,17 @@
     "summary": "Get the available key generators",
     "tags": [
      "Collections"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -26902,6 +29290,17 @@
     "summary": "Parse an AQL query",
     "tags": [
      "Queries"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -26952,15 +29351,27 @@
       "description": "The request is malformed.\n"
      },
      "401": {
-      "description": "The user account you authenticate with lacks read access to the\nspecified database.\n"
+      "description": "The user account you authenticate with has `none` access to the\nspecified database.\n"
      },
      "403": {
-      "description": "The user account you authenticated with lacks read access to the\n`_system` database (introduced in v3.12.11). Up to v3.12.10, this\nendpoint didn't perform this permission check.\n"
+      "description": "The user account you authenticate with has `none` access to the\n`_system` database (introduced in v3.12.11). Up to v3.12.10, this\nendpoint didn't perform this permission check.\n"
      }
     },
     "summary": "Clear the AQL query results cache",
     "tags": [
      "Queries"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:AdminQueryCache"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -27052,12 +29463,23 @@
       "description": "The request is malformed.\n"
      },
      "401": {
-      "description": "The user account you authenticate with lacks read access to the\nspecified database.\n"
+      "description": "The user account you authenticate with has `none` access to the\nspecified database.\n"
      }
     },
     "summary": "List the entries of the AQL query results cache",
     "tags": [
      "Queries"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -27127,12 +29549,23 @@
       "description": "The request is malformed.\n"
      },
      "401": {
-      "description": "The user account you authenticate with lacks read access to the\nspecified database.\n"
+      "description": "The user account you authenticate with has `none` access to the\nspecified database.\n"
      }
     },
     "summary": "Get the AQL query results cache configuration",
     "tags": [
      "Queries"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "put": {
@@ -27237,15 +29670,27 @@
       "description": "The request is malformed.\n"
      },
      "401": {
-      "description": "The user account you authenticate with lacks read access to the\nspecified database.\n"
+      "description": "The user account you authenticate with has `none` access to the\nspecified database.\n"
      },
      "403": {
-      "description": "The user account you authenticated with lacks read access to the\n`_system` database (introduced in v3.12.11). Up to v3.12.10, this\nendpoint didn't perform this permission check.\n"
+      "description": "The user account you authenticate with has `none` access to the\n`_system` database (introduced in v3.12.11). Up to v3.12.10, this\nendpoint didn't perform this permission check.\n"
      }
     },
     "summary": "Set the AQL query results cache configuration",
     "tags": [
      "Queries"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:AdminQueryCache"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -27296,6 +29741,20 @@
     "summary": "Clear the AQL query plan cache",
     "tags": [
      "Queries"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:WriteMeta",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "get": {
@@ -27386,12 +29845,23 @@
     "summary": "List the entries of the AQL query plan cache",
     "tags": [
      "Queries"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
   "/_db/{database-name}/_api/query/current": {
    "get": {
-    "description": "Returns a list of the AQL queries that currently run in the specified\ndatabase.\n\nQuery tracking needs to be enabled by the\n[`--query.tracking` startup option](https://docs.arango.ai/arangodb/3.12/components/arangodb-server/options/#--querytracking)\nor at runtime with the `enabled` query tracking property of the\n`PUT /_db/{database-name}/_api/query/properties` endpoint.\nIf query tracking is disabled for the current database,\nan **empty list** is returned.\n",
+    "description": "Returns a list of the AQL queries that currently run in the specified\ndatabase.\n\nQuery tracking needs to be enabled by the\n[`--query.tracking` startup option](https://docs.arango.ai/arangodb/3.12/components/arangodb-server/options/#--querytracking)\nor at runtime with the `enabled` query tracking property of the\n`PUT /_db/{database-name}/_api/query/properties` endpoint.\nIf query tracking is disabled for the current database,\nan **empty list** is returned.\n\nFrom v3.12.13 onward, only the queries of the user account you\nauthenticate with are returned, unless you are an administrator.\nAdministrators get the queries of all users.\nBeing an administrator means that the user account you authenticate with\nhas `rw` access to the `_system` database (classic authorization) or the\n`coredb-admin` role (RBAC). Requests with a\n[superuser JWT](https://docs.arango.ai/arangodb/3.12/develop/http-api/authentication/#jwt-superuser-tokens) are not restricted.\n",
     "operationId": "listAqlQueries",
     "parameters": [
      {
@@ -27591,6 +30061,25 @@
     "summary": "List the running AQL queries",
     "tags": [
      "Queries"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:AdminMonitorAqlQueries",
+      "if": "to see the queries of other users"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     {
+      "coredb-reader": "Only your own queries"
+     },
+     {
+      "coredb-developer": "Only your own queries"
+     },
+     "coredb-admin"
     ]
    }
   },
@@ -27712,10 +30201,21 @@
     "summary": "Get the AQL query tracking configuration",
     "tags": [
      "Queries"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "put": {
-    "description": "Modify one or more query tracking properties at runtime for the\nspecified database.\n",
+    "description": "Modify one or more query tracking properties at runtime for the\nspecified database.\n\nFrom v3.12.13 onward, the user account you authenticate with needs\n`rw` access to the specified database (classic authorization).\nWith RBAC, none of the predefined roles grants the permission to change\nthe query tracking properties, so only requests with a\n[superuser JWT](https://docs.arango.ai/arangodb/3.12/develop/http-api/authentication/#jwt-superuser-tokens) can do so.\nChanging the properties is not possible in read-only mode, except with a\nsuperuser JWT. Up to v3.12.12, any user account with at least `ro`\naccess to the database could change the properties.\n",
     "operationId": "updateAqlQueryTrackingProperties",
     "parameters": [
      {
@@ -27867,11 +30367,61 @@
        }
       },
       "description": "The request is malformed.\n"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "code": {
+           "description": "The HTTP response status code.\n",
+           "example": 403,
+           "type": "integer"
+          },
+          "error": {
+           "description": "A flag indicating that an error occurred.\n",
+           "example": true,
+           "type": "boolean"
+          },
+          "errorMessage": {
+           "description": "A descriptive error message.\n",
+           "type": "string"
+          },
+          "errorNum": {
+           "description": "The ArangoDB error number for the error that occurred.\n",
+           "type": "integer"
+          }
+         },
+         "required": [
+          "error",
+          "code",
+          "errorNum",
+          "errorMessage"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "The user account you authenticate with lacks `rw` access to\nthe specified database, or the server is in read-only mode\n(from v3.12.13 onward).\n"
      }
     },
     "summary": "Update the AQL query tracking configuration",
     "tags": [
      "Queries"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:UpdateQueryProperties",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -27958,12 +30508,23 @@
     "summary": "List all AQL optimizer rules",
     "tags": [
      "Queries"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
   "/_db/{database-name}/_api/query/slow": {
    "delete": {
-    "description": "Clears the list of slow AQL queries for the current database.\n",
+    "description": "Clears the list of slow AQL queries for the current database.\n\nFrom v3.12.13 onward, only the entries of the user account you\nauthenticate with are removed from the list, unless you are an\nadministrator. Administrators clear the entire list.\nBeing an administrator means that the user account you authenticate with\nhas `rw` access to the `_system` database (classic authorization) or the\n`coredb-admin` role (RBAC). Requests with a\n[superuser JWT](https://docs.arango.ai/arangodb/3.12/develop/http-api/authentication/#jwt-superuser-tokens) are not restricted.\n",
     "operationId": "clearSlowAqlQueryList",
     "parameters": [
      {
@@ -28054,10 +30615,29 @@
     "summary": "Clear the list of slow AQL queries",
     "tags": [
      "Queries"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:AdminMonitorAqlQueries",
+      "if": "to clear the entries of other users"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     {
+      "coredb-reader": "Only your own queries"
+     },
+     {
+      "coredb-developer": "Only your own queries"
+     },
+     "coredb-admin"
     ]
    },
    "get": {
-    "description": "Returns a list of the recently finished AQL queries that exceeded the\nslow query threshold in the specified database.\n\nSlow query tracking needs to be enabled by the\n[`--query.tracking-slow-queries` startup option](https://docs.arango.ai/arangodb/3.12/components/arangodb-server/options/#--querytracking-slow-queries)\nor at runtime with the `trackSlowQueries` query tracking property of the\n`PUT /_db/{database-name}/_api/query/properties` endpoint.\nIf slow query tracking is disabled for the current database,\nan **empty list** is returned.\n\nThe maximum amount of queries in the list can be controlled by setting\nthe `maxSlowQueries` query tracking property via the\n`PUT /_db/{database-name}/_api/query/properties` endpoint at runtime.\n\nThe threshold for treating a query as *slow* can be adjusted separate\nfor queries with the `stream` option on or off by setting the\n[`--query.slow-threshold`](https://docs.arango.ai/arangodb/3.12/components/arangodb-server/options/#--queryslow-threshold)\nand [`--query.slow-streaming-threshold`](https://docs.arango.ai/arangodb/3.12/components/arangodb-server/options/#--queryslow-streaming-threshold)\nstartup options or at runtime with the `slowQueryThreshold` and\n`slowStreamingQueryThreshold` query tracking properties of the\n`PUT /_db/{database-name}/_api/query/properties` endpoint.\n",
+    "description": "Returns a list of the recently finished AQL queries that exceeded the\nslow query threshold in the specified database.\n\nSlow query tracking needs to be enabled by the\n[`--query.tracking-slow-queries` startup option](https://docs.arango.ai/arangodb/3.12/components/arangodb-server/options/#--querytracking-slow-queries)\nor at runtime with the `trackSlowQueries` query tracking property of the\n`PUT /_db/{database-name}/_api/query/properties` endpoint.\nIf slow query tracking is disabled for the current database,\nan **empty list** is returned.\n\nThe maximum amount of queries in the list can be controlled by setting\nthe `maxSlowQueries` query tracking property via the\n`PUT /_db/{database-name}/_api/query/properties` endpoint at runtime.\n\nThe threshold for treating a query as *slow* can be adjusted separate\nfor queries with the `stream` option on or off by setting the\n[`--query.slow-threshold`](https://docs.arango.ai/arangodb/3.12/components/arangodb-server/options/#--queryslow-threshold)\nand [`--query.slow-streaming-threshold`](https://docs.arango.ai/arangodb/3.12/components/arangodb-server/options/#--queryslow-streaming-threshold)\nstartup options or at runtime with the `slowQueryThreshold` and\n`slowStreamingQueryThreshold` query tracking properties of the\n`PUT /_db/{database-name}/_api/query/properties` endpoint.\n\nFrom v3.12.13 onward, only the slow queries of the user account you\nauthenticate with are returned, unless you are an administrator.\nAdministrators get the slow queries of all users.\nBeing an administrator means that the user account you authenticate with\nhas `rw` access to the `_system` database (classic authorization) or the\n`coredb-admin` role (RBAC). Requests with a\n[superuser JWT](https://docs.arango.ai/arangodb/3.12/develop/http-api/authentication/#jwt-superuser-tokens) are not restricted.\n",
     "operationId": "listSlowAqlQueries",
     "parameters": [
      {
@@ -28253,12 +30833,31 @@
     "summary": "List the slow AQL queries",
     "tags": [
      "Queries"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:AdminMonitorAqlQueries",
+      "if": "to see the queries of other users"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     {
+      "coredb-reader": "Only your own queries"
+     },
+     {
+      "coredb-developer": "Only your own queries"
+     },
+     "coredb-admin"
     ]
    }
   },
   "/_db/{database-name}/_api/query/{query-id}": {
    "delete": {
-    "description": "Kills a running query in the currently selected database. The query will be\nterminated at the next cancellation point.\n",
+    "description": "Kills a running query in the currently selected database. The query will be\nterminated at the next cancellation point.\n\nFrom v3.12.13 onward, you can only kill queries of the user account you\nauthenticate with, unless you are an administrator. Administrators can\nkill the queries of all users.\nBeing an administrator means that the user account you authenticate with\nhas `rw` access to the `_system` database (classic authorization) or the\n`coredb-admin` role (RBAC). Requests with a\n[superuser JWT](https://docs.arango.ai/arangodb/3.12/develop/http-api/authentication/#jwt-superuser-tokens) are not restricted.\n",
     "operationId": "deleteAqlQuery",
     "parameters": [
      {
@@ -28299,7 +30898,7 @@
       "description": "The request is malformed.\n"
      },
      "403": {
-      "description": "In case the `all` parameter is used but the request was made in a\ndifferent database than `_system`, or by a non-privileged user.\n"
+      "description": "In case the `all` parameter is used but the request was made in a\ndifferent database than `_system`, or by a non-privileged user.\n\nAlso returned if the query belongs to a different user and the user\naccount you authenticate with lacks `rw` access to the `_system`\ndatabase (from v3.12.13 onward).\n"
      },
      "404": {
       "description": "A query with the specified identifier cannot be found.\n"
@@ -28308,6 +30907,25 @@
     "summary": "Kill a running AQL query",
     "tags": [
      "Queries"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:AdminKillAqlQueries",
+      "if": "to kill a query of another user"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     {
+      "coredb-reader": "Only your own queries"
+     },
+     {
+      "coredb-developer": "Only your own queries"
+     },
+     "coredb-admin"
     ]
    }
   },
@@ -28342,7 +30960,7 @@
        "schema": {
         "properties": {
          "ttl": {
-          "description": "The time-to-live for the new batch (in seconds).\n",
+          "description": "The time-to-live for the new batch (in seconds).\nValues above `86400` (24 hours) are capped from v3.12.13 onward.\n",
           "type": "number"
          }
         },
@@ -28368,6 +30986,17 @@
     "summary": "Create a new dump batch",
     "tags": [
      "Replication"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -28442,7 +31071,7 @@
        "schema": {
         "properties": {
          "ttl": {
-          "description": "The time-to-live for the new batch (in seconds)\n",
+          "description": "The new time-to-live for the batch (in seconds).\nValues above `86400` (24 hours) are capped from v3.12.13 onward.\n",
           "type": "number"
          }
         },
@@ -28473,7 +31102,7 @@
   },
   "/_db/{database-name}/_api/replication/clusterInventory": {
    "get": {
-    "description": "Returns the array of collections and indexes available on the cluster.\n\nThe response will be an array of JSON objects, one for each collection.\nEach collection contains exactly two keys, `parameters` and `indexes`.\nThis information comes from `Plan/Collections/{DB-Name}/*` in the Agency,\njust that the `indexes` attribute there is relocated to adjust it to\nthe data format of arangodump.\n",
+    "description": "Returns the collections and indexes available on the cluster.\n\nThe response is a JSON object with a `collections` array, one entry for\neach collection. Each entry contains exactly two keys, `parameters` and\n`indexes`. This information comes from `Plan/Collections/{DB-Name}/*` in\nthe Agency, just that the `indexes` attribute there is relocated to\nadjust it to the data format of arangodump.\n\nThe `properties` attribute describes the database itself, including a `path` attribute\nthat reports `\"none\"` on Coordinators as they have no local database directory.\n",
     "operationId": "getReplicationClusterInventory",
     "parameters": [
      {
@@ -28511,6 +31140,28 @@
     "summary": "Get the cluster collections and indexes",
     "tags": [
      "Replication"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "anyOf": [
+       {
+        "action": "db:AdminDump"
+       },
+       {
+        "action": "db:Read",
+        "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+       }
+      ]
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -28577,6 +31228,11 @@
     "summary": "Get a replication dump",
     "tags": [
      "Replication"
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -28681,6 +31337,17 @@
     "summary": "Get the replication logger state",
     "tags": [
      "Replication"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -29002,6 +31669,17 @@
     "summary": "List all tasks",
     "tags": [
      "Tasks"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "post": {
@@ -29121,6 +31799,20 @@
     "summary": "Create a task",
     "tags": [
      "Tasks"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:WriteMeta",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -29211,6 +31903,20 @@
     "summary": "Delete a task",
     "tags": [
      "Tasks"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:WriteMeta",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "get": {
@@ -29298,6 +32004,17 @@
     "summary": "Get a task",
     "tags": [
      "Tasks"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "put": {
@@ -29428,6 +32145,20 @@
     "summary": "Create a task with ID",
     "tags": [
      "Tasks"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:WriteMeta",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -29489,6 +32220,25 @@
     "summary": "List the running Stream Transactions",
     "tags": [
      "Transactions"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:AdminMonitorTransactions",
+      "if": "to see the transactions of other users"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     {
+      "coredb-reader": "Only your own transactions"
+     },
+     {
+      "coredb-developer": "Only your own transactions"
+     },
+     "coredb-admin"
     ]
    },
    "post": {
@@ -29580,6 +32330,23 @@
     "summary": "Execute a JavaScript Transaction",
     "tags": [
      "Transactions"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     {
+      "coredb-reader": "Only for transactions that don't write"
+     },
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -29783,6 +32550,28 @@
     "summary": "Begin a Stream Transaction",
     "tags": [
      "Transactions"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:WriteData",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     },
+     {
+      "action": "db:Read",
+      "if": "on a single server",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     {
+      "coredb-reader": "Only for transactions that don't write"
+     },
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -29934,6 +32723,25 @@
     "summary": "Abort a Stream Transaction",
     "tags": [
      "Transactions"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:AdminKillTransactions",
+      "if": "to abort a transaction of another user"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     {
+      "coredb-reader": "Only your own transactions"
+     },
+     {
+      "coredb-developer": "Only your own transactions"
+     },
+     "coredb-admin"
     ]
    },
    "get": {
@@ -30087,6 +32895,25 @@
     "summary": "Get the status of a Stream Transaction",
     "tags": [
      "Transactions"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:AdminMonitorTransactions",
+      "if": "for a transaction of another user"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     {
+      "coredb-reader": "Only your own transactions"
+     },
+     {
+      "coredb-developer": "Only your own transactions"
+     },
+     "coredb-admin"
     ]
    },
    "put": {
@@ -30236,12 +33063,23 @@
     "summary": "Commit a Stream Transaction",
     "tags": [
      "Transactions"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
   "/_db/{database-name}/_api/user": {
    "get": {
-    "description": "Fetches data about all users. You need `rw` access to the `_system` database\nin order to execute this action.  Otherwise, you will only get information\nabout yourself.\n\nThe call will return a JSON object with at least the following\nattributes on success:\n\n- `user`: The name of the user as a string.\n- `active`: Whether the user account is able to log in to the database system.\n- `extra`: A JSON object with extra user information. It is used by the web\n  interface to store graph viewer settings and saved queries.\n",
+    "description": "Fetches data about all users. The user account you authenticate with\nneeds `rw` access to the `_system` database.\n\nThe call will return a JSON object with at least the following\nattributes on success:\n\n- `user`: The name of the user as a string.\n- `active`: Whether the user account is able to log in to the database system.\n- `extra`: A JSON object with extra user information. It is used by the web\n  interface to store graph viewer settings and saved queries.\n",
     "operationId": "listUsers",
     "parameters": [
      {
@@ -30260,19 +33098,35 @@
       "description": "The users that were found.\n"
      },
      "401": {
-      "description": "Returned if you have `none` access to the `_system`\ndatabase.\n"
+      "description": "The user account you authenticate with has `none` access to the\nspecified database, the credentials are wrong, or the user account\nis inactive.\n"
      },
      "403": {
-      "description": "Returned if you have `none` access to the `_system` database.\n"
+      "description": "The user account you authenticate with lacks `rw` access to the\n`_system` database.\n"
      }
     },
     "summary": "List available users",
     "tags": [
      "Users"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:AdminReadUsers"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:user:\u003cuser\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    },
    "post": {
-    "description": "Create a new user. You need `rw` access to the `_system` database in order to\nexecute this action.\n",
+    "description": "Create a new user. The user account you authenticate with needs `rw`\naccess to the `_system` database.\n",
     "operationId": "createUser",
     "parameters": [
      {
@@ -30326,10 +33180,10 @@
       "description": "If the JSON representation is malformed or mandatory data is missing\nfrom the request.\n"
      },
      "401": {
-      "description": "Returned if you have `none` access to the `_system`\ndatabase.\n"
+      "description": "The user account you authenticate with has `none` access to the\nspecified database, the credentials are wrong, or the user account\nis inactive.\n"
      },
      "403": {
-      "description": "Returned if you have `none` access to the `_system` database.\n"
+      "description": "The user account you authenticate with lacks `rw` access to the\n`_system` database.\n"
      },
      "409": {
       "description": "Returned if a user with the same name already exists.\n"
@@ -30338,16 +33192,29 @@
     "summary": "Create a user",
     "tags": [
      "Users"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Create",
+      "resource": "db:user:\u003cuser\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
   "/_db/{database-name}/_api/user/{user}": {
    "delete": {
-    "description": "Removes an existing user, identified by `user`.\n\nYou need `rw` access to the `_system` database in order to\nexecute this action.\n",
+    "description": "Removes an existing user, identified by `user`.\n\nThe user account you authenticate with needs `rw` access to the\n`_system` database.\n",
     "operationId": "deleteUser",
     "parameters": [
      {
-      "description": "The name of a database. Which database you use doesn't matter as long\nas the user account you authenticate with has at least `ro` access\nto this database and `rw` access to the `_system` database.\n",
+      "description": "The name of a database. Which database you use doesn't matter.\n",
       "example": "_system",
       "in": "path",
       "name": "database-name",
@@ -30371,10 +33238,10 @@
       "description": "Is returned if the user was removed by the server\n"
      },
      "401": {
-      "description": "Returned if you have `none` access to the `_system`\ndatabase.\n"
+      "description": "The credentials are wrong, the user account is inactive, or the\nspecified database doesn't exist and the user account has no default\naccess to it.\n"
      },
      "403": {
-      "description": "Returned if you have `none` access to the `_system` database.\n"
+      "description": "The user account you authenticate with lacks `rw` access to the\n`_system` database.\n"
      },
      "404": {
       "description": "The specified user does not exist\n"
@@ -30383,14 +33250,24 @@
     "summary": "Remove a user",
     "tags": [
      "Users"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Drop",
+      "resource": "db:user:{user}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin",
+     "tenant-admin"
     ]
    },
    "get": {
-    "description": "Fetches data about the specified user. You can fetch information about\nyourself or you need `rw` access to the `_system` database in order to\nexecute this action.\n",
+    "description": "Fetches data about the specified user. You can fetch your own user data,\nor you need `rw` access to the `_system` database to fetch the data of\nother users.\n",
     "operationId": "getUser",
     "parameters": [
      {
-      "description": "The name of a database. Which database you use doesn't matter as long\nas the user account you authenticate with has at least `ro` access\nto this database and `rw` access to the `_system` database.\n",
+      "description": "The name of a database. Which database you use doesn't matter.\n",
       "example": "_system",
       "in": "path",
       "name": "database-name",
@@ -30414,10 +33291,10 @@
       "description": "The user was found.\n"
      },
      "401": {
-      "description": "Returned if you have `none` access to the `_system`\ndatabase.\n"
+      "description": "The credentials are wrong, the user account is inactive, or the\nspecified database doesn't exist and the user account has no default\naccess to it.\n"
      },
      "403": {
-      "description": "Returned if you have `none` access to the `_system` database.\n"
+      "description": "You specified a different user than the one you authenticated with,\nand your user account lacks `rw` access to the `_system` database.\n"
      },
      "404": {
       "description": "The user with the specified name does not exist.\n"
@@ -30426,14 +33303,31 @@
     "summary": "Get a user",
     "tags": [
      "Users"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "if": "unless it is your own user",
+      "resource": "db:user:{user}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     {
+      "coredb-reader": "Only your own user account"
+     },
+     {
+      "coredb-developer": "Only your own user account"
+     },
+     "coredb-admin",
+     "tenant-admin"
     ]
    },
    "patch": {
-    "description": "Partially modifies the data of an existing user. You need `rw` access to the `_system`\ndatabase in order to execute this action. Additionally, users can\nchange their own data.\n",
+    "description": "Partially modifies the data of an existing user. You can update your own\nuser data, or you need `rw` access to the `_system` database to update\nthe data of other users.\n",
     "operationId": "updateUserData",
     "parameters": [
      {
-      "description": "The name of a database. Which database you use doesn't matter as long\nas the user account you authenticate with has at least `ro` access\nto this database and `rw` access to the `_system` database.\n",
+      "description": "The name of a database. Which database you use doesn't matter.\n",
       "example": "_system",
       "in": "path",
       "name": "database-name",
@@ -30483,10 +33377,10 @@
       "description": "The JSON representation is malformed or mandatory data is missing from the request.\n"
      },
      "401": {
-      "description": "Returned if you have `none` access to the `_system`\ndatabase.\n"
+      "description": "The credentials are wrong, the user account is inactive, or the\nspecified database doesn't exist and the user account has no default\naccess to it.\n"
      },
      "403": {
-      "description": "Returned if you have `none` access to the `_system` database.\n"
+      "description": "You specified a different user than the one you authenticated with,\nand your user account lacks `rw` access to the `_system` database.\n"
      },
      "404": {
       "description": "The specified user does not exist\n"
@@ -30495,14 +33389,24 @@
     "summary": "Update a user",
     "tags": [
      "Users"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:WriteMeta",
+      "resource": "db:user:{user}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin",
+     "tenant-admin"
     ]
    },
    "put": {
-    "description": "Replaces the data of an existing user. This resets the user's\naccess levels for databases and collections. You need `rw` access to the `_system`\ndatabase in order to execute this action. Additionally, users can\nchange their own data.\n",
+    "description": "Replaces the data of an existing user. This resets the user's\naccess levels for databases and collections. You can replace your own\nuser data, or you need `rw` access to the `_system` database to replace\nthe data of other users.\n",
     "operationId": "replaceUserData",
     "parameters": [
      {
-      "description": "The name of a database. Which database you use doesn't matter as long\nas the user account you authenticate with has at least `ro` access\nto this database and `rw` access to the `_system` database.\n",
+      "description": "The name of a database. Which database you use doesn't matter.\n",
       "example": "_system",
       "in": "path",
       "name": "database-name",
@@ -30554,10 +33458,10 @@
       "description": "The JSON representation is malformed or mandatory data is missing from the request\n"
      },
      "401": {
-      "description": "Returned if you have `none` access to the `_system`\ndatabase.\n"
+      "description": "The credentials are wrong, the user account is inactive, or the\nspecified database doesn't exist and the user account has no default\naccess to it.\n"
      },
      "403": {
-      "description": "Returned if you have `none` access to the `_system` database.\n"
+      "description": "You specified a different user than the one you authenticated with,\nand your user account lacks `rw` access to the `_system` database.\n"
      },
      "404": {
       "description": "The specified user does not exist\n"
@@ -30566,16 +33470,26 @@
     "summary": "Replace a user",
     "tags": [
      "Users"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:WriteMeta",
+      "resource": "db:user:{user}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin",
+     "tenant-admin"
     ]
    }
   },
   "/_db/{database-name}/_api/user/{user}/database": {
    "get": {
-    "description": "Fetch the list of databases available to the specified `user`.\n\nYou need `rw` access to the `_system` database in order to\nexecute this action.\n\nThe call will return a JSON object with the per-database access\nprivileges for the specified user. The `result` object will contain\nthe databases names as object keys, and the associated privileges\nfor the database as values.\n\nIn case you specified `full`, the result will contain the permissions\nfor the databases as well as the permissions for the collections.\n\nThe access levels are `rw`, `ro`, and `none`. Collections without an\nexplicitly set access level are reported as `undefined`, in which case\nthe wildcard access level (`*`) applies.\n",
+    "description": "Fetch the list of databases available to the specified `user`.\n\nYou can fetch your own access levels, or you need `rw` access to the\n`_system` database to fetch the access levels of other users.\n\nThe call will return a JSON object with the per-database access\nprivileges for the specified user. The `result` object will contain\nthe databases names as object keys, and the associated privileges\nfor the database as values.\n\nBy default, the result only includes the databases the user has at\nleast `ro` access to. The reported access levels are the effective ones,\ntaking wildcard access levels (`*`) into account.\n\nIf you set `full` to `true`, the result includes all databases, also\nthe ones the user has no access to. For each database, `permission` is\nthe explicitly configured database access level and `collections` holds\nthe explicitly configured access levels of all collections in this\ndatabase, including a `*` key for the collection wildcard. An additional\n`*` key holds the access level of the database wildcard.\n\nThe access levels are `rw`, `ro`, and `none`. Databases and collections\nwithout an explicitly set access level are reported as `undefined` in\nthe full result, in which case the wildcard access level (`*`) applies.\n\nIn the Arango Contextual Data Platform with role-based access control\n(RBAC) enabled, this endpoint is not available and returns an error, as\npermissions are then managed with [role assignments](https://docs.arango.ai/contextual-data-platform/access-control/rbac/)\ninstead of access levels.\n",
     "operationId": "listUserDatabases",
     "parameters": [
      {
-      "description": "The name of a database. Which database you use doesn't matter as long\nas the user account you authenticate with has at least `ro` access\nto this database and `rw` access to the `_system` database.\n",
+      "description": "The name of a database. Which database you use doesn't matter.\n",
       "example": "_system",
       "in": "path",
       "name": "database-name",
@@ -30594,7 +33508,7 @@
       }
      },
      {
-      "description": "Return the full set of access levels for all databases and all collections.\n",
+      "description": "Return the configured access levels for all databases and all collections,\nincluding the databases the user has no access to.\n",
       "in": "query",
       "name": "full",
       "required": false,
@@ -30608,25 +33522,26 @@
      "200": {
       "description": "Returned if the list of available databases can be returned.\n"
      },
-     "400": {
-      "description": "If the access privileges are not right etc.\n"
-     },
      "401": {
-      "description": "Returned if you have `none` access to the `_system`\ndatabase.\n"
+      "description": "The credentials are wrong, the user account is inactive, or the\nspecified database doesn't exist and the user account has no default\naccess to it.\n"
      },
      "403": {
-      "description": "Returned if you have `none` access to the `_system` database.\n"
+      "description": "You specified a different user than the one you authenticated with,\nand your user account lacks `rw` access to the `_system` database.\nAlso returned if RBAC is enabled and access levels are therefore\nnot used.\n"
+     },
+     "404": {
+      "description": "The specified user does not exist.\n"
      }
     },
     "summary": "List a user\u0026rsquo;s accessible databases",
     "tags": [
      "Users"
-    ]
+    ],
+    "x-rbac-predefined-roles": []
    }
   },
   "/_db/{database-name}/_api/user/{user}/database/{dbname}": {
    "delete": {
-    "description": "Clears the database access level for the database `dbname` of user `user`. As\nconsequence, the default database access level is used. If there is no defined\ndefault database access level, it defaults to `none`.\n\nYou need `rw` access to the `_system`\ndatabase in order to execute this action.\n",
+    "description": "Clears the database access level for the database `dbname` of user `user`. As\nconsequence, the default database access level is used. If there is no defined\ndefault database access level, it defaults to `none`.\n\nYou need `rw` access to the `_system`\ndatabase in order to execute this action.\n\nIn the Arango Contextual Data Platform with role-based access control\n(RBAC) enabled, this endpoint is not available and returns an error, as\npermissions are then managed with [role assignments](https://docs.arango.ai/contextual-data-platform/access-control/rbac/)\ninstead of access levels.\n",
     "operationId": "deleteUserDatabasePermissions",
     "parameters": [
      {
@@ -30664,19 +33579,23 @@
      },
      "400": {
       "description": "If the JSON representation is malformed or mandatory data is missing\nfrom the request.\n"
+     },
+     "403": {
+      "description": "Returned if RBAC is enabled and access levels are therefore not used.\n"
      }
     },
     "summary": "Clear a user\u0026rsquo;s database access level",
     "tags": [
      "Users"
-    ]
+    ],
+    "x-rbac-predefined-roles": []
    },
    "get": {
-    "description": "Fetch the database access level for a specific database\n",
+    "description": "Fetch the database access level for a specific database.\n\nYou can fetch your own access level, or you need `rw` access to the\n`_system` database to fetch the access levels of other users.\n\nIn the Arango Contextual Data Platform with role-based access control\n(RBAC) enabled, this endpoint is not available and returns an error, as\npermissions are then managed with [role assignments](https://docs.arango.ai/contextual-data-platform/access-control/rbac/)\ninstead of access levels.\n",
     "operationId": "getUserDatabasePermissions",
     "parameters": [
      {
-      "description": "The name of a database. Which database you use doesn't matter as long\nas the user account you authenticate with has at least `ro` access\nto this database and `rw` access to the `_system` database.\n",
+      "description": "The name of a database. Which database you use doesn't matter.\n",
       "example": "_system",
       "in": "path",
       "name": "database-name",
@@ -30708,27 +33627,25 @@
      "200": {
       "description": "Returned if the access level can be returned\n"
      },
-     "400": {
-      "description": "If the access privileges are not right etc.\n"
-     },
      "401": {
-      "description": "Returned if you have `none` access to the `_system`\ndatabase.\n"
+      "description": "The credentials are wrong, the user account is inactive, or the\nspecified database doesn't exist and the user account has no default\naccess to it.\n"
      },
      "403": {
-      "description": "Returned if you have `none` access to the `_system` database.\n"
+      "description": "You specified a different user than the one you authenticated with,\nand your user account lacks `rw` access to the `_system` database.\nAlso returned if RBAC is enabled and access levels are therefore\nnot used.\n"
      }
     },
     "summary": "Get a user\u0026rsquo;s database access level",
     "tags": [
      "Users"
-    ]
+    ],
+    "x-rbac-predefined-roles": []
    },
    "put": {
-    "description": "Sets the database access levels for the database `dbname` of user `user`. You\nneed `rw` access to the `_system` database in order to execute this action.\n",
+    "description": "Sets the database access levels for the database `dbname` of user `user`.\nThe user account you authenticate with needs `rw` access to the `_system`\ndatabase.\n\nIn the Arango Contextual Data Platform with role-based access control\n(RBAC) enabled, this endpoint is not available and returns an error, as\npermissions are then managed with [role assignments](https://docs.arango.ai/contextual-data-platform/access-control/rbac/)\ninstead of access levels.\n",
     "operationId": "setUserDatabasePermissions",
     "parameters": [
      {
-      "description": "The name of a database. Which database you use doesn't matter as long\nas the user account you authenticate with has at least `ro` access\nto this database and `rw` access to the `_system` database.\n",
+      "description": "The name of a database. Which database you use doesn't matter.\n",
       "example": "_system",
       "in": "path",
       "name": "database-name",
@@ -30787,21 +33704,22 @@
       "description": "If the JSON representation is malformed or mandatory data is missing\nfrom the request.\n"
      },
      "401": {
-      "description": "Returned if you have `none` access to the `_system`\ndatabase.\n"
+      "description": "The credentials are wrong, the user account is inactive, or the\nspecified database doesn't exist and the user account has no default\naccess to it.\n"
      },
      "403": {
-      "description": "Returned if you have `none` access to the `_system` database.\n"
+      "description": "The user account you authenticate with lacks `rw` access to the\n`_system` database.\nAlso returned if RBAC is enabled and access levels are therefore\nnot used.\n"
      }
     },
     "summary": "Set a user\u0026rsquo;s database access level",
     "tags": [
      "Users"
-    ]
+    ],
+    "x-rbac-predefined-roles": []
    }
   },
   "/_db/{database-name}/_api/user/{user}/database/{dbname}/{collection}": {
    "delete": {
-    "description": "Clears the collection access level for the collection `collection` in the\ndatabase `dbname` of user `user`. As consequence, the default collection\naccess level is used. If there is no defined default collection access level,\nit defaults to `none`.\n\nYou need `rw` access to the `_system`\ndatabase in order to execute this action.\n",
+    "description": "Clears the collection access level for the collection `collection` in the\ndatabase `dbname` of user `user`. As consequence, the default collection\naccess level is used. If there is no defined default collection access level,\nit defaults to `none`.\n\nYou need `rw` access to the `_system`\ndatabase in order to execute this action.\n\nIn the Arango Contextual Data Platform with role-based access control\n(RBAC) enabled, this endpoint is not available and returns an error, as\npermissions are then managed with [role assignments](https://docs.arango.ai/contextual-data-platform/access-control/rbac/)\ninstead of access levels.\n",
     "operationId": "deleteUserCollectionPermissions",
     "parameters": [
      {
@@ -30848,19 +33766,23 @@
      },
      "400": {
       "description": "If there was an error\n"
+     },
+     "403": {
+      "description": "Returned if RBAC is enabled and access levels are therefore not used.\n"
      }
     },
     "summary": "Clear a user\u0026rsquo;s collection access level",
     "tags": [
      "Users"
-    ]
+    ],
+    "x-rbac-predefined-roles": []
    },
    "get": {
-    "description": "Returns the collection access level for a specific collection\n",
+    "description": "Returns the collection access level for a specific collection.\n\nYou can fetch your own access level, or you need `rw` access to the\n`_system` database to fetch the access levels of other users.\n\nIn the Arango Contextual Data Platform with role-based access control\n(RBAC) enabled, this endpoint is not available and returns an error, as\npermissions are then managed with [role assignments](https://docs.arango.ai/contextual-data-platform/access-control/rbac/)\ninstead of access levels.\n",
     "operationId": "getUserCollectionPermissions",
     "parameters": [
      {
-      "description": "The name of a database. Which database you use doesn't matter as long\nas the user account you authenticate with has at least `ro` access\nto this database and `rw` access to the `_system` database.\n",
+      "description": "The name of a database. Which database you use doesn't matter.\n",
       "example": "_system",
       "in": "path",
       "name": "database-name",
@@ -30901,27 +33823,25 @@
      "200": {
       "description": "Returned if the access level can be returned\n"
      },
-     "400": {
-      "description": "If the access privileges are not right etc.\n"
-     },
      "401": {
-      "description": "Returned if you have `none` access to the `_system`\ndatabase.\n"
+      "description": "The credentials are wrong, the user account is inactive, or the\nspecified database doesn't exist and the user account has no default\naccess to it.\n"
      },
      "403": {
-      "description": "Returned if you have `none` access to the `_system` database.\n"
+      "description": "You specified a different user than the one you authenticated with,\nand your user account lacks `rw` access to the `_system` database.\nAlso returned if RBAC is enabled and access levels are therefore\nnot used.\n"
      }
     },
     "summary": "Get a user\u0026rsquo;s collection access level",
     "tags": [
      "Users"
-    ]
+    ],
+    "x-rbac-predefined-roles": []
    },
    "put": {
-    "description": "Sets the collection access level for the `collection` in the database `dbname`\nfor user `user`. You need `rw` access to the `_system` database in order to\nexecute this action.\n",
+    "description": "Sets the collection access level for the `collection` in the database `dbname`\nfor user `user`. The user account you authenticate with needs `rw` access\nto the `_system` database.\n\nIn the Arango Contextual Data Platform with role-based access control\n(RBAC) enabled, this endpoint is not available and returns an error, as\npermissions are then managed with [role assignments](https://docs.arango.ai/contextual-data-platform/access-control/rbac/)\ninstead of access levels.\n",
     "operationId": "setUserCollectionPermissions",
     "parameters": [
      {
-      "description": "The name of a database. Which database you use doesn't matter as long\nas the user account you authenticate with has at least `ro` access\nto this database and `rw` access to the `_system` database.\n",
+      "description": "The name of a database. Which database you use doesn't matter.\n",
       "example": "_system",
       "in": "path",
       "name": "database-name",
@@ -30989,16 +33909,17 @@
       "description": "If the JSON representation is malformed or mandatory data is missing\nfrom the request.\n"
      },
      "401": {
-      "description": "Returned if you have `none` access to the `_system`\ndatabase.\n"
+      "description": "The credentials are wrong, the user account is inactive, or the\nspecified database doesn't exist and the user account has no default\naccess to it.\n"
      },
      "403": {
-      "description": "Returned if you have `none` access to the `_system` database.\n"
+      "description": "The user account you authenticate with lacks `rw` access to the\n`_system` database.\nAlso returned if RBAC is enabled and access levels are therefore\nnot used.\n"
      }
     },
     "summary": "Set a user\u0026rsquo;s collection access level",
     "tags": [
      "Users"
-    ]
+    ],
+    "x-rbac-predefined-roles": []
    }
   },
   "/_db/{database-name}/_api/version": {
@@ -31429,10 +34350,8 @@
            "type": "string"
           },
           "requestedApiVersion": {
+           "const": "v0",
            "description": "The HTTP API version specified for this request via the\n`/_arango/{api-version}` prefix, or the default API version\nif not specified.\n",
-           "enum": [
-            "v0"
-           ],
            "type": "string"
           },
           "server": {
@@ -31463,6 +34382,21 @@
     "summary": "Get the server version",
     "tags": [
      "Administration"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     {
+      "coredb-reader": "Without the server details, `details=true` has no effect"
+     },
+     {
+      "coredb-developer": "Without the server details, `details=true` has no effect"
+     },
+     "coredb-admin"
     ]
    }
   },
@@ -31550,6 +34484,25 @@
     "summary": "List all Views",
     "tags": [
      "Views"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:view:{database-name}:\u003cview\u003e"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "post": {
@@ -32054,6 +35007,23 @@
     "summary": "Create an arangosearch View",
     "tags": [
      "Views"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Create",
+      "resource": "db:view:{database-name}:\u003cview\u003e"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -32252,6 +35222,23 @@
     "summary": "Create a search-alias View",
     "tags": [
      "Views"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Create",
+      "resource": "db:view:{database-name}:\u003cview\u003e"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -32389,6 +35376,23 @@
     "summary": "Drop a View",
     "tags": [
      "Views"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Drop",
+      "resource": "db:view:{database-name}:{view-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    },
    "get": {
@@ -32504,6 +35508,25 @@
     "summary": "Get information about a View",
     "tags": [
      "Views"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:view:{database-name}:{view-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -32621,6 +35644,25 @@
     "summary": "Get information about a View",
     "tags": [
      "Views"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:view:{database-name}:{view-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -32941,6 +35983,25 @@
     "summary": "Get the properties of a View",
     "tags": [
      "Views"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:view:{database-name}:{view-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "patch": {
@@ -33337,6 +36398,24 @@
     "summary": "Update the properties of an arangosearch View",
     "tags": [
      "Views"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:WriteMeta",
+      "resource": "db:view:{database-name}:{view-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "put": {
@@ -33737,6 +36816,24 @@
     "summary": "Replace the properties of an arangosearch View",
     "tags": [
      "Views"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:WriteMeta",
+      "resource": "db:view:{database-name}:{view-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -33899,6 +36996,25 @@
     "summary": "Read properties of a View",
     "tags": [
      "Views"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:view:{database-name}:{view-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-reader",
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "patch": {
@@ -34099,6 +37215,24 @@
     "summary": "Update the properties of a search-alias View",
     "tags": [
      "Views"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:WriteMeta",
+      "resource": "db:view:{database-name}:{view-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-developer",
+     "coredb-admin"
     ]
    },
    "put": {
@@ -34290,6 +37424,24 @@
     "summary": "Replace the properties of a search-alias View",
     "tags": [
      "Views"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:WriteMeta",
+      "resource": "db:view:{database-name}:{view-name}"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-developer",
+     "coredb-admin"
     ]
    }
   },
@@ -34616,6 +37768,27 @@
     "summary": "Rename a View",
     "tags": [
      "Views"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Drop",
+      "resource": "db:view:{database-name}:{view-name}"
+     },
+     {
+      "action": "db:Create",
+      "resource": "db:view:{database-name}:\u003cview\u003e"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -34795,6 +37968,27 @@
     "summary": "Rename a View",
     "tags": [
      "Views"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:Drop",
+      "resource": "db:view:{database-name}:{view-name}"
+     },
+     {
+      "action": "db:Create",
+      "resource": "db:view:{database-name}:\u003cview\u003e"
+     },
+     {
+      "action": "db:Read",
+      "resource": "db:collection:{database-name}:\u003ccollection\u003e"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -34831,6 +38025,18 @@
     "summary": "Get the last available tick value",
     "tags": [
      "Replication"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:AdminWalAccess"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -34867,6 +38073,18 @@
     "summary": "Get the tick ranges available in the WAL",
     "tags": [
      "Replication"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:AdminWalAccess"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -34982,6 +38200,18 @@
     "summary": "Tail recent server operations",
     "tags": [
      "Replication"
+    ],
+    "x-rbac-permissions": [
+     {
+      "action": "db:Read",
+      "resource": "db:database:{database-name}"
+     },
+     {
+      "action": "db:AdminWalAccess"
+     }
+    ],
+    "x-rbac-predefined-roles": [
+     "coredb-admin"
     ]
    }
   },
@@ -35048,7 +38278,8 @@
     "summary": "Create a JWT session token",
     "tags": [
      "Authentication"
-    ]
+    ],
+    "x-rbac-access": "public"
    }
   }
  },

@@ -4,7 +4,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
 // /
-// / Copyright 2014-2025 ArangoDB GmbH, Cologne, Germany
+// / Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 // / Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 // /
 // / Licensed under the Business Source License 1.1 (the "License");
@@ -39,7 +39,9 @@ function metadataMetricsSuite() {
   const numberOfShardsMetric = "arangodb_metadata_number_of_shards";
 
   let assertMetrics = function(endpoints, expectedDatabases, expectedCollections, expectedShards) {
-    const retries = isCluster()? 3 : 1;
+    // coordinators update their metrics when they load the new Plan, which
+    // can take a while on slow (e.g. sanitizer) builds
+    const retries = isCluster() ? 30 : 1;
 
     endpoints.forEach((ep) => {
         let numDatabases = ep.getMetric(numberOfDatabasesMetric);
