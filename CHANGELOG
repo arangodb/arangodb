@@ -29,6 +29,8 @@
 
 * BTS-2481: Fix double-free on SortedCollectExecutor on hitting resource limit.
 
+* COR-1115: A view with optimizeTopK now reports the correct fullCount when the sort and limit are pushed into the view and the limit exceeds 1000. Previously, the first batch used a soft limit, enabling WAND to count only the documents it visited.
+
 * Rename `--server.export-read-write-metrics` startup option to
   `--rocksdb.export-read-write-metrics`
 
