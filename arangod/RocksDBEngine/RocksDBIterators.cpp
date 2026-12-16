@@ -323,9 +323,10 @@ class RocksDBAnyIndexIterator final : public IndexIterator {
 
   // cppcheck-suppress virtualCallInConstructor ; desired impl
   void resetImpl() final {
-    // the assumption is that we don't reset this iterator unless
-    // it is out of range or invalid
-    if (_total == 0 || (_iterator->Valid() && !outOfRange())) {
+    // Keep the current position if the scan is still active. If the scan is
+    // finished, seek a new random key instead of staying on the last document.
+    if (_total == 0 ||
+        (_returned < _total && _iterator->Valid() && !outOfRange())) {
       return;
     }
     // scanning forward or backward with RocksDB is expensive. we
@@ -337,6 +338,9 @@ class RocksDBAnyIndexIterator final : public IndexIterator {
     key.constructDocument(
         _objectId, LocalDocumentId(RandomGenerator::interval(UINT64_MAX)));
     _iterator->Seek(key.string());
+
+    // Reset the scan when starting from a new random key.
+    _returned = 0;
 
     if (checkIter()) {
       while (steps-- > 0) {
@@ -360,7 +364,10 @@ class RocksDBAnyIndexIterator final : public IndexIterator {
   bool doNext(uint64_t limit, Func const& func) {
     TRI_ASSERT(_trx->state()->isRunning());
 
-    if (limit == 0 || !_iterator->Valid() || outOfRange()) {
+    // A finished scan stays on its last document. Stop skipAll() from counting
+    // it again when requesting another batch.
+    if (limit == 0 || _returned >= _total || !_iterator->Valid() ||
+        outOfRange()) {
       // No limit no data, or we are actually done. The last call should have
       // returned false
       TRI_ASSERT(limit > 0);  // Someone called with limit == 0. Api broken
@@ -372,16 +379,20 @@ class RocksDBAnyIndexIterator final : public IndexIterator {
     while (limit > 0) {
       func();
       --limit;
-      _returned++;
+      ++_returned;
+      // The scan starts at a random key and wraps around. Stop after reading
+      // all documents to avoid returning the same documents again.
+      if (_returned >= _total) {
+        return false;
+      }
       _iterator->Next();
       if (!_iterator->Valid() || outOfRange()) {
         // validate that Iterator is in a good shape and hasn't failed
         rocksutils::checkIteratorStatus(*_iterator);
-        if (_returned < _total) {
-          _iterator->Seek(_bounds.start());
-          continue;
+        _iterator->Seek(_bounds.start());
+        if (!_iterator->Valid() || outOfRange()) {
+          return false;
         }
-        return false;
       }
     }
     return true;

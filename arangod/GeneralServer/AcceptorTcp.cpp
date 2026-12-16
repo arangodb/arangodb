@@ -113,13 +113,24 @@ void AcceptorTcp<T>::close() {
     _open = false;  // make sure the _open flag is `false` before we
                     // cancel/close the acceptor, since otherwise the
                     // handleError method will restart async_accept.
-    _ctx.io_context.wrap([this]() { _acceptor.close(); });
+
+    asio_ns::dispatch(_ctx.io_context,
+                      [weakSelf = AcceptorTcp::weak_from_this()]() {
+                        if (auto self = weakSelf.lock()) {
+                          self->_acceptor.close();
+                        }
+                      });
   }
 }
 
 template<SocketType T>
 void AcceptorTcp<T>::cancel() {
-  _ctx.io_context.wrap([this]() { _acceptor.cancel(); });
+  asio_ns::dispatch(_ctx.io_context,
+                    [weakSelf = AcceptorTcp::weak_from_this()]() {
+                      if (auto self = weakSelf.lock()) {
+                        self->_acceptor.cancel();
+                      }
+                    });
 }
 
 template<>
