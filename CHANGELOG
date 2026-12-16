@@ -3,6 +3,10 @@
 
 * BTS-2631: Fix that the first connection after reload does not receive the old cert.
 
+* COR-1109: Fixed an issue where AQL queries using modification operations with 
+  ignoreErrors: true and a LIMIT offset could fail during execution when some 
+  operations were ignored due to errors.
+  
 3.12.15 (2026-12-14)
 --------------------
 
