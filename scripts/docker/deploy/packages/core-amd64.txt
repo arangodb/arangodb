@@ -1,4 +1,4 @@
-# pins sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd 20261214T130000Z dockerfile 6ea0af9cbe289f454c5be70cc5a05a0c29200cfd
+# pins sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd 20261215T000000Z dockerfile 6ea0af9cbe289f454c5be70cc5a05a0c29200cfd
 apt	3.2.2ubuntu0.1
 base-files	14ubuntu6.3
 base-passwd	3.6.8
@@ -117,7 +117,7 @@ passwd	1:4.17.4-2ubuntu3.1
 perl-base	5.40.1-7ubuntu0.5
 procps	2:4.0.4-9ubuntu1
 pwgen	2.08-2build3
-rust-coreutils	0.10.0-1ubuntu2~26.04.1
+rust-coreutils	0.10.0-1ubuntu2~26.04.2
 sed	4.9-2ubuntu1
 sensible-utils	0.0.26build1
 sysvinit-utils	3.15-5ubuntu1
