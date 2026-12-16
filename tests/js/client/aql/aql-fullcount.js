@@ -4,7 +4,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
 // /
-// / Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+// / Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 // / Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 // /
 // / Licensed under the Business Source License 1.1 (the "License");
@@ -277,6 +277,32 @@ function optimizerFullcountTestSuite () {
 
       assertEqual([], result.toArray());
       assertEqual(1, result.getExtra().stats.fullCount);
+    },
+
+    // COR-1112: COLLECT AGGREGATE without group keys is one row. Returning it
+    // must not make fullCount count that row again.
+    testCollectAggregateNoGroupKeysLimitFullCount : function () {
+      let result = executeQuery(
+        "FOR doc IN UnitTestsCollection COLLECT AGGREGATE m = MAX(LENGTH(doc.values)) LIMIT 0, 1 RETURN m",
+        null, { fullCount: true });
+
+      assertEqual([2], result.toArray());
+      assertEqual(1, result.getExtra().stats.fullCount);
+    },
+
+    // Skipping that row, or asking for no rows, must still report fullCount 1.
+    testCollectAggregateNoGroupKeysOffsetFullCount : function () {
+      let skipped = executeQuery(
+        "FOR doc IN UnitTestsCollection COLLECT AGGREGATE m = MAX(LENGTH(doc.values)) LIMIT 1, 1 RETURN m",
+        null, { fullCount: true });
+      assertEqual([], skipped.toArray());
+      assertEqual(1, skipped.getExtra().stats.fullCount);
+
+      let none = executeQuery(
+        "FOR doc IN UnitTestsCollection COLLECT AGGREGATE m = MAX(LENGTH(doc.values)) LIMIT 0, 0 RETURN m",
+        null, { fullCount: true });
+      assertEqual([], none.toArray());
+      assertEqual(1, none.getExtra().stats.fullCount);
     }
 
   };

@@ -138,7 +138,7 @@ TEST(RbacBackendTest, evaluateTokenMany_sendsCorrectRequestAndParsesResponse) {
   auto result =
       testee
           .evaluateTokenMany(rbac::JwtToken{.jwtToken = "my.jwt.token"},
-                             rbac::Backend::RequestItems{})
+                             rbac::RequestItems{})
           .waitAndGet();
 
   ASSERT_TRUE(result.ok());
@@ -158,7 +158,7 @@ TEST(RbacBackendTest, evaluateTokenMany_returnsErrorOnNonOkHttpStatus) {
 
   auto result = testee
                     .evaluateTokenMany(rbac::JwtToken{.jwtToken = "bad.token"},
-                                       rbac::Backend::RequestItems{})
+                                       rbac::RequestItems{})
                     .waitAndGet();
 
   EXPECT_FALSE(result.ok());
@@ -177,9 +177,8 @@ TEST(RbacBackendTest, evaluateTokenManySync_setsSkipSchedulerAndReturnsResult) {
   };
   auto testee = rbac::BackendImpl{sendRequestMock, "http://localhost:8080"};
 
-  auto result =
-      testee.evaluateTokenManySync(rbac::JwtToken{.jwtToken = "my.jwt.token"},
-                                   rbac::Backend::RequestItems{});
+  auto result = testee.evaluateTokenManySync(
+      rbac::JwtToken{.jwtToken = "my.jwt.token"}, rbac::RequestItems{});
 
   EXPECT_TRUE(result.ok());
 }
@@ -199,9 +198,8 @@ TEST(RbacBackendTest, evaluateTokenMany_measuresRequestDuration) {
 
   ASSERT_EQ(totalObservations(requestDuration), 0);
 
-  auto result =
-      testee.evaluateTokenManySync(rbac::JwtToken{.jwtToken = "my.jwt.token"},
-                                   rbac::Backend::RequestItems{});
+  auto result = testee.evaluateTokenManySync(
+      rbac::JwtToken{.jwtToken = "my.jwt.token"}, rbac::RequestItems{});
 
   ASSERT_TRUE(result.ok());
   EXPECT_EQ(totalObservations(requestDuration), 1);
@@ -209,7 +207,7 @@ TEST(RbacBackendTest, evaluateTokenMany_measuresRequestDuration) {
   auto asyncResult =
       testee
           .evaluateTokenMany(rbac::JwtToken{.jwtToken = "my.jwt.token"},
-                             rbac::Backend::RequestItems{})
+                             rbac::RequestItems{})
           .waitAndGet();
 
   ASSERT_TRUE(asyncResult.ok());
@@ -229,7 +227,7 @@ TEST(RbacBackendTest, evaluateTokenMany_measuresRequestDurationOnError) {
                                   &requestDuration};
 
   auto result = testee.evaluateTokenManySync(
-      rbac::JwtToken{.jwtToken = "bad.token"}, rbac::Backend::RequestItems{});
+      rbac::JwtToken{.jwtToken = "bad.token"}, rbac::RequestItems{});
 
   ASSERT_FALSE(result.ok());
   EXPECT_EQ(totalObservations(requestDuration), 1);

@@ -1,6 +1,6 @@
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -127,6 +127,8 @@ class RocksDBVectorIndex final : public RocksDBIndex {
 
   Result prepareIndex(std::unique_ptr<rocksdb::Iterator> it,
                       rocksdb::Slice upper, RocksDBMethods* methods) override;
+
+  Result validateDocument(velocypack::Slice doc) const override;
 
   void truncateCommit(TruncateGuard&& guard, TRI_voc_tick_t tick,
                       transaction::Methods* trx) override;

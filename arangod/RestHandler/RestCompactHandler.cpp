@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -42,7 +42,7 @@ RestCompactHandler::RestCompactHandler(
 
 // Mounted at /_admin/compact (exact)
 RestStatus RestCompactHandler::execute() {
-  if (!ExecContext::current().isSuperuserOrDisabled()) {
+  if (ExecContext::current().can(auth::perms::FullCompaction{}).fail()) {
     generateError(rest::ResponseCode::FORBIDDEN, TRI_ERROR_FORBIDDEN,
                   "compaction is only allowed for superusers");
     return RestStatus::DONE;

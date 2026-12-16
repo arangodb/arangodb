@@ -4,7 +4,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
 // /
-// / Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+// / Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 // / Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 // /
 // / Licensed under the Business Source License 1.1 (the "License");
@@ -202,7 +202,7 @@ function testSuite() {
         let result = arango.GET("/_admin/cluster/numberOfServers");
         assertTrue(result.error);
         assertEqual(403, result.code);
-        assertEqual("forbidden", result.errorMessage);
+        assertEqual(require("internal").errors.ERROR_FORBIDDEN.code, result.errorNum);
       } else {
         let result = arango.GET("/_admin/cluster/numberOfServers");
         assertTrue(result.error);
@@ -233,7 +233,7 @@ function testSuite() {
         let result = arango.PUT("/_admin/cluster/numberOfServers", data);
         assertTrue(result.error);
         assertEqual(403, result.code);
-        assertEqual("forbidden", result.errorMessage);
+        assertEqual(require("internal").errors.ERROR_HTTP_FORBIDDEN.code, result.errorNum);
       } else {
         let result = arango.PUT("/_admin/cluster/numberOfServers", data);
         assertTrue(result.error);

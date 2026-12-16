@@ -1,8 +1,71 @@
-3.12.15 (XXXX-XX-XX)
+3.12.16 (XXXX-XX-XX)
 --------------------
 
 * COR-1306: Fixed issue with subqueries in cluster queries during a rolling
   upgrade to 4.0.
+
+* COR-1109: Fixed an issue where AQL queries using modification operations with 
+  ignoreErrors: true and a LIMIT offset could fail during execution when some 
+  operations were ignored due to errors.
+  
+3.12.15 (2026-12-14)
+--------------------
+
+* Updated timezone database as of 14.12.2026.
+
+* COR-1118: Keep `LIMIT` after `WINDOW` if the window needs following rows or if
+  the `LIMIT` has an offset and the window needs preceding rows. The sort-limit
+  rule was moving `LIMIT` before `WINDOW`, causing the window to aggregate
+  incomplete input.
+
+* Rebuilt included rclone v1.75.1 with go1.27.5 and non-vulnerable dependencies.
+
+* Updated ArangoDB Starter to v0.19.35.
+
+* COR-1342: Remove duplicate code.
+
+* COR-1317: Added a cache for the permissions received from the external RBAC
+  service, which greatly reduces the number of requests to it. The cache is
+  enabled by default and is controlled by the new startup options
+  `--server.rbac-cache` (default: `true`), `--server.rbac-cache-item-lifetime`
+  (default: 60 seconds) and `--server.rbac-cache-max-items` (default: 1000000).
+  Changed permissions can take up to the item lifetime to become effective. The
+  options have no effect unless `--server.external-rbac-service` is set.
+
+* COR-1302: Fixed `DATE_TRUNC()` with a timezone throwing an error when the
+  truncated local time is ambiguous or skipped due to a daylight saving time
+  transition. Results now match PostgreSQL's `date_trunc()`.
+
+* COR-1116: Count ignored errors in `fullCount` for a silent INSERT, UPDATE,
+  REPLACE, REMOVE, or UPSERT with `ignoreErrors`. Those operations return one
+  row per input, including failed writes, so a LIMIT must report the same total.
+
+* COR-1016: Added query time budgeting to NFA to DFA pattern determinization.
+
+* Updated FAISS to v1.16.1.
+
+* COR-1113: Fix a hang when `fullCount` is enabled for
+  `FOR [k, v] IN ENTRIES(obj)` with a LIMIT. The object iterator skipped entries
+  already consumed instead of the entries still left in the object.
+
+* Upgraded OpenSSL to 3.5.10.
+
+* COR-1112: Count the single row of a COLLECT AGGREGATE without group keys when
+  that row is skipped. `fullCount` was 0 for `LIMIT 1, 1` and `LIMIT 0, 0`.
+
+* When a full node is lost we must not leave behind stale transactions.
+
+* BTS-2511: arangod sets up its temporary directory once, in a thread-safe way.
+  Operations that need it at the same time, such as a hot backup upload and
+  download that start right after server start, all use the same directory.
+
+* BTS-2542: Fix `/_admin/cluster/shardDistribution` reporting the shards of
+  SmartGraph edge collections as never in sync, because their `Current` entries
+  were looked up under the virtual collection instead of its shadow collections.
+
+* COR-1287: Documents with a missing or malformed vector attribute are now
+  rejected while a vector index is ingesting, instead of being accepted and
+  making the index build fail. Addresses GitHub issue #23696.
 
 * BTS-2480: Fixed LogicalCollection cleanup on errors in openExistingDatabase().
 
@@ -12,15 +75,19 @@
    CVE-2026-83614, CVE-2026-83615, CVE-2026-83616 and CVE-2026-83619
  - minimatch 10.2.5 patched with the upstream fix to resolve CVE-2026-118764
 
-* Rebuilt included rclone v1.75.1 with go1.26.11 and non-vulnerable
-  dependencies.
-
 * BTS-2543: Fix memory and file handle leaks in the zip file functions when a
   path access check failed or threw an exception.
+
+* COR-1108: Fixed an issue where AQL modification queries (such as INSERT)
+  combined with LIMIT 1 could cause the server to abort during query execution
+  when processing multiple batches of documents.
 
 
 3.12.14 (2026-11-19)
 --------------------
+
+* The API `POST /_api/cursor/json` is now only available in
+  maintainer-mode builds.
 
 * FE-1318: bump moment from 2.30.1 to 2.31.0 to resolve CVE-2026-17495.
 
@@ -39,8 +106,8 @@
 
 * Updated FAISS to v1.16.0.
 
-* Fix a cluster crash for vector search queries that filter on or return only
-  the vector attribute of a vector index without `storedValues`.
+* COR-1276: Fix a cluster crash for vector search queries that filter on or
+  return only the vector attribute of a vector index without `storedValues`.
 
 * COR-1177: Fix AQL REPEAT() separators bypassing the 16MB output limit, and
   REPEAT() with an empty value and no separator taking time proportional to the
@@ -68,9 +135,9 @@
  - fast-uri to 3.1.9 to resolve CVE-2026-110180, CVE-2026-110306,
    CVE-2026-110095 and CVE-2026-110725
  - qs to 6.16.1 to resolve CVE-2026-110816
- 
- * Rebuilt included rclone v1.75.1 with go1.26.10 and non-vulnerable
-   dependencies.
+
+* Rebuilt included rclone v1.75.1 with go1.26.10 and non-vulnerable
+  dependencies.
 
 * COR-966 Improve foxx installer url matching.
 
@@ -838,15 +905,15 @@
 
 * Add support to access the JWT token and the list of roles in the ExecContext.
 
-* Add switch `--server.external-rbac-service` to enable role-based access control.
-  For now, it does not do the actual authorization change.
+* Add switch `--server.external-rbac-service` to enable role-based access
+  control. For now, it does not do the actual authorization change.
 
 * Updated ArangoDB Starter to v0.19.17.
 
-* Added activities API which shows currently on-going high-level processes in the
-  database and their possible dependencies on each other. Until now only a couple
-  of activities are implemented, e.g. a rest handler is called, an aql query is
-  executed, a collection or an index is created or a dump is on-going.
+* Added activities API which shows currently on-going high-level processes in
+  the database and their possible dependencies on each other. Until now only a
+  couple of activities are implemented, e.g. a rest handler is called, an aql
+  query is executed, a collection or an index is created or a dump is on-going.
 
 * BTS-2316: List broken hotbackups and report, why they are broken.
 
@@ -861,19 +928,20 @@
   `arangodb_metadata_number_not_replicated_shards`, and
   `arangodb_metadata_shard_followers_out_of_sync_number`.
 
-* Add flag `supportsRBAC` to collections. This is in preparation for RBAC support.
-  Collections which have `supportsRBAC` set to `false` will not be subject to RBAC
-  policies and will always follow the old permission model.
+* Add flag `supportsRBAC` to collections. This is in preparation for RBAC
+  support. Collections which have `supportsRBAC` set to `false` will not be
+  subject to RBAC policies and will always follow the old permission model.
 
-* Fixes BTS-2296: Introduces a backoff and max retry count for the initial loading of the _user collection.
-  Will now try for ~2min before FATAL_ERROR_EXIT.
+* Fixes BTS-2296: Introduces a backoff and max retry count for the initial
+  loading of the _user collection. Will now try for ~2min before
+  FATAL_ERROR_EXIT.
 
 * Added functionality for the ES256 signature scheme for JWT tokens.
   Moved JWT handling code from fuerte to core libs and removed code
   duplication.
 
-* Fixed BTS-2160: Introduced the proper log message when read-only state is reached
-  because of disk-usage and not because of an expired license.
+* Fixed BTS-2160: Introduced the proper log message when read-only state is
+  reached because of disk-usage and not because of an expired license.
 
 * OASIS-26699: Fixed a bug in arangosearch that returned incorrect
   results when condition optimization is turned off.
@@ -882,8 +950,8 @@
 
 * FE-954: make view validation on UI less strict.
 
-* COR-139: Fixed `arangodb_vocbase_shards_read_only_by_write_concern` metric not being
-  decremented when dropping a collection.
+* COR-139: Fixed `arangodb_vocbase_shards_read_only_by_write_concern` metric not
+  being decremented when dropping a collection.
 
 * FE-937: fix distribution tab getting stuck on loading.
 
@@ -904,15 +972,18 @@
 * Fixed changing writeConcern on a collection
   could cause subsequent writes to fail due to a stale internal write flag.
 
-* Fixed BTS-2298: Supervision cleanup job now correctly removes shadow collections
-  when deleting broken smart edge collections after a coordinator dies.
+* Fixed BTS-2298: Supervision cleanup job now correctly removes shadow
+  collections when deleting broken smart edge collections after a coordinator
+  dies.
 
-* Fixed BTS-2288, ES-2763, COR-51: When an executor with side effects was nested in
-  least three levels of subqueries it could happen that the executor ended up in a
-  state it could not handle and the query would throw an error.
-  The effect seen by the customer was a hanging database because a lock was held.
+* Fixed BTS-2288, ES-2763, COR-51: When an executor with side effects was nested
+  in least three levels of subqueries it could happen that the executor ended up
+  in a state it could not handle and the query would throw an error.
+  The effect seen by the customer was a hanging database because a lock was
+  held.
 
-* Fixed MDS-1307, BTS-2283, BTS-2265: Fix arangosearch constrained sort optimization
+* Fixed MDS-1307, BTS-2283, BTS-2265: Fix arangosearch constrained sort
+  optimization
   - corrected the sorting order of records when using SORT LIMIT expressions
   - enabled sorting using attribute sub objects of a primarySort field
 
@@ -927,8 +998,9 @@
 * COR-8: Improved the accuracy of shard metrics on DBservers by updating only
   metrics for databases with changes, rather than recalculating all metrics.
   Added new metrics `arangodb_shards_follower_number` to track the number of
-  follower shards on each DBserver and `arangodb_shard_followers_out_of_sync_number`
-  to track follower shards that are out of sync with their leader.
+  follower shards on each DBserver and
+  `arangodb_shard_followers_out_of_sync_number` to track follower shards that
+  are out of sync with their leader.
 
 * FE-929, BTS-2289: bump qs from 6.11.2 to 6.14.1 for node_modules and core UI.
 
@@ -2837,11 +2909,11 @@
   AQL queries to use up all async prefetching capacity on their own.
 
 * Fix BTS-1807: transactions are bound to the user who started it, and the
-  database they were started for. However, there was a code path that was missing
-  the database check, which allowed the transaction id to be used in a request
-  to a different database. The request would not return an error, but it would
-  actually be executed in the context of the original database, and not the one
-  specified in the request.
+  database they were started for. However, there was a code path that was
+  missing the database check, which allowed the transaction id to be used in a
+  request to a different database. The request would not return an error, but it
+  would actually be executed in the context of the original database, and not
+  the one specified in the request.
   With this fix, such a request will now return an ERROR_TRANSACTION_NOT_FOUND.
 
 

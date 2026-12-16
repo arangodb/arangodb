@@ -5,7 +5,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
 // /
-// / Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+// / Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 // / Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 // /
 // / Licensed under the Business Source License 1.1 (the "License");
@@ -655,6 +655,20 @@ class persistenceToolkit extends trs.runLocalInArangoshRunner {
     this.instanceManager.disconnect();
     this.instanceManager.reconnect();
     return true;
+  }
+
+  waitForAllShardsInSync() {
+    if (this.instanceManager.waitForAllShardsInSync()) {
+      return true;
+    }
+    // Callers abort their step chain on false; without an entry in results
+    // the skipped steps would leave the run reported as green.
+    this.results.waitForAllShardsInSync = {
+      status: false,
+      failed: 1,
+      message: 'shards did not get in sync'
+    };
+    return false;
   }
 
   listHotBackup() {
