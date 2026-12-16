@@ -75,6 +75,9 @@
 * COR-924: Force the JWT secret key to be at minimum 32 bytes.
   This is a breaking change shorter secrets will be rejected on server start.
 
+* COR-1275: Improved query planning time for fixed-length MATCH patterns with 
+  multiple hops.
+
 * Updated @xmldom/xmldom to 0.8.15 to resolve CVE-2026-83605, CVE-2026-83607,
   CVE-2026-83608, CVE-2026-83610, CVE-2026-83611, CVE-2026-83613,
   CVE-2026-83614, CVE-2026-83615, CVE-2026-83616 and CVE-2026-83619.
@@ -90,6 +93,10 @@
 
 * Upgrade jemalloc 5.3.0 -> 5.3.1
 
+* COR-1109: Fixed an issue where AQL queries using modification operations with 
+  ignoreErrors: true and a LIMIT offset could fail during execution when some 
+  operations were ignored due to errors.
+  
 * BTS-2505: Fixed an issue where UPDATE, REPLACE, or REMOVE operations on a
   SmartGraph edge, found through a join condition such as e._from == x._id or
   e._to == x._id, could fail with error 1202 (document not found) when the
@@ -144,6 +151,10 @@
   "collection or view not found" error.
 
 * COR-1016: Added query time budgeting to NFA to DFA pattern determinization.
+
+* COR-1119: `SORT RAND() LIMIT 1` with `fullCount` no longer counts documents
+  twice. The random collection scan wrapped to the start and continued past
+  its original position.
 
 * COR-1234: Reject a MATCH variable-length relationship whose lower bound is
   zero, for example `* 0..0` or `* 0..2`. A zero-hop path has no edge, and its

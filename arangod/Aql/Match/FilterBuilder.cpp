@@ -34,22 +34,6 @@
 #include <memory>
 
 namespace arangodb::aql::match {
-namespace {
-
-int directionFilterBits(EdgeDirection direction) {
-  switch (direction) {
-    case EdgeDirection::kInbound:
-      return 1;
-    case EdgeDirection::kOutbound:
-      return 2;
-    case EdgeDirection::kAny:
-      return 3;
-  }
-  THROW_ARANGO_EXCEPTION_MESSAGE(TRI_ERROR_INTERNAL,
-                                 "invalid direction for match expression");
-}
-
-}  // namespace
 
 FilterBuilder::FilterBuilder(ExecutionPlan& plan, Ast* ast)
     : _plan(plan), _ast(ast) {}
@@ -60,6 +44,18 @@ AstNode* FilterBuilder::createPropertyAccess(Variable const* variable,
   return _ast->createNodeAttributeAccess(
       _ast->createNodeReference(variable),
       std::string_view(registered, property.size()));
+}
+
+std::tuple<CalculationNode*, FilterNode*> FilterBuilder::createCalcFilter(
+    AstNode* root) {
+  Variable const* filterVar = _ast->variables()->createTemporaryVariable();
+  CalculationNode* calc = _plan.createNode<CalculationNode>(
+      &_plan, _plan.nextId(), std::make_unique<Expression>(_ast, root),
+      filterVar);
+  FilterNode* filter =
+      _plan.createNode<FilterNode>(&_plan, _plan.nextId(), filterVar);
+  filter->addDependency(calc);
+  return {calc, filter};
 }
 
 std::tuple<CalculationNode*, FilterNode*> FilterBuilder::createPropertiesFilter(
@@ -90,61 +86,65 @@ std::tuple<CalculationNode*, FilterNode*> FilterBuilder::createPropertiesFilter(
     root = _ast->createNodeValueBool(true);
   }
 
-  Variable const* filterVar = _ast->variables()->createTemporaryVariable();
-  CalculationNode* calc = _plan.createNode<CalculationNode>(
-      &_plan, _plan.nextId(), std::make_unique<Expression>(_ast, root),
-      filterVar);
-  FilterNode* filter =
-      _plan.createNode<FilterNode>(&_plan, _plan.nextId(), filterVar);
-  filter->addDependency(calc);
-  return std::make_tuple(calc, filter);
+  return createCalcFilter(root);
 }
 
-std::tuple<CalculationNode*, FilterNode*> FilterBuilder::createVertexEdgeFilter(
+std::tuple<CalculationNode*, FilterNode*> FilterBuilder::createSourceEdgeFilter(
+    Variable const* leftVertex, Variable const* edge, EdgeDirection direction) {
+  auto const leftIdEquals = [&](std::string_view edgeAttribute) {
+    return _ast->createNodeBinaryOperator(
+        NODE_TYPE_OPERATOR_BINARY_EQ, createPropertyAccess(leftVertex, "_id"),
+        createPropertyAccess(edge, edgeAttribute));
+  };
+  AstNode* root = nullptr;
+  switch (direction) {
+    case EdgeDirection::kOutbound:
+      root = leftIdEquals("_from");
+      break;
+    case EdgeDirection::kInbound:
+      root = leftIdEquals("_to");
+      break;
+    case EdgeDirection::kAny:
+      root = _ast->createNodeBinaryOperator(NODE_TYPE_OPERATOR_BINARY_OR,
+                                            leftIdEquals("_from"),
+                                            leftIdEquals("_to"));
+      break;
+  }
+  return createCalcFilter(root);
+}
+
+std::tuple<CalculationNode*, FilterNode*> FilterBuilder::createEdgeTargetFilter(
     Variable const* leftVertex, Variable const* edge,
     Variable const* rightVertex, EdgeDirection direction) {
+  auto edgeEquals = [&](std::string_view edgeAttribute,
+                        Variable const* vertex) {
+    return _ast->createNodeBinaryOperator(
+        NODE_TYPE_OPERATOR_BINARY_EQ, createPropertyAccess(edge, edgeAttribute),
+        createPropertyAccess(vertex, "_id"));
+  };
+  auto pairedEndpoints = [&](std::string_view sourceAttribute,
+                             std::string_view targetAttribute) {
+    return _ast->createNodeBinaryOperator(
+        NODE_TYPE_OPERATOR_BINARY_AND, edgeEquals(sourceAttribute, leftVertex),
+        edgeEquals(targetAttribute, rightVertex));
+  };
+
   AstNode* root = nullptr;
-  int const bits = directionFilterBits(direction);
-
-  if (bits & 2) {
-    auto leftVertexId = createPropertyAccess(leftVertex, "_id");
-    auto rightVertexId = createPropertyAccess(rightVertex, "_id");
-    auto edgeFrom = createPropertyAccess(edge, "_from");
-    auto edgeTo = createPropertyAccess(edge, "_to");
-    auto first = _ast->createNodeBinaryOperator(NODE_TYPE_OPERATOR_BINARY_EQ,
-                                                leftVertexId, edgeFrom);
-    auto second = _ast->createNodeBinaryOperator(NODE_TYPE_OPERATOR_BINARY_EQ,
-                                                 edgeTo, rightVertexId);
-    root = _ast->createNodeBinaryOperator(NODE_TYPE_OPERATOR_BINARY_AND, first,
-                                          second);
+  switch (direction) {
+    case EdgeDirection::kOutbound:
+      root = edgeEquals("_to", rightVertex);
+      break;
+    case EdgeDirection::kInbound:
+      root = edgeEquals("_from", rightVertex);
+      break;
+    case EdgeDirection::kAny:
+      // Pair the endpoints so orientation matches the source-edge filter.
+      root = _ast->createNodeBinaryOperator(NODE_TYPE_OPERATOR_BINARY_OR,
+                                            pairedEndpoints("_from", "_to"),
+                                            pairedEndpoints("_to", "_from"));
+      break;
   }
-  if (bits & 1) {
-    auto leftVertexId = createPropertyAccess(leftVertex, "_id");
-    auto rightVertexId = createPropertyAccess(rightVertex, "_id");
-    auto edgeFrom = createPropertyAccess(edge, "_from");
-    auto edgeTo = createPropertyAccess(edge, "_to");
-    auto first = _ast->createNodeBinaryOperator(NODE_TYPE_OPERATOR_BINARY_EQ,
-                                                leftVertexId, edgeTo);
-    auto second = _ast->createNodeBinaryOperator(NODE_TYPE_OPERATOR_BINARY_EQ,
-                                                 edgeFrom, rightVertexId);
-    auto andNode = _ast->createNodeBinaryOperator(NODE_TYPE_OPERATOR_BINARY_AND,
-                                                  first, second);
-    if (root) {
-      root = _ast->createNodeBinaryOperator(NODE_TYPE_OPERATOR_BINARY_OR, root,
-                                            andNode);
-    } else {
-      root = andNode;
-    }
-  }
-
-  Variable const* filterVar = _ast->variables()->createTemporaryVariable();
-  CalculationNode* calc = _plan.createNode<CalculationNode>(
-      &_plan, _plan.nextId(), std::make_unique<Expression>(_ast, root),
-      filterVar);
-  FilterNode* filter =
-      _plan.createNode<FilterNode>(&_plan, _plan.nextId(), filterVar);
-  filter->addDependency(calc);
-  return std::make_tuple(calc, filter);
+  return createCalcFilter(root);
 }
 
 }  // namespace arangodb::aql::match
