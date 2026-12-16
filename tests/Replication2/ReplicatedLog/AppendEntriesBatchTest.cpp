@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -29,13 +29,6 @@
 #include <Containers/Enumerate.h>
 #include <gtest/gtest.h>
 #include <optional>
-
-// TODO Remove this conditional as soon as we've upgraded MSVC.
-#ifdef DISABLE_I_HAS_SCHEDULER
-#pragma message(                                                     \
-    "Warning: Not compiling these tests due to a compiler bug, see " \
-    "IHasScheduler.h for details.")
-#else
 
 using namespace arangodb;
 using namespace arangodb::replication2;
@@ -195,5 +188,3 @@ auto testPayloads = testing::Values(
 INSTANTIATE_TEST_CASE_P(AppendEntriesBatchTestInstance, AppendEntriesBatchTest,
                         testing::Combine(testReplicatedLogOptions,
                                          testPayloads));
-
-#endif

@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -157,12 +157,6 @@ void AcceptorTcp<SocketType::Tcp>::asyncAccept() {
 
   // cppcheck-suppress accessMoved
   _acceptor.async_accept(socket, peer, withLogContext(std::move(handler)));
-}
-
-template<>
-void AcceptorTcp<SocketType::Tcp>::performHandshake(
-    std::shared_ptr<AsioSocket<SocketType::Tcp>> proto) {
-  TRI_ASSERT(false);  // MSVC requires the implementation to exist
 }
 
 namespace {

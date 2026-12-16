@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -230,6 +230,10 @@ std::vector<Variable const*> WindowNode::getVariablesSetHere() const {
 // does this WINDOW need to look at rows following the current one
 bool WindowNode::needsFollowingRows() const {
   return _bounds.needsFollowingRows();
+}
+
+bool WindowNode::needsPrecedingRows() const {
+  return _bounds.needsPrecedingRows();
 }
 
 }  // namespace arangodb::aql

@@ -36,7 +36,7 @@ void OptionsProvider::declareOptionsImpl(
       "--vector-index",
       "Enable the vector index feature. "
       "Once in use, this option cannot be turned off again.",
-      true);
+      false);
   programOptions->addOldOption("--experimental-vector-index", "--vector-index");
 
   programOptions

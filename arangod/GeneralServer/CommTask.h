@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -113,10 +113,11 @@ class CommTask : public std::enable_shared_from_this<CommTask> {
 
   enum class Flow : bool { Continue = true, Abort = false };
 
-  /// Must be called before calling executeRequest, will add an error
-  /// response if execution is supposed to be aborted
-  Flow prepareExecution(auth::TokenCache::Entry const&, GeneralRequest&,
-                        ServerState::Mode mode);
+  /// Authenticates the request, checks whether it may be executed and
+  /// decompresses its body. Must be called before calling executeRequest,
+  /// will send an error response if execution is supposed to be aborted.
+  Flow authenticateAndPrepare(GeneralRequest&, RequestTimingData&,
+                              ServerState::Mode mode);
 
   /// Must be called from sendResponse, before response is rendered
   void finishExecution(GeneralResponse&, std::string const& cors) const;
@@ -152,6 +153,10 @@ class CommTask : public std::enable_shared_from_this<CommTask> {
   void processCorsOptions(std::unique_ptr<GeneralRequest> req,
                           std::string const& origin);
 
+ private:
+  Flow prepareExecution(auth::TokenCache::Entry const&, GeneralRequest&,
+                        ServerState::Mode mode);
+
   /// check authentication headers
   auth::TokenCache::Entry checkAuthHeader(GeneralRequest& request,
                                           ServerState::Mode mode);
@@ -163,7 +168,6 @@ class CommTask : public std::enable_shared_from_this<CommTask> {
   static rest::ResponseCode contentEncodingErrorCode(
       Result const& res) noexcept;
 
- private:
   void handleRequestStartup(std::shared_ptr<RestHandler>);
   void handleRequestSync(std::shared_ptr<RestHandler>);
   bool handleRequestAsync(std::shared_ptr<RestHandler>,

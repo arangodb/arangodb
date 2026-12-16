@@ -4,7 +4,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
 // /
-// / Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+// / Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 // / Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 // /
 // / Licensed under the Business Source License 1.1 (the "License");
@@ -49,7 +49,7 @@ function modificationLimitBatchSuite() {
     return c;
   };
 
-  const runDuplicateKeyInsert = (limitClause) => {
+  const runDuplicateKeyInsert = (limitClause, queryOptions = {}) => {
     db._drop(cn);
     const c = db._create(cn);
     const cursor = db._query(
@@ -57,7 +57,29 @@ function modificationLimitBatchSuite() {
          INSERT { _key: TO_STRING(i % 5) } INTO ${cn}
          OPTIONS { ignoreErrors: true }
          ${limitClause}
-         RETURN i`
+         RETURN i`,
+      {},
+      queryOptions
+    );
+    return { c, cursor, result: cursor.toArray() };
+  };
+
+  // Collection starts with keys 0..4; REMOVE tries 0..9 so five succeed
+  // and five are ignored (document not found).
+  const runRemoveMissingKeys = (limitClause, queryOptions = {}) => {
+    db._drop(cn);
+    const c = db._create(cn);
+    for (let i = 0; i < 5; ++i) {
+      c.insert({ _key: String(i) });
+    }
+    const cursor = db._query(
+      `FOR i IN 0..9
+         REMOVE TO_STRING(i) IN ${cn}
+         OPTIONS { ignoreErrors: true }
+         ${limitClause}
+         RETURN i`,
+      {},
+      queryOptions
     );
     return { c, cursor, result: cursor.toArray() };
   };
@@ -226,6 +248,16 @@ function modificationLimitBatchSuite() {
       assertEqual(2002, cursor.getExtra().stats.fullCount);
     },
 
+    // Test offset counts consumed input rows, not just successful database writes.
+    testInsertIgnoreErrorsLimitOffset: function () {
+      const { c, cursor, result } = runDuplicateKeyInsert("LIMIT 6, 2");
+      assertEqual([6, 7], result);
+      assertEqual(5, c.count());
+      const stats = cursor.getExtra().stats;
+      assertEqual(5, stats.writesExecuted);
+      assertEqual(5, stats.writesIgnored);
+    },
+    
     // LIMIT without offset — all ten ops still run.
     testInsertIgnoreErrorsLimitCountOnly: function () {
       const { c, cursor, result } = runDuplicateKeyInsert("LIMIT 2");
@@ -242,6 +274,141 @@ function modificationLimitBatchSuite() {
       assertEqual([4, 5, 6], result);
       assertEqual(5, c.count());
     },
+
+    // Offset larger than the number of successful writes.
+    testInsertIgnoreErrorsLimitOffsetPastSuccessfulWrites: function () {
+      const { c, result } = runDuplicateKeyInsert("LIMIT 8, 2");
+      assertEqual([8, 9], result);
+      assertEqual(5, c.count());
+    },
+    // All operations fail with ignoreErrors.
+    testInsertIgnoreErrorsAllFailWithLimit: function () {
+      db._drop(cn);
+      const c = db._create(cn);
+      for (let i = 0; i < 5; ++i) {
+        c.insert({ _key: String(i) });
+      }
+      const cursor = db._query(
+        `FOR i IN 0..9
+           INSERT { _key: TO_STRING(i % 5) } INTO ${cn}
+           OPTIONS { ignoreErrors: true }
+           LIMIT 6, 2
+           RETURN i`
+      );
+      assertEqual([6, 7], cursor.toArray());
+      assertEqual(5, c.count());
+      const stats = cursor.getExtra().stats;
+      assertEqual(0, stats.writesExecuted);
+      assertEqual(10, stats.writesIgnored);
+    },
+
+    // Without ignoreErrors, duplicate keys still error.
+    testInsertDuplicateKeyWithoutIgnoreErrors: function () {
+      db._drop(cn);
+      db._create(cn);
+      try {
+        db._query(
+          `FOR i IN 0..9
+             INSERT { _key: TO_STRING(i % 5) } INTO ${cn}
+             LIMIT 6, 2
+             RETURN i`
+        ).toArray();
+        fail();
+      } catch (err) {
+        assertEqual(errors.ERROR_ARANGO_UNIQUE_CONSTRAINT_VIOLATED.code, err.errorNum);
+      }
+    },
+
+    // Control: without LIMIT, ignoreErrors returns every input index.
+    testInsertIgnoreErrorsNoLimit: function () {
+      const { c, result } = runDuplicateKeyInsert("");
+      assertEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], result);
+      assertEqual(5, c.count());
+    },
+
+    // Offset entirely within the successful writes.
+    // LIMIT 2 without an offset is covered above; this is LIMIT 2, 3.
+    testInsertIgnoreErrorsLimitOffsetWithinSuccessful: function () {
+      const { c, cursor, result } = runDuplicateKeyInsert("LIMIT 2, 3");
+      assertEqual([2, 3, 4], result);
+      assertEqual(5, c.count());
+      const stats = cursor.getExtra().stats;
+      assertEqual(5, stats.writesExecuted);
+      assertEqual(5, stats.writesIgnored);
+    },
+
+    // offset starts immediately after successful writes.
+    testInsertIgnoreErrorsLimitOffsetAtSuccessfulBoundary: function () {
+      const { c, cursor, result } = runDuplicateKeyInsert("LIMIT 5, 2");
+      assertEqual([5, 6], result);
+      assertEqual(5, c.count());
+      const stats = cursor.getExtra().stats;
+      assertEqual(5, stats.writesExecuted);
+      assertEqual(5, stats.writesIgnored);
+    },
+
+    // offset beyond the total number of input rows.
+    testInsertIgnoreErrorsLimitOffsetBeyondInput: function () {
+      const { c, cursor, result } = runDuplicateKeyInsert("LIMIT 12, 2");
+      assertEqual([], result);
+      assertEqual(5, c.count());
+      const stats = cursor.getExtra().stats;
+      assertEqual(5, stats.writesExecuted);
+      assertEqual(5, stats.writesIgnored);
+    },
+
+    // fullCount must count ignored modification rows as well.
+    testRemoveIgnoreErrorsLimitOffsetFullCount: function () {
+      const { c, cursor, result } = runRemoveMissingKeys(
+        "LIMIT 2, 3",
+        { fullCount: true }
+      );
+      assertEqual([2, 3, 4], result);
+      assertEqual(0, c.count());
+      const stats = cursor.getExtra().stats;
+      assertEqual(10, stats.fullCount);
+      assertEqual(5, stats.writesExecuted);
+      assertEqual(5, stats.writesIgnored);
+    },
+
+    testRemoveIgnoreErrorsNoLimitFullCount: function () {
+      const { c, cursor, result } = runRemoveMissingKeys(
+        "",
+        { fullCount: true }
+      );
+      assertEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], result);
+      assertEqual(0, c.count());
+      const stats = cursor.getExtra().stats;
+      assertEqual(10, stats.fullCount);
+      assertEqual(5, stats.writesExecuted);
+      assertEqual(5, stats.writesIgnored);
+    },
+
+    testInsertIgnoreErrorsLimitOffsetFullCount: function () {
+      const { c, cursor, result } = runDuplicateKeyInsert(
+        "LIMIT 2, 3",
+        { fullCount: true }
+      );
+      assertEqual([2, 3, 4], result);
+      assertEqual(5, c.count());
+      const stats = cursor.getExtra().stats;
+      assertEqual(10, stats.fullCount);
+      assertEqual(5, stats.writesExecuted);
+      assertEqual(5, stats.writesIgnored);
+    },
+
+    testInsertIgnoreErrorsLimitOffsetPastWritesFullCount: function () {
+      const { c, cursor, result } = runDuplicateKeyInsert(
+        "LIMIT 8, 5",
+        { fullCount: true }
+      );
+      assertEqual([8, 9], result);
+      assertEqual(5, c.count());
+      const stats = cursor.getExtra().stats;
+      assertEqual(10, stats.fullCount);
+      assertEqual(5, stats.writesExecuted);
+      assertEqual(5, stats.writesIgnored);
+    }
   };
 }
 

@@ -4,15 +4,46 @@
 #
 # Usage:
 #   source scripts/ci/helpers.bash
-#   set_nightly_version /path/to/CMakeLists.txt   # modifies file in-place,
-#                                                 # then calls find_arangodb_version
+#   find_arangodb_version /path/to/CMakeLists.txt
 #   # All ARANGODB_* and DOCKER_TAG variables are now exported.
+#   # With BUILD_REPO_INFO=nightly and ARANGODB_BUILD_DATE in the environment
+#   # they describe the nightly build, as CMakeLists.txt derives it.
+
+# ---------------------------------------------------------------------------
+# parse_arango_version <version>
+#
+# Splits a version as written in ARANGO-VERSION, the only place the version
+# is defined (CMakeLists.txt accepts the same forms):
+#   X.Y.Z                 stable release
+#   X.Y.Z.N               hot fix N (N becomes the release type)
+#   X.Y.Z-devel           development state
+#   X.Y.Z-nightly[.DATE]  nightly build
+#   X.Y.Z-TYPE.N          pre-release, TYPE is alpha, beta or rc
+# Sets ARANGODB_VERSION_{MAJOR,MINOR,PATCH,RELEASE_TYPE,RELEASE_NUMBER};
+# returns 1 for anything else.
+# ---------------------------------------------------------------------------
+parse_arango_version() {
+  local version="$1"
+  local re='^([0-9]+)\.([0-9]+)\.([0-9]+)(\.([1-9][0-9]*)|-(devel|nightly)|-(alpha|beta|rc|nightly)\.([0-9]+))?$'
+  if ! [[ "${version}" =~ ${re} ]]; then
+    echo "unsupported version '${version}' in ARANGO-VERSION" >&2
+    return 1
+  fi
+  ARANGODB_VERSION_MAJOR="${BASH_REMATCH[1]}"
+  ARANGODB_VERSION_MINOR="${BASH_REMATCH[2]}"
+  ARANGODB_VERSION_PATCH="${BASH_REMATCH[3]}"
+  ARANGODB_VERSION_RELEASE_TYPE="${BASH_REMATCH[5]}${BASH_REMATCH[6]}${BASH_REMATCH[7]}"
+  ARANGODB_VERSION_RELEASE_NUMBER="${BASH_REMATCH[8]}"
+}
 
 # ---------------------------------------------------------------------------
 # find_arangodb_version [<CMakeLists.txt>]
 #
-# Reads version components from CMakeLists.txt, assembles all derived
-# version variables, exports them all, and prints them.
+# Reads the version from ARANGO-VERSION next to the given CMakeLists.txt
+# (only ARANGODB_SNAP_REVISION still comes from CMakeLists.txt), assembles
+# all derived version variables, exports them all, and prints them.
+# With BUILD_REPO_INFO=nightly the version is X.Y.Z-nightly.YYYYMMDD, the
+# date taken from ARANGODB_BUILD_DATE ("YYYY-MM-DD HH:MM:SS"), as in CMake.
 # Defaults to ../CMakeLists.txt relative to this script when no path given.
 #
 # Exported variables:
@@ -46,12 +77,20 @@ find_arangodb_version() {
     cmake_file="${_default_cmake}"
   fi
 
-  # Read raw components from CMakeLists.txt
-  ARANGODB_VERSION_MAJOR="$(sed -n 's/^[[:space:]]*set(ARANGODB_VERSION_MAJOR[[:space:]]*"\([^"]*\)").*/\1/p' "${cmake_file}")"
-  ARANGODB_VERSION_MINOR="$(sed -n 's/^[[:space:]]*set(ARANGODB_VERSION_MINOR[[:space:]]*"\([^"]*\)").*/\1/p' "${cmake_file}")"
-  ARANGODB_VERSION_PATCH="$(sed -n 's/^[[:space:]]*set(ARANGODB_VERSION_PATCH[[:space:]]*"\([^"]*\)").*/\1/p' "${cmake_file}")"
-  ARANGODB_VERSION_RELEASE_TYPE="$(sed -n 's/^[[:space:]]*set(ARANGODB_VERSION_RELEASE_TYPE[[:space:]]*"\([^"]*\)").*/\1/p' "${cmake_file}" | head -1)"
-  ARANGODB_VERSION_RELEASE_NUMBER="$(sed -n 's/^[[:space:]]*set(ARANGODB_VERSION_RELEASE_NUMBER[[:space:]]*"\([^"]*\)").*/\1/p' "${cmake_file}" | head -1)"
+  # Read raw components from ARANGO-VERSION
+  local version_file
+  version_file="$(dirname "${cmake_file}")/ARANGO-VERSION"
+  [ -f "${version_file}" ] || { echo "find_arangodb_version: ${version_file} not found" >&2; return 1; }
+  parse_arango_version "$(head -n 1 "${version_file}" | tr -d '[:space:]')" || return 1
+  if [ "${BUILD_REPO_INFO:-default}" = "nightly" ]; then
+    local date_re='^([0-9]{4})-([0-9]{2})-([0-9]{2}) [0-9]{2}:[0-9]{2}:[0-9]{2}$'
+    if ! [[ "${ARANGODB_BUILD_DATE:-}" =~ ${date_re} ]]; then
+      echo "find_arangodb_version: BUILD_REPO_INFO=nightly needs ARANGODB_BUILD_DATE as \"YYYY-MM-DD HH:MM:SS\", got '${ARANGODB_BUILD_DATE:-}'" >&2
+      return 1
+    fi
+    ARANGODB_VERSION_RELEASE_TYPE="nightly"
+    ARANGODB_VERSION_RELEASE_NUMBER="${BASH_REMATCH[1]}${BASH_REMATCH[2]}${BASH_REMATCH[3]}"
+  fi
   ARANGODB_SNAP_REVISION="$(sed -n 's/^[[:space:]]*set(ARANGODB_SNAP_REVISION[[:space:]]*"\([^"]*\)").*/\1/p' "${cmake_file}")"
 
   # Plain and major.minor
@@ -148,48 +187,6 @@ find_arangodb_version() {
   echo "ARANGODB_SNAP_REVISION:            ${ARANGODB_SNAP_REVISION}"
   echo "ARANGODB_TGZ_UPSTREAM:             ${ARANGODB_TGZ_UPSTREAM}"
   echo "DOCKER_TAG:                        ${DOCKER_TAG}"
-}
-
-# ---------------------------------------------------------------------------
-# set_nightly_version [<CMakeLists.txt>]
-#
-# Modifies CMakeLists.txt in-place to turn any tree into a nightly build:
-#   ARANGODB_VERSION_RELEASE_TYPE   <any>    →  "nightly"
-#   ARANGODB_VERSION_RELEASE_NUMBER <any>    →  YYYYMMDD
-#
-# Defaults to ../CMakeLists.txt relative to this script when no path given.
-# Calls find_arangodb_version afterwards so all ARANGODB_* variables are
-# immediately available to the caller.
-# ---------------------------------------------------------------------------
-set_nightly_version() {
-  local _default_cmake
-  _default_cmake="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../CMakeLists.txt"
-  local cmake_file="${1:-}"
-  if [ -z "${cmake_file}" ]; then
-    [ -f "${_default_cmake}" ] || { echo "set_nightly_version: CMakeLists.txt not found at ${_default_cmake}" >&2; return 1; }
-    cmake_file="${_default_cmake}"
-  fi
-
-  # NIGHTLY_DATE lets CI pin one date for all jobs of a workflow,
-  # so builds spanning midnight still produce a single version.
-  local date_str
-  date_str="${NIGHTLY_DATE:-$(date +%Y%m%d)}"
-
-  # Force "nightly" over ANY prior release
-  # type (devel, rc, beta, or stable's "") so a nightly run of a release
-  # branch can never produce stable-looking artifacts.
-  sed -i \
-    -e "s/set(ARANGODB_VERSION_RELEASE_TYPE .*/set(ARANGODB_VERSION_RELEASE_TYPE \"nightly\")/" \
-    -e "s/set(ARANGODB_VERSION_RELEASE_NUMBER .*/set(ARANGODB_VERSION_RELEASE_NUMBER \"${date_str}\")/" \
-    "${cmake_file}"
-
-  find_arangodb_version "${cmake_file}"
-
-  # ARANGO-VERSION is rewritten as well. CMake regenerates
-  # it from lib/Basics/VERSION.in at configure time, but jobs that only patch
-  # the version and never configure (packaging, docker) would otherwise keep
-  # the stale checked-in content (e.g. 3.12.10-devel) in their checkout.
-  echo "${ARANGODB_VERSION}" > "$(dirname "${cmake_file}")/ARANGO-VERSION"
 }
 
 # ---------------------------------------------------------------------------

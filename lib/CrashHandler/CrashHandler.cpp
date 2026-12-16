@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -620,7 +620,6 @@ void crashHandlerThreadFunction() {
 ///   available.
 /// - It is not possible to generate the stack traces from other threads
 ///   without substantial efforts, so we are not even trying this.
-/// - Windows and macOS are not supported.
 
 void crashHandlerSignalHandler(int signal, siginfo_t* info, void* ucontext) {
   if (!crashHandlerInvoked.exchange(true)) {
