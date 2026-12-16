@@ -96,8 +96,6 @@ struct CpuUsageSnapshot {
   ///    control of the Linux kernel. guest_nice (10) Time spent running a niced
   ///    guest (virtual CPU for guest operating systems under the control of the
   ///    Linux kernel).
-  ///  One Windows, only user, system and idle are used, where "system" is the
-  ///  time spent in kernel mode.
   uint64_t user = 0;
   uint64_t nice = 0;
   uint64_t system = 0;
