@@ -29,10 +29,12 @@
 namespace arangodb {
 
 // The rank of a key in a bottom-k sample. XXH64 is specified bit-exact, so
-// the sample is reproducible. DO NOT CHANGE.
+// the sample is reproducible. Call XXH64 directly instead of VELOCYPACK_HASH,
+// because the build configuration selects the algorithm behind that macro.
+// DO NOT CHANGE.
 inline auto calcCollectionSampleRank(std::uint64_t seed, std::string_view key)
     -> std::uint64_t {
-  return VELOCYPACK_HASH(key.data(), key.size(), seed);
+  return VELOCYPACK_XXH64(key.data(), key.size(), seed);
 }
 
 struct CollectionSampleMetricsRecord {
