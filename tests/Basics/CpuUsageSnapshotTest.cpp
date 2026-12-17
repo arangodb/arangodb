@@ -321,3 +321,44 @@ TEST(CpuUsageSnapshotTest, testSubtract) {
     ASSERT_EQ(0, s.user);
   }
 }
+
+TEST(CpuUsageSnapshotTest, testProcessTimes) {
+  std::string input1("100 0 50 850 0 0 0 0 0 0");
+  CpuUsageSnapshot o =
+      CpuUsageSnapshot::fromString(input1.data(), input1.size());
+  ASSERT_EQ(0, o.processUser);
+  ASSERT_EQ(0, o.processSystem);
+  ASSERT_EQ(0.0, o.processUserPercent());
+  ASSERT_EQ(0.0, o.processSystemPercent());
+  o.processUser = 40;
+  o.processSystem = 10;
+  // process times are already part of user and system time, so they must not
+  // change the total
+  ASSERT_EQ(1000, o.total());
+
+  std::string input2("400 0 150 1450 0 0 0 0 0 0");
+  CpuUsageSnapshot s =
+      CpuUsageSnapshot::fromString(input2.data(), input2.size());
+  s.processUser = 240;
+  s.processSystem = 60;
+
+  s.subtract(o);
+  ASSERT_EQ(1000, s.total());
+  ASSERT_EQ(200, s.processUser);
+  ASSERT_DOUBLE_EQ(30.0, s.userPercent());
+  ASSERT_DOUBLE_EQ(20.0, s.processUserPercent());
+  ASSERT_EQ(50, s.processSystem);
+  ASSERT_DOUBLE_EQ(10.0, s.systemPercent());
+  ASSERT_DOUBLE_EQ(5.0, s.processSystemPercent());
+
+  // never report more than 100%
+  s.processUser = 1001;
+  s.processSystem = 1001;
+  ASSERT_DOUBLE_EQ(100.0, s.processUserPercent());
+  ASSERT_DOUBLE_EQ(100.0, s.processSystemPercent());
+
+  s.clear();
+  ASSERT_EQ(0, s.processUser);
+  ASSERT_EQ(0, s.processSystem);
+  ASSERT_EQ(0.0, s.processUserPercent());
+}

@@ -1,6 +1,21 @@
 4.0.0-devel (2026-XX-XX)
 ------------------------
 
+* The metrics `arangodb_server_statistics_user_percent` and
+  `arangodb_server_statistics_system_percent` now report the user and kernel
+  mode CPU usage of the arangod process itself, as a percentage of the total CPU
+  time of the system. They previously reported the CPU usage of the entire
+  system, which is now available via the new metrics
+  `arangodb_global_statistics_user_percent` and
+  `arangodb_global_statistics_system_percent`.
+
+  The following metrics always cover the entire system and were renamed
+  accordingly. The old names are no longer reported:
+  - `arangodb_server_statistics_idle_percent` is now
+    `arangodb_global_statistics_idle_percent`.
+  - `arangodb_server_statistics_iowait_percent` is now
+    `arangodb_global_statistics_iowait_percent`.
+
 * Updated timezone database as of 14.12.2026.
 
 * Updated the Ubuntu base of the Docker images to the 2026-12-14 package

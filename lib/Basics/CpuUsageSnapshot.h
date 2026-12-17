@@ -22,6 +22,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 
@@ -77,6 +78,25 @@ struct CpuUsageSnapshot {
     return (t > 0) ? (100.0 * double(iowait) / double(t)) : 0.0;
   }
 
+  /// @brief percent of user time spent by the arangod process itself in ratio
+  /// to total CPU time of the system. 100 means that the process has used all
+  /// CPUs of the system exclusively in user mode.
+  double processUserPercent() const noexcept {
+    uint64_t t = total();
+    // the process and system counters are not read atomically, so make sure we
+    // never report more than 100%
+    return (t > 0) ? std::min(100.0, 100.0 * double(processUser) / double(t))
+                   : 0.0;
+  }
+
+  /// @brief percent of system time spent by the arangod process itself in ratio
+  /// to total CPU time of the system.
+  double processSystemPercent() const noexcept {
+    uint64_t t = total();
+    return (t > 0) ? std::min(100.0, 100.0 * double(processSystem) / double(t))
+                   : 0.0;
+  }
+
   /// @brief from `man proc`:
   ///  The amount of time, measured in units of USER_HZ (1/100ths of a second on
   ///  most architectures, use sysconf(_SC_CLK_TCK) to obtain the  right value),
@@ -108,6 +128,16 @@ struct CpuUsageSnapshot {
   uint64_t steal = 0;
   uint64_t guest = 0;
   uint64_t guestnice = 0;
+
+  /// @brief user time (including nice time) spent by the arangod process
+  /// itself, in the same unit as the system-wide values above. This does not
+  /// come from /proc/stat, so it is not set by fromString(). It is already
+  /// contained in user and nice, and thus must not be counted in total().
+  uint64_t processUser = 0;
+
+  /// @brief system time spent by the arangod process itself. Like processUser,
+  /// this is not set by fromString() and must not be counted in total().
+  uint64_t processSystem = 0;
 };
 
 }  // namespace arangodb

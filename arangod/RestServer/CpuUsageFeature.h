@@ -38,7 +38,8 @@ class CpuUsageFeature final : public application_features::ApplicationFeature {
 
   void prepare() override final;
 
-  /// @brief returns a snapshot containing CPU usage statistics.
+  /// @brief returns a snapshot containing CPU usage statistics, for the entire
+  /// system and for the arangod process itself.
   CpuUsageSnapshot snapshot();
 
  private:

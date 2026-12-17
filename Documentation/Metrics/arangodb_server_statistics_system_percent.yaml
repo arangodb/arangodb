@@ -1,7 +1,8 @@
 name: arangodb_server_statistics_system_percent
 introducedIn: "3.8.0"
 help: |
-  Percentage of time that the system CPUs have spent in kernel mode.
+  Percentage of the total system CPU time that the arangod process has spent in
+  kernel mode.
 unit: percentage
 type: gauge
 category: Statistics
@@ -12,6 +13,10 @@ exposedBy:
   - agent
   - single
 description: |
-  Percentage of time that the system CPUs have spent in kernel mode, as
-  a value between `0` and `100`, and as reported by the operating system.
+  Percentage of the total CPU time of the system that the arangod process has
+  spent in kernel mode, as a value between `0` and `100`. The value is relative to
+  all CPUs of the system, i.e. `100` means that the arangod process has kept all
+  CPUs busy in kernel mode.
+  Up to version 3.12, this metric reported the kernel mode CPU usage of the entire
+  system, which is now available as `arangodb_global_statistics_system_percent`.
   This metric is only reported on some operating systems.

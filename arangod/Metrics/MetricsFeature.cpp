@@ -209,15 +209,21 @@ DECLARE_GAUGE(arangodb_server_statistics_effective_cpu_cores, double,
               "Number of effective CPU cores set for the arangod process");
 DECLARE_GAUGE(arangodb_server_statistics_cpu_cgroup_version, uint64_t,
               "CGroup version detected (0=none, 1=v1, 2=v2)");
-DECLARE_GAUGE(arangodb_server_statistics_user_percent, double,
+DECLARE_GAUGE(arangodb_global_statistics_user_percent, double,
               "Percentage of time that the system CPUs have spent in user "
               "mode");
-DECLARE_GAUGE(arangodb_server_statistics_system_percent, double,
+DECLARE_GAUGE(arangodb_server_statistics_user_percent, double,
+              "Percentage of the total system CPU time that the arangod "
+              "process has spent in user mode");
+DECLARE_GAUGE(arangodb_global_statistics_system_percent, double,
               "Percentage of time that the system CPUs have spent in kernel "
               "mode");
-DECLARE_GAUGE(arangodb_server_statistics_idle_percent, double,
+DECLARE_GAUGE(arangodb_server_statistics_system_percent, double,
+              "Percentage of the total system CPU time that the arangod "
+              "process has spent in kernel mode");
+DECLARE_GAUGE(arangodb_global_statistics_idle_percent, double,
               "Percentage of time that the system CPUs have been idle");
-DECLARE_GAUGE(arangodb_server_statistics_iowait_percent, double,
+DECLARE_GAUGE(arangodb_global_statistics_iowait_percent, double,
               "Percentage of time that the system CPUs have been waiting for "
               "I/O");
 
@@ -361,17 +367,25 @@ auto const statStrings =
          {"arangodb_server_statistics_cpu_cgroup_version", "gauge",
           "CGroup version detected (0=none, 1=v1, 2=v2)"}},
         {"userPercent",
-         {"arangodb_server_statistics_user_percent", "gauge",
+         {"arangodb_global_statistics_user_percent", "gauge",
           "Percentage of time that the system CPUs have spent in user mode"}},
+        {"processUserPercent",
+         {"arangodb_server_statistics_user_percent", "gauge",
+          "Percentage of the total system CPU time that the arangod process "
+          "has spent in user mode"}},
         {"systemPercent",
-         {"arangodb_server_statistics_system_percent", "gauge",
+         {"arangodb_global_statistics_system_percent", "gauge",
           "Percentage of time that the system CPUs have spent in kernel "
           "mode"}},
+        {"processSystemPercent",
+         {"arangodb_server_statistics_system_percent", "gauge",
+          "Percentage of the total system CPU time that the arangod process "
+          "has spent in kernel mode"}},
         {"idlePercent",
-         {"arangodb_server_statistics_idle_percent", "gauge",
+         {"arangodb_global_statistics_idle_percent", "gauge",
           "Percentage of time that the system CPUs have been idle"}},
         {"iowaitPercent",
-         {"arangodb_server_statistics_iowait_percent", "gauge",
+         {"arangodb_global_statistics_iowait_percent", "gauge",
           "Percentage of time that the system CPUs have been waiting for "
           "I/O"}},
         {"effectiveCores",
@@ -456,10 +470,12 @@ auto const statBuilder = makeStatBuilder({
     {"cores", new arangodb_server_statistics_cpu_cores()},
     {"effectiveCores", new arangodb_server_statistics_effective_cpu_cores()},
     {"cgroupVersion", new arangodb_server_statistics_cpu_cgroup_version()},
-    {"userPercent", new arangodb_server_statistics_user_percent()},
-    {"systemPercent", new arangodb_server_statistics_system_percent()},
-    {"idlePercent", new arangodb_server_statistics_idle_percent()},
-    {"iowaitPercent", new arangodb_server_statistics_iowait_percent()},
+    {"userPercent", new arangodb_global_statistics_user_percent()},
+    {"processUserPercent", new arangodb_server_statistics_user_percent()},
+    {"systemPercent", new arangodb_global_statistics_system_percent()},
+    {"processSystemPercent", new arangodb_server_statistics_system_percent()},
+    {"idlePercent", new arangodb_global_statistics_idle_percent()},
+    {"iowaitPercent", new arangodb_global_statistics_iowait_percent()},
 });
 #endif
 
@@ -644,8 +660,13 @@ void MetricsFeature::toPrometheus(std::string& result,
       auto snapshot = cpuUsage.snapshot();
       appendMetric(result, std::to_string(snapshot.userPercent()),
                    "userPercent", _globals, _options.ensureWhitespace);
+      appendMetric(result, std::to_string(snapshot.processUserPercent()),
+                   "processUserPercent", _globals, _options.ensureWhitespace);
       appendMetric(result, std::to_string(snapshot.systemPercent()),
                    "systemPercent", _globals, _options.ensureWhitespace);
+      appendMetric(result, std::to_string(snapshot.processSystemPercent()),
+                   "processSystemPercent", _globals,
+                   _options.ensureWhitespace);
       appendMetric(result, std::to_string(snapshot.idlePercent()),
                    "idlePercent", _globals, _options.ensureWhitespace);
       appendMetric(result, std::to_string(snapshot.iowaitPercent()),

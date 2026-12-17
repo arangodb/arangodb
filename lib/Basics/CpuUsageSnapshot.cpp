@@ -90,6 +90,8 @@ void CpuUsageSnapshot::subtract(CpuUsageSnapshot const& other) noexcept {
   steal -= std::min(steal, other.steal);
   guest -= std::min(guest, other.guest);
   guestnice -= std::min(guestnice, other.guestnice);
+  processUser -= std::min(processUser, other.processUser);
+  processSystem -= std::min(processSystem, other.processSystem);
 }
 
 bool CpuUsageSnapshot::valid() const noexcept { return total() > 0; }
@@ -105,6 +107,8 @@ void CpuUsageSnapshot::clear() noexcept {
   steal = 0;
   guest = 0;
   guestnice = 0;
+  processUser = 0;
+  processSystem = 0;
 }
 
 uint64_t CpuUsageSnapshot::total() const noexcept {

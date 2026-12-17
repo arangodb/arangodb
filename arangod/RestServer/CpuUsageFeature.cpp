@@ -23,6 +23,7 @@
 #include "CpuUsageFeature.h"
 
 #include "ApplicationFeatures/GreetingsFeaturePhase.h"
+#include "Basics/process-utils.h"
 
 #include <cstdio>
 #include <cstring>
@@ -78,6 +79,16 @@ bool CpuUsageFeature::SnapshotProvider::tryTakeSnapshot(
 
   // 4 bytes because we skip the initial "cpu " intro
   result = CpuUsageSnapshot::fromString(&buffer[4], bufferSize - 4);
+
+  // CPU time of our own process. this is reported in the same unit (USER_HZ)
+  // as the values in /proc/stat
+  ProcessInfo info = TRI_ProcessInfoSelf();
+  if (info._scClkTck == 0) {
+    // process info could not be read
+    return false;
+  }
+  result.processUser = info._userTime;
+  result.processSystem = info._systemTime;
   return true;
 }
 
