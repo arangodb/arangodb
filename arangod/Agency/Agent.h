@@ -450,20 +450,31 @@ class Agent final : public arangodb::ServerThread, public AgentInterface {
 
   /// Rules for access and locks: This covers the following locks:
   ///    _ioLock (here)
-  ///    _logLock (in State)
   ///    _outputLock reading or writing
   ///    _waitForCV
-  ///    _tiLock (here)
-  /// One may never acquire a log in this list whilst holding another one
+  ///    _promLock (here)
+  ///    _logLock (in State)
+  ///    the mutex of _followerData (here)
+  /// One may never acquire a lock in this list whilst holding another one
   /// that appears further down on this list. This is to prevent deadlock.
   //
-  /// For _logLock: This is local to State and we make sure that the few
-  /// functions in State that call Agent methods only call those that do
-  /// not acquire the _ioLock. They only call Agent::setPersistedState which
-  /// acquires _outputLock and _waitForCV but this is OK.
+  /// _promLock protects _promises and _lowestPromise. When advancing
+  /// _commitIndex, the leader holds _outputLock in write mode until it has
+  /// queued the responses to eligible pending polls. Agent::poll holds
+  /// _outputLock in read mode from its check of _commitIndex until it has
+  /// registered the promise under _promLock, if one is needed. Otherwise,
+  /// a commit between the check and the registration would not answer the
+  /// poll, which would then wait for the next commit or for its timeout.
   //
-  /// For _ioLock: We put in assertions to ensure that when this lock is
-  /// acquired we do not have the _tiLock.
+  /// _logLock is local to State. Agent methods may acquire it through
+  /// State methods while holding any of the locks above. The exception to
+  /// the lock order is State::loadCompacted, which holds _logLock while
+  /// calling Agent::setPersistedState, which acquires _outputLock and
+  /// _waitForCV.mutex. This only happens during Agent::load, before the
+  /// agent commits or serves polls.
+  //
+  /// No other lock in this list is acquired while holding the mutex of
+  /// _followerData.
 
   /// @brief Inception thread getting an agent up to join RAFT from cmd or
   /// persistence
