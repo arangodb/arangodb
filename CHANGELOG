@@ -453,6 +453,12 @@
   `FILTER e._from == v._id OR e._to == v._id` returns the edges of both
   directions, including those stored with a vertex in another shard.
 
+* EE Only: The `smart-join-smart-edge` optimizer rule now also handles a vertex
+  lookup that follows an edge of a disjoint SmartGraph, such as
+  `FILTER v._id == e._to`. Chains of one-hop edges, including the ones in MATCH
+  patterns, now run in a single DB-Server part of the query instead of sending
+  every vertex lookup through the Coordinator.
+
 * COR-299: Upgrade ScatterNode to DistributeNode if shardkey is known
 
 * COR-539: The geo index optimizer and iterators now support `GEO_CONTAINS` with
