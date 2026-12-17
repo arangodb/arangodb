@@ -23,26 +23,19 @@
 #pragma once
 
 #include "Aql/AqlValue.h"
-#include "Aql/AqlValueMaterializer.h"
 #include "Aql/Functions.h"
 #include "Basics/Meta/FunctionTraits.h"
 #include "Basics/Meta/TypeList.h"
-#include "Basics/system-compiler.h"
 
 #include <cmath>
 #include <concepts>
 #include <cstddef>
-#include <iterator>
-#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
 #include <utility>
-#include <variant>
 
-#include <velocypack/Iterator.h>
-#include <velocypack/Options.h>
 #include <velocypack/Slice.h>
 
 namespace arangodb::aql::functions {
@@ -60,24 +53,6 @@ inline void expect(bool condition) {
   if (!condition) {
     throw InvalidArgument{};
   }
-}
-
-// Converts a velocypack value into a C++ value of type T. Each
-// specialization provides
-//  - matches(slice): a cheap check if the value can be a T. It is exact for
-//    all types except arrays, where it only checks the container type. It
-//    selects the alternative of a variant.
-//  - validate(slice): a full check if the value can be a T, including all
-//    elements of an array.
-//  - parseUnchecked(slice): converts a value for which validate() is true.
-template<typename T>
-struct SliceParser;
-
-// Converts a velocypack value into a T, or throws InvalidArgument.
-template<typename T>
-T parseSlice(velocypack::Slice slice) {
-  expect(SliceParser<T>::validate(slice));
-  return SliceParser<T>::parseUnchecked(slice);
 }
 
 // Any value, converted to T with the casting rules of AQL (e.g. TO_NUMBER()
@@ -105,77 +80,23 @@ class Object {
   velocypack::Slice _slice;
 };
 
-// Converts a range argument into a T. Defined below, after AcceptsRange.
+// Converts a velocypack value into a C++ value of type T, or throws
+// InvalidArgument.
 template<typename T>
-struct RangeParser;
-
-// An AQL array whose elements are valid Ts. The elements are converted while
-// iterating, so nothing is copied. Use parseSlice<Array<T>>() to create one
-// from a slice that is not validated yet. The slice points into the function
-// argument, which outlives the call, or into the materialized copy of a range
-// argument, which the Array owns.
-template<typename T>
-class Array {
- public:
-  class Iterator {
-   public:
-    using value_type = T;
-    using difference_type = std::ptrdiff_t;
-
-    explicit Iterator(velocypack::Slice slice) : _it(slice) {}
-
-    T operator*() const { return SliceParser<T>::parseUnchecked(_it.value()); }
-    Iterator& operator++() noexcept {
-      _it.next();
-      return *this;
-    }
-    void operator++(int) noexcept { _it.next(); }
-    bool operator==(std::default_sentinel_t) const noexcept {
-      return !_it.valid();
-    }
-
-   private:
-    velocypack::ArrayIterator _it;
-  };
-
-  explicit Array(velocypack::Slice slice) : _slice(slice) {
-    TRI_ASSERT(slice.isArray());
-  }
-
-  Iterator begin() const { return Iterator{_slice}; }
-  std::default_sentinel_t end() const noexcept { return {}; }
-  std::size_t size() const { return _slice.length(); }
-  bool empty() const { return _slice.isEmptyArray(); }
-  velocypack::Slice slice() const noexcept { return _slice; }
-
- private:
-  friend struct RangeParser<Array>;
-
-  Array(velocypack::Slice slice,
-        std::shared_ptr<AqlValueMaterializer const> materializedRange)
-      : _slice(slice), _materializedRange(std::move(materializedRange)) {
-    TRI_ASSERT(slice.isArray());
-  }
-
-  velocypack::Slice _slice;
-  // Shared, so that copies of the Array keep the slice valid.
-  std::shared_ptr<AqlValueMaterializer const> _materializedRange;
-};
+struct SliceParser;
 
 template<>
 struct SliceParser<bool> {
-  static bool matches(velocypack::Slice slice) { return slice.isBool(); }
-  static bool validate(velocypack::Slice slice) { return matches(slice); }
-  static bool parseUnchecked(velocypack::Slice slice) {
+  static bool parse(velocypack::Slice slice) {
+    expect(slice.isBool());
     return slice.getBool();
   }
 };
 
 template<>
 struct SliceParser<double> {
-  static bool matches(velocypack::Slice slice) { return slice.isNumber(); }
-  static bool validate(velocypack::Slice slice) { return matches(slice); }
-  static double parseUnchecked(velocypack::Slice slice) {
+  static double parse(velocypack::Slice slice) {
+    expect(slice.isNumber());
     return slice.getNumber<double>();
   }
 };
@@ -185,18 +106,12 @@ struct SliceParser<double> {
 template<std::integral T>
   requires(!std::same_as<T, bool>)
 struct SliceParser<T> {
-  static bool matches(velocypack::Slice slice) {
-    if (!slice.isNumber<T>()) {
-      return false;
-    }
+  static T parse(velocypack::Slice slice) {
+    expect(slice.isNumber<T>());
     if (slice.isDouble()) {
       double const d = slice.getDouble();
-      return std::trunc(d) == d;
+      expect(std::trunc(d) == d);
     }
-    return true;
-  }
-  static bool validate(velocypack::Slice slice) { return matches(slice); }
-  static T parseUnchecked(velocypack::Slice slice) {
     return slice.getNumber<T>();
   }
 };
@@ -204,126 +119,35 @@ struct SliceParser<T> {
 // The view points into the function argument, which outlives the call.
 template<>
 struct SliceParser<std::string_view> {
-  static bool matches(velocypack::Slice slice) { return slice.isString(); }
-  static bool validate(velocypack::Slice slice) { return matches(slice); }
-  static std::string_view parseUnchecked(velocypack::Slice slice) {
+  static std::string_view parse(velocypack::Slice slice) {
+    expect(slice.isString());
     return slice.stringView();
   }
 };
 
 template<>
 struct SliceParser<std::string> {
-  static bool matches(velocypack::Slice slice) { return slice.isString(); }
-  static bool validate(velocypack::Slice slice) { return matches(slice); }
-  static std::string parseUnchecked(velocypack::Slice slice) {
+  static std::string parse(velocypack::Slice slice) {
+    expect(slice.isString());
     return slice.copyString();
-  }
-};
-
-// Any value, for values the function inspects itself (e.g. the elements of
-// an Array<velocypack::Slice>).
-template<>
-struct SliceParser<velocypack::Slice> {
-  static bool matches(velocypack::Slice) { return true; }
-  static bool validate(velocypack::Slice) { return true; }
-  static velocypack::Slice parseUnchecked(velocypack::Slice slice) {
-    return slice;
   }
 };
 
 template<typename T>
 struct SliceParser<std::optional<T>> {
-  static bool matches(velocypack::Slice slice) {
-    return slice.isNull() || SliceParser<T>::matches(slice);
-  }
-  static bool validate(velocypack::Slice slice) {
-    return slice.isNull() || SliceParser<T>::validate(slice);
-  }
-  static std::optional<T> parseUnchecked(velocypack::Slice slice) {
+  static std::optional<T> parse(velocypack::Slice slice) {
     if (slice.isNull()) {
       return std::nullopt;
     }
-    return SliceParser<T>::parseUnchecked(slice);
+    return SliceParser<T>::parse(slice);
   }
 };
 
 template<>
 struct SliceParser<Object> {
-  static bool matches(velocypack::Slice slice) { return slice.isObject(); }
-  static bool validate(velocypack::Slice slice) { return matches(slice); }
-  static Object parseUnchecked(velocypack::Slice slice) {
+  static Object parse(velocypack::Slice slice) {
+    expect(slice.isObject());
     return Object{slice};
-  }
-};
-
-template<typename T>
-struct SliceParser<Array<T>> {
-  static bool matches(velocypack::Slice slice) { return slice.isArray(); }
-  static bool validate(velocypack::Slice slice) {
-    if (!matches(slice)) {
-      return false;
-    }
-    for (velocypack::Slice element : velocypack::ArrayIterator(slice)) {
-      if (!SliceParser<T>::validate(element)) {
-        return false;
-      }
-    }
-    return true;
-  }
-  static Array<T> parseUnchecked(velocypack::Slice slice) {
-    return Array<T>{slice};
-  }
-};
-
-template<typename T>
-constexpr bool IsArrayType = false;
-template<typename T>
-constexpr bool IsArrayType<Array<T>> = true;
-
-// Uses the first alternative that matches the value, so the order of the
-// alternatives matters (e.g. put int64_t before double).
-template<typename... Ts>
-struct SliceParser<std::variant<Ts...>> {
-  // matches() only checks the container type of arrays, so two array
-  // alternatives cannot be told apart.
-  static_assert((IsArrayType<Ts> + ...) <= 1,
-                "variant must not have more than one array alternative");
-
-  static bool matches(velocypack::Slice slice) {
-    return (SliceParser<Ts>::matches(slice) || ...);
-  }
-  static bool validate(velocypack::Slice slice) {
-    return validateFirstMatch<Ts...>(slice);
-  }
-  static std::variant<Ts...> parseUnchecked(velocypack::Slice slice) {
-    return parseFirstMatch<Ts...>(slice);
-  }
-
- private:
-  template<typename T, typename... Rest>
-  static bool validateFirstMatch(velocypack::Slice slice) {
-    if (SliceParser<T>::matches(slice)) {
-      return SliceParser<T>::validate(slice);
-    }
-    if constexpr (sizeof...(Rest) > 0) {
-      return validateFirstMatch<Rest...>(slice);
-    } else {
-      return false;
-    }
-  }
-
-  template<typename T, typename... Rest>
-  static std::variant<Ts...> parseFirstMatch(velocypack::Slice slice) {
-    if (SliceParser<T>::matches(slice)) {
-      return std::variant<Ts...>{std::in_place_type<T>,
-                                 SliceParser<T>::parseUnchecked(slice)};
-    }
-    if constexpr (sizeof...(Rest) > 0) {
-      return parseFirstMatch<Rest...>(slice);
-    } else {
-      TRI_ASSERT(false) << "parseUnchecked called with an invalid value";
-      ADB_UNREACHABLE;
-    }
   }
 };
 
@@ -332,99 +156,14 @@ constexpr bool IsOptional = false;
 template<typename T>
 constexpr bool IsOptional<std::optional<T>> = true;
 
-// Whether a value of type T can be parsed from an integer.
-template<typename T>
-constexpr bool AcceptsInteger =
-    std::is_arithmetic_v<T> && !std::same_as<T, bool>;
-template<>
-inline constexpr bool AcceptsInteger<velocypack::Slice> = true;
-template<typename T>
-constexpr bool AcceptsInteger<std::optional<T>> = AcceptsInteger<T>;
-template<typename... Ts>
-constexpr bool AcceptsInteger<std::variant<Ts...>> =
-    (AcceptsInteger<Ts> || ...);
-
-// Whether a value of type T can be parsed from a range. A range is an array
-// of integers.
-template<typename T>
-constexpr bool AcceptsRange = false;
-template<typename T>
-constexpr bool AcceptsRange<Array<T>> = AcceptsInteger<T>;
-template<typename T>
-constexpr bool AcceptsRange<std::optional<T>> = AcceptsRange<T>;
-template<typename... Ts>
-constexpr bool AcceptsRange<std::variant<Ts...>> = (AcceptsRange<Ts> || ...);
-
-// Whether T has a velocypack::Slice outside of an Array. Such a slice could
-// not receive a range argument, because nothing would own the materialized
-// copy.
-template<typename T>
-constexpr bool HasTopLevelSlice = false;
-template<>
-inline constexpr bool HasTopLevelSlice<velocypack::Slice> = true;
-template<typename T>
-constexpr bool HasTopLevelSlice<std::optional<T>> = HasTopLevelSlice<T>;
-template<typename... Ts>
-constexpr bool HasTopLevelSlice<std::variant<Ts...>> =
-    (HasTopLevelSlice<Ts> || ...);
-
-// A range has no slice, so the Array that receives it owns a materialized
-// copy. Only defined for types where AcceptsRange is true.
-template<typename T>
-struct RangeParser<Array<T>> {
-  static Array<T> parse(AqlValue const& range) {
-    // TODO: For a known target type such as Array<int64_t>, iterate the range
-    // bounds directly and skip the detour via a materialized velocypack array.
-    auto materializer =
-        std::make_shared<AqlValueMaterializer>(&velocypack::Options::Defaults);
-    velocypack::Slice slice = materializer->slice(range);
-    expect(SliceParser<Array<T>>::validate(slice));
-    return Array<T>{slice, std::move(materializer)};
-  }
-};
-
-template<typename T>
-struct RangeParser<std::optional<T>> {
-  static std::optional<T> parse(AqlValue const& range) {
-    return RangeParser<T>::parse(range);
-  }
-};
-
-template<typename... Ts>
-struct RangeParser<std::variant<Ts...>> {
-  static std::variant<Ts...> parse(AqlValue const& range) {
-    return parseFirstAccepting<Ts...>(range);
-  }
-
- private:
-  template<typename T, typename... Rest>
-  static std::variant<Ts...> parseFirstAccepting(AqlValue const& range) {
-    if constexpr (AcceptsRange<T>) {
-      return std::variant<Ts...>{std::in_place_type<T>,
-                                 RangeParser<T>::parse(range)};
-    } else {
-      return parseFirstAccepting<Rest...>(range);
-    }
-  }
-};
-
 // Converts one AQL function argument into a C++ value of type T, or throws
 // InvalidArgument.
 template<typename T>
 struct ArgumentParser {
-  static_assert(!HasTopLevelSlice<T>,
-                "use AqlValue for a parameter that accepts any value");
-
   static T parse(AqlValue const& value) {
-    // A range has no slice, so it must be checked for every T
-    if (value.type() == AqlValue::RANGE) {
-      if constexpr (AcceptsRange<T>) {
-        return RangeParser<T>::parse(value);
-      } else {
-        throw InvalidArgument{};
-      }
-    }
-    return parseSlice<T>(value.slice());
+    // A range has no slice, and no supported type accepts one.
+    expect(value.type() != AqlValue::RANGE);
+    return SliceParser<T>::parse(value.slice());
   }
 };
 
@@ -497,11 +236,9 @@ struct ExecuteParameters<meta::TypeList<ExpressionContext*, Args...>> {
 // `execute` can also throw typed::InvalidArgument to get the same result.
 //
 // Supported argument types: bool, integral types, double, std::string,
-// std::string_view, Array<T>, Object, std::optional<T> (optional arguments
-// or null), std::variant<Ts...>, AqlValue (any value), and Coerced<double>
-// (any value, cast to a number). Array elements
-// can also be velocypack::Slice (any value). Views and slices are only valid
-// during the call.
+// std::string_view, Object, std::optional<T> (optional arguments or null),
+// AqlValue (any value), and Coerced<double> (any value, cast to a number).
+// Views and slices are only valid during the call.
 //
 // The arity check still happens in the parser, based on the argument string
 // passed on registration.
