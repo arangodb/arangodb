@@ -31,6 +31,12 @@
 
 namespace fst {
 
+enum class DeterminizationResult {
+  Succeeded,
+  QueryAborted,
+  MaxStatesBudgetExceeded
+};
+
 /// \addtogroup fst_extensions
 ///  @{
 
@@ -89,14 +95,12 @@ namespace fst {
 */
 template<class F>
 bool DeterminizeStar(F &ifst, MutableFst<typename F::Arc> *ofst,
+                     const std::function<bool(void)>& isQueryKilled,
+                     DeterminizationResult& result,
                      float delta = kDelta,
                      bool *debug_ptr = NULL,
                      int max_states = -1,
-                     bool allow_partial = false,
-                     const std::function<bool(void)>& isQueryKilled = []() { return false; },
-                     bool* timed_out = nullptr);
-
-
+                     bool allow_partial = false);
 
 /*  This is a version of DeterminizeStar with a slightly more "natural" output format,
     where the output sequences are encoded using the GallicArc (i.e. the output symbols
@@ -115,11 +119,11 @@ bool DeterminizeStar(F &ifst, MutableFst<typename F::Arc> *ofst,
 */
 template<class F>
 bool DeterminizeStar(F &ifst, MutableFst<GallicArc<typename F::Arc> > *ofst,
+                     std::function<bool(void)>& isQueryKilled,
+                     DeterminizationResult& result,
                      float delta = kDelta, bool *debug_ptr = NULL,
                      int max_states = -1,
-                     bool allow_partial = false,
-                     const std::function<bool(void)>& isQueryKilled = []() { return false; },
-                     bool* timed_out = nullptr);
+                     bool allow_partial = false);
 
 
 /// @} end "addtogroup fst_extensions"
