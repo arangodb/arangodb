@@ -22,59 +22,36 @@
 // /
 // //////////////////////////////////////////////////////////////////////////////
 
-// SEC-132: the x-arango-hlc header is reserved for cluster-internal (superuser)
-// traffic. A regular authenticated user that sends it must be rejected with a
-// 403, so it can never move the server's global hybrid logical clock.
-//
-// Keep out of the public PR until the advisory is published (as with COR-1342).
-
 const jsunity = require("jsunity");
 const { assertEqual, assertTrue } = jsunity.jsUnity.assertions;
 const arango = require("@arangodb").arango;
-const internal = require("internal");
-const db = internal.db;
+const db = require("internal").db;
 const users = require("@arangodb/users");
 const IM = require("@arangodb/test-helper").getInstanceInfo();
 
-// An arbitrary (well-formed) HLC timestamp value.
-const ARBITRARY_HLC = "Mz9_Ab-X012";
+// "F----------" decodes to a far-future HLC timestamp (year ~2213)
+const FAR_FUTURE = "F----------";
 
-function coordinatorEndpoints() {
-  return IM.arangods
-    .filter((d) => d.instanceRole.toLowerCase() === "coordinator")
-    .map((d) => d.endpoint);
-}
-
-// a freshly created user may not have propagated to every coordinator yet, so
-// retry the authenticated reconnect until it succeeds
-function reconnectAs(endpoint, database, user, pw) {
-  const deadline = internal.time() + 30;
-  while (true) {
-    try {
-      arango.reconnect(endpoint, database, user, pw);
-      return;
-    } catch (err) {
-      if (internal.time() > deadline) {
-        throw err;
-      }
-      internal.sleep(0.5);
-    }
-  }
-}
+// separates present-day revisions from a clock pushed into the future
+const SANE_YEAR_LIMIT = 2100;
 
 function suite() {
   const dbA = "HlcReadOnlyDb";
   const coll = "c";
+
+  const revYear = function(rev) {
+    const r = db._query("RETURN DECODE_REV(@v)", { v: rev }).toArray()[0];
+    assertTrue(r !== null && r.date !== undefined,
+               "revision could not be decoded: " + rev);
+    return parseInt(r.date.slice(0, 4), 10);
+  };
 
   return {
     setUpAll: function() {
       IM.rememberConnection();
       db._createDatabase(dbA);
       db._useDatabase(dbA);
-      const c = db._create(coll);
-      for (let i = 0; i < 5; ++i) {
-        c.insert({});
-      }
+      db._create(coll);
       db._useDatabase("_system");
       users.save("alice", "pw");
       users.grantDatabase("alice", dbA, "ro");
@@ -87,39 +64,21 @@ function suite() {
       users.remove("alice");
     },
 
-    // A read-only user that sends the x-arango-hlc header must be rejected.
-    testRegularUserSendingHlcHeaderIsRejected: function() {
+    // A read-only user sends a far-future HLC value; it must be ignored, so a
+    // subsequent write still produces a present-day revision id.
+    testRegularUserCannotMoveHlc: function() {
       arango.reconnect(arango.getEndpoint(), dbA, "alice", "pw");
       const res = arango.GET_RAW(`/_db/${dbA}/_api/collection`,
-                                 { "x-arango-hlc": ARBITRARY_HLC });
-      assertEqual(403, res.code, JSON.stringify(res));
+                                 { "x-arango-hlc": FAR_FUTURE });
+      assertEqual(200, res.code, JSON.stringify(res));
       IM.reconnectMe();
-    },
 
-    // A regular user's request that one coordinator forwards to another must
-    // still succeed: the forward must not carry an x-arango-hlc header (which
-    // would otherwise be rejected on the receiving coordinator). Create an
-    // open cursor on one coordinator, then advance it via a second one.
-    testForwardedRequestFromRegularUserIsNotRejected: function() {
-      const coordinators = coordinatorEndpoints();
-      if (!internal.isCluster() || coordinators.length < 2) {
-        return;
-      }
-
-      reconnectAs(coordinators[0], dbA, "alice", "pw");
-      const created = arango.POST_RAW(
-          `/_db/${dbA}/_api/cursor`,
-          { query: `FOR d IN ${coll} RETURN d`, batchSize: 2 });
-      assertEqual(201, created.code, JSON.stringify(created));
-      assertTrue(created.parsedBody.hasMore, JSON.stringify(created.parsedBody));
-      const cursorId = created.parsedBody.id;
-
-      // advance from the other coordinator -> forwarded back to the first
-      reconnectAs(coordinators[1], dbA, "alice", "pw");
-      const advanced =
-          arango.POST_RAW(`/_db/${dbA}/_api/cursor/${cursorId}`, {});
-      assertEqual(200, advanced.code, JSON.stringify(advanced));
-      IM.reconnectMe();
+      // the next write must keep producing a present-day revision
+      db._useDatabase(dbA);
+      const doc = db._collection(coll).insert({});
+      const year = revYear(doc._rev);
+      assertTrue(year < SANE_YEAR_LIMIT,
+                 "regular user moved the HLC: revision year " + year);
     },
   };
 }
