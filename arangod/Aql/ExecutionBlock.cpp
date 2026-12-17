@@ -31,6 +31,7 @@
 #include "Aql/Timing.h"
 #include "Basics/Exceptions.h"
 #include "Basics/SupervisedBuffer.h"
+#include "Cluster/ServerState.h"
 #include "Logger/LogMacros.h"
 #include "Logger/Logger.h"
 #include "Futures/Future.h"
@@ -77,6 +78,8 @@ ExecutionBlock::ExecutionBlock(ExecutionEngine* engine, ExecutionNode const* ep)
       _profileLevel(engine->getQuery().queryOptions().getProfileLevel()),
       _exeNode(ep),
       _dependencyPos(_dependencies.end()),
+      _countItems(engine->getQuery().queryOptions().misestimateFactor > 0.0 &&
+                  !ServerState::instance()->isDBServer()),
       _startOfExecution(-1.0),
       _done(false) {}
 
@@ -150,16 +153,18 @@ void ExecutionBlock::traceExecuteBegin(AqlCallStack const& stack,
 void ExecutionBlock::traceExecuteEnd(
     std::tuple<ExecutionState, SkipResult, SharedAqlItemBlockPtr> const& result,
     std::string_view clientId) {
+  if (_profileLevel >= ProfileLevel::Blocks || _countItems) {
+    auto const& block = std::get<SharedAqlItemBlockPtr>(result);
+    _execNodeStats.calls += 1;
+    _execNodeStats.items += std::get<SkipResult>(result).getSkipCount() +
+                            (block != nullptr ? block->numRows() : 0);
+  }
   if (_profileLevel >= ProfileLevel::Blocks) {
     TRI_ASSERT(_startOfExecution > 0.0);
     _execNodeStats.runtime += currentSteadyClockValue() - _startOfExecution;
     _startOfExecution = -1.0;
 
     auto [state, skipped, block] = result;
-    auto items = block != nullptr ? block->numRows() : 0;
-
-    _execNodeStats.calls += 1;
-    _execNodeStats.items += skipped.getSkipCount() + items;
 
     if (_profileLevel >= ProfileLevel::TraceOne) {
       size_t rows = 0;

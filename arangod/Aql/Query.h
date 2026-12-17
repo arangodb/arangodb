@@ -149,6 +149,10 @@ class Query : public QueryContext, public std::enable_shared_from_this<Query> {
   /// @brief log a query to the slow query log
   void logSlow(QuerySerializationOptions const& options) const;
 
+  /// @brief log a finished query whose plan nodes produced more than the
+  /// misestimate factor more or fewer rows than estimated
+  void logMisestimated(QuerySerializationOptions const& options) const;
+
   /// @brief return the user that started the query
   std::string const& user() const final;
 

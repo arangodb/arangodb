@@ -1,0 +1,158 @@
+/* jshint globalstrict:false, strict:false, maxlen: 200 */
+/* global getOptions */
+
+// //////////////////////////////////////////////////////////////////////////////
+// / DISCLAIMER
+// /
+// / Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
+// / Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
+// /
+// / Licensed under the Business Source License 1.1 (the "License");
+// / you may not use this file except in compliance with the License.
+// / You may obtain a copy of the License at
+// /
+// /     https://github.com/arangodb/arangodb/blob/devel/LICENSE
+// /
+// / Unless required by applicable law or agreed to in writing, software
+// / distributed under the License is distributed on an "AS IS" BASIS,
+// / WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// / See the License for the specific language governing permissions and
+// / limitations under the License.
+// /
+// / Copyright holder is ArangoDB GmbH, Cologne, Germany
+// //////////////////////////////////////////////////////////////////////////////
+
+'use strict';
+const jsunity = require('jsunity');
+const {assertEqual, assertMatch} = jsunity.jsUnity.assertions;
+const arangodb = require('@arangodb');
+const arango = arangodb.arango;
+const db = arangodb.db;
+
+const cn = "UnitTestsMisestimateFactor";
+const query = `FOR doc IN ${cn} FILTER doc.value == 1 RETURN doc._key`;
+
+if (getOptions === true) {
+  return {
+    'query.misestimate-factor': '10',
+    // nothing here is slow, so a line cannot come from the slow query log
+    'query.slow-threshold': '1000000',
+    'log.in-memory': 'true',
+  };
+}
+
+function QueryMisestimateFactorSuite() {
+  const lines = () => arango.GET("/_admin/log/entries?upto=warn").messages
+    .filter((m) => /misestimated query:/.test(m.message));
+  const setFactor = (factor) => arango.PUT("/_api/query/properties", { misestimateFactor: factor });
+
+  return {
+    setUpAll: function () {
+      db._create(cn);
+      let docs = [];
+      for (let i = 0; i < 1000; ++i) {
+        docs.push({ value: i });
+      }
+      db[cn].insert(docs);
+    },
+
+    tearDownAll: function () {
+      setFactor(10);
+      db._drop(cn);
+    },
+
+    setUp: function () {
+      setFactor(10);
+      arango.DELETE("/_admin/log/entries");
+    },
+
+    testStartupValueIsAProperty: function () {
+      assertEqual(10, arango.GET("/_api/query/properties").misestimateFactor);
+    },
+
+    testMisestimatedQueryIsLogged: function () {
+      // the filter keeps 1 of the 1000 documents the plan expects
+      db._query(query).toArray();
+
+      let found = lines();
+      assertEqual(1, found.length);
+      let message = found[0].message;
+      // the ReturnNode above the filter is reported too, and nothing is marked
+      assertMatch(new RegExp(`misestimated query: \\[\\d+ EnumerateCollectionNode ${cn} 1000/1(, |\\])`), message);
+      assertMatch(/, database: _system, /, message);
+      assertMatch(/, query: 'FOR doc IN /, message);
+      assertEqual(-1, message.indexOf(' limited'));
+    },
+
+    testUnderestimateIsLogged: function () {
+      // a list the optimizer cannot fold is estimated at 100 items
+      db._query("FOR i IN NOOPT(RANGE(1, 5000)) RETURN i").toArray();
+      let found = lines();
+      assertEqual(1, found.length);
+      assertMatch(/misestimated query: \[\d+ EnumerateListNode 100\/5000(, |\])/, found[0].message);
+    },
+
+    testLimitIsLoggedWithMark: function () {
+      // the scan stops after 1 document: the estimate for the subtree is not
+      // discounted, so the line stays and says the LIMIT stopped it
+      db._query(`FOR doc IN ${cn} LIMIT 1 RETURN doc._key`).toArray();
+      let found = lines();
+      assertEqual(1, found.length);
+      // RETURN doc._key is covered by the primary index, so the scan may be an
+      // IndexNode; the mark comes from the LimitNode above, not from the scan
+      assertMatch(new RegExp(`misestimated query: \\[\\d+ (EnumerateCollectionNode|IndexNode) ${cn} 1000/1 limited\\]`), found[0].message);
+
+      arango.DELETE("/_admin/log/entries");
+      db._query(`FOR x IN 1..100 LIMIT 1 LET k = (FOR doc IN ${cn} RETURN doc._key) RETURN LENGTH(k)`).toArray();
+      found = lines();
+      assertEqual(1, found.length);
+      assertMatch(/misestimated query: \[\d+ EnumerateListNode 100\/1 limited\]/, found[0].message);
+    },
+
+    testSortDescLimitOverCompoundIndexIsLoggedWithMark: function () {
+      const cn2 = "UnitTestsMisestimateFactorSort";
+      db._create(cn2);
+      try {
+        let docs = [];
+        for (let i = 0; i < 1000; ++i) {
+          docs.push({ value: i, other: i });
+        }
+        db[cn2].insert(docs);
+        db[cn2].ensureIndex({ type: "persistent", fields: ["value", "other"] });
+
+        // use-index-for-sort removes the SORT and leaves the IndexNode directly
+        // under the LIMIT; the index is not priced with the limit
+        db._query(`FOR d IN ${cn2} FILTER d.value IN 1..1000 SORT d.value DESC LIMIT 10 RETURN d.value`).toArray();
+        let found = lines();
+        assertEqual(1, found.length);
+        assertMatch(new RegExp(`misestimated query: \\[\\d+ IndexNode ${cn2} 450/10 limited\\]`), found[0].message);
+      } finally {
+        db._drop(cn2);
+      }
+    },
+
+    testNoLineWhenSwitchedOffAtRuntime: function () {
+      assertEqual(0, setFactor(0).misestimateFactor);
+      db._query(query).toArray();
+      assertEqual(0, lines().length);
+    },
+
+    testNoLineWithinTheFactor: function () {
+      // 1000 estimated, 1 produced is within a factor of 2000
+      setFactor(2000);
+      db._query(query).toArray();
+      assertEqual(0, lines().length);
+    },
+
+    testFactorOfOneOrLessIsRefused: function () {
+      let res = arango.PUT("/_api/query/properties", { misestimateFactor: 0.5 });
+      assertEqual(400, res.code);
+      res = arango.PUT("/_api/query/properties", { misestimateFactor: 1 });
+      assertEqual(400, res.code);
+      assertEqual(10, arango.GET("/_api/query/properties").misestimateFactor);
+    },
+  };
+}
+
+jsunity.run(QueryMisestimateFactorSuite);
+return jsunity.done();

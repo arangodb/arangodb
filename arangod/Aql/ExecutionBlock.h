@@ -128,6 +128,10 @@ class ExecutionBlock {
 
   ExecutionNodeStats& stats() noexcept;
 
+  /// @brief the rows the profile shows as Items, also counted without
+  /// profiling while the query has a misestimate factor
+  [[nodiscard]] uint64_t items() const noexcept { return _execNodeStats.items; }
+
   [[nodiscard]] auto printBlockInfo() const -> std::string const;
   [[nodiscard]] auto printTypeInfo() const -> std::string const;
 
@@ -167,6 +171,8 @@ class ExecutionBlock {
   std::vector<ExecutionBlock*>::iterator _dependencyPos;
 
   ExecutionNodeStats _execNodeStats;
+
+  bool _countItems;
 
   /// @brief start time of execution of block. initially -1.0 (used only
   /// in assertions). will be reset to -1.0 will be set to current time

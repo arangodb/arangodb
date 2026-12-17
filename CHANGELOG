@@ -35,6 +35,14 @@
   result, operations such as creating an index could time out on the client
   side although they had succeeded.
 
+* Added the startup option `--query.misestimate-factor` and the query tracking
+  property `misestimateFactor` (`PUT /_api/query/properties`). If set to a
+  value greater than 1, a finished query is logged with a warning when a plan
+  node produced more or fewer rows than the optimizer estimated by more than
+  this factor. The message names each such node with its estimated and actual
+  number of rows; a node whose rows a `LIMIT` stopped early is marked
+  `limited`. The default is 0 (off).
+
 
 4.0.0 (2026-12-14)
 ------------------

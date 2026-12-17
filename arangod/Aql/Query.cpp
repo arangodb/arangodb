@@ -36,6 +36,8 @@
 #include "Aql/Collection.h"
 #include "Aql/ExecutionBlock.h"
 #include "Aql/ExecutionEngine.h"
+#include "Aql/ExecutionNode/DataAccessingNode.h"
+#include "Aql/ExecutionNode/LimitNode.h"
 #include "Aql/ExecutionNode/GraphNode.h"
 #include "Aql/ExecutionPlan.h"
 #include "Aql/Optimizer.h"
@@ -90,6 +92,7 @@
 #include <velocypack/Iterator.h>
 #include <velocypack/Sink.h>
 
+#include <algorithm>
 #include <optional>
 
 using namespace arangodb;
@@ -1925,6 +1928,15 @@ void Query::handlePostProcessing(QueryList& querylist) {
     }
   }
 
+  // a killed query may still have blocks running, a failed one stopped early
+  if (queryOptions().misestimateFactor > 0.0 && result().ok() &&
+      !_queryKilled.load(std::memory_order_acquire)) {
+    try {
+      logMisestimated(options);
+    } catch (...) {
+    }
+  }
+
   if (vocbase().server().hasFeature<QueryInfoLoggerFeature>()) {
     auto& qilf = vocbase().server().getFeature<QueryInfoLoggerFeature>();
 
@@ -2655,6 +2667,91 @@ void Query::toVelocyPack(velocypack::Builder& builder, bool isCurrent,
   }
 
   builder.close();
+}
+
+namespace {
+// a LIMIT above the node, with nothing in between that reads all its input,
+// may have stopped the node early. subqueries are on the same parent chain.
+bool stoppedByLimit(ExecutionNode const* node) {
+  for (auto const* p = node->getFirstParent(); p != nullptr;
+       p = p->getFirstParent()) {
+    switch (p->getType()) {
+      case ExecutionNode::LIMIT:
+        if (!ExecutionNode::castTo<LimitNode const*>(p)->fullCount()) {
+          return true;
+        }
+        break;
+      case ExecutionNode::SORT:
+      case ExecutionNode::COLLECT:
+        return false;
+      default:
+        break;
+    }
+  }
+  return false;
+}
+}  // namespace
+
+void Query::logMisestimated(QuerySerializationOptions const& options) const {
+  if (!Logger::isEnabled(LogLevel::WARN, Logger::QUERIES)) {
+    return;
+  }
+  double const factor = queryOptions().misestimateFactor;
+  std::string nodes;
+  for (auto const& snippet : _snippets) {
+    snippet->forEveryBlock([&](ExecutionBlock const& block) {
+      ExecutionNode const* node = block.getPlanNode();
+      // cluster plumbing counts per shard or per client, not per plan row
+      switch (node->getType()) {
+        case ExecutionNode::REMOTE:
+        case ExecutionNode::SCATTER:
+        case ExecutionNode::DISTRIBUTE:
+        case ExecutionNode::MUTEX:
+          return;
+        default:
+          break;
+      }
+      if (!node->hasCostEstimate()) {
+        return;
+      }
+      uint64_t const estimated = node->getCost().estimatedNrItems;
+      uint64_t const produced = block.items();
+      if (static_cast<double>(std::max(estimated, produced)) <=
+          factor * static_cast<double>(
+                       std::max<uint64_t>(std::min(estimated, produced), 1))) {
+        return;
+      }
+      // a LIMIT above the node leaves the estimate for the subtree undiscounted
+      // and the produced count low, so the line stays and says why
+      bool const limited = produced < estimated && stoppedByLimit(node);
+      absl::StrAppend(&nodes, nodes.empty() ? "" : ", ", node->id().id(), " ",
+                      node->getTypeString());
+      if (auto const* accessing = dynamic_cast<DataAccessingNode const*>(node);
+          accessing != nullptr && accessing->collection() != nullptr) {
+        absl::StrAppend(&nodes, " ", accessing->collection()->name());
+      }
+      absl::StrAppend(&nodes, " ", estimated, "/", produced,
+                      limited ? " limited" : "");
+    });
+  }
+  if (nodes.empty()) {
+    return;
+  }
+
+  std::string bindParameters;
+  if (options.includeBindParameters) {
+    stringifyBindParameters(bindParameters,
+                            ", bind vars: ", options.queryStringMaxLength);
+  }
+  // the query text goes last: the in-memory log buffer cuts long messages
+  LOG_TOPIC("8bcf1", WARN, Logger::QUERIES)
+      << "misestimated query: [" << nodes << "], database: " << vocbase().name()
+      << ", user: " << user() << ", id: " << id() << ", token: QRY" << id()
+      << bindParameters << ", took: " << Logger::FIXED(queryTime())
+      << " s, query: '"
+      << extractQueryString(options.queryStringMaxLength,
+                            options.includeQueryString)
+      << "'";
 }
 
 void Query::logSlow(QuerySerializationOptions const& options) const {
