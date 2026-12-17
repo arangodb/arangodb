@@ -44,6 +44,7 @@ enum class ErrorCode : uint32_t {
   illegal_argument,
   illegal_state,
   undefined_error,
+  nfa_determinization_aborted,
   query_killed = 1500U  //  ERROR_QUERY_KILLED
 };
 
@@ -185,6 +186,17 @@ struct query_killed : detailed_error_base {
 
   template<typename T>
   explicit query_killed(T&& error)
+    : detailed_error_base(std::forward<T>(error)) {}
+};
+
+//////////////////////////////////////////////////////////////////////////////
+/// @struct nfa_determinization_aborted
+//////////////////////////////////////////////////////////////////////////////
+struct nfa_determinization_aborted : detailed_error_base {
+  DECLARE_ERROR_CODE(nfa_determinization_aborted);
+
+  template<typename T>
+  explicit nfa_determinization_aborted(T&& error)
     : detailed_error_base(std::forward<T>(error)) {}
 };
 
