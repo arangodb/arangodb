@@ -23,10 +23,10 @@
 
 * BTS-2631: Fix that the first connection after reload does not receive the old cert.
 
-* Fixed a race in the Agency that could delay the delivery of a committed
-  change to Coordinators and DB-Servers by up to 60 seconds. As a result,
-  operations such as creating an index could time out on the client side
-  although they had succeeded.
+* BTS-2634: Fixed a race in the Agency that could delay the delivery of a
+  committed change to Coordinators and DB-Servers by up to 60 seconds. As a
+  result, operations such as creating an index could time out on the client
+  side although they had succeeded.
 
 
 4.0.0 (2026-12-14)
