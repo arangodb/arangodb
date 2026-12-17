@@ -63,22 +63,42 @@ using velocypack::operator""_vpack;
 namespace {
 
 VPackString minimalVectorDefinition() {
-  return R"({"type":"vector","fields":["embedding"],)"
-         R"("params":{"dimension":2,"metric":"l2"}})"_vpack;
+  return R"({
+    "type": "vector",
+    "fields": ["embedding"],
+    "params": {"dimension": 2, "metric": "l2"}
+  })"_vpack;
 }
 
 VPackString fullVectorDefinition() {
-  return R"({"type":"vector","name":"vec","fields":["embedding"],)"
-         R"("sparse":true,"estimates":true,"inBackground":true,)"
-         R"("parallelism":3,"storedValues":["a","b.c"],)"
-         R"("params":{"dimension":4,"metric":"cosine","nLists":3,)"
-         R"("factory":"IVF3,Flat","trainingIterations":10,)"
-         R"("defaultNProbe":2,"numberOfDocsPerCentroid":50}})"_vpack;
+  return R"({
+    "type": "vector",
+    "name": "vec",
+    "fields": ["embedding"],
+    "sparse": true,
+    "estimates": true,
+    "inBackground": true,
+    "parallelism": 3,
+    "storedValues": ["a", "b.c"],
+    "params": {
+      "dimension": 4,
+      "metric": "cosine",
+      "nLists": 3,
+      "factory": "IVF3,Flat",
+      "trainingIterations": 10,
+      "defaultNProbe": 2,
+      "numberOfDocsPerCentroid": 50
+    }
+  })"_vpack;
 }
 
 VPackString storedDefinition() {
-  return R"({"id":"4720","type":"vector","fields":["embedding"],)"
-         R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack;
+  return R"({
+    "id": "4720",
+    "type": "vector",
+    "fields": ["embedding"],
+    "params": {"dimension": 2, "metric": "l2", "nLists": 1}
+  })"_vpack;
 }
 
 template<typename Value>
@@ -156,10 +176,16 @@ VPackBuilder preMigrationMarker() {
   {
     VPackObjectBuilder guard(&marker);
     marker.add(VPackObjectIterator(
-        R"({"id":"4712","type":"vector","name":"vec",)"
-        R"("fields":["embedding"],"objectId":"9000000000000000002",)"
-        R"("unique":false,"sparse":false,)"
-        R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack));
+        R"({
+          "id": "4712",
+          "type": "vector",
+          "name": "vec",
+          "fields": ["embedding"],
+          "objectId": "9000000000000000002",
+          "unique": false,
+          "sparse": false,
+          "params": {"dimension": 2, "metric": "l2", "nLists": 1}
+        })"_vpack));
     // by hand so the shape can't follow a reader change
     VPackObjectBuilder trainedData(&marker, "trainedData");
     VPackArrayBuilder codeData(&marker, "codeData");
@@ -184,7 +210,7 @@ class StorageEngineVectorIndexTest : public StorageEngineIndexTest {
       stored.add(StaticStrings::DataSourceName,
                  VPackValue(_collection->name()));
       VPackArrayBuilder indexes(&stored, StaticStrings::Indexes);
-      stored.add(R"({"id":"0","type":"primary","fields":["_key"]})"_vpack);
+      stored.add(R"({"id": "0", "type": "primary", "fields": ["_key"]})"_vpack);
       stored.add(marker);
     }
     auto const& loaded = _loaded.emplace_back(_database->createCollectionObject(
@@ -249,16 +275,31 @@ TEST_F(StorageEngineVectorIndexTest, MinimalDefinitionSerializesWithDefaults) {
                   out.slice(), StaticStrings::IndexName, "")
                   .starts_with("idx_"));
   EXPECT_TRUE(EqualsVPack(
-      R"({"type":"vector","fields":["embedding"],"unique":false,)"
-      R"("sparse":false,"params":{"dimension":2,"metric":"l2",)"
-      R"("nLists":{"strategy":"autoSqrt","multiplier":4,"minNLists":2,)"
-      R"("tiers":[{"threshold":1000000,"fixedValue":16384},)"
-      R"({"threshold":10000000,"fixedValue":65536},)"
-      R"({"threshold":300000000,"fixedValue":131072}]},)"
-      R"("trainingIterations":25,"defaultNProbe":1,)"
-      R"("numberOfDocsPerCentroid":100},)"
-      R"("trainingState":"unusable",)"
-      R"("errorMessage":"not enough training data for vector index"})"_vpack,
+      R"({
+        "type": "vector",
+        "fields": ["embedding"],
+        "unique": false,
+        "sparse": false,
+        "params": {
+          "dimension": 2,
+          "metric": "l2",
+          "nLists": {
+            "strategy": "autoSqrt",
+            "multiplier": 4,
+            "minNLists": 2,
+            "tiers": [
+              {"threshold": 1000000, "fixedValue": 16384},
+              {"threshold": 10000000, "fixedValue": 65536},
+              {"threshold": 300000000, "fixedValue": 131072}
+            ]
+          },
+          "trainingIterations": 25,
+          "defaultNProbe": 1,
+          "numberOfDocsPerCentroid": 100
+        },
+        "trainingState": "unusable",
+        "errorMessage": "not enough training data for vector index"
+      })"_vpack,
       withoutKeys(out.slice(),
                   {StaticStrings::IndexId, StaticStrings::IndexName})
           .slice()));
@@ -273,34 +314,63 @@ TEST_F(StorageEngineVectorIndexTest,
   // estimates, inBackground and parallelism aren't persisted
   auto out = toVPack(*index, Index::Serialize::Basics);
   EXPECT_TRUE(EqualsVPack(
-      R"({"type":"vector","name":"vec","fields":["embedding"],)"
-      R"("unique":false,"sparse":true,)"
-      R"("params":{"dimension":4,"metric":"cosine","nLists":3,)"
-      R"("factory":"IVF3,Flat","trainingIterations":10,)"
-      R"("defaultNProbe":2,"numberOfDocsPerCentroid":50},)"
-      R"("storedValues":["a","b.c"],"trainingState":"unusable",)"
-      R"("errorMessage":"not enough training data for vector index"})"_vpack,
+      R"({
+        "type": "vector",
+        "name": "vec",
+        "fields": ["embedding"],
+        "unique": false,
+        "sparse": true,
+        "params": {
+          "dimension": 4,
+          "metric": "cosine",
+          "nLists": 3,
+          "factory": "IVF3,Flat",
+          "trainingIterations": 10,
+          "defaultNProbe": 2,
+          "numberOfDocsPerCentroid": 50
+        },
+        "storedValues": ["a", "b.c"],
+        "trainingState": "unusable",
+        "errorMessage": "not enough training data for vector index"
+      })"_vpack,
       withoutKeys(out.slice(), {StaticStrings::IndexId}).slice()));
 }
 
 TEST_F(StorageEngineVectorIndexTest, ScalingNListsSerializesWithDefaultTiers) {
   auto index = makeIndex(
-      R"({"type":"vector","fields":["embedding"],)"
-      R"("params":{"dimension":2,"metric":"innerProduct",)"
-      R"("nLists":{"strategy":"autoSqrt","multiplier":2,"minNLists":5},)"
-      R"("factory":"IVF{},Flat"}})"_vpack);
+      R"({
+        "type": "vector",
+        "fields": ["embedding"],
+        "params": {
+          "dimension": 2,
+          "metric": "innerProduct",
+          "nLists": {"strategy": "autoSqrt", "multiplier": 2, "minNLists": 5},
+          "factory": "IVF{},Flat"
+        }
+      })"_vpack);
   ASSERT_NE(index, nullptr);
   EXPECT_EQ(trainingThresholdOf(*index), 5U);
 
   auto out = toVPack(*index, Index::Serialize::Basics);
   EXPECT_TRUE(EqualsVPack(
-      R"({"dimension":2,"metric":"innerProduct",)"
-      R"("nLists":{"strategy":"autoSqrt","multiplier":2,"minNLists":5,)"
-      R"("tiers":[{"threshold":1000000,"fixedValue":16384},)"
-      R"({"threshold":10000000,"fixedValue":65536},)"
-      R"({"threshold":300000000,"fixedValue":131072}]},)"
-      R"("factory":"IVF{},Flat","trainingIterations":25,)"
-      R"("defaultNProbe":1,"numberOfDocsPerCentroid":100})"_vpack,
+      R"({
+        "dimension": 2,
+        "metric": "innerProduct",
+        "nLists": {
+          "strategy": "autoSqrt",
+          "multiplier": 2,
+          "minNLists": 5,
+          "tiers": [
+            {"threshold": 1000000, "fixedValue": 16384},
+            {"threshold": 10000000, "fixedValue": 65536},
+            {"threshold": 300000000, "fixedValue": 131072}
+          ]
+        },
+        "factory": "IVF{},Flat",
+        "trainingIterations": 25,
+        "defaultNProbe": 1,
+        "numberOfDocsPerCentroid": 100
+      })"_vpack,
       out.slice().get("params")));
 }
 
@@ -331,24 +401,48 @@ TEST_F(StorageEngineVectorIndexTest, InternalsMarkerRoundTripsThroughReload) {
 TEST_F(StorageEngineVectorIndexTest, OldMarkerReloadsWithTodaysDefaults) {
   // as 3.12.9 wrote it, fix the reader rather than this literal
   auto index = loadIndex(
-      R"({"id":"4711","type":"vector","name":"vec","fields":["embedding"],)"
-      R"("objectId":"9000000000000000001","unique":false,"sparse":false,)"
-      R"("params":{"dimension":2,"metric":"l2","nLists":1,)"
-      R"("trainingIterations":25,"defaultNProbe":1},)"
-      R"("trainingState":"unusable",)"
-      R"("errorMessage":"not enough training data for vector index"})"_vpack);
+      R"({
+        "id": "4711",
+        "type": "vector",
+        "name": "vec",
+        "fields": ["embedding"],
+        "objectId": "9000000000000000001",
+        "unique": false,
+        "sparse": false,
+        "params": {
+          "dimension": 2,
+          "metric": "l2",
+          "nLists": 1,
+          "trainingIterations": 25,
+          "defaultNProbe": 1
+        },
+        "trainingState": "unusable",
+        "errorMessage": "not enough training data for vector index"
+      })"_vpack);
   ASSERT_NE(index, nullptr);
   EXPECT_EQ(trainingThresholdOf(*index), 1U);
   EXPECT_TRUE(usesVectorColumnFamily(*index));
 
   EXPECT_TRUE(EqualsVPack(
-      R"({"id":"4711","type":"vector","name":"vec","fields":["embedding"],)"
-      R"("objectId":"9000000000000000001","unique":false,"sparse":false,)"
-      R"("params":{"dimension":2,"metric":"l2","nLists":1,)"
-      R"("trainingIterations":25,"defaultNProbe":1,)"
-      R"("numberOfDocsPerCentroid":100},)"
-      R"("trainingState":"unusable",)"
-      R"("errorMessage":"not enough training data for vector index"})"_vpack,
+      R"({
+        "id": "4711",
+        "type": "vector",
+        "name": "vec",
+        "fields": ["embedding"],
+        "objectId": "9000000000000000001",
+        "unique": false,
+        "sparse": false,
+        "params": {
+          "dimension": 2,
+          "metric": "l2",
+          "nLists": 1,
+          "trainingIterations": 25,
+          "defaultNProbe": 1,
+          "numberOfDocsPerCentroid": 100
+        },
+        "trainingState": "unusable",
+        "errorMessage": "not enough training data for vector index"
+      })"_vpack,
       toVPack(*index, Index::Serialize::Internals).slice()));
 }
 
@@ -358,12 +452,25 @@ TEST_F(StorageEngineVectorIndexTest,
   ASSERT_NE(index, nullptr);
   auto out = toVPack(*index, Index::Serialize::Internals);
   EXPECT_TRUE(EqualsVPack(
-      R"({"id":"4712","type":"vector","name":"vec","fields":["embedding"],)"
-      R"("objectId":"9000000000000000002","unique":false,"sparse":false,)"
-      R"("params":{"dimension":2,"metric":"l2","nLists":1,)"
-      R"("trainingIterations":25,"defaultNProbe":1,)"
-      R"("numberOfDocsPerCentroid":100},)"
-      R"("trainingState":"ready","resolvedNLists":1})"_vpack,
+      R"({
+        "id": "4712",
+        "type": "vector",
+        "name": "vec",
+        "fields": ["embedding"],
+        "objectId": "9000000000000000002",
+        "unique": false,
+        "sparse": false,
+        "params": {
+          "dimension": 2,
+          "metric": "l2",
+          "nLists": 1,
+          "trainingIterations": 25,
+          "defaultNProbe": 1,
+          "numberOfDocsPerCentroid": 100
+        },
+        "trainingState": "ready",
+        "resolvedNLists": 1
+      })"_vpack,
       out.slice()));
 
   // current behavior, not intent: trainedData is never written back
@@ -393,11 +500,15 @@ TEST_F(StorageEngineVectorIndexTest, FormatVersionIsV1OnlyForPreMigration) {
 
 TEST_F(StorageEngineVectorIndexTest, StoredValuesKeepTheirOrderThroughReload) {
   // entries keep the values by position, a reorder would misread them
-  auto const expected = R"(["b.c","a"])"_vpack;
+  auto const expected = R"(["b.c", "a"])"_vpack;
   std::vector<std::string> const expectedPaths{"b.c", "a"};
   auto index = makeIndex(
-      R"({"type":"vector","fields":["embedding"],"storedValues":["b.c","a"],)"
-      R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack);
+      R"({
+        "type": "vector",
+        "fields": ["embedding"],
+        "storedValues": ["b.c", "a"],
+        "params": {"dimension": 2, "metric": "l2", "nLists": 1}
+      })"_vpack);
   ASSERT_NE(index, nullptr);
   EXPECT_EQ(storedValuePaths(*index), expectedPaths);
 
@@ -416,9 +527,11 @@ TEST_F(StorageEngineVectorIndexTest, StoredValuesKeepTheirOrderThroughReload) {
 
 TEST_F(StorageEngineVectorIndexTest,
        MatchesDefinitionComparesFieldsFlagsAndParams) {
-  auto index =
-      makeIndex(R"({"type":"vector","fields":["embedding"],)"
-                R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack);
+  auto index = makeIndex(R"({
+    "type": "vector",
+    "fields": ["embedding"],
+    "params": {"dimension": 2, "metric": "l2", "nLists": 1}
+  })"_vpack);
   ASSERT_NE(index, nullptr);
 
   struct Case {
@@ -426,58 +539,129 @@ TEST_F(StorageEngineVectorIndexTest,
     bool matches;
   };
   std::vector<Case> const cases{
-      {R"({"type":"vector","fields":["embedding"],)"
-       R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack,
+      {R"({
+        "type": "vector",
+        "fields": ["embedding"],
+        "params": {"dimension": 2, "metric": "l2", "nLists": 1}
+      })"_vpack,
        true},
       // params are compared after parsing, so explicit defaults match
-      {R"({"type":"vector","fields":["embedding"],)"
-       R"("params":{"dimension":2,"metric":"l2","nLists":1,)"
-       R"("trainingIterations":25,"defaultNProbe":1,)"
-       R"("numberOfDocsPerCentroid":100}})"_vpack,
+      {R"({
+        "type": "vector",
+        "fields": ["embedding"],
+        "params": {
+          "dimension": 2,
+          "metric": "l2",
+          "nLists": 1,
+          "trainingIterations": 25,
+          "defaultNProbe": 1,
+          "numberOfDocsPerCentroid": 100
+        }
+      })"_vpack,
        true},
-      {R"({"type":"vector","fields":["embedding"],"name":"other",)"
-       R"("sparse":false,"unique":false,)"
-       R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack,
+      {R"({
+        "type": "vector",
+        "fields": ["embedding"],
+        "name": "other",
+        "sparse": false,
+        "unique": false,
+        "params": {"dimension": 2, "metric": "l2", "nLists": 1}
+      })"_vpack,
        true},
-      {R"({"type":"vector","fields":["embedding"],"storedValues":["x"],)"
-       R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack,
+      {R"({
+        "type": "vector",
+        "fields": ["embedding"],
+        "storedValues": ["x"],
+        "params": {"dimension": 2, "metric": "l2", "nLists": 1}
+      })"_vpack,
        true},
-      {R"({"type":"vector","fields":["other"],)"
-       R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack,
+      {R"({
+        "type": "vector",
+        "fields": ["other"],
+        "params": {"dimension": 2, "metric": "l2", "nLists": 1}
+      })"_vpack,
        false},
-      {R"({"type":"vector","fields":["embedding"],"sparse":true,)"
-       R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack,
+      {R"({
+        "type": "vector",
+        "fields": ["embedding"],
+        "sparse": true,
+        "params": {"dimension": 2, "metric": "l2", "nLists": 1}
+      })"_vpack,
        false},
-      {R"({"type":"vector","fields":["embedding"],"unique":true,)"
-       R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack,
+      {R"({
+        "type": "vector",
+        "fields": ["embedding"],
+        "unique": true,
+        "params": {"dimension": 2, "metric": "l2", "nLists": 1}
+      })"_vpack,
        false},
-      {R"({"type":"vector","fields":["embedding"],)"
-       R"("params":{"dimension":3,"metric":"l2","nLists":1}})"_vpack,
+      {R"({
+        "type": "vector",
+        "fields": ["embedding"],
+        "params": {"dimension": 3, "metric": "l2", "nLists": 1}
+      })"_vpack,
        false},
-      {R"({"type":"vector","fields":["embedding"],)"
-       R"("params":{"dimension":2,"metric":"cosine","nLists":1}})"_vpack,
+      {R"({
+        "type": "vector",
+        "fields": ["embedding"],
+        "params": {"dimension": 2, "metric": "cosine", "nLists": 1}
+      })"_vpack,
        false},
-      {R"({"type":"vector","fields":["embedding"],)"
-       R"("params":{"dimension":2,"metric":"l2","nLists":2}})"_vpack,
+      {R"({
+        "type": "vector",
+        "fields": ["embedding"],
+        "params": {"dimension": 2, "metric": "l2", "nLists": 2}
+      })"_vpack,
        false},
-      {R"({"type":"vector","fields":["embedding"],)"
-       R"("params":{"dimension":2,"metric":"l2"}})"_vpack,
+      {R"({
+        "type": "vector",
+        "fields": ["embedding"],
+        "params": {"dimension": 2, "metric": "l2"}
+      })"_vpack,
        false},
-      {R"({"type":"vector","fields":["embedding"],)"
-       R"("params":{"dimension":2,"metric":"l2","nLists":1,)"
-       R"("trainingIterations":10}})"_vpack,
+      {R"({
+        "type": "vector",
+        "fields": ["embedding"],
+        "params": {
+          "dimension": 2,
+          "metric": "l2",
+          "nLists": 1,
+          "trainingIterations": 10
+        }
+      })"_vpack,
        false},
-      {R"({"type":"vector","fields":["embedding"],)"
-       R"("params":{"dimension":2,"metric":"l2","nLists":1,)"
-       R"("defaultNProbe":2}})"_vpack,
+      {R"({
+        "type": "vector",
+        "fields": ["embedding"],
+        "params": {
+          "dimension": 2,
+          "metric": "l2",
+          "nLists": 1,
+          "defaultNProbe": 2
+        }
+      })"_vpack,
        false},
-      {R"({"type":"vector","fields":["embedding"],)"
-       R"("params":{"dimension":2,"metric":"l2","nLists":1,)"
-       R"("numberOfDocsPerCentroid":50}})"_vpack,
+      {R"({
+        "type": "vector",
+        "fields": ["embedding"],
+        "params": {
+          "dimension": 2,
+          "metric": "l2",
+          "nLists": 1,
+          "numberOfDocsPerCentroid": 50
+        }
+      })"_vpack,
        false},
-      {R"({"type":"vector","fields":["embedding"],)"
-       R"("params":{"dimension":2,"metric":"l2","nLists":1,)"
-       R"("factory":"IVF1,Flat"}})"_vpack,
+      {R"({
+        "type": "vector",
+        "fields": ["embedding"],
+        "params": {
+          "dimension": 2,
+          "metric": "l2",
+          "nLists": 1,
+          "factory": "IVF1,Flat"
+        }
+      })"_vpack,
        false},
   };
 
@@ -489,7 +673,7 @@ TEST_F(StorageEngineVectorIndexTest,
   EXPECT_TRUE(
       IsError(basics::catchVoidToResult([&] {
                 std::ignore = index->matchesDefinition(
-                    R"({"type":"vector","fields":["embedding"]})"_vpack);
+                    R"({"type": "vector", "fields": ["embedding"]})"_vpack);
               }),
               TRI_ERROR_DESERIALIZE));
 }
@@ -497,23 +681,31 @@ TEST_F(StorageEngineVectorIndexTest,
 TEST_F(StorageEngineVectorIndexTest,
        MatchesDefinitionShortCircuitsOnIdButStillComparesParams) {
   auto const definition =
-      R"({"type":"vector","fields":["embedding"],)"
-      R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack;
+      R"({
+        "type": "vector",
+        "fields": ["embedding"],
+        "params": {"dimension": 2, "metric": "l2", "nLists": 1}
+      })"_vpack;
   auto index = makeIndex(definition);
   ASSERT_NE(index, nullptr);
   auto const id = std::to_string(index->id().id());
   auto const otherId = std::to_string(index->id().id() + 1);
+  auto const otherFields = R"({
+    "type": "vector",
+    "fields": ["other"],
+    "sparse": true,
+    "params": {"dimension": 2, "metric": "l2", "nLists": 1}
+  })"_vpack;
+  auto const otherParams = R"({
+    "type": "vector",
+    "fields": ["embedding"],
+    "params": {"dimension": 3, "metric": "l2", "nLists": 1}
+  })"_vpack;
 
   EXPECT_TRUE(index->matchesDefinition(
-      withKey(R"({"type":"vector","fields":["other"],"sparse":true,)"
-              R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack,
-              StaticStrings::IndexId, VPackValue(id))
-          .slice()));
+      withKey(otherFields, StaticStrings::IndexId, VPackValue(id)).slice()));
   EXPECT_FALSE(index->matchesDefinition(
-      withKey(R"({"type":"vector","fields":["embedding"],)"
-              R"("params":{"dimension":3,"metric":"l2","nLists":1}})"_vpack,
-              StaticStrings::IndexId, VPackValue(id))
-          .slice()));
+      withKey(otherParams, StaticStrings::IndexId, VPackValue(id)).slice()));
   EXPECT_FALSE(index->matchesDefinition(
       withKey(definition, StaticStrings::IndexId, VPackValue(otherId))
           .slice()));
@@ -525,45 +717,48 @@ TEST_F(StorageEngineVectorIndexTest,
 
 TEST_F(StorageEngineVectorIndexTest,
        CreatingMatchingDefinitionReturnsExistingIndex) {
-  auto index =
-      makeIndex(R"({"type":"vector","fields":["embedding"],)"
-                R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack);
+  auto index = makeIndex(R"({
+    "type": "vector",
+    "fields": ["embedding"],
+    "params": {"dimension": 2, "metric": "l2", "nLists": 1}
+  })"_vpack);
   ASSERT_NE(index, nullptr);
 
+  auto const matching = R"({
+    "type": "vector",
+    "name": "other",
+    "fields": ["embedding"],
+    "storedValues": ["x"],
+    "params": {"dimension": 2, "metric": "l2", "nLists": 1}
+  })"_vpack;
   bool created = true;
-  auto existing =
-      _collection
-          ->createIndex(
-              R"({"type":"vector","name":"other","fields":["embedding"],)"
-              R"("storedValues":["x"],)"
-              R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack,
-              created)
-          .waitAndGet();
+  auto existing = _collection->createIndex(matching, created).waitAndGet();
   EXPECT_FALSE(created);
   ASSERT_NE(existing, nullptr);
   EXPECT_EQ(existing->id(), index->id());
 }
 
 TEST_F(StorageEngineVectorIndexTest, BadParamsErrorDependsOnMatchingIndex) {
+  auto const badParams = R"({
+    "type": "vector",
+    "fields": ["embedding"],
+    "params": {"dimension": 0, "metric": "l2", "nLists": 1}
+  })"_vpack;
   auto const create = [&] {
     return basics::catchVoidToResult([&] {
       bool created = false;
-      std::ignore =
-          _collection
-              ->createIndex(
-                  R"({"type":"vector","fields":["embedding"],)"
-                  R"("params":{"dimension":0,"metric":"l2","nLists":1}})"_vpack,
-                  created)
-              .waitAndGet();
+      std::ignore = _collection->createIndex(badParams, created).waitAndGet();
     });
   };
   auto const message =
       ::testing::HasSubstr("Dimension must be greater than 0!");
 
-  ASSERT_NE(
-      makeIndex(R"({"type":"vector","fields":["other"],)"
-                R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack),
-      nullptr);
+  auto const otherFieldsDefinition = R"({
+    "type": "vector",
+    "fields": ["other"],
+    "params": {"dimension": 2, "metric": "l2", "nLists": 1}
+  })"_vpack;
+  ASSERT_NE(makeIndex(otherFieldsDefinition), nullptr);
   auto const otherFields = create();
   EXPECT_TRUE(IsError(otherFields, TRI_ERROR_ARANGO_INDEX_CREATION_FAILED));
   EXPECT_THAT(std::string{otherFields.errorMessage()}, message);
@@ -576,18 +771,28 @@ TEST_F(StorageEngineVectorIndexTest, BadParamsErrorDependsOnMatchingIndex) {
 }
 
 TEST_F(StorageEngineVectorIndexTest, ConflictingNameOrIdIsRejected) {
-  auto index =
-      makeIndex(R"({"type":"vector","name":"vec","fields":["embedding"],)"
-                R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack);
+  auto index = makeIndex(R"({
+    "type": "vector",
+    "name": "vec",
+    "fields": ["embedding"],
+    "params": {"dimension": 2, "metric": "l2", "nLists": 1}
+  })"_vpack);
   ASSERT_NE(index, nullptr);
 
+  auto const sameName = R"({
+    "type": "vector",
+    "name": "vec",
+    "fields": ["other"],
+    "params": {"dimension": 2, "metric": "l2", "nLists": 1}
+  })"_vpack;
+  auto const otherParams = R"({
+    "type": "vector",
+    "fields": ["embedding"],
+    "params": {"dimension": 3, "metric": "l2", "nLists": 1}
+  })"_vpack;
   std::vector<VPackBuilder> const conflicting{
-      VPackBuilder(
-          R"({"type":"vector","name":"vec","fields":["other"],)"
-          R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack),
-      withKey(R"({"type":"vector","fields":["embedding"],)"
-              R"("params":{"dimension":3,"metric":"l2","nLists":1}})"_vpack,
-              StaticStrings::IndexId,
+      VPackBuilder(sameName),
+      withKey(otherParams, StaticStrings::IndexId,
               VPackValue(std::to_string(index->id().id())))};
 
   for (auto const& definition : conflicting) {
@@ -603,9 +808,11 @@ TEST_F(StorageEngineVectorIndexTest, ConflictingNameOrIdIsRejected) {
 }
 
 TEST_F(StorageEngineVectorIndexTest, CatalogEqualComparesPlanWithLocalIndex) {
-  auto index =
-      makeIndex(R"({"type":"vector","fields":["embedding"],)"
-                R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack);
+  auto index = makeIndex(R"({
+    "type": "vector",
+    "fields": ["embedding"],
+    "params": {"dimension": 2, "metric": "l2", "nLists": 1}
+  })"_vpack);
   ASSERT_NE(index, nullptr);
   auto const local = toVPack(*index, Index::Serialize::Internals,
                              Index::Serialize::Maintenance);
@@ -615,28 +822,57 @@ TEST_F(StorageEngineVectorIndexTest, CatalogEqualComparesPlanWithLocalIndex) {
     bool equal;
   };
   std::vector<Case> const cases{
-      {R"({"type":"vector","fields":["embedding"],)"
-       R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack,
+      {R"({
+        "type": "vector",
+        "fields": ["embedding"],
+        "params": {"dimension": 2, "metric": "l2", "nLists": 1}
+      })"_vpack,
        true},
-      {R"({"type":"vector","fields":["embedding"],)"
-       R"("params":{"dimension":2,"metric":"l2","nLists":1,)"
-       R"("trainingIterations":25,"defaultNProbe":1,)"
-       R"("numberOfDocsPerCentroid":100}})"_vpack,
+      {R"({
+        "type": "vector",
+        "fields": ["embedding"],
+        "params": {
+          "dimension": 2,
+          "metric": "l2",
+          "nLists": 1,
+          "trainingIterations": 25,
+          "defaultNProbe": 1,
+          "numberOfDocsPerCentroid": 100
+        }
+      })"_vpack,
        true},
-      {R"({"type":"vector","fields":["embedding"],"storedValues":["x"],)"
-       R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack,
+      {R"({
+        "type": "vector",
+        "fields": ["embedding"],
+        "storedValues": ["x"],
+        "params": {"dimension": 2, "metric": "l2", "nLists": 1}
+      })"_vpack,
        true},
-      {R"({"type":"vector","fields":["other"],)"
-       R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack,
+      {R"({
+        "type": "vector",
+        "fields": ["other"],
+        "params": {"dimension": 2, "metric": "l2", "nLists": 1}
+      })"_vpack,
        false},
-      {R"({"type":"vector","fields":["embedding"],"sparse":true,)"
-       R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack,
+      {R"({
+        "type": "vector",
+        "fields": ["embedding"],
+        "sparse": true,
+        "params": {"dimension": 2, "metric": "l2", "nLists": 1}
+      })"_vpack,
        false},
-      {R"({"type":"vector","fields":["embedding"],"unique":true,)"
-       R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack,
+      {R"({
+        "type": "vector",
+        "fields": ["embedding"],
+        "unique": true,
+        "params": {"dimension": 2, "metric": "l2", "nLists": 1}
+      })"_vpack,
        false},
-      {R"({"type":"vector","fields":["embedding"],)"
-       R"("params":{"dimension":3,"metric":"l2","nLists":1}})"_vpack,
+      {R"({
+        "type": "vector",
+        "fields": ["embedding"],
+        "params": {"dimension": 3, "metric": "l2", "nLists": 1}
+      })"_vpack,
        false},
   };
 
@@ -659,13 +895,26 @@ TEST_F(StorageEngineVectorIndexTest, CreateKeepsAGivenId) {
 
 TEST_F(StorageEngineVectorIndexTest, FrozenDumpRestores) {
   auto const dump =
-      R"({"id":"4714","type":"vector","name":"vec","fields":["embedding"],)"
-      R"("unique":false,"sparse":true,)"
-      R"("params":{"dimension":4,"metric":"cosine","nLists":3,)"
-      R"("factory":"IVF3,Flat","trainingIterations":10,)"
-      R"("defaultNProbe":2,"numberOfDocsPerCentroid":50},)"
-      R"("storedValues":["a","b.c"],"trainingState":"unusable",)"
-      R"("errorMessage":"not enough training data for vector index"})"_vpack;
+      R"({
+        "id": "4714",
+        "type": "vector",
+        "name": "vec",
+        "fields": ["embedding"],
+        "unique": false,
+        "sparse": true,
+        "params": {
+          "dimension": 4,
+          "metric": "cosine",
+          "nLists": 3,
+          "factory": "IVF3,Flat",
+          "trainingIterations": 10,
+          "defaultNProbe": 2,
+          "numberOfDocsPerCentroid": 50
+        },
+        "storedValues": ["a", "b.c"],
+        "trainingState": "unusable",
+        "errorMessage": "not enough training data for vector index"
+      })"_vpack;
 
   auto restored = restore(dump);
   ASSERT_NE(restored, nullptr);
@@ -678,38 +927,79 @@ TEST_F(StorageEngineVectorIndexTest, FrozenDumpRestores) {
 TEST_F(StorageEngineVectorIndexTest, TrainedDumpRestoresUntrained) {
   // dumps carry no trained data
   auto restored = restore(
-      R"({"id":"4716","type":"vector","name":"vec","fields":["embedding"],)"
-      R"("unique":false,"sparse":false,)"
-      R"("params":{"dimension":2,"metric":"l2","nLists":1,)"
-      R"("trainingIterations":25,"defaultNProbe":1,)"
-      R"("numberOfDocsPerCentroid":100},)"
-      R"("trainingState":"ready","resolvedNLists":1})"_vpack);
+      R"({
+        "id": "4716",
+        "type": "vector",
+        "name": "vec",
+        "fields": ["embedding"],
+        "unique": false,
+        "sparse": false,
+        "params": {
+          "dimension": 2,
+          "metric": "l2",
+          "nLists": 1,
+          "trainingIterations": 25,
+          "defaultNProbe": 1,
+          "numberOfDocsPerCentroid": 100
+        },
+        "trainingState": "ready",
+        "resolvedNLists": 1
+      })"_vpack);
   ASSERT_NE(restored, nullptr);
   EXPECT_TRUE(EqualsVPack(
-      R"({"id":"4716","type":"vector","name":"vec","fields":["embedding"],)"
-      R"("unique":false,"sparse":false,)"
-      R"("params":{"dimension":2,"metric":"l2","nLists":1,)"
-      R"("trainingIterations":25,"defaultNProbe":1,)"
-      R"("numberOfDocsPerCentroid":100},)"
-      R"("trainingState":"unusable",)"
-      R"("errorMessage":"not enough training data for vector index"})"_vpack,
+      R"({
+        "id": "4716",
+        "type": "vector",
+        "name": "vec",
+        "fields": ["embedding"],
+        "unique": false,
+        "sparse": false,
+        "params": {
+          "dimension": 2,
+          "metric": "l2",
+          "nLists": 1,
+          "trainingIterations": 25,
+          "defaultNProbe": 1,
+          "numberOfDocsPerCentroid": 100
+        },
+        "trainingState": "unusable",
+        "errorMessage": "not enough training data for vector index"
+      })"_vpack,
       toVPack(*restored, Index::Serialize::Inventory).slice()));
 }
 
 TEST_F(StorageEngineVectorIndexTest, ConflictingFactoryStringLoadsAndRestores) {
   // written by 3.12.10 and 3.12.11, which didn't check the factory string
   auto const marker =
-      R"({"id":"4715","type":"vector","name":"vec","fields":["embedding"],)"
-      R"("objectId":"9000000000000000003","unique":false,"sparse":false,)"
-      R"("params":{"dimension":2,"metric":"l2",)"
-      R"("nLists":{"strategy":"autoSqrt","multiplier":4,"minNLists":2,)"
-      R"("tiers":[{"threshold":1000000,"fixedValue":16384},)"
-      R"({"threshold":10000000,"fixedValue":65536},)"
-      R"({"threshold":300000000,"fixedValue":131072}]},)"
-      R"("factory":"IVF4,Flat","trainingIterations":25,"defaultNProbe":1,)"
-      R"("numberOfDocsPerCentroid":100},)"
-      R"("trainingState":"unusable",)"
-      R"("errorMessage":"not enough training data for vector index"})"_vpack;
+      R"({
+        "id": "4715",
+        "type": "vector",
+        "name": "vec",
+        "fields": ["embedding"],
+        "objectId": "9000000000000000003",
+        "unique": false,
+        "sparse": false,
+        "params": {
+          "dimension": 2,
+          "metric": "l2",
+          "nLists": {
+            "strategy": "autoSqrt",
+            "multiplier": 4,
+            "minNLists": 2,
+            "tiers": [
+              {"threshold": 1000000, "fixedValue": 16384},
+              {"threshold": 10000000, "fixedValue": 65536},
+              {"threshold": 300000000, "fixedValue": 131072}
+            ]
+          },
+          "factory": "IVF4,Flat",
+          "trainingIterations": 25,
+          "defaultNProbe": 1,
+          "numberOfDocsPerCentroid": 100
+        },
+        "trainingState": "unusable",
+        "errorMessage": "not enough training data for vector index"
+      })"_vpack;
 
   auto loaded = loadIndex(marker);
   ASSERT_NE(loaded, nullptr);
@@ -729,6 +1019,21 @@ TEST_F(StorageEngineVectorIndexTest, StartupRestoreAndCreateKeepWhatWasStored) {
     VPackBuilder stored;
     VPackBuilder loaded;
   };
+  auto const randomFactory = R"({
+    "dimension": 2,
+    "metric": "l2",
+    "nLists": 3,
+    "factory": "IVF3,Random"
+  })"_vpack;
+  auto const randomFactoryWithDefaults = R"({
+    "dimension": 2,
+    "metric": "l2",
+    "nLists": 3,
+    "factory": "IVF3,Random",
+    "trainingIterations": 25,
+    "defaultNProbe": 1,
+    "numberOfDocsPerCentroid": 100
+  })"_vpack;
   std::vector<Case> const cases{
       // users can store these
       {StaticStrings::IndexStoredValues, VPackBuilder(R"(["embedding"])"_vpack),
@@ -736,24 +1041,19 @@ TEST_F(StorageEngineVectorIndexTest, StartupRestoreAndCreateKeepWhatWasStored) {
       {StaticStrings::IndexStoredValues, VPackBuilder(R"(["_id"])"_vpack),
        VPackBuilder(R"(["_id"])"_vpack)},
       // ensureIndex only checks the factory since 3.12.12
-      {"params",
-       VPackBuilder(R"({"dimension":2,"metric":"l2","nLists":3,)"
-                    R"("factory":"IVF3,Random"})"_vpack),
-       VPackBuilder(
-           R"({"dimension":2,"metric":"l2","nLists":3,)"
-           R"("factory":"IVF3,Random","trainingIterations":25,)"
-           R"("defaultNProbe":1,"numberOfDocsPerCentroid":100})"_vpack)},
+      {"params", VPackBuilder(randomFactory),
+       VPackBuilder(randomFactoryWithDefaults)},
       // only ensureIndex rejects these
       {StaticStrings::IndexUnique, VPackBuilder(R"(true)"_vpack),
        VPackBuilder(R"(true)"_vpack)},
       {StaticStrings::IndexFields, VPackBuilder(R"([])"_vpack),
        VPackBuilder(R"([])"_vpack)},
-      {StaticStrings::IndexFields, VPackBuilder(R"(["a","b"])"_vpack),
-       VPackBuilder(R"(["a","b"])"_vpack)},
+      {StaticStrings::IndexFields, VPackBuilder(R"(["a", "b"])"_vpack),
+       VPackBuilder(R"(["a", "b"])"_vpack)},
       {StaticStrings::IndexStoredValues, storedValuesOf(33),
        storedValuesOf(33)},
-      {StaticStrings::IndexStoredValues, VPackBuilder(R"(["a","a"])"_vpack),
-       VPackBuilder(R"(["a","a"])"_vpack)},
+      {StaticStrings::IndexStoredValues, VPackBuilder(R"(["a", "a"])"_vpack),
+       VPackBuilder(R"(["a", "a"])"_vpack)},
   };
 
   for (auto const& c : cases) {
@@ -783,7 +1083,7 @@ TEST_F(StorageEngineVectorIndexTest, StartupRestoreAndCreateKeepWhatWasStored) {
 }
 
 TEST_F(StorageEngineVectorIndexTest, StartupAndRestoreDropUnknownAttributes) {
-  auto const stored = storedWith("foo", R"({"bar":1})"_vpack);
+  auto const stored = storedWith("foo", R"({"bar": 1})"_vpack);
 
   auto loaded = loadIndex(stored.slice());
   ASSERT_NE(loaded, nullptr);
@@ -834,21 +1134,29 @@ TEST_F(StorageEngineVectorIndexTest, StartupSkipsAndRestoreRejectsUnparseable) {
        "cannot use [*] expansion for this type of index"},
       {withoutKeys(storedDefinition(), {"params"}), std::nullopt},
       {storedWith("params",
-                  R"({"dimension":0,"metric":"l2","nLists":1})"_vpack),
+                  R"({"dimension": 0, "metric": "l2", "nLists": 1})"_vpack),
        "Dimension must be greater than 0!"},
       {storedWith("params",
-                  R"({"dimension":2,"metric":"l2","nLists":0})"_vpack),
+                  R"({"dimension": 2, "metric": "l2", "nLists": 0})"_vpack),
        "nLists must be 1 or greater!"},
-      {storedWith(
-           "params",
-           R"({"dimension":2,"metric":"l2","nLists":1,"defaultNProbe":0})"_vpack),
+      {storedWith("params",
+                  R"({
+                    "dimension": 2,
+                    "metric": "l2",
+                    "nLists": 1,
+                    "defaultNProbe": 0
+                  })"_vpack),
        "defaultNProbe must be 1 or greater!"},
       {storedWith("params",
-                  R"({"dimension":2,"metric":"foo","nLists":1})"_vpack),
+                  R"({"dimension": 2, "metric": "foo", "nLists": 1})"_vpack),
        "Unknown enum value foo"},
-      {storedWith(
-           "params",
-           R"({"dimension":2,"metric":"l2","nLists":1,"nProbe":1})"_vpack),
+      {storedWith("params",
+                  R"({
+                    "dimension": 2,
+                    "metric": "l2",
+                    "nLists": 1,
+                    "nProbe": 1
+                  })"_vpack),
        "Found unexpected attribute 'nProbe'"},
   };
 
