@@ -42,5 +42,6 @@ target_sources(arangodbtests
   ThreadLocalLeaserTest.cpp
   TypeListTests.cpp
   UnshackledMutexTest.cpp
+  VelocyPackAssertionsTest.cpp
   VelocyPackHelperTest.cpp
   VelocyPackHelperCompareRandomTest.cpp)
