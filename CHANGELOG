@@ -65,6 +65,7 @@
   result, operations such as creating an index could time out on the client
   side although they had succeeded.
 
+<<<<<<< HEAD
 * Added `POST /_api/collection/{name}/sample`. It returns a uniform random
   sample of the document keys of a collection. The request body sets the
   number of keys (`count`) and optionally a `seed`. With the same seed and
@@ -75,6 +76,15 @@
   `--collection-sample.max-count` and `--collection-sample.max-memory-usage`
   limit the size of a sample and the memory the API uses. The new
   `arangodb_collection_sample_*` metrics report how it is used.
+=======
+* Added the startup option `--query.misestimate-factor` and the query tracking
+  property `misestimateFactor` (`PUT /_api/query/properties`). If set to a
+  value greater than 1, a finished query is logged with a warning when a plan
+  node produced more or fewer rows than the optimizer estimated by more than
+  this factor. The message names each such node with its estimated and actual
+  number of rows; a node whose rows a `LIMIT` stopped early is marked
+  `limited`. The default is 0 (off).
+>>>>>>> 849d9369cb3 (Log queries with misestimated plan nodes)
 
 
 4.0.0 (2026-12-14)

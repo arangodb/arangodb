@@ -36,6 +36,8 @@
 #include "Aql/Collection.h"
 #include "Aql/ExecutionBlock.h"
 #include "Aql/ExecutionEngine.h"
+#include "Aql/ExecutionNode/CollectionAccessingNode.h"
+#include "Aql/ExecutionNode/LimitNode.h"
 #include "Aql/ExecutionNode/GraphNode.h"
 #include "Aql/ExecutionPlan.h"
 #include "Aql/Optimizer.h"
@@ -90,6 +92,7 @@
 #include <velocypack/Iterator.h>
 #include <velocypack/Sink.h>
 
+#include <algorithm>
 #include <optional>
 
 using namespace arangodb;
@@ -1925,6 +1928,15 @@ void Query::handlePostProcessing(QueryList& querylist) {
     }
   }
 
+  // count rows only when all blocks finished
+  if (queryOptions().misestimateFactor > 0.0 && result().ok() &&
+      !_queryKilled.load(std::memory_order_acquire)) {
+    try {
+      logMisestimated(options);
+    } catch (...) {
+    }
+  }
+
   if (vocbase().server().hasFeature<QueryInfoLoggerFeature>()) {
     auto& qilf = vocbase().server().getFeature<QueryInfoLoggerFeature>();
 
@@ -2655,6 +2667,125 @@ void Query::toVelocyPack(velocypack::Builder& builder, bool isCurrent,
   }
 
   builder.close();
+}
+
+namespace {
+using LimitRows = std::unordered_map<ExecutionNode const*, uint64_t>;
+
+// data rows of LIMIT blocks
+template<typename Snippets>
+LimitRows collectLimitRows(Snippets const& snippets) {
+  LimitRows rows;
+  for (auto const& snippet : snippets) {
+    snippet->forEveryBlock([&](ExecutionBlock const& block) {
+      if (block.getPlanNode()->getType() == ExecutionNode::LIMIT) {
+        rows[block.getPlanNode()] = block.items();
+      }
+    });
+  }
+  return rows;
+}
+
+bool insideSubquery(ExecutionNode const* node) {
+  int depth = 0;
+  for (auto const* p = node->getFirstParent(); p != nullptr;
+       p = p->getFirstParent()) {
+    if (p->getType() == ExecutionNode::SUBQUERY_START) {
+      ++depth;
+    } else if (p->getType() == ExecutionNode::SUBQUERY_END && depth-- == 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// whether a full LIMIT right above the node may have stopped it early
+// TODO: attribute LIMITs inside subqueries and behind SORT or COLLECT
+bool stoppedByLimit(ExecutionNode const* node, LimitRows const& limitRows) {
+  for (auto const* p = node->getFirstParent(); p != nullptr;
+       p = p->getFirstParent()) {
+    switch (p->getType()) {
+      case ExecutionNode::LIMIT: {
+        auto const* limit = ExecutionNode::castTo<LimitNode const*>(p);
+        auto it = limitRows.find(p);
+        return !limit->fullCount() && it != limitRows.end() &&
+               it->second >= limit->limit() && !insideSubquery(p);
+      }
+      case ExecutionNode::SORT:
+      case ExecutionNode::COLLECT:
+      case ExecutionNode::SUBQUERY_START:
+      case ExecutionNode::SUBQUERY_END:
+        return false;
+      default:
+        break;
+    }
+  }
+  return false;
+}
+}  // namespace
+
+void Query::logMisestimated(QuerySerializationOptions const& options) const {
+  if (!Logger::isEnabled(LogLevel::WARN, Logger::QUERIES)) {
+    return;
+  }
+  double const factor = queryOptions().misestimateFactor;
+  auto const limitRows = collectLimitRows(_snippets);
+  std::string nodes;
+  for (auto const& snippet : _snippets) {
+    snippet->forEveryBlock([&](ExecutionBlock const& block) {
+      ExecutionNode const* node = block.getPlanNode();
+      // skip cluster plumbing nodes
+      switch (node->getType()) {
+        case ExecutionNode::REMOTE:
+        case ExecutionNode::SCATTER:
+        case ExecutionNode::DISTRIBUTE:
+        case ExecutionNode::MUTEX:
+          return;
+        default:
+          break;
+      }
+      if (!node->hasCostEstimate()) {
+        return;
+      }
+      uint64_t const estimated = node->getCost().estimatedNrItems;
+      uint64_t const produced = block.items();
+      if (static_cast<double>(std::max(estimated, produced)) <=
+          factor * static_cast<double>(
+                       std::max<uint64_t>(std::min(estimated, produced), 1))) {
+        return;
+      }
+      // report it, marked limited
+      bool const limited =
+          produced < estimated && stoppedByLimit(node, limitRows);
+      absl::StrAppend(&nodes, nodes.empty() ? "" : ", ", node->id().id(), " ",
+                      node->getTypeString());
+      if (auto const* accessing =
+              dynamic_cast<CollectionAccessingNode const*>(node);
+          accessing != nullptr && accessing->collection() != nullptr) {
+        absl::StrAppend(&nodes, " ", accessing->collection()->name());
+      }
+      absl::StrAppend(&nodes, " ", estimated, "/", produced,
+                      limited ? " limited" : "");
+    });
+  }
+  if (nodes.empty()) {
+    return;
+  }
+
+  std::string bindParameters;
+  if (options.includeBindParameters) {
+    stringifyBindParameters(bindParameters,
+                            ", bind vars: ", options.queryStringMaxLength);
+  }
+  // query text last, so a cut message keeps the rest
+  LOG_TOPIC("8bcf1", WARN, Logger::QUERIES)
+      << "misestimated query: [" << nodes << "], database: " << vocbase().name()
+      << ", user: " << user() << ", id: " << id() << ", token: QRY" << id()
+      << bindParameters << ", took: " << Logger::FIXED(queryTime())
+      << " s, query: '"
+      << extractQueryString(options.queryStringMaxLength,
+                            options.includeQueryString)
+      << "'";
 }
 
 void Query::logSlow(QuerySerializationOptions const& options) const {
