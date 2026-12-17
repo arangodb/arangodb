@@ -88,14 +88,33 @@ WildcardType ComputeWildcardType(bytes_view pattern) noexcept {
   return WildcardType::kWildcard;
 }
 
-std::pair<bool /* timedOut */, bool /* isPartial */> DeterminizeStarWrapper(
-  automaton& ifst, automaton* ofst, float delta, bool* debug_ptr,
-  int max_states, bool allow_partial,
-  const std::function<bool(void)>& isQueryKilled) {
-  bool timedOut{false};
-  auto isPartial = fst::DeterminizeStar(ifst, ofst, fst::kDelta, nullptr, -1,
-                                        true, isQueryKilled, &timedOut);
-  return {timedOut, isPartial};
+int getMaxStatesThreshold(int inputStateCount) {
+  //  This formula was derived by inspecting the states count
+  //  from real NFA to DFA conversions.
+  //  Refer to BM-455 for more details.
+  int maxStatesDefault = 655361;
+  auto maxStates =
+    inputStateCount +
+    5 * static_cast<int>(std::pow(2, (inputStateCount - 16) / 5)) + 1;
+  return std::min(maxStates, maxStatesDefault);
+}
+
+std::tuple<bool /* queryTimedOut */, bool /* determinizeBudgetExceeded */,
+           bool /* isPartial */>
+DeterminizeStarWrapper(automaton& ifst, automaton* ofst,
+                       const std::function<bool(void)>& isQueryKilled,
+                       bool allow_partial) {
+  //  Refer to BM-455 for more information about this default value.
+  auto max_states = getMaxStatesThreshold(ifst.NumStates());
+
+  fst::DeterminizationResult result;
+  auto isPartial =
+    fst::DeterminizeStar(ifst, ofst, isQueryKilled, result, fst::kDelta,
+                         max_states, nullptr, allow_partial);
+
+  return {result == fst::DeterminizationResult::QueryAborted,
+          result == fst::DeterminizationResult::MaxStatesBudgetExceeded,
+          isPartial};
 }
 
 automaton FromWildcard(bytes_view expr,
@@ -162,12 +181,18 @@ automaton FromWildcard(bytes_view expr,
   nfa.SetProperties(fst::kILabelSorted, fst::kILabelSorted);
 
   automaton dfa;
-  auto [timedOut, isPartial] = DeterminizeStarWrapper(
-    nfa, &dfa, fst::kDelta, nullptr, -1, true, isQueryKilled);
+  auto [queryKilled, determinizationAborted, isPartial] =
+    DeterminizeStarWrapper(nfa, &dfa, isQueryKilled, true);
 
-  if (timedOut) {
+  if (determinizationAborted) {
+    throw irs::nfa_determinization_aborted{
+      "The query was aborted since the pattern determinization budget was "
+      "exceeded."};
+  }
+
+  if (queryKilled) {
     throw irs::query_killed{
-      "wildcard pattern determinization exceeded the time budget"};
+      "The query was killed possibly because the runtime budget was exceeded."};
   }
 
   if (isPartial) {
