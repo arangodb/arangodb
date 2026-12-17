@@ -108,9 +108,10 @@ VPackBuilder storedValuesOf(std::size_t count) {
   return builder;
 }
 
-VPackBuilder toVPack(Index const& index, Index::Serialize flag) {
+template<typename... Flags>
+VPackBuilder toVPack(Index const& index, Flags... flags) {
   VPackBuilder builder;
-  index.toVelocyPack(builder, Index::makeFlags(flag));
+  index.toVelocyPack(builder, Index::makeFlags(flags...));
   return builder;
 }
 
@@ -543,7 +544,7 @@ TEST_F(StorageEngineVectorIndexTest,
   EXPECT_EQ(existing->id(), index->id());
 }
 
-TEST_F(StorageEngineVectorIndexTest, BadParamsErrorDependsOnExistingIndex) {
+TEST_F(StorageEngineVectorIndexTest, BadParamsErrorDependsOnMatchingIndex) {
   auto const create = [&] {
     return basics::catchVoidToResult([&] {
       bool created = false;
@@ -556,11 +557,22 @@ TEST_F(StorageEngineVectorIndexTest, BadParamsErrorDependsOnExistingIndex) {
               .waitAndGet();
     });
   };
-  EXPECT_TRUE(IsError(create(), TRI_ERROR_ARANGO_INDEX_CREATION_FAILED));
+  auto const message =
+      ::testing::HasSubstr("Dimension must be greater than 0!");
 
+  ASSERT_NE(
+      makeIndex(R"({"type":"vector","fields":["other"],)"
+                R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack),
+      nullptr);
+  auto const otherFields = create();
+  EXPECT_TRUE(IsError(otherFields, TRI_ERROR_ARANGO_INDEX_CREATION_FAILED));
+  EXPECT_THAT(std::string{otherFields.errorMessage()}, message);
+
+  // findIndex parses params only if the rest matches
   ASSERT_NE(makeIndex(minimalVectorDefinition()), nullptr);
-  // findIndex parses params before the constructor does
-  EXPECT_TRUE(IsError(create(), TRI_ERROR_DESERIALIZE));
+  auto const sameFields = create();
+  EXPECT_TRUE(IsError(sameFields, TRI_ERROR_DESERIALIZE));
+  EXPECT_THAT(std::string{sameFields.errorMessage()}, message);
 }
 
 TEST_F(StorageEngineVectorIndexTest, ConflictingNameOrIdIsRejected) {
@@ -595,7 +607,8 @@ TEST_F(StorageEngineVectorIndexTest, CatalogEqualComparesPlanWithLocalIndex) {
       makeIndex(R"({"type":"vector","fields":["embedding"],)"
                 R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack);
   ASSERT_NE(index, nullptr);
-  auto const local = toVPack(*index, Index::Serialize::Basics);
+  auto const local = toVPack(*index, Index::Serialize::Internals,
+                             Index::Serialize::Maintenance);
 
   struct Case {
     VPackString plan;
@@ -610,7 +623,6 @@ TEST_F(StorageEngineVectorIndexTest, CatalogEqualComparesPlanWithLocalIndex) {
        R"("trainingIterations":25,"defaultNProbe":1,)"
        R"("numberOfDocsPerCentroid":100}})"_vpack,
        true},
-      // storedValues aren't compared
       {R"({"type":"vector","fields":["embedding"],"storedValues":["x"],)"
        R"("params":{"dimension":2,"metric":"l2","nLists":1}})"_vpack,
        true},
@@ -748,25 +760,25 @@ TEST_F(StorageEngineVectorIndexTest, StartupRestoreAndCreateKeepWhatWasStored) {
     auto const stored = storedWith(c.key, c.stored.slice());
     SCOPED_TRACE(stored.toJson());
 
-    auto loaded = loadIndex(stored.slice());
-    ASSERT_NE(loaded, nullptr);
-    EXPECT_TRUE(EqualsVPack(
-        c.loaded.slice(),
-        toVPack(*loaded, Index::Serialize::Internals).slice().get(c.key)));
+    auto const expectKept = [&](std::string_view path,
+                                std::shared_ptr<Index> const& index,
+                                Index::Serialize flag) {
+      SCOPED_TRACE(path);
+      ASSERT_NE(index, nullptr);
+      EXPECT_TRUE(EqualsVPack(c.loaded.slice(),
+                              toVPack(*index, flag).slice().get(c.key)));
+    };
 
-    auto restored = restore(stored.slice());
-    ASSERT_NE(restored, nullptr);
-    EXPECT_TRUE(EqualsVPack(
-        c.loaded.slice(),
-        toVPack(*restored, Index::Serialize::Inventory).slice().get(c.key)));
-
+    expectKept("startup", loadIndex(stored.slice()),
+               Index::Serialize::Internals);
+    EXPECT_NO_THROW(expectKept("restore", restore(stored.slice()),
+                               Index::Serialize::Inventory));
     bool created = false;
-    auto viaCreate =
-        freshCollection().createIndex(stored.slice(), created).waitAndGet();
-    ASSERT_NE(viaCreate, nullptr);
-    EXPECT_TRUE(EqualsVPack(
-        c.loaded.slice(),
-        toVPack(*viaCreate, Index::Serialize::Inventory).slice().get(c.key)));
+    EXPECT_NO_THROW(expectKept(
+        "create",
+        freshCollection().createIndex(stored.slice(), created).waitAndGet(),
+        Index::Serialize::Inventory));
+    EXPECT_TRUE(created);
   }
 }
 
