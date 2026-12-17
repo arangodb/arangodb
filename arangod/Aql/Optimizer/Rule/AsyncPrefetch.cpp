@@ -34,7 +34,7 @@ namespace arangodb::aql {
 /// their upstream node.
 void asyncPrefetchRule(Optimizer* opt, std::unique_ptr<ExecutionPlan> plan,
                        OptimizerRule const& rule) {
-  struct AsyncPrefetchChecker : WalkerWorkerBase<ExecutionNode> {
+  struct AsyncPrefetchChecker : WalkerWorker<ExecutionNode> {
     bool before(ExecutionNode* n) override {
       auto eligibility = n->canUseAsyncPrefetching();
       if (eligibility == AsyncPrefetchEligibility::kDisableGlobally) {
@@ -48,7 +48,7 @@ void asyncPrefetchRule(Optimizer* opt, std::unique_ptr<ExecutionPlan> plan,
     bool eligible{true};
   };
 
-  struct AsyncPrefetchEnabler : WalkerWorkerBase<ExecutionNode> {
+  struct AsyncPrefetchEnabler : WalkerWorker<ExecutionNode> {
     AsyncPrefetchEnabler() { stack.emplace_back(0); }
 
     bool before(ExecutionNode* n) override {

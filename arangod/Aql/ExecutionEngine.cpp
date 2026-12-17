@@ -76,8 +76,7 @@ namespace {
 // 3. Between the “root()” of the Plan (which in most cases is the RETURN
 //    Node) and the LIMIT with fullCount:true no other LIMIT is allowed
 //    (exception the ContrainedSort case now)
-struct LimitFullCountChecker final
-    : public WalkerWorker<ExecutionNode, WalkerUniqueness::Unique> {
+struct LimitFullCountChecker final : public WalkerWorker<ExecutionNode> {
   size_t subqueryRecursionCounter{0};
   bool seenFullCount{false};
   bool seenFullCountLimitWithoutSort{false};
@@ -292,7 +291,7 @@ size_t ExecutionEngine::asyncPrefetchSlotsLeased() const noexcept {
 }
 
 struct SingleServerQueryInstanciator final
-    : public WalkerWorker<ExecutionNode, WalkerUniqueness::NonUnique> {
+    : public WalkerWorker<ExecutionNode> {
   ExecutionEngine& engine;
   ExecutionBlock* root{};
   containers::FlatHashMap<ExecutionNode*, ExecutionBlock*> cache;
@@ -310,7 +309,6 @@ struct SingleServerQueryInstanciator final
       ExecutionNode::castTo<GraphNode*>(en)->prepareOptions();
     }
 
-    ExecutionBlock* block = nullptr;
     if (!arangodb::ServerState::instance()->isDBServer()) {
       auto const nodeType = en->getType();
 
@@ -323,36 +321,22 @@ struct SingleServerQueryInstanciator final
         THROW_ARANGO_EXCEPTION_MESSAGE(
             TRI_ERROR_INTERNAL, "logic error, got cluster node in local query");
       }
-    } else {
-      auto const& cached = cache.find(en);
-      if (cached != cache.end()) {
-        block = cached->second;
-        TRI_ASSERT(block != nullptr);
-      }
     }
 
-    if (block == nullptr) {
-      if (en->isAsyncPrefetchEnabled()) {
-        if (asyncPrefetchSlotsLeft > 0) {
-          --asyncPrefetchSlotsLeft;
-        } else {
-          en->setIsAsyncPrefetchEnabled(false);
-        }
+    if (en->isAsyncPrefetchEnabled()) {
+      if (asyncPrefetchSlotsLeft > 0) {
+        --asyncPrefetchSlotsLeft;
+      } else {
+        en->setIsAsyncPrefetchEnabled(false);
       }
-      block = engine.addBlock(en->createBlock(engine));
-      TRI_ASSERT(block != nullptr);
-      // We have visited this node earlier, so we got its dependencies
-      // Now add dependencies:
-      for (auto const& it : en->getDependencies()) {
-        auto it2 = cache.find(it);
-        TRI_ASSERT(it2 != cache.end());
-        TRI_ASSERT(it2->second != nullptr);
-        block->addDependency(it2->second);
-      }
-
-      cache.try_emplace(en, block);
     }
+    ExecutionBlock* block = engine.addBlock(en->createBlock(engine));
     TRI_ASSERT(block != nullptr);
+    // the walk visits all dependencies of a node before the node itself
+    for (auto* dependency : en->getDependencies()) {
+      block->addDependency(cache.at(dependency));
+    }
+    cache.emplace(en, block);
 
     // do we need to adjust the root node?
     if (!en->hasParent()) {
@@ -360,10 +344,6 @@ struct SingleServerQueryInstanciator final
       root = block;
     }
   }
-
-  // Override this method for DBServers, there it is now possible to visit the
-  // same block twice
-  bool done(ExecutionNode* en) override { return false; }
 };
 
 // Here is a description of how the instantiation of an execution plan
@@ -451,8 +431,7 @@ struct SingleServerQueryInstanciator final
 // of them the nodes from left to right in these lists. In the end, we have
 // a proper instantiation of the whole thing.
 
-struct DistributedQueryInstanciator final
-    : public WalkerWorker<ExecutionNode, WalkerUniqueness::NonUnique> {
+struct DistributedQueryInstanciator final : public WalkerWorker<ExecutionNode> {
  private:
   EngineInfoContainerCoordinator _coordinatorParts;
   EngineInfoContainerDBServerServerBased _dbserverParts;
@@ -753,7 +732,7 @@ async<void> ExecutionEngine::instantiateFromPlan(Query& query,
   if (ServerState::instance()->isCoordinator() ||
       ServerState::instance()->isSingleServer()) {
     LimitFullCountChecker limitChecker;
-    plan.root()->walkSubqueriesFirst(limitChecker);
+    plan.root()->walk(limitChecker);
   }
 #endif
   plan.findVarUsage();
@@ -791,7 +770,7 @@ async<void> ExecutionEngine::instantiateFromPlan(Query& query,
                                       pushToSingleServer);
     //    LOG_DEVEL << "PLAN:";
     // plan.show();
-    plan.root()->flatWalk(inst, ExecutionNode::FlattenType::INLINE_ALL);
+    plan.root()->walk(inst);
 
     Result res = co_await inst.buildEngines();
     if (res.fail()) {

@@ -24,61 +24,17 @@
 
 namespace arangodb::aql {
 
-/// @brief node finder for one node type
+/// @brief node finder for multiple types
 template<>
-NodeFinder<ExecutionNode::NodeType, WalkerUniqueness::NonUnique>::NodeFinder(
-    ExecutionNode::NodeType const& lookingFor,
+NodeFinder<std::initializer_list<ExecutionNode::NodeType>>::NodeFinder(
+    std::initializer_list<ExecutionNode::NodeType> const& lookingFor,
     containers::SmallVector<ExecutionNode*, 8>& out, bool enterSubqueries)
     : _out(out), _lookingFor(lookingFor), _enterSubqueries(enterSubqueries) {}
 
-/// @brief node finder for multiple types
+/// @brief before method for multiple node types
 template<>
-NodeFinder<std::initializer_list<ExecutionNode::NodeType>,
-           WalkerUniqueness::NonUnique>::
-    NodeFinder(std::initializer_list<ExecutionNode::NodeType> const& lookingFor,
-               containers::SmallVector<ExecutionNode*, 8>& out,
-               bool enterSubqueries)
-    : _out(out), _lookingFor(lookingFor), _enterSubqueries(enterSubqueries) {}
-
-/// @brief before method for one node type
-template<>
-bool NodeFinder<ExecutionNode::NodeType, WalkerUniqueness::NonUnique>::before(
+bool NodeFinder<std::initializer_list<ExecutionNode::NodeType>>::before(
     ExecutionNode* en) {
-  if (en->getType() == _lookingFor) {
-    _out.emplace_back(en);
-  }
-
-  return false;
-}
-
-/// @brief before method for multiple node types
-template<>
-bool NodeFinder<std::initializer_list<ExecutionNode::NodeType>,
-                WalkerUniqueness::NonUnique>::before(ExecutionNode* en) {
-  auto const nodeType = en->getType();
-
-  for (auto& type : _lookingFor) {
-    if (type == nodeType) {
-      _out.emplace_back(en);
-      break;
-    }
-  }
-  return false;
-}
-
-/// @brief unique node finder for multiple types
-template<>
-NodeFinder<std::initializer_list<ExecutionNode::NodeType>,
-           WalkerUniqueness::Unique>::
-    NodeFinder(std::initializer_list<ExecutionNode::NodeType> const& lookingFor,
-               containers::SmallVector<ExecutionNode*, 8>& out,
-               bool enterSubqueries)
-    : _out(out), _lookingFor(lookingFor), _enterSubqueries(enterSubqueries) {}
-
-/// @brief before method for multiple node types
-template<>
-bool NodeFinder<std::initializer_list<ExecutionNode::NodeType>,
-                WalkerUniqueness::Unique>::before(ExecutionNode* en) {
   auto const nodeType = en->getType();
 
   for (auto& type : _lookingFor) {
