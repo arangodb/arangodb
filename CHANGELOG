@@ -4,11 +4,41 @@
 * Teach `scripts/startLocalCluster.sh` to run with RBAC mode, provided
   the operator executable is installed in the PATH.
 
+* COR-918: Push path filters with an inline FILTER into K_PATHS and friends
+  Improved path filtering performance by improving query optimization for `K_PATHS`, `K_SHORTEST_PATHS`, and `ALL_SHORTEST_PATHS` queries that use inline `FILTER` 
+  conditions on path vertices or edges. These filters can now be applied earlier while 
+  paths are being enumerated, reducing unnecessary path processing and improving query 
+  performance for affected queries.
+
+* Updated the Ubuntu base of the Docker images to the 2026-12-17 package
+  snapshot: dpkg 1.23.7ubuntu1.1, perl 5.40.1-7ubuntu0.6,
+  rust-coreutils 0.10.0-1ubuntu2~26.04.2, shadow 1:4.17.4-2ubuntu3.2 and
+  wget 1.25.0-2ubuntu4.5, to resolve CVE-2021-31879, CVE-2025-15649,
+  CVE-2026-16599, CVE-2026-35370, CVE-2026-40558, CVE-2026-91094,
+  CVE-2026-148636 and CVE-2026-150246.
+
+* The query profile printed by `db._profileQuery` shows the estimated rows of
+  each node (`Est.`) beside the rows it produced (`Items`).
+
+* BM-455: Added a separate budget for NFA to DFA determinization.
+
+* BTS-2644: Fix potential use-after-free in shutdown race on AgencyCache
+
+* BTS-2631: Fix that the first connection after reload does not receive the old cert.
+
+* BTS-2634: Fixed a race in the Agency that could delay the delivery of a
+  committed change to Coordinators and DB-Servers by up to 60 seconds. As a
+  result, operations such as creating an index could time out on the client
+  side although they had succeeded.
+>>>>>>> origin/devel
+
 
 4.0.0 (2026-12-14)
 ------------------
 
 * Updated timezone database as of 14.12.2026.
+
+* Updated ArangoDB Starter to v0.20.0-preview-22.
 
 * Updated the Ubuntu base of the Docker images to the 2026-12-14 package
   snapshot: apt 3.2.2ubuntu0.1, gcc-16 16-20260322-1ubuntu1.1,
@@ -76,6 +106,9 @@
 * COR-924: Force the JWT secret key to be at minimum 32 bytes.
   This is a breaking change shorter secrets will be rejected on server start.
 
+* COR-1275: Improved query planning time for fixed-length MATCH patterns with 
+  multiple hops.
+
 * Updated @xmldom/xmldom to 0.8.15 to resolve CVE-2026-83605, CVE-2026-83607,
   CVE-2026-83608, CVE-2026-83610, CVE-2026-83611, CVE-2026-83613,
   CVE-2026-83614, CVE-2026-83615, CVE-2026-83616 and CVE-2026-83619.
@@ -91,6 +124,10 @@
 
 * Upgrade jemalloc 5.3.0 -> 5.3.1
 
+* COR-1109: Fixed an issue where AQL queries using modification operations with 
+  ignoreErrors: true and a LIMIT offset could fail during execution when some 
+  operations were ignored due to errors.
+  
 * BTS-2505: Fixed an issue where UPDATE, REPLACE, or REMOVE operations on a
   SmartGraph edge, found through a join condition such as e._from == x._id or
   e._to == x._id, could fail with error 1202 (document not found) when the
@@ -146,6 +183,10 @@
 
 * COR-1016: Added query time budgeting to NFA to DFA pattern determinization.
 
+* COR-1119: `SORT RAND() LIMIT 1` with `fullCount` no longer counts documents
+  twice. The random collection scan wrapped to the start and continued past
+  its original position.
+
 * COR-1234: Reject a MATCH variable-length relationship whose lower bound is
   zero, for example `* 0..0` or `* 0..2`. A zero-hop path has no edge, and its
   endpoint projection is not defined.
@@ -186,6 +227,11 @@
 
 * Updated compilers to clang-22.1.8 (previously clang-19.1.7) and to g++-14
   (previously g++-13).
+
+* BTS-2568: The internal `readPipe()` function of arangosh returns right away
+  for an external process that has no open output pipe, for example because
+  its executable wasn't found. The test runner therefore finishes on systems
+  without `netstat` instead of hanging after the first test suite.
 
 * COR-367: Update libunwind from 1.7.2 to 1.8.3.
 

@@ -38,14 +38,6 @@
 
 namespace arangodb::aql {
 
-namespace {
-// hack for MSVC
-auto getStringView(velocypack::Slice slice) -> std::string_view {
-  std::string_view ref = slice.stringView();
-  return std::string_view(ref.data(), ref.size());
-}
-}  // namespace
-
 AqlExecuteResult::AqlExecuteResult(ExecutionState state, SkipResult skipped,
                                    SharedAqlItemBlockPtr&& block)
     : _state(state), _skipped(std::move(skipped)), _block(std::move(block)) {
@@ -132,7 +124,7 @@ auto AqlExecuteResult::fromVelocyPack(velocypack::Slice const slice,
       message += slice.typeName();
       return Result(TRI_ERROR_TYPE_ERROR, std::move(message));
     }
-    auto value = getStringView(slice);
+    auto value = slice.stringView();
     if (value == StaticStrings::AqlRemoteStateDone) {
       return ExecutionState::DONE;
     } else if (value == StaticStrings::AqlRemoteStateHasmore) {
@@ -163,7 +155,7 @@ auto AqlExecuteResult::fromVelocyPack(velocypack::Slice const slice,
       return Result(TRI_ERROR_TYPE_ERROR,
                     "When deserializing AqlExecuteResult: Key is not a string");
     }
-    auto const key = getStringView(keySlice);
+    auto const key = keySlice.stringView();
 
     if (auto propIt = expectedPropertiesFound.find(key);
         ADB_LIKELY(propIt != expectedPropertiesFound.end())) {

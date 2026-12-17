@@ -34,13 +34,6 @@
 #include <sys/socket.h>
 #endif
 
-#ifdef TRI_HAVE_WINSOCK2_H
-#include <WinSock2.h>
-#include <WS2tcpip.h>
-
-typedef long suseconds_t;
-#endif
-
 ////////////////////////////////////////////////////////////////////////////////
 /// @brief socket types
 ////////////////////////////////////////////////////////////////////////////////
@@ -136,9 +129,6 @@ static inline void TRI_invalidatesocket(TRI_socket_t* s) {
 
 ////////////////////////////////////////////////////////////////////////////////
 /// @brief get file descriptor or handle, depending on OS
-///
-/// Note that this returns the fileHandle under Windows which is exactly
-/// the right thing we need in all but one places.
 ////////////////////////////////////////////////////////////////////////////////
 
 static inline int TRI_get_fd_or_handle_of_socket(TRI_socket_t s) {

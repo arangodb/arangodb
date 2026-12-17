@@ -20,36 +20,9 @@
 ///
 ////////////////////////////////////////////////////////////////////////////////
 
-#include <cerrno>
-#include <chrono>
-#include <cstring>
-#include <string>
-#include <string_view>
-
-#include "Basics/operating-system.h"
-
-#ifdef TRI_HAVE_WINSOCK2_H
-#include <WS2tcpip.h>
-#include <WinSock2.h>
-#endif
-
-#include <fcntl.h>
-#include <openssl/opensslv.h>
-#include <openssl/ssl.h>
-#ifndef OPENSSL_VERSION_NUMBER
-#error expecting OPENSSL_VERSION_NUMBER to be defined
-#endif
-
-#include <openssl/err.h>
-#include <openssl/opensslconf.h>
-#include <openssl/ssl3.h>
-#include <openssl/x509.h>
-
 #include "SslClientConnection.h"
 
-#include "Basics/Exceptions.h"
 #include "Basics/StringBuffer.h"
-#include "Basics/debugging.h"
 #include "Basics/error.h"
 #include "Basics/socket-utils.h"
 #include "Basics/voc-errors.h"
@@ -57,6 +30,23 @@
 #include "Logger/Logger.h"
 #include "Logger/LoggerStream.h"
 #include "Ssl/ssl-helper.h"
+
+#include <openssl/err.h>
+#include <openssl/opensslconf.h>
+#include <openssl/ssl3.h>
+#include <openssl/x509.h>
+#include <openssl/opensslv.h>
+#include <openssl/ssl.h>
+#ifndef OPENSSL_VERSION_NUMBER
+#error expecting OPENSSL_VERSION_NUMBER to be defined
+#endif
+
+#include <cerrno>
+#include <chrono>
+#include <cstring>
+#include <string>
+#include <string_view>
+#include <fcntl.h>
 
 #undef TRACE_SSL_CONNECTIONS
 
