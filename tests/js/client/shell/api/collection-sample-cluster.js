@@ -32,9 +32,9 @@ const internal = require('internal');
 const isEnterprise = internal.isEnterprise();
 const testDb = 'UnitTestsSampleClusterDatabase';
 
-function sampleOk(cn, body) {
+function sampleOk(cn, body, headers = {}) {
   const res = arango.POST_RAW(`/_api/collection/${encodeURIComponent(cn)}/sample`,
-                              Object.assign({ format: 'keys' }, body));
+                              Object.assign({ format: 'keys' }, body), headers);
   assertEqual(200, res.code, JSON.stringify(res.parsedBody));
   assertFalse(res.parsedBody.error);
   return res.parsedBody;
@@ -105,6 +105,30 @@ function CollectionSampleShardingSuite() {
       const first = sampleOk(cn, { count: 50, seed: '77' });
       const second = sampleOk(cn, { count: 50, seed: '77' });
       assertEqual(first.result, second.result);
+    },
+
+    // A read-only stream transaction starts on a DB-Server only with the first
+    // request to that server. With more shards than DB-Servers, the parallel
+    // shard requests reach some leaders more than once, so every one of them
+    // must find the transaction already started.
+    testReadStreamTransactionWithSeveralShardsPerLeader: function () {
+      const c = db._create(cn, { numberOfShards: 12 });
+      const docs = [];
+      for (let i = 0; i < 120; ++i) {
+        docs.push({ _key: 'd' + i });
+      }
+      c.insert(docs);
+
+      for (let i = 0; i < 20; ++i) {
+        const trx = db._createTransaction({ collections: { read: [cn] } });
+        try {
+          const body = sampleOk(cn, { count: 120, seed: '5' },
+                                { 'x-arango-trx-id': trx._id });
+          assertEqual(sortedKeys(docs), sorted(body.result));
+        } finally {
+          trx.abort();
+        }
+      }
     },
 
     // The seeds are fixed, so the result is deterministic for a given

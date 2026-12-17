@@ -1,5 +1,5 @@
 name: arangodb_collection_sample_memory_limit_reached_total
-introducedIn: "4.0.0"
+introducedIn: "4.1.0"
 help: |
   Number of times the collection sample memory limit was reached.
 unit: number

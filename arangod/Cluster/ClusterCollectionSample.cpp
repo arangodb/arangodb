@@ -35,6 +35,8 @@
 #include "VocBase/CollectionSample.h"
 #include "VocBase/CollectionSampleOptions.h"
 #include "Sampling/Sampling.h"
+#include "StorageEngine/TransactionState.h"
+#include "Transaction/Hints.h"
 #include "Transaction/Methods.h"
 #include "VocBase/LogicalCollection.h"
 #include "VocBase/vocbase.h"
@@ -83,6 +85,33 @@ auto determineShardsToRead(LogicalCollection const& collection) -> ShardMap {
     shards.insert(realShards->begin(), realShards->end());
   }
   return shards;
+}
+
+auto determineUnknownLeaders(TransactionState const& state,
+                             ShardMap const& shards)
+    -> ClusterTrxMethods::SortedServersSet {
+  auto leaders = ClusterTrxMethods::SortedServersSet{};
+  for (auto const& [shard, servers] : shards) {
+    if (!servers.empty() && !state.knowsServer(servers.front())) {
+      leaders.emplace(servers.front());
+    }
+  }
+  return leaders;
+}
+
+// Only the first request to a DB-Server carries the "begin" header of a
+// managed transaction. The shard requests run in parallel, so a later request
+// to the same leader can arrive first and fail with "transaction not found".
+// Starting the transaction on all leaders before the shard requests avoids
+// this race.
+auto beginTransactionOnLeaders(transaction::Methods& trx,
+                               ShardMap const& shards) -> async<Result> {
+  if (!trx.state()->hasHint(transaction::Hints::Hint::GLOBAL_MANAGED)) {
+    co_return Result{};
+  }
+  co_return co_await ClusterTrxMethods::beginTransactionOnLeaders(
+      trx.stateShrdPtr(), determineUnknownLeaders(*trx.state(), shards),
+      transaction::MethodsApi::Asynchronous);
 }
 
 auto buildTransactionHeaders(transaction::Methods const& trx,
@@ -217,9 +246,15 @@ auto sampleOnCoordinator(transaction::Methods& trx,
   // shards' bottom-k samples contains the bottom-k sample of the collection.
   auto const body = buildShardSampleBody(options);
 
+  auto const shardMap = determineShardsToRead(collection);
+  if (auto const begun = co_await beginTransactionOnLeaders(trx, shardMap);
+      begun.fail()) {
+    co_return begun;
+  }
+
   auto shards = std::vector<ShardID>{};
   auto futures = std::vector<network::FutureRes>{};
-  for (auto const& [shard, servers] : determineShardsToRead(collection)) {
+  for (auto const& [shard, servers] : shardMap) {
     shards.push_back(shard);
     futures.push_back(sendShardRequest(pool, requestOptions,
                                        buildTransactionHeaders(trx, servers),

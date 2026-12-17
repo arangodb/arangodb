@@ -1,5 +1,5 @@
 name: arangodb_collection_sample_requested_count
-introducedIn: "4.0.0"
+introducedIn: "4.1.0"
 help: |
   Requested count of collection sample requests.
 unit: number

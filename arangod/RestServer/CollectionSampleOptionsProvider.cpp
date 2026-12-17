@@ -39,7 +39,7 @@ void CollectionSampleOptionsProvider::declareOptionsImpl(
                   new BooleanParameter(&opts.enabled),
                   makeFlags(Flags::Uncommon, Flags::DefaultNoComponents,
                             Flags::OnCoordinator, Flags::OnSingle))
-      .setIntroducedIn(40000)
+      .setIntroducedIn(40100)
       .setLongDescription(R"(If set to `false`, requests to
 `POST /_api/collection/{name}/sample` fail with HTTP 403. In a cluster, the
 Coordinators apply this option.)");
@@ -51,7 +51,7 @@ Coordinators apply this option.)");
                   new UInt64Parameter(&opts.maxCount),
                   makeFlags(Flags::Uncommon, Flags::DefaultNoComponents,
                             Flags::OnCoordinator, Flags::OnSingle))
-      .setIntroducedIn(40000)
+      .setIntroducedIn(40100)
       .setLongDescription(R"(Requests to `POST /_api/collection/{name}/sample`
 with a larger `count` are rejected, also if the collection holds fewer
 documents. The value bounds the memory a sample request uses and the size of
@@ -69,7 +69,7 @@ In a cluster, the Coordinators apply this option.)");
                               /*minimum*/ 1024 * 1024),
           makeFlags(Flags::Dynamic, Flags::Uncommon, Flags::DefaultNoComponents,
                     Flags::OnCoordinator, Flags::OnDBServer, Flags::OnSingle))
-      .setIntroducedIn(40000)
+      .setIntroducedIn(40100)
       .setLongDescription(R"(A sample request fails with HTTP 503 and error
 32 (resource limit exceeded) if the memory of all running sample requests
 would exceed this value. The client can retry the request later.

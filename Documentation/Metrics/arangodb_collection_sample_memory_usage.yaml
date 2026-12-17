@@ -1,5 +1,5 @@
 name: arangodb_collection_sample_memory_usage
-introducedIn: "4.0.0"
+introducedIn: "4.1.0"
 help: |
   Memory reserved by collection sample requests.
 unit: bytes

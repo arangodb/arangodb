@@ -1,5 +1,5 @@
 name: arangodb_collection_sample_duration
-introducedIn: "4.0.0"
+introducedIn: "4.1.0"
 help: |
   Duration of collection sample requests.
 unit: seconds

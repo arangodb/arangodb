@@ -1,5 +1,5 @@
 name: arangodb_collection_sample_scanned_entries_total
-introducedIn: "4.0.0"
+introducedIn: "4.1.0"
 help: |
   Primary index entries read by collection sample requests.
 unit: number
