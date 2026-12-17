@@ -32,6 +32,7 @@ add_subdirectory(Graph)
 add_subdirectory(Replication2)
 add_subdirectory(Futures)
 add_subdirectory(BuildId)
+add_subdirectory(DateTime)
 
 # ----------------------------------------
 # Link directories
@@ -376,6 +377,7 @@ target_link_libraries(arangodbtests
   arango_tests_inspection
   arango_tests_internal_rest_handler
   arango_tests_rocksdb_engine
+  arango_tests_datetime
   arango_inspection_test_helper
   arango_agency
   arango_cluster_engine
