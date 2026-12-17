@@ -353,24 +353,17 @@ CommTask::Flow CommTask::prepareExecution(
     return Flow::Abort;
   }
 
-  // Step 5: Update global HLC timestamp. The x-arango-hlc header is
-  // cluster-internal and only a superuser (empty user) may set it. Any other
-  // request carrying the header is rejected; internal forwards do not send it.
-  bool foundHlc;
-  std::string const& timeStamp = req.header(StaticStrings::HLCHeader, foundHlc);
-  if (foundHlc) {
-    if (req.authenticated() && req.user().empty()) {
+  // Step 5: Update global HLC timestamp, only from superuser requests (a JWT
+  // with an empty user), so a regular user cannot move the global clock.
+  if (req.authenticated() && req.user().empty() &&
+      req.authenticationMethod() == rest::AuthenticationMethod::JWT) {
+    bool found;
+    std::string const& timeStamp = req.header(StaticStrings::HLCHeader, found);
+    if (found) {
       uint64_t parsed = basics::HybridLogicalClock::decodeTimeStamp(timeStamp);
       if (parsed != 0 && parsed != UINT64_MAX) {
         TRI_HybridLogicalClock(parsed);
       }
-    } else {
-      sendErrorResponse(rest::ResponseCode::FORBIDDEN,
-                        req.contentTypeResponse(), req.messageId(),
-                        TRI_ERROR_FORBIDDEN,
-                        "the " + StaticStrings::HLCHeader +
-                            " header may only be set by internal requests");
-      return Flow::Abort;
     }
   }
 
