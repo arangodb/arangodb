@@ -67,6 +67,10 @@ shutdown() {
   $CURL DELETE $PROT://$LOCALHOST:$PORT/_admin/shutdown  -H "$AUTHORIZATION_HEADER" >/dev/null 2>/dev/null
 }
 
+if [ -f cluster/rbac/sidecar.pid ]; then
+  RBAC_WORK="$PWD/cluster/rbac" "$(dirname "$lib")/startRBACServices.sh" --stop
+fi
+
 echo -n "  Shutting down Coordinators... "
 PORTHICO=$(expr $CO_BASE + $NRCOORDINATORS - 1)
 for p in $(seq $CO_BASE $PORTHICO) ; do

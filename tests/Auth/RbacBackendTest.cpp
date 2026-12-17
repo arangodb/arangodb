@@ -183,6 +183,33 @@ TEST(RbacBackendTest, evaluateTokenManySync_setsSkipSchedulerAndReturnsResult) {
   EXPECT_TRUE(result.ok());
 }
 
+// The RBAC service is not an arangod and cannot decode arangod's request
+// compression (e.g. --network.compression-method lz4).
+TEST(RbacBackendTest, evaluateTokenMany_disallowsRequestCompression) {
+  auto responseJson = buildAllowResponseJson();
+
+  auto sendRequestMock = [&](network::DestinationId const&, fuerte::RestVerb,
+                             std::string const&,
+                             velocypack::Buffer<uint8_t> const&,
+                             network::RequestOptions const& opts,
+                             network::Headers const&) -> network::FutureRes {
+    EXPECT_FALSE(opts.allowCompression);
+    return makeNetworkResponse(fuerte::StatusOK, responseJson);
+  };
+  auto testee = rbac::BackendImpl{sendRequestMock, "http://localhost:8080"};
+
+  auto result =
+      testee
+          .evaluateTokenMany(rbac::JwtToken{.jwtToken = "my.jwt.token"},
+                             rbac::RequestItems{})
+          .waitAndGet();
+  EXPECT_TRUE(result.ok());
+
+  auto syncResult = testee.evaluateTokenManySync(
+      rbac::JwtToken{.jwtToken = "my.jwt.token"}, rbac::RequestItems{});
+  EXPECT_TRUE(syncResult.ok());
+}
+
 TEST(RbacBackendTest, evaluateTokenMany_measuresRequestDuration) {
   auto responseJson = buildAllowResponseJson();
   auto requestDuration = makeRequestDurationMetric();
