@@ -825,13 +825,14 @@ void IResearchViewExecutorBase<Impl, ExecutionTraits>::reset() {
         .scorers = _scorers,
         .ctx = &_filterCtx,
     });
-  } catch (...) {
-    if (_ctx.killed()) {
-      THROW_ARANGO_EXCEPTION_MESSAGE(
-          TRI_ERROR_QUERY_KILLED,
-          "AQL: ArangoSearch query killed (while executing)");
-    }
-    throw;
+  } catch (const irs::query_killed& e) {
+    THROW_ARANGO_EXCEPTION_MESSAGE(
+        TRI_ERROR_QUERY_KILLED,
+        "AQL: ArangoSearch query killed (while executing)");
+  } catch (const irs::nfa_determinization_aborted& e) {
+    THROW_ARANGO_EXCEPTION_MESSAGE(TRI_ERROR_QUERY_KILLED, e.what());
+  } catch (irs::detailed_error_base& e) {
+    throw e;
   }
 
   if constexpr (ExecutionTraits::EmitSearchDoc) {

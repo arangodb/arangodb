@@ -1,6 +1,8 @@
 3.12.16 (XXXX-XX-XX)
 --------------------
 
+* BM-455: Added a separate budget for NFA to DFA determinization.
+
 * BTS-2644: Fix potential use-after-free in shutdown race on AgencyCache
 
 * COR-1119: `SORT RAND() LIMIT 1` with `fullCount` no longer counts documents

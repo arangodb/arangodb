@@ -216,7 +216,7 @@ template<class F> class DeterminizerStar {
       Q_.pop_front();
       ProcessSubset(cur_pair);
       if (debug_ptr && *debug_ptr) Debug();  // will exit.
-      if (max_states_ > 0 && output_arcs_.size() > max_states_) {
+      if (MaxStatesLimitExceeded()) {
         if (allow_partial_ == false) {
           KALDI_ERR << "Determinization aborted since passed " << max_states_
                     << " states";
@@ -235,7 +235,15 @@ template<class F> class DeterminizerStar {
     return is_partial_;
   }
 
-  bool TimedOut() { return isQueryKilled_(); }
+  size_t getStateCount() {
+    return output_arcs_.size();
+  }
+
+  bool MaxStatesLimitExceeded() {
+    return (max_states_ > 0 && getStateCount() > static_cast<size_t>(max_states_));
+  }
+
+  bool TimedOut() { return isQueryKilled_() || MaxStatesLimitExceeded(); }
 
   // frees all except output_arcs_, which contains the important info
   // we need to output.
@@ -699,51 +707,56 @@ template<class F> class DeterminizerStar {
   const std::function<bool(void)>& isQueryKilled_;
 };
 
-
 template<class F>
 bool DeterminizeStar(F &ifst, MutableFst<typename F::Arc> *ofst,
-                     float delta, bool *debug_ptr, int max_states,
-                     bool allow_partial, const std::function<bool(void)>& isQueryKilled,
-                     bool* timed_out) {
+                     const std::function<bool(void)>& isQueryKilled,
+                     DeterminizationResult& result,
+                     float delta, int max_states, bool *debug_ptr,
+                     bool allow_partial) {
   ofst->SetOutputSymbols(ifst.OutputSymbols());
   ofst->SetInputSymbols(ifst.InputSymbols());
+
+  result = DeterminizationResult::Succeeded;
   DeterminizerStar<F> det(ifst, delta, max_states, allow_partial, isQueryKilled);
   det.Determinize(debug_ptr);
-  const bool did_time_out = det.TimedOut();
 
-  if (timed_out != nullptr) {
-    *timed_out = did_time_out;
-  }
-
-  // A timed-out determinization has no usable acceptor.
-  // Skip materializing it.
-  if (!did_time_out) {
+  if (det.TimedOut()) {
+    if (det.MaxStatesLimitExceeded()) {
+      result = DeterminizationResult::MaxStatesBudgetExceeded;
+    } else if (isQueryKilled()) {
+      result = DeterminizationResult::QueryAborted;
+    }
+  } else {
+    // A timed-out determinization has no usable acceptor.
+    // Skip materializing it.
     det.Output(ofst);
   }
 
   return det.IsPartial();
 }
 
-
 template<class F>
 bool DeterminizeStar(F &ifst,
-                     MutableFst<GallicArc<typename F::Arc> > *ofst, float delta,
-                     bool *debug_ptr, int max_states, bool allow_partial,
+                     MutableFst<GallicArc<typename F::Arc> > *ofst,
                      const std::function<bool(void)>& isQueryKilled,
-                     bool* timed_out) {
+                     DeterminizationResult& result, float delta,
+                     int max_states, bool *debug_ptr, bool allow_partial) {
   ofst->SetOutputSymbols(ifst.InputSymbols());
   ofst->SetInputSymbols(ifst.InputSymbols());
+
+  result = DeterminizationResult::Succeeded;
   DeterminizerStar<F> det(ifst, delta, max_states, allow_partial, isQueryKilled);
   det.Determinize(debug_ptr);
-  const bool did_time_out = det.TimedOut();
 
-  if (timed_out != nullptr) {
-    *timed_out = did_time_out;
-  }
-
-  // A timed-out determinization has no usable acceptor.
-  // Skip materializing it.
-  if (!did_time_out) {
+  if (det.TimedOut()) {
+    if (det.MaxStatesLimitExceeded()) {
+      result = DeterminizationResult::MaxStatesBudgetExceeded;
+    } else if (isQueryKilled()) {
+      result = DeterminizationResult::QueryAborted;
+    }
+  } else {
+    // A timed-out determinization has no usable acceptor.
+    // Skip materializing it.
     det.Output(ofst);
   }
 
