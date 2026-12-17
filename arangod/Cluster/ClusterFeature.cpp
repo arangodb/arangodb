@@ -83,7 +83,14 @@ ClusterFeature::ClusterFeature(ApplicationServer& server,
   startsAfter<application_features::DatabaseFeaturePhase>();
 }
 
-ClusterFeature::~ClusterFeature() { shutdown(); }
+ClusterFeature::~ClusterFeature() {
+  shutdown();
+  // unprepare() is not called in all cases (e.g. during testing or if
+  // something goes very wrong at startup). The cache must be destroyed
+  // before _agencyCallbackRegistry, because ~AgencyCache uses it, so we
+  // reset it here explicitly
+  _agencyCache.reset();
+}
 
 void ClusterFeature::reportRole(arangodb::ServerState::RoleEnum role) {
   std::string roleString(ServerState::roleToString(role));
@@ -507,8 +514,9 @@ void ClusterFeature::shutdown() try {
   // something goes very wrong at startup)
   waitForSyncersToStop();
 
-  // make sure agency cache is unreachable now
-  _agencyCache.reset();
+  // do not destroy the agency cache here, because this is called from stop()
+  // while scheduler threads can still use the cache (e.g. via an
+  // AgencyCallback). It is destroyed in unprepare() or in the destructor.
 
   // must make sure that the HeartbeatThread is fully stopped before
   // we destroy the AgencyCallbackRegistry.
