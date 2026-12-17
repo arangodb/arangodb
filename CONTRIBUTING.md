@@ -551,6 +551,9 @@ at `/run/sidecar/socket/api.sock`. The path is a constant in
 directory. On a plain Linux host, /run belongs to root, so the sidecar
 can't create anything there when you run it as a normal user.
 
+An alternative to this is to allow unprivileged user namespaces
+(e.g. sysctl kernel.apparmor_restrict_unprivileged_userns=0).
+
 ---
 
 ## Debugging
