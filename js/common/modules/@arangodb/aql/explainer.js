@@ -897,13 +897,11 @@ function processQuery(query, explain, planIndex) {
       maxIdLen = Math.max(maxIdLen, String(node.id).length);
       maxTypeLen = Math.max(maxTypeLen, String(node.type).length);
       maxSiteLen = Math.max(maxSiteLen, String(node.site).length);
-      if (!profileMode) { // not shown when we got actual runtime stats
-        maxEstimateLen = Math.max(maxEstimateLen, String(node.estimatedNrItems).length);
-        if (node.type === 'JoinNode') {
-          node.indexInfos.forEach((info) => {
-            maxEstimateLen = Math.max(maxEstimateLen, String(info.estimatedNrItems).length);
-          });
-        }
+      maxEstimateLen = Math.max(maxEstimateLen, String(node.estimatedNrItems).length);
+      if (node.type === 'JoinNode') {
+        node.indexInfos.forEach((info) => {
+          maxEstimateLen = Math.max(maxEstimateLen, String(info.estimatedNrItems).length);
+        });
       }
     });
   };
@@ -2262,6 +2260,7 @@ function processQuery(query, explain, planIndex) {
         if (profileMode) {
           line += pad(1 + maxCallsLen) +  '   ' +
             pad(1 + maxParallelLen) + '   ' +
+            pad(1 + maxEstimateLen - String(info.estimatedNrItems).length) + value(info.estimatedNrItems) + '   ' +
             pad(1 + maxItemsLen) + '   ' +
             pad(1 + maxFilteredLen) + '   ' +
             pad(1 + maxRuntimeLen) + '   ';
@@ -2365,6 +2364,7 @@ function processQuery(query, explain, planIndex) {
     if (profileMode) {
       line += pad(1 + maxCallsLen - String(node.calls).length) + value(node.calls) + '   ' +
         pad(1 + maxParallelLen - String(node.parallel).length) + value(node.parallel) + '   ' +
+        pad(1 + maxEstimateLen - String(node.estimatedNrItems).length) + value(node.estimatedNrItems) + '   ' +
         pad(1 + maxItemsLen - String(node.items).length) + value(node.items) + '   ' +
         pad(1 + maxFilteredLen - String(node.filtered).length) + value(node.filtered) + '   ' +
         pad(1 + maxRuntimeLen - node.runtime.length) + value(node.runtime) + '   ';
@@ -2395,6 +2395,7 @@ function processQuery(query, explain, planIndex) {
   if (profileMode) {
     line += pad(1 + maxCallsLen - String('Calls').length) + header('Calls') + '   ' +
       pad(1 + maxParallelLen - String('Par').length) + header('Par') + '   ' +
+      pad(1 + maxEstimateLen - String('Est.').length) + header('Est.') + '   ' +
       pad(1 + maxItemsLen - String('Items').length) + header('Items') + '   ' +
       pad(1 + maxFilteredLen - String('Filtered').length) + header('Filtered') + '   ' +
       pad(1 + maxRuntimeLen - String('Runtime [s]').length) + header('Runtime [s]') + '   ' +

@@ -8,6 +8,9 @@
   CVE-2026-16599, CVE-2026-35370, CVE-2026-40558, CVE-2026-91094,
   CVE-2026-148636 and CVE-2026-150246.
 
+* The query profile printed by `db._profileQuery` shows the estimated rows of
+  each node (`Est.`) beside the rows it produced (`Items`).
+
 * BM-455: Added a separate budget for NFA to DFA determinization.
 
 * BTS-2644: Fix potential use-after-free in shutdown race on AgencyCache
