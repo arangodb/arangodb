@@ -1,6 +1,8 @@
 4.0.1-devel (XXXX-XX-XX)
 ------------------------
 
+* COR-1306: Fixed issue with subqueries in cluster queries.
+
 * Teach `scripts/startLocalCluster.sh` to run with RBAC mode, provided
   the operator executable is installed in the PATH.
 
