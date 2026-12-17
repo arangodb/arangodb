@@ -84,6 +84,9 @@ struct QueryOptions {
   size_t maxDNFConditionMembers;
   // query has to execute within the given time or will be killed
   double maxRuntime;
+  // set from the query list when the query starts. 0 is off, otherwise a
+  // finished query is logged when a plan node is off by more than this
+  double misestimateFactor = 0.0;
 
 #ifdef USE_ENTERPRISE
   std::chrono::duration<double> satelliteSyncWait;

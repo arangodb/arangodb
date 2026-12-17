@@ -208,6 +208,11 @@ Query::Query(QueryId id, std::shared_ptr<transaction::Context> ctx,
   _resourceMonitor->memoryLimit(_queryOptions.memoryLimit);
   _warnings.updateFromOptions(_queryOptions);
 
+  // a query keeps the factor it started with, the list's may change
+  if (auto const* list = vocbase().queryList(); list != nullptr) {
+    _queryOptions.misestimateFactor = list->misestimateFactor();
+  }
+
   // store name of user that started the query, plus the full ExecContext
   // for the maintainer-mode identity assertion in the execution entry
   // points
