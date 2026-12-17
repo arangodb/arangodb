@@ -80,6 +80,16 @@ T parseSlice(velocypack::Slice slice) {
   return SliceParser<T>::parseUnchecked(slice);
 }
 
+// Any value, converted to T with the casting rules of AQL (e.g. TO_NUMBER()
+// for double). For functions that cast their input instead of rejecting it.
+template<typename T>
+struct Coerced;
+
+template<>
+struct Coerced<double> {
+  double value;
+};
+
 // An AQL object. Objects are schemaless, so the function inspects the
 // attributes itself. The slice points into the function argument, which
 // outlives the call.
@@ -327,7 +337,7 @@ template<typename T>
 constexpr bool AcceptsInteger =
     std::is_arithmetic_v<T> && !std::same_as<T, bool>;
 template<>
-constexpr bool AcceptsInteger<velocypack::Slice> = true;
+inline constexpr bool AcceptsInteger<velocypack::Slice> = true;
 template<typename T>
 constexpr bool AcceptsInteger<std::optional<T>> = AcceptsInteger<T>;
 template<typename... Ts>
@@ -351,7 +361,7 @@ constexpr bool AcceptsRange<std::variant<Ts...>> = (AcceptsRange<Ts> || ...);
 template<typename T>
 constexpr bool HasTopLevelSlice = false;
 template<>
-constexpr bool HasTopLevelSlice<velocypack::Slice> = true;
+inline constexpr bool HasTopLevelSlice<velocypack::Slice> = true;
 template<typename T>
 constexpr bool HasTopLevelSlice<std::optional<T>> = HasTopLevelSlice<T>;
 template<typename... Ts>
@@ -424,6 +434,13 @@ struct ArgumentParser<AqlValue> {
   static AqlValue parse(AqlValue const& value) { return value; }
 };
 
+template<>
+struct ArgumentParser<Coerced<double>> {
+  static Coerced<double> parse(AqlValue const& value) {
+    return {value.toDouble()};
+  }
+};
+
 // Converts the result of a typed function into an AqlValue.
 template<typename T>
 AqlValue toAqlValue(T&& value) {
@@ -481,7 +498,8 @@ struct ExecuteParameters<meta::TypeList<ExpressionContext*, Args...>> {
 //
 // Supported argument types: bool, integral types, double, std::string,
 // std::string_view, Array<T>, Object, std::optional<T> (optional arguments
-// or null), std::variant<Ts...>, and AqlValue (any value). Array elements
+// or null), std::variant<Ts...>, AqlValue (any value), and Coerced<double>
+// (any value, cast to a number). Array elements
 // can also be velocypack::Slice (any value). Views and slices are only valid
 // during the call.
 //
