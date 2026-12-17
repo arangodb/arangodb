@@ -1,19 +1,24 @@
 4.0.1-devel (XXXX-XX-XX)
 ------------------------
 
+* Updated the Ubuntu base of the Docker images to the 2026-12-17 package
+  snapshot: dpkg 1.23.7ubuntu1.1, perl 5.40.1-7ubuntu0.6,
+  rust-coreutils 0.10.0-1ubuntu2~26.04.2, shadow 1:4.17.4-2ubuntu3.2 and
+  wget 1.25.0-2ubuntu4.5, to resolve CVE-2021-31879, CVE-2025-15649,
+  CVE-2026-16599, CVE-2026-35370, CVE-2026-40558, CVE-2026-91094,
+  CVE-2026-148636 and CVE-2026-150246.
+
 * BM-455: Added a separate budget for NFA to DFA determinization.
 
 * BTS-2644: Fix potential use-after-free in shutdown race on AgencyCache
 
 * BTS-2631: Fix that the first connection after reload does not receive the old cert.
 
-* Updated the Ubuntu base of the Docker images to the 2026-12-15 package
-  snapshot: rust-coreutils 0.10.0-1ubuntu2~26.04.2, to resolve CVE-2026-35370.
-
 * Fixed a race in the Agency that could delay the delivery of a committed
   change to Coordinators and DB-Servers by up to 60 seconds. As a result,
   operations such as creating an index could time out on the client side
   although they had succeeded.
+
 
 4.0.0 (2026-12-14)
 ------------------
