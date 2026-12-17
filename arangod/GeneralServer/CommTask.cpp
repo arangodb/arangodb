@@ -353,9 +353,9 @@ CommTask::Flow CommTask::prepareExecution(
     return Flow::Abort;
   }
 
-  // Step 5: Update global HLC timestamp from authenticated requests
-  if (req.authenticated()) {  // TODO only from superuser ??
-    // check for an HLC time stamp only with auth
+  // Step 5: Update global HLC timestamp, only from superuser requests
+  // (empty user), so a regular user cannot move the global clock.
+  if (req.authenticated() && req.user().empty()) {
     bool found;
     std::string const& timeStamp = req.header(StaticStrings::HLCHeader, found);
     if (found) {
