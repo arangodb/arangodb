@@ -531,7 +531,7 @@ Mode:
   (using `xterm`s). Hit _ENTER_ in the original terminal where the script
   runs to continue once all processes have been started up in the debugger.
 
-The script can now set up the database in RBAC mode, but for this the
+The script can set up the database in RBAC mode, but for this the
 ArangoDB operator executable must be installed in the PATH. It can be
 downloaded from:
 
