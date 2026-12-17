@@ -15,6 +15,8 @@ target_include_directories (json INTERFACE
   $<INSTALL_INTERFACE:${TAOCPP_JSON_INSTALL_INCLUDE_DIR}>
 )
 
+target_link_libraries(json INTERFACE $<BUILD_INTERFACE:Boost::regex>)
+
 # require C++17
 target_compile_features (json INTERFACE cxx_std_17)
 

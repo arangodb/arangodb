@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2019 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2019-2026 ArangoDB GmbH, Cologne, Germany
 ///
 /// Licensed under the Apache License, Version 2.0 (the "License");
 /// you may not use this file except in compliance with the License.
@@ -58,6 +58,11 @@ enum WildcardMatch : uint8_t {
 automaton FromWildcard(
   bytes_view expr,
   const std::function<bool(void)>& isQueryKilled = []() { return false; });
+
+//  Gets the max. allowed no. of output states for the given no. of input states
+//  subject to an upper limit.
+//  Refer to BM-455 for more details.
+int getMaxStatesThreshold(int inputStateCount);
 
 inline automaton FromWildcard(std::string_view expr) {
   return FromWildcard(ViewCast<byte_type>(expr));

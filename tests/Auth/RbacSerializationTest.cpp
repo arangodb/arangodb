@@ -73,9 +73,9 @@ void expectEqualsJson(T& value, std::string_view expectedJson) {
 // ---------------------------------------------------------------------------
 
 TEST(RbacSerializationTest, RequestItem) {
-  auto item = rbac::Backend::RequestItem{.action = "db:ReadDatabase",
-                                         .resource = "db:database:mydata",
-                                         .attributeValues = {"p1", "p2"}};
+  auto item = rbac::RequestItem{.action = "db:ReadDatabase",
+                                .resource = "db:database:mydata",
+                                .attributeValues = {"p1", "p2"}};
   expectEqualsJson(item, R"({
     "action": "db:ReadDatabase",
     "resource": "db:database:mydata",

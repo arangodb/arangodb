@@ -1,5 +1,5 @@
 /*jshint globalstrict:false, strict:false, maxlen: 500 */
-/*global assertEqual, assertTrue, assertFalse, print, fail */
+/*global assertEqual, assertTrue, assertFalse, fail */
 
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
@@ -1883,6 +1883,272 @@ function aqlMatchStatementTestSuite() {
                 options
             ).toArray();
             assertEqual(["v0"], result);
+        },
+
+        testReturnDistinct: function () {
+            const result = db._query(
+                "MATCH (a:vc) -[e:ec]-> (b:vc) RETURN DISTINCT e.j",
+                {},
+                options
+            ).toArray().sort((l, r) => l - r);
+            assertEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], result);
+        },
+
+        testReturnDistinctInSubquery: function () {
+            const result = db._query(
+                "FOR k IN ['v0', 'v2'] " +
+                "LET targets = (MATCH (a:vc {_key: k}) -[e:ec]-> (b:vc) RETURN DISTINCT b._key) " +
+                "RETURN targets",
+                {},
+                options
+            ).toArray();
+            assertEqual([["v1"], ["v3"]], result);
+        },
+
+        testReturnDistinctAfterMatchInsideFor: function () {
+            const result = db._query(
+                "FOR k IN ['v0', 'v2', 'v0'] " +
+                "MATCH (a:vc {_key: k}) -[e:ec]-> (b:vc) RETURN DISTINCT b._key",
+                {},
+                options
+            ).toArray().sort();
+            assertEqual(["v1", "v3"], result);
+        },
+
+        testCollectAfterMatch: function () {
+            const result = db._query(
+                "MATCH (a:vc) -[e:ec]-> (b:vc) COLLECT j = e.j WITH COUNT INTO n RETURN [j, n]",
+                {},
+                options
+            ).toArray();
+            assertEqual([[0, 5], [1, 5], [2, 5], [3, 5], [4, 5], [5, 5], [6, 5], [7, 5], [8, 5], [9, 5]], result);
+        },
+
+        testCollectHidesMatchVariables: function () {
+            // Once COLLECT has hidden `a`, AQL reads the bare name as a
+            // collection, exactly as it does after FOR.
+            assertRejected(
+                "MATCH (a:vc) -[e:ec]-> (b:vc) COLLECT j = e.j RETURN a",
+                {},
+                errors.ERROR_ARANGO_DATA_SOURCE_NOT_FOUND);
+        },
+
+        testEndpointFilterOutboundRejectsSourceNotFrom: function () {
+            // v1 is e0._to, so it must not match as an outbound source.
+            const rows = db._query(
+                "MATCH (a:vc {_key: 'v1'}) -[e:ec]-> (b:vc) RETURN [a._id, e._id, b._id]",
+                {},
+                options
+            ).toArray();
+            assertEqual([], rows);
+        },
+
+        testEndpointFilterAnyForwardOrientation: function () {
+            const rows = db._query(
+                "MATCH (a:vc {_key: 'v0'}) -[e:ec]- (b:vc {_key: 'v1'}) " +
+                "RETURN [a._id, e._id, b._id]",
+                {},
+                options
+            ).toArray();
+            assertEqual([["vc/v0", "ec/e0", "vc/v1"]], rows);
+        },
+
+        testEndpointFilterAnyReverseOrientation: function () {
+            const rows = db._query(
+                "MATCH (a:vc {_key: 'v1'}) -[e:ec]- (b:vc {_key: 'v0'}) " +
+                "RETURN [a._id, e._id, b._id]",
+                {},
+                options
+            ).toArray();
+            assertEqual([["vc/v1", "ec/e0", "vc/v0"]], rows);
+        },
+
+        testEndpointFilterAnyRejectsBothVerticesOnFrom: function () {
+            // Independently matching either endpoint would keep this row:
+            // both vertices equal e._from on a non-self-loop.
+            const rows = db._query(
+                "MATCH (a:vc {_key: 'v0'}) -[e:ec]- (b:vc {_key: 'v0'}) " +
+                "RETURN [a._id, e._id, b._id]",
+                {},
+                options
+            ).toArray();
+            assertEqual([], rows);
+        },
+
+        testEndpointFilterAnyRejectsBothVerticesOnTo: function () {
+            const rows = db._query(
+                "MATCH (a:vc {_key: 'v1'}) -[e:ec]- (b:vc {_key: 'v1'}) " +
+                "RETURN [a._id, e._id, b._id]",
+                {},
+                options
+            ).toArray();
+            assertEqual([], rows);
+        },
+
+        testEndpointFilterAnySelfLoopNoDuplicate: function () {
+            const rows = db._query(
+                "MATCH (a:vc {_key: 'v3'}) -[e:ec_loops]- (b:vc {_key: 'v3'}) " +
+                "RETURN [a._id, e._id, b._id]",
+                {},
+                options
+            ).toArray();
+            assertEqual([["vc/v3", "ec_loops/e3", "vc/v3"]], rows);
+        },
+
+        // MATCH itself must place endpoint filters at the earliest
+        // valid points, independent of optimizer rules.
+        testEndpointFiltersPlacedWithoutOptimizer: function () {
+            const noOpt = {
+                matchStatement: "experimental",
+                optimizer: { rules: ["-all"] },
+                verbosePlans: true
+            };
+            const explain = function (query) {
+                return db._createStatement({query, options: noOpt}).explain();
+            };
+            const byId = function (nodes) {
+                const map = {};
+                for (const n of nodes) {
+                    map[n.id] = n;
+                }
+                return map;
+            };
+            const isAncestor = function (nodesById, ancestorId, nodeId) {
+                let cur = nodeId;
+                const seen = {};
+                while (cur !== undefined && cur !== null && !seen[cur]) {
+                    if (cur === ancestorId) {
+                        return true;
+                    }
+                    seen[cur] = true;
+                    const n = nodesById[cur];
+                    if (!n || !n.dependencies || n.dependencies.length === 0) {
+                        return false;
+                    }
+                    cur = n.dependencies[0];
+                }
+                return false;
+            };
+            const findEnum = function (nodes, outName) {
+                return nodes.find(n => n.type === "EnumerateCollectionNode" &&
+                    n.outVariable && n.outVariable.name === outName);
+            };
+            const findCalc = function (nodes, pred) {
+                return nodes.find(n => n.type === "CalculationNode" &&
+                    n.expression && pred(n.expression));
+            };
+            const mentions = function (expr, attr) {
+                if (!expr) {
+                    return false;
+                }
+                if (expr.type === "attribute access" && expr.name === attr) {
+                    return true;
+                }
+                if (Array.isArray(expr.subNodes)) {
+                    return expr.subNodes.some(s => mentions(s, attr));
+                }
+                return false;
+            };
+            const allSub = function (expr, pred) {
+                return Array.isArray(expr.subNodes) &&
+                    expr.subNodes.length > 0 &&
+                    expr.subNodes.every(pred);
+            };
+            const filterForCalc = function (nodes, calc) {
+                return nodes.find(n =>
+                    n.type === "FilterNode" &&
+                    n.dependencies && n.dependencies[0] === calc.id);
+            };
+            const assertEarlyThenLate = function (query, sourcePred, targetPred) {
+                const nodes = explain(query).plan.nodes;
+                const nodesById = byId(nodes);
+                const edgeEnum = findEnum(nodes, "e");
+                const targetEnum = findEnum(nodes, "b");
+                assertTrue(edgeEnum !== undefined, "missing edge enum: " + query);
+                assertTrue(targetEnum !== undefined, "missing target enum: " + query);
+
+                const sourceEdgeCalc = findCalc(nodes, sourcePred);
+                const edgeTargetCalc = findCalc(nodes, targetPred);
+                assertTrue(sourceEdgeCalc !== undefined, "missing source-edge calc: " + query);
+                assertTrue(edgeTargetCalc !== undefined, "missing edge-target calc: " + query);
+                assertTrue(sourceEdgeCalc.id !== edgeTargetCalc.id, query);
+
+                const sourceEdgeFilter = filterForCalc(nodes, sourceEdgeCalc);
+                const edgeTargetFilter = filterForCalc(nodes, edgeTargetCalc);
+                assertTrue(sourceEdgeFilter !== undefined, "missing source-edge filter: " + query);
+                assertTrue(edgeTargetFilter !== undefined, "missing edge-target filter: " + query);
+
+                assertTrue(isAncestor(nodesById, edgeEnum.id, sourceEdgeFilter.id), query);
+                assertTrue(isAncestor(nodesById, sourceEdgeFilter.id, targetEnum.id), query);
+                assertTrue(isAncestor(nodesById, targetEnum.id, edgeTargetFilter.id), query);
+            };
+
+            // Two hops: each relationship gets independently placed filters.
+            {
+                const nodes = explain(
+                    "MATCH (a:vc) -[e1:ec]-> (b:vc) -[e2:ec]-> (c:vc) " +
+                    "RETURN [a, e1, b, e2, c]"
+                ).plan.nodes;
+                const nodesById = byId(nodes);
+                const e1 = findEnum(nodes, "e1");
+                const b = findEnum(nodes, "b");
+                const e2 = findEnum(nodes, "e2");
+                const c = findEnum(nodes, "c");
+                assertTrue(e1 && b && e2 && c);
+
+                assertTrue(isAncestor(nodesById, e1.id, b.id));
+                assertTrue(isAncestor(nodesById, b.id, e2.id));
+                assertTrue(isAncestor(nodesById, e2.id, c.id));
+
+                const hop1Source = nodes.find(n =>
+                    n.type === "CalculationNode" && n.expression &&
+                    n.expression.type === "compare ==" &&
+                    mentions(n.expression, "_from") && mentions(n.expression, "_id") &&
+                    !mentions(n.expression, "_to") &&
+                    isAncestor(nodesById, e1.id, n.id) &&
+                    isAncestor(nodesById, n.id, b.id));
+                const hop1Target = nodes.find(n =>
+                    n.type === "CalculationNode" && n.expression &&
+                    n.expression.type === "compare ==" &&
+                    mentions(n.expression, "_to") && mentions(n.expression, "_id") &&
+                    !mentions(n.expression, "_from") &&
+                    isAncestor(nodesById, b.id, n.id) &&
+                    isAncestor(nodesById, n.id, e2.id));
+                const hop2Source = nodes.find(n =>
+                    n.type === "CalculationNode" && n.expression &&
+                    n.expression.type === "compare ==" &&
+                    mentions(n.expression, "_from") && mentions(n.expression, "_id") &&
+                    !mentions(n.expression, "_to") &&
+                    isAncestor(nodesById, e2.id, n.id) &&
+                    isAncestor(nodesById, n.id, c.id));
+                const hop2Target = nodes.find(n =>
+                    n.type === "CalculationNode" && n.expression &&
+                    n.expression.type === "compare ==" &&
+                    mentions(n.expression, "_to") && mentions(n.expression, "_id") &&
+                    !mentions(n.expression, "_from") &&
+                    isAncestor(nodesById, c.id, n.id));
+                assertTrue(hop1Source !== undefined, "missing hop-1 source-edge calc");
+                assertTrue(hop1Target !== undefined, "missing hop-1 edge-target calc");
+                assertTrue(hop2Source !== undefined, "missing hop-2 source-edge calc");
+                assertTrue(hop2Target !== undefined, "missing hop-2 edge-target calc");
+            }
+        },
+
+        testEndpointFiltersOptimizerEnabledStillWorks: function () {
+            const withOpt = { matchStatement: "experimental" };
+            const q1 = "MATCH (a:vc {_key: 'v0'}) -[e:ec]-> (b:vc) RETURN b._key";
+            const q2 =
+                "MATCH (a:vc {_key: 'v0'}) -[e1:ec_paths]-> (b:vc) -[e2:ec_paths]-> (c:vc) " +
+                "RETURN c._key";
+            const noOpt = {
+                matchStatement: "experimental",
+                optimizer: { rules: ["-all"] }
+            };
+            assertEqual(
+                db._query(q1, {}, withOpt).toArray().sort(),
+                db._query(q1, {}, noOpt).toArray().sort());
+            assertEqual(["v2"], db._query(q2, {}, withOpt).toArray());
+            assertEqual(["v2"], db._query(q2, {}, noOpt).toArray());
         },
 
     };

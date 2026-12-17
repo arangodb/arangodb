@@ -30,6 +30,8 @@
 namespace arangodb {
 
 struct LoggerOptions;
+struct FipsFeatureOptions;
+struct QueryRegistryFeatureOptions;
 
 /// @brief name of the environment variable which enables FedRAMP High mode.
 inline constexpr char const* kFedRAMPHighEnvVar = "FEDRAMP_HIGH";
@@ -45,9 +47,29 @@ inline constexpr char const* kFedRAMPHighEnvVar = "FEDRAMP_HIGH";
 /// defaults are also shown in `--help` and `--dump-options`.
 void applyFedRAMPHighLoggerDefaults(LoggerOptions& options) noexcept;
 
+/// @brief changes the defaults of the FIPS options for FedRAMP High mode.
+/// must be called before the options are declared, so that the changed
+/// defaults are also shown in `--help` and `--dump-options`.
+void applyFedRAMPHighFipsDefaults(FipsFeatureOptions& options) noexcept;
+
+/// @brief changes the defaults of the query options for FedRAMP High mode, so
+/// that traversals cannot read vertex collections that were not declared.
+/// must be called before the options are declared.
+void applyFedRAMPHighQueryDefaults(
+    QueryRegistryFeatureOptions& options) noexcept;
+
 /// @brief checks that the (parsed) logger options satisfy the restrictions of
 /// FedRAMP High mode, i.e. that security events are always logged.
 [[nodiscard]] Result checkFedRAMPHighLoggerOptions(
     LoggerOptions const& options);
+
+/// @brief checks that the FIPS option are left on true.
+/// e.g. The user did not explicitly provide `--server.enable-fips false`
+[[nodiscard]] Result checkFedRAMPHighFipsOptions(
+    FipsFeatureOptions const& options);
+
+/// @brief checks that `--query.require-with` is left on true.
+[[nodiscard]] Result checkFedRAMPHighQueryOptions(
+    QueryRegistryFeatureOptions const& options);
 
 }  // namespace arangodb

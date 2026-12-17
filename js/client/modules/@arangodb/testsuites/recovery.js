@@ -5,7 +5,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
 // /
-// / Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+// / Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 // / Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 // /
 // / Licensed under the Business Source License 1.1 (the "License");
@@ -173,7 +173,7 @@ function _recovery (options, recoveryTests) {
     arango.timeout(arango.timeout() * 4);
   }
   const timeout = arango.timeout();
-  const useEncryption = isEnterprise();
+  const useEncryption = isEnterprise() && !tu.isFipsEnabled(options);;
   let tmpMgr = new tmpDirMmgr('recovery', options);
 
   const results = cr.runCrashRecoveryTests(options, recoveryTests, (localOptions, test, count) => {

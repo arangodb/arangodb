@@ -3,7 +3,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2015-2025 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2015-2026 ArangoDB GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
 /// you may not use this file except in compliance with the License.
@@ -18,7 +18,7 @@
 /// limitations under the License.
 ///
 /// Copyright holder is ArangoDB GmbH, Cologne, Germany
-/// @copyright Copyright 2025, ArangoDB GmbH, Cologne, Germany
+/// @copyright Copyright 2025-2026, ArangoDB GmbH, Cologne, Germany
 ////////////////////////////////////////////////////////////////////////////////
 const jsunity = require("jsunity");
 const {db} = require("@arangodb");

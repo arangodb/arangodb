@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -32,6 +32,8 @@
 #include "Cluster/ServerState.h"
 #include "GeneralServer/RequestLane.h"
 #include "Inspection/VPack.h"
+#include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "RocksDBEngine/RocksDBDumpManager.h"
 #include "RocksDBEngine/RocksDBEngine.h"
 #include "Utils/ExecContext.h"
@@ -328,6 +330,7 @@ Result RestDumpHandler::validateRequest() {
       }
 
       if (!ServerState::instance()->isDBServer()) {
+        std::string collectionNames;
         for (auto const& it : opts.shards) {
           // get collection name
           std::string collectionName;
@@ -346,7 +349,13 @@ Result RestDumpHandler::validateRequest() {
               !r.ok()) {
             return r;
           }
+          absl::StrAppend(&collectionNames,
+                          collectionNames.empty() ? "'" : ", '", collectionName,
+                          "'");
         }
+        LOG_SECURITY("7a0f4", DEBUG, Logger::DUMP, LogSecurity::DataAccess)
+            << "dml: dump started, database '" << _request->databaseName()
+            << "', collections [" << collectionNames << "]";
       }
     }
 

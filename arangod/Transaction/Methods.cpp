@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -52,6 +52,7 @@
 #include "Futures/Utilities.h"
 #include "Indexes/Index.h"
 #include "Logger/Logger.h"
+#include "Logger/LogSecurity.h"
 #include "Metrics/Counter.h"
 #include "Metrics/MetricsFeature.h"
 #include "Network/Methods.h"
@@ -2923,7 +2924,8 @@ Future<OperationResult> Methods::truncateLocal(std::string collectionName,
         if (!replicationWorked) {
           if (!vocbase().server().isStopping()) {
             auto const& followerInfo = collection->followers();
-            LOG_TOPIC("0e2e0", WARN, Logger::REPLICATION)
+            LOG_SECURITY("0e2e0", WARN, Logger::REPLICATION,
+                         LogSecurity::SystemErrors)
                 << "truncateLocal: dropping follower " << (*followers)[i]
                 << " for shard " << collection->vocbase().name() << "/"
                 << collectionName << ": "
@@ -3756,7 +3758,8 @@ Future<Result> Methods::replicateOperations(
 
     if (!replicationFailureReason.empty()) {
       if (!vocbasePtr->server().isStopping()) {
-        LOG_TOPIC("12d8c", WARN, Logger::REPLICATION)
+        LOG_SECURITY("12d8c", WARN, Logger::REPLICATION,
+                     LogSecurity::SystemErrors)
             << "synchronous replication of " << opName << " operation "
             << "(" << count << " doc(s)): "
             << "dropping follower " << follower << " for shard "

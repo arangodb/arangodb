@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -1503,9 +1503,6 @@ bool TRI_CreateHardlink(std::string const& existingFile,
 
 ////////////////////////////////////////////////////////////////////////////////
 /// @brief locates the home directory
-///
-/// Under windows there is no 'HOME' directory as such so getenv("HOME") may
-/// return NULL -- which it does under windows.  A safer approach below
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string TRI_HomeDirectory() {

@@ -157,11 +157,21 @@
           args:
             http: true
             suffix: http
-      - hot_backup
-      - hot_backup_views
-      - hot_backup_aql
-      - hot_backup_smart_graphs
-      - hot_backup_el_cheapo
+      - hot_backup:
+          requires:
+            fips: false
+      - hot_backup_views:
+          requires:
+            fips: false
+      - hot_backup_aql:
+          requires:
+            fips: false
+      - hot_backup_smart_graphs:
+          requires:
+            fips: false
+      - hot_backup_el_cheapo:
+          requires:
+            fips: false
 
 - shell_client_aql:
     options:
@@ -173,7 +183,8 @@
       priority: 250
       type: single
       suffix: _large
-      buckets: 2
+      # TODO: reduce to 2 buckets again once BTS-2579 is done
+      buckets: 3
       parallelity: 6
 
 - gtest_iresearch:
@@ -217,6 +228,8 @@
             suffix: cluster
             encryptionAtRest: true
             ssl: true
+          requires:
+            fips: false
       - rta_makedata:
           args:
             cluster: true
@@ -245,6 +258,7 @@
       priority: 3500
     requires:
       coverage: true
+      fips: false
     args:
       encryptionAtRest: true
       ssl: true
@@ -506,6 +520,8 @@
       type: cluster
       size: large
       parallelity: 5
+    requires:
+      fips: false
     args:
       dumpAgencyOnError: true
     suites:
@@ -588,6 +604,8 @@
       - dump_non_parallel:
       - dump_maskings:
       - dump_encrypted:
+          requires:
+            fips: false
       - dump_mixed_cluster_single:
       - dump_mixed_cluster_single:
           options:

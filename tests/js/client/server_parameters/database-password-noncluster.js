@@ -4,7 +4,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
 // /
-// / Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+// / Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 // / Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 // /
 // / Licensed under the Business Source License 1.1 (the "License");
@@ -27,7 +27,7 @@ if (getOptions === true) {
   return {
     'database.password': 'testi1234',
     'server.authentication': 'true',
-    'server.jwt-secret': 'haxxmann',
+    'server.jwt-secret': 'ThisIsAThirtyTwoByteJwtSecret123',
   };
 }
 
@@ -57,7 +57,7 @@ function OptionsTestSuite () {
     },
 
     testConnectNoUserNoPassword: function () {
-      arango.setJwtSecret("haxxmann");
+      arango.setJwtSecret("ThisIsAThirtyTwoByteJwtSecret123");
       try {
         arango.reconnect(IM.endpoint, db._name());
         assertTrue(arango.isConnected());
@@ -67,7 +67,7 @@ function OptionsTestSuite () {
     },
 
     testConnectNoPassword: function () {
-      arango.setJwtSecret("haxxmann");
+      arango.setJwtSecret("ThisIsAThirtyTwoByteJwtSecret123");
       try {
         arango.reconnect(IM.endpoint, db._name(), arango.connectedUser());
         assertTrue(arango.isConnected());

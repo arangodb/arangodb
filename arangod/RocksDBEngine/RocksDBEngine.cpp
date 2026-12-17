@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -51,6 +51,7 @@
 #include "Inspection/VPack.h"
 #include "FeaturePhases/BasicFeaturePhaseServer.h"
 #include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "Logger/Logger.h"
 #include "Logger/LoggerStream.h"
 #include "Metrics/CounterBuilder.h"
@@ -2170,67 +2171,6 @@ void RocksDBEngine::determinePrunableWalFiles(TRI_voc_tick_t minTickExternal) {
       << ", live file size: " << liveFilesSize
       << ", archived file size: " << archivedFilesSize;
 
-  if (_options.maxWalArchiveSizeLimit > 0 &&
-      archivedFilesSize > _options.maxWalArchiveSizeLimit) {
-    // size of the archive is restricted, and we overflowed the limit.
-
-    // print current archive size
-    LOG_TOPIC("8d71b", TRACE, Logger::ENGINES)
-        << "total size of the RocksDB WAL file archive: " << archivedFilesSize
-        << ", limit: " << _options.maxWalArchiveSizeLimit;
-
-    // we got more archived files than configured. time for purging some
-    // files!
-    for (size_t current = 0; current < files.size(); current++) {
-      auto const& f = files[current].get();
-
-      if (f->Type() != rocksdb::WalFileType::kArchivedLogFile) {
-        continue;
-      }
-
-      // force pruning
-      bool doPrint = false;
-      auto [it, emplaced] = _prunableWalFiles.try_emplace(f->PathName(), -1.0);
-      if (emplaced) {
-        doPrint = true;
-      } else {
-        // file already in list. now set its expiration time to the past
-        // so we are sure it will get deleted
-
-        // using an expiration time of -1.0 indicates the file is subject to
-        // deletion because the archive outgrew the maximum allowed size
-        if ((*it).second > 0.0) {
-          doPrint = true;
-        }
-        (*it).second = -1.0;
-      }
-
-      if (doPrint) {
-        TRI_ASSERT(archivedFilesSize > _options.maxWalArchiveSizeLimit);
-
-        // never change this id without adjusting wal-archive-size-limit tests
-        // in tests/js/client/server-parameters
-        LOG_TOPIC("d9793", WARN, Logger::ENGINES)
-            << "forcing removal of RocksDB WAL file '" << f->PathName()
-            << "' with start sequence " << f->StartSequence()
-            << " because of overflowing archive. configured maximum archive "
-               "size is "
-            << _options.maxWalArchiveSizeLimit
-            << ", actual archive size is: " << archivedFilesSize
-            << ". if these warnings persist, try to increase the value of "
-            << "the startup option `--rocksdb.wal-archive-size-limit`";
-      }
-
-      TRI_ASSERT(archivedFilesSize >= f->SizeFileBytes());
-      archivedFilesSize -= f->SizeFileBytes();
-
-      if (archivedFilesSize <= _options.maxWalArchiveSizeLimit) {
-        // got enough files to remove
-        break;
-      }
-    }
-  }
-
   _metricsWalSequenceLowerBound.store(_settingsManager->earliestSeqNeeded(),
                                       std::memory_order_relaxed);
   _metricsLiveWalFiles.store(liveFiles, std::memory_order_relaxed);
@@ -3378,7 +3318,8 @@ HealthData RocksDBEngine::healthCheck() {
         bool lastLogWarningLongAgo =
             (now - _lastHealthLogWarningTimestamp >= std::chrono::minutes(15));
         if (lastLogWarningLongAgo) {
-          LOG_TOPIC("54e7f", WARN, Logger::ENGINES)
+          LOG_SECURITY("54e7f", WARN, Logger::ENGINES,
+                       LogSecurity::SystemErrors)
               << "free disk space capacity is low, "
               << "bytes free: " << freeSpace
               << ", % free: " << std::setprecision(1) << std::fixed
@@ -3393,7 +3334,8 @@ HealthData RocksDBEngine::healthCheck() {
   _lastHealthCheckSuccessful = _healthData.res.ok();
 
   if (_healthData.res.fail() && lastLogMessageLongAgo) {
-    LOG_TOPIC("ead1f", ERR, Logger::ENGINES) << _healthData.res.errorMessage();
+    LOG_SECURITY("ead1f", ERR, Logger::ENGINES, LogSecurity::SystemErrors)
+        << _healthData.res.errorMessage();
 
     // update timestamp of last log message
     _lastHealthLogMessageTimestamp = now;

@@ -1431,6 +1431,9 @@ pattern_expression_list:
 
 match_statement:
     T_MATCH {
+        // MATCH iterates like FOR. Without a FOR scope, RETURN DISTINCT and
+        // COLLECT would treat what follows as top level, not as a loop body.
+        parser->ast()->scopes()->start(arangodb::aql::AQL_SCOPE_FOR);
         auto node = parser->ast()->createNodeMatch();
         parser->pushStack(node);
     } pattern_expression_list options {

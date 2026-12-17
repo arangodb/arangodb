@@ -1,21 +1,146 @@
-4.0.0-devel (2026-XX-XX)
+4.0.1-devel (XXXX-XX-XX)
 ------------------------
+
+* Updated the Ubuntu base of the Docker images to the 2026-12-17 package
+  snapshot: dpkg 1.23.7ubuntu1.1, perl 5.40.1-7ubuntu0.6,
+  rust-coreutils 0.10.0-1ubuntu2~26.04.2, shadow 1:4.17.4-2ubuntu3.2 and
+  wget 1.25.0-2ubuntu4.5, to resolve CVE-2021-31879, CVE-2025-15649,
+  CVE-2026-16599, CVE-2026-35370, CVE-2026-40558, CVE-2026-91094,
+  CVE-2026-148636 and CVE-2026-150246.
+
+* BM-455: Added a separate budget for NFA to DFA determinization.
+
+* BTS-2644: Fix potential use-after-free in shutdown race on AgencyCache
+
+* BTS-2631: Fix that the first connection after reload does not receive the old cert.
+
+* Fixed a race in the Agency that could delay the delivery of a committed
+  change to Coordinators and DB-Servers by up to 60 seconds. As a result,
+  operations such as creating an index could time out on the client side
+  although they had succeeded.
+
+
+4.0.0 (2026-12-14)
+------------------
+
+* Updated timezone database as of 14.12.2026.
+
+* Updated the Ubuntu base of the Docker images to the 2026-12-14 package
+  snapshot: apt 3.2.2ubuntu0.1, gcc-16 16-20260322-1ubuntu1.1,
+  glibc 2.43-2ubuntu2.8, gnupg2 2.4.8-4ubuntu3.2, libarchive 3.8.5-1ubuntu2.4,
+  openldap 2.6.13+dfsg-0ubuntu0.26.04.1 and tar 1.35+dfsg-4ubuntu0.5, to resolve
+  CVE-2026-17591, CVE-2026-18477, CVE-2026-18508, CVE-2026-100290,
+  CVE-2026-102010, CVE-2026-115819, CVE-2026-121758, CVE-2026-124024,
+  CVE-2026-126765 and CVE-2026-136270.
+
+* COR-1329: Removed the startup options that were already obsolete in 3.12.
+  Setting them now causes a startup error:
+  `--replication.active-failover-leader-grace-period`,
+  `--rocksdb.use-range-delete-in-wal`, `--server.local-authentication`,
+  `--query.enable-debug-apis`, and the alias
+  `--server.authenticate-system-only`.
+
+  Removed the following deprecated startup options. Setting them now causes a
+  startup error:
+  - `--log` (deprecated since 3.5), use `--log.level` instead.
+  - `--rocksdb.wal-archive-size-limit` (deprecated since 3.12).
+  - `--arangosearch.commit-threads-idle` and
+    `--arangosearch.consolidation-threads-idle` (deprecated since 3.11.6 and
+    3.12.0).
+  - arangorestore: `--default-number-of-shards` and
+    `--default-replication-factor` (deprecated since 3.4), use
+    `--number-of-shards` and `--replication-factor` instead.
+
+  Removed the following former names of renamed options:
+  - `--database.extended-names-databases`, use `--database.extended-names`.
+  - arangodump: `--use-experimental-dump`, use `--parallel-dump`.
+  - arangoexport: `--query` and `--query-max-runtime`, use `--custom-query` and
+    `--custom-query-max-runtime`.
+
+* COR-1118: Keep `LIMIT` after `WINDOW` if the window needs following rows or if
+  the `LIMIT` has an offset and the window needs preceding rows. The sort-limit
+  rule was moving `LIMIT` before `WINDOW`, causing the window to aggregate
+  incomplete input.
+
+* Removed the unused `pebble` binary of the Ubuntu base from the Docker images
+  to resolve CVE-2026-97044, CVE-2026-97047, CVE-2026-97048, CVE-2026-97049,
+  CVE-2026-97050, CVE-2026-97053 and CVE-2026-97054.
+
+* Rebuilt included rclone v1.75.1 with go1.27.5 and non-vulnerable dependencies.
+
+* Updated ArangoDB Starter to v0.20.0.
+
+* COR-1317: Added a cache for the permissions received from the external RBAC
+  service, which greatly reduces the number of requests to it. The cache is
+  enabled by default and is controlled by the new startup options
+  `--server.rbac-cache` (default: `true`), `--server.rbac-cache-item-lifetime`
+  (default: 60 seconds) and `--server.rbac-cache-max-items` (default: 1000000).
+  Changed permissions can take up to the item lifetime to become effective. The
+  options have no effect unless `--server.external-rbac-service` is set.
+
+* The API `POST /_api/cursor/json` is now only available in maintainer-mode
+  builds.
+
+* Updated FAISS to v1.16.1.
+
+* COR-1325: Updated the OpenSSL FIPS provider to 3.5.9 and enabled its strict
+  checks (`openssl fipsinstall -pedantic`). With `--server.fips-enable`, JWT
+  secrets (`--server.jwt-secret-keyfile`, `--server.jwt-secret-folder`) must now
+  be at least 32 bytes (256 bits) long, as shorter HMAC keys are refused.
+
+* COR-924: Force the JWT secret key to be at minimum 32 bytes.
+  This is a breaking change shorter secrets will be rejected on server start.
+
+* COR-1275: Improved query planning time for fixed-length MATCH patterns with 
+  multiple hops.
+
+* Updated @xmldom/xmldom to 0.8.15 to resolve CVE-2026-83605, CVE-2026-83607,
+  CVE-2026-83608, CVE-2026-83610, CVE-2026-83611, CVE-2026-83613,
+  CVE-2026-83614, CVE-2026-83615, CVE-2026-83616 and CVE-2026-83619.
+
+* COR-1113: Fix a hang when `fullCount` is enabled for
+  `FOR [k, v] IN ENTRIES(obj)` with a LIMIT. The object iterator skipped entries
+  already consumed instead of the entries still left in the object.
+
+* Updated minimatch to 11.0.10 to resolve CVE-2026-140006, CVE-2026-140007 and
+  CVE-2026-140008.
+
+* COR-1296: Prevent encryption at rest when --server.fips-enable is turned on.
+
+* Upgrade jemalloc 5.3.0 -> 5.3.1
+
+* COR-1109: Fixed an issue where AQL queries using modification operations with 
+  ignoreErrors: true and a LIMIT offset could fail during execution when some 
+  operations were ignored due to errors.
+  
+* BTS-2505: Fixed an issue where UPDATE, REPLACE, or REMOVE operations on a
+  SmartGraph edge, found through a join condition such as e._from == x._id or
+  e._to == x._id, could fail with error 1202 (document not found) when the
+  smart-join-smart-edge optimizer rule was enabled.
 
 * Upgraded OpenSSL to 3.5.10.
 
-* COR-1299: Follow-up to the initial version, to fix a wrong order and
-  fixed corresponding test runs.
+* COR-1299: Follow-up to the initial version, to fix a wrong order and fixed
+  corresponding test runs.
 
 * When a full node is lost we must not leave behind stale transactions.
 
-* COR-1112: Count the single row of a COLLECT AGGREGATE without group keys
-  when that row is skipped. `fullCount` was 0 for `LIMIT 1, 1` and `LIMIT 0, 0`.
+* COR-1112: Count the single row of a COLLECT AGGREGATE without group keys when
+  that row is skipped. `fullCount` was 0 for `LIMIT 1, 1` and `LIMIT 0, 0`.
+
+* COR-1108: Fixed an issue where AQL modification queries (such as INSERT)
+  combined with LIMIT 1 could cause the server to abort during query execution
+  when processing multiple batches of documents.
+
+* COR-1116: Count ignored errors in `fullCount` for a silent INSERT, UPDATE,
+  REPLACE, REMOVE, or UPSERT with `ignoreErrors`. Those operations return one
+  row per input, including failed writes, so a LIMIT must report the same total.
 
 * Add infrastructure for the logging of security events.
 
-* Add a global FEDRAMP_HIGH switch via env variable to enforce security
-  logging and other settings for FedRAMP high mode.
-  
+* Add a global FEDRAMP_HIGH switch via env variable to enforce security logging
+  and other settings for FedRAMP high mode.
+
 
 4.0.0-beta.1 (2026-11-28)
 -------------------------
@@ -35,7 +160,17 @@
   Previously, it was treated as a variable-length traversal, causing the edge
   variable to hold a path object and undirected self-loops to be matched twice.
 
+* The AQL MATCH statement opens a loop scope, the same way FOR does.
+  `RETURN DISTINCT` can follow a MATCH, and a COLLECT after a MATCH ends the
+  scope of the pattern variables. Queries that used a pattern variable after
+  such a COLLECT got its value from an arbitrary row. They now fail with a
+  "collection or view not found" error.
+
 * COR-1016: Added query time budgeting to NFA to DFA pattern determinization.
+
+* COR-1119: `SORT RAND() LIMIT 1` with `fullCount` no longer counts documents
+  twice. The random collection scan wrapped to the start and continued past
+  its original position.
 
 * COR-1234: Reject a MATCH variable-length relationship whose lower bound is
   zero, for example `* 0..0` or `* 0..2`. A zero-hop path has no edge, and its
@@ -52,6 +187,10 @@
 
 * COR-1299: Prevent --tls.cafile / --tls.keyfile to work with
   --server.fips-enable.
+
+* COR-1302: Fixed `DATE_TRUNC()` with a timezone throwing an error when the
+  truncated local time is ambiguous or skipped due to a daylight saving time
+  transition. Results now match PostgreSQL's `date_trunc()`.
 
 * BTS-2480: Fixed LogicalCollection cleanup on errors in openExistingDatabase().
 
@@ -90,20 +229,19 @@
   `--server.authentication-unix-sockets` is now obsolete and has no effect.
 
 * Updated node modules:
- - joi and joi-to-json-schema removed (unused since the Foxx removal) to
-   resolve CVE-2026-48038 and CVE-2026-90771
+ - joi and joi-to-json-schema removed (unused since the Foxx removal) to resolve
+   CVE-2026-48038 and CVE-2026-90771
  - minimatch to 11.0.5 to resolve CVE-2026-118764
 
-* API versions now have the full form `vMAJOR.MINOR-BRANCH`, e.g. `v1.0-4`,
-  as reported by `GET /_api/version`.
-  Clients can send an `x-arango-api-version` header with the version they
-  expect; the server rejects the request with HTTP 400 and the error
-  `ERROR_HTTP_API_VERSION_MISMATCH` (602) if the requested version is not
-  compatible with the server (i.e., the major version differs with the version
-  from the URL, or the server has a lower minor version or branch).
-  Responses also contain the `x-arango-api-version` header with the full version
-  the server supports for the requested version.
-  For `/_arango/experimental` the header is not allowed.
+* API versions now have the full form `vMAJOR.MINOR-BRANCH`, e.g. `v1.0-4`, as
+  reported by `GET /_api/version`. Clients can send an `x-arango-api-version`
+  header with the version they expect; the server rejects the request with HTTP
+  400 and the error `ERROR_HTTP_API_VERSION_MISMATCH` (602) if the requested
+  version is not compatible with the server (i.e., the major version differs
+  with the version from the URL, or the server has a lower minor version or
+  branch). Responses also contain the `x-arango-api-version` header with the
+  full version the server supports for the requested version. For
+  `/_arango/experimental` the header is not allowed.
 
 * COR-1218: A MATCH vertex with a variable and no label, such as `MATCH (v)`,
   now fails with a parse error when that variable was not bound earlier. It
@@ -119,21 +257,19 @@
   distances computed, heap updates, coarse search and list scan time) in query
   statistics and in the profile output.
 
-* COR-1095: Remove custom AESNI code. This makes the command line
-  options
+* COR-1095: Remove custom AESNI code. This makes the command line options
   --temp.intermediate-results-encryption-hardware-acceleration and
-  --rocksdb.encryption-hardware-acceleration obsolete.  Benchmarking
-  has been done to ensure there are no negative impacts of this
-  removal, and upgrades from deployments using this acceleration to
-  not using it should work without problems.
+  --rocksdb.encryption-hardware-acceleration obsolete. Benchmarking has been
+  done to ensure there are no negative impacts of this removal, and upgrades
+  from deployments using this acceleration to not using it should work without
+  problems.
 
 * Rename `--server.export-read-write-metrics` startup option to
   `--rocksdb.export-read-write-metrics`
 
-* BTS-2511: arangod sets up its temporary directory once, in a thread-safe
-  way. Operations that need it at the same time, such as a hot backup upload
-  and download that start right after server start, all use the same
-  directory.
+* BTS-2511: arangod sets up its temporary directory once, in a thread-safe way.
+  Operations that need it at the same time, such as a hot backup upload and
+  download that start right after server start, all use the same directory.
 
 * COR-1190: AQL traversals only load a subset of the attributes of path edges
   and vertices if the optimizer can determine every attribute the query reads
@@ -143,13 +279,13 @@
   traversal loads the full documents.
 
 * COR-1049: Disallow filters on references
-  MATCH now rejects filters and attribute constraints applied to variables
-  that reference documents defined outside the MATCH pattern.
+  MATCH now rejects filters and attribute constraints applied to variables that
+  reference documents defined outside the MATCH pattern.
 
 * COR-744: AQL MATCH now warns when a later expression accesses an attribute
   excluded by an inline projection. For example,
-  `MATCH (v:users RETURN _key) RETURN v.age` still returns `null` at runtime
-  and now also emits `ERROR_QUERY_MATCH_EXCLUDED_ATTRIBUTE`. Accesses to kept
+  `MATCH (v:users RETURN _key) RETURN v.age` still returns `null` at runtime and
+  now also emits `ERROR_QUERY_MATCH_EXCLUDED_ATTRIBUTE`. Accesses to kept
   attributes and mandatory system attributes such as _id do not trigger a
   warning. The MATCH statement remains experimental
   (`matchStatement: "experimental"`).
@@ -158,61 +294,58 @@
   constraints and `WHERE` expression when a pattern segment was lowered to a
   traversal.
 
-* The AQL optimizer rule `upgrade-scatter-to-distribute` distributes rows by
-  the constant value when a shard key is compared with both a constant and
-  another expression, as in
-  `FILTER doc._key == "foo" AND doc._id == other._from`. The rows then go to
-  the shard that `restrict-to-single-shard` limits the collection access to.
-  Previously, such queries could crash the Coordinator.
+* The AQL optimizer rule `upgrade-scatter-to-distribute` distributes rows by the
+  constant value when a shard key is compared with both a constant and another
+  expression, as in `FILTER doc._key == "foo" AND doc._id == other._from`. The
+  rows then go to the shard that `restrict-to-single-shard` limits the
+  collection access to. Previously, such queries could crash the Coordinator.
 
 * The AQL optimizer rule `remove-satellite-joins` joins a SatelliteCollection
-  into the snippet of the collection that comes before it in the query. It
-  uses the snippet that comes after it only if that is not possible. In
-  `FOR e1 IN edges FOR v IN sat FILTER v._id == e1._from FOR e2 IN edges`,
-  the lookups in `sat` now run on the shards of `e1`, once per row. Before,
-  every shard of `e2` repeated them for each row the ScatterNode sent it.
-  The rule `upgrade-scatter-to-distribute` can now also turn the ScatterNode
-  in front of `e2` into a DistributeNode when the shard key value comes from
-  `sat`.
+  into the snippet of the collection that comes before it in the query. It uses
+  the snippet that comes after it only if that is not possible. In
+  `FOR e1 IN edges FOR v IN sat FILTER v._id == e1._from FOR e2 IN edges`, the
+  lookups in `sat` now run on the shards of `e1`, once per row. Before, every
+  shard of `e2` repeated them for each row the ScatterNode sent it. The rule
+  `upgrade-scatter-to-distribute` can now also turn the ScatterNode in front of
+  `e2` into a DistributeNode when the shard key value comes from `sat`.
 
-* COR-1148: In a cluster, optimizing an AQL query with several FOR loops
-  stays fast no matter how many OR conditions its filters contain. SmartJoins
-  are also used when the query filters with OR conditions in addition to the
-  join condition. Before, a query with several OR-ed join conditions could
-  keep the Coordinator busy for a long time or crash it.
-  A SmartJoin is only used if nothing but deterministic FOR, FILTER, LET and
-  SORT operations without data modifications come between the joined FOR
-  loops and their join condition, and nothing but FILTER and LET operations
-  between the two FOR loops. Queries with a LIMIT, COLLECT, WINDOW or data
-  modification in these places return the same results as without
-  SmartJoins.
+* COR-1148: In a cluster, optimizing an AQL query with several FOR loops stays
+  fast no matter how many OR conditions its filters contain. SmartJoins are also
+  used when the query filters with OR conditions in addition to the join
+  condition. Before, a query with several OR-ed join conditions could keep the
+  Coordinator busy for a long time or crash it. A SmartJoin is only used if
+  nothing but deterministic FOR, FILTER, LET and SORT operations without data
+  modifications come between the joined FOR loops and their join condition, and
+  nothing but FILTER and LET operations between the two FOR loops. Queries with
+  a LIMIT, COLLECT, WINDOW or data modification in these places return the same
+  results as without SmartJoins.
 
 * The AQL optimizer rule `upgrade-scatter-to-distribute` turns a ScatterNode
-  into a DistributeNode only if the snippet behind it starts with a
-  collection access, with nothing but calculations and filters in front of
-  it. The rows are then distributed by that access's shard key condition.
-  A ScatterNode in front of an ArangoSearch view stays a ScatterNode, even if
-  a later lookup filters on the shard key of another collection, as in
+  into a DistributeNode only if the snippet behind it starts with a collection
+  access, with nothing but calculations and filters in front of it. The rows are
+  then distributed by that access's shard key condition. A ScatterNode in front
+  of an ArangoSearch view stays a ScatterNode, even if a later lookup filters on
+  the shard key of another collection, as in
   `FOR i IN 1..3 FOR v IN view SEARCH v.x == i FOR d IN c FILTER d._key == v.k`.
-  Before, such queries could return no results or fail with "variable ... is
-  not available at that depth".
+  Before, such queries could return no results or fail with "variable ... is not
+  available at that depth".
 
 * COR-741: AQL `MATCH` inline bare attribute keeps support unquoted nested
   paths. Dot notation preserves object hierarchy, e.g.
   `MATCH (v:users RETURN profile.name) RETURN v` binds `v` to
-  `{ "_id", "profile": { "name": ... } }`. Sibling paths sharing a prefix
-  merge into one nested object. Quoted keys such as `"profile.name"` remain
-  a single literal top-level attribute. Aliasing (`RETURN name = <expr>`,
-  COR-742) stays flat. The `MATCH` statement remains experimental
+  `{ "_id", "profile": { "name": ... } }`. Sibling paths sharing a prefix merge
+  into one nested object. Quoted keys such as `"profile.name"` remain a single
+  literal top-level attribute. Aliasing (`RETURN name = <expr>`, COR-742) stays
+  flat. The `MATCH` statement remains experimental
   (`matchStatement: "experimental"`).
 
 * COR-742: AQL `MATCH` inline projections support aliasing / flattening via
   `RETURN name = <expr>` in addition to bare attribute keeps. Alias expressions
   use normal AQL scope (explicit pattern-variable references), e.g.
   `MATCH (v:users RETURN name = v.profile.first_name) RETURN v` or
-  `MATCH (u:users)-[e:follows RETURN fromI = u.i]->(v:users) RETURN e`.
-  System attributes remain auto-retained. The `MATCH` statement remains
-  experimental (`matchStatement: "experimental"`).
+  `MATCH (u:users)-[e:follows RETURN fromI = u.i]->(v:users) RETURN e`. System
+  attributes remain auto-retained. The `MATCH` statement remains experimental
+  (`matchStatement: "experimental"`).
 
 * COR-740: AQL `MATCH` relationship patterns now support an optional inline
   projection clause using `RETURN` (placeholder keyword, may change later).
@@ -223,32 +356,31 @@
   "experimental"`).
 
 * Added a debug-symbols TAR.GZ bundle
-  (arangodb4e-dbg-linux-<version>_<arch>.tar.gz), the TAR.GZ analogue of
-  the 3.12 -dbg packages: it contains usr/lib/debug/.build-id/... debug
-  files extracted from the binaries that are stripped for packaging (the
-  client tools). arangod itself ships unstripped with minimal debug info
-  in the binary and is deliberately not part of the bundle. "make install"
-  no longer strips anything; all stripping happens at packaging time.
+  (arangodb4e-dbg-linux-<version>_<arch>.tar.gz), the TAR.GZ analogue of the
+  3.12 -dbg packages: it contains usr/lib/debug/.build-id/... debug files
+  extracted from the binaries that are stripped for packaging (the client
+  tools). arangod itself ships unstripped with minimal debug info in the binary
+  and is deliberately not part of the bundle. "make install" no longer strips
+  anything; all stripping happens at packaging time.
 
-* ArangoDB is distributed as TAR.GZ bundles and Docker images only: the
-  DEB, RPM, Snap and macOS bundle packaging (and their installation
-  resources) have been removed.
+* ArangoDB is distributed as TAR.GZ bundles and Docker images only: the DEB,
+  RPM, Snap and macOS bundle packaging (and their installation resources) have
+  been removed.
 
-* Renamed packages and their resources from arangodb3 to arangodb4: the
-  TAR.GZ bundles and the object-files archive are now named arangodb4e
-  (enterprise), and the configuration, data, log and resource directories
-  moved from /etc/arangodb3, /var/lib/arangodb3, /var/log/arangodb3 and
+* Renamed packages and their resources from arangodb3 to arangodb4: the TAR.GZ
+  bundles and the object-files archive are now named arangodb4e (enterprise),
+  and the configuration, data, log and resource directories moved from
+  /etc/arangodb3, /var/lib/arangodb3, /var/log/arangodb3 and
   /usr/share/arangodb3 to their arangodb4 counterparts.
 
 * The server Docker image and the server TAR.GZ bundle no longer contain the
-  client tools (arangosh, arangobackup, arangodump, arangoexport,
-  arangoimport, arangoinspect, arangorestore, arangovpack) and their
-  resources. Use the client-tools Docker image or the client TAR.GZ bundle
-  instead.
+  client tools (arangosh, arangobackup, arangodump, arangoexport, arangoimport,
+  arangoinspect, arangorestore, arangovpack) and their resources. Use the
+  client-tools Docker image or the client TAR.GZ bundle instead.
 
 * COR-677: Modern WeightAttribute for kShortestPaths and ShortestPaths
-  Allow sub-attribute as weightAttribute for SHORTEST_PATH and
-  K_SHORTEST_PATHS (same semantics as COR-564 for weighted traversals).
+  Allow sub-attribute as weightAttribute for SHORTEST_PATH and K_SHORTEST_PATHS
+  (same semantics as COR-564 for weighted traversals).
 
   The `weightAttribute` option for shortest-path queries now accepts nested
   attribute paths. For an edge document like `{ "Data": { "Weight": 3 } }`:
@@ -263,8 +395,8 @@
   reducing runtime overhead and improving query performance
 
 * Removed the deprecated `hash` and `skiplist` index types from the index
-  aliases reported by the `GET /_api/engine` endpoint, as they can no longer
-  be created.
+  aliases reported by the `GET /_api/engine` endpoint, as they can no longer be
+  created.
 
 * COR-679: Added AQL array `ALL`/`ANY`/`NONE`/`AT LEAST` support for the `=~`
   and `!~` regex operators, e.g. `["foo", "bar"] ANY =~ "^ba"` and
@@ -279,7 +411,7 @@
   unsupported input types and detect potential query issues more easily.
 
 * COR-564: Allow sub-attribute as weightAttribute for traversal.
-  
+
   The `weightAttribute` option for weighted traversals is no longer limited to
   top-level document attributes. For an edge document like
   `{ "Data": { "Weight": 3 } }`, you can use the value of the inner object by
@@ -287,8 +419,8 @@
 
   `OPTIONS { order: "weighted", weightAttribute: ["Data", "Weight"] }`
 
-  A `.` character is still interpreted as a literal dot to select the value of
-  a top-level document attribute, like `{ "Data.Weight": 6 }`:
+  A `.` character is still interpreted as a literal dot to select the value of a
+  top-level document attribute, like `{ "Data.Weight": 6 }`:
 
   `OPTIONS { order: "weighted", weightAttribute: ["Data.Weight"] }`
 
@@ -304,7 +436,6 @@
   portion after the separator. The optional occurrence parameter defaults to 1
   (first match); positive values select the n-th match from the start, negative
   values select from the end (-1 is the last match).
-  
 
 * COR-688: BugFix - Fixed inconsistent handling of null in array and object
   spread operations. null spread operands now produce query warnings, matching
@@ -322,9 +453,8 @@
   spreading, enabling efficient object merging and extension with minimal
   effort, and now follows a last-key-wins strategy instead of the previous
   first-key-wins behavior.
-  
 
-* COR-572: BugFix - Resolved unintended warnings raised by eager evaluation in 
+* COR-572: BugFix - Resolved unintended warnings raised by eager evaluation in
   the ternary operator during traversal and optimization.
 
 * COR-522: Use Distribute on repeated smart edge join.
@@ -338,12 +468,11 @@
 
 * COR-299: Upgrade ScatterNode to DistributeNode if shardkey is known
 
-* COR-539: The geo index optimizer and iterators now support
-  `GEO_CONTAINS` with the indexed field as the first argument
-  (e.g. `FILTER GEO_CONTAINS(doc.geometry, @shape)`), in addition to the
-  existing `GEO_CONTAINS(@shape, doc.geometry)` form. Previously such
-  queries did not use the geo index and were executed as a full collection
-  scan.
+* COR-539: The geo index optimizer and iterators now support `GEO_CONTAINS` with
+  the indexed field as the first argument (e.g.
+  `FILTER GEO_CONTAINS(doc.geometry, @shape)`), in addition to the existing
+  `GEO_CONTAINS(@shape, doc.geometry)` form. Previously such queries did not use
+  the geo index and were executed as a full collection scan.
 
 * COR-540: When spreading arrays, register a warning when input is neither an
   array nor null.
@@ -358,7 +487,6 @@
 
 * COR-528: Reserve keywords "INNER_JOIN", "LEFT_JOIN", "RIGHT_JOIN", and
   "OUTER_JOIN" are introduced for JOIN operations.
-  
 
 * COR-469: Removed `ensureVertexCentricIndex` as it was just a wrapper around
   `ensureIndex` with direction parameters.
@@ -373,8 +501,8 @@
   migrated to the `general` log topic.
 
 * COR-442: Renamed the startup options of the `--ssl.*` group into `--tls.*`,
-  but still accept the old naming pattern as an alias to the new one.
-  Config files using `[ssl]` sections are remapped automatically as well.
+  but still accept the old naming pattern as an alias to the new one. Config
+  files using `[ssl]` sections are remapped automatically as well.
 
 * COR-376: Removed startup option `--server.authentication-system-only`. It's
   now considered a legacy option, so it will be silently ignored on startup.
@@ -387,11 +515,11 @@
   involved. Previously both operands were always coerced to numbers
   (`TO_NUMBER`-style conversion), so strings such as `"0"` participated as
   numeric values and non-numeric strings became `0`. For example, `1 + "0"`
-  evaluated to `1` and `0 + "3a"` to `0`. That behavior was surprising and
-  easy to misuse. **New behavior:** if **either** operand is a string, `+`
-  performs string concatenation without numeric coercion of the string
-  operand; the non-string operand is converted to its string representation
-  (same conversion rules as elsewhere in AQL for building strings). Examples:
+  evaluated to `1` and `0 + "3a"` to `0`. That behavior was surprising and easy
+  to misuse. **New behavior:** if **either** operand is a string, `+` performs
+  string concatenation without numeric coercion of the string operand; the
+  non-string operand is converted to its string representation (same conversion
+  rules as elsewhere in AQL for building strings). Examples:
   `1 + "0"` is `"10"`, `0 + "3a"` is `"03a"`. When **neither** operand is a
   string, behavior is unchanged: `+` still applies the existing numeric coercion
   for `null`, booleans, arrays, objects, and numbers. Constant `+` expressions
@@ -457,13 +585,12 @@
 * Legacy geo index types `geo1` and `geo2` are no longer supported. Existing
   indexes of these types are automatically dropped during database upgrade.
 
-* Restrict to GET only for `/_api/version`, `/_admin/time`, `/_admin/status`
-  and `/_admin/support-info`.
+* Restrict to GET only for `/_api/version`, `/_admin/time`, `/_admin/status` and
+  `/_admin/support-info`.
 
 * Remove `GET /_admin/statistics`, `GET /_admin/statistics-description`, and
   cluster endpoints `/_admin/cluster/nodeStatistics` and
   `/_admin/cluster/statistics`.
-  
 
 * COR-198: Removed the overwrite query option for insert operations in favor of
   using overwriteMode
@@ -584,7 +711,7 @@
     - tick-end
   arangorestore:
     - recycle-ids
-    - envelope  
+    - envelope
 
 * The following keywords should be reserved in AQL, i.e. added to the lexer
   (tokens.ll): MATCH, WHILE, UNTIL, SCAN, FOLD
@@ -638,8 +765,8 @@
 
 * Remove fulltext indexes. Fulltext indexes are no longer supported and have
   been replaced by ArangoSearch (inverted indexes). Existing fulltext indexes
-  will be automatically dropped during upgrade. The following functionality
-  has been removed:
+  will be automatically dropped during upgrade. The following functionality has
+  been removed:
   - Fulltext index creation via `ensureFulltextIndex()` and
     `ensureIndex({type: "fulltext", ...})`
   - The `FULLTEXT()` AQL function

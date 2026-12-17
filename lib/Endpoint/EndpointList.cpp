@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -124,7 +124,7 @@ std::string_view EndpointList::encryptionName(
     Endpoint::EncryptionType encryption) {
   switch (encryption) {
     case Endpoint::EncryptionType::SSL:
-      return "ssl-encrypted";
+      return "TLS-encrypted";
     case Endpoint::EncryptionType::NONE:
     default:
       return "non-encrypted";

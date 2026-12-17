@@ -23,6 +23,8 @@
 #include "RestServer/FedRAMPHigh.h"
 
 #include "Logger/LoggerOptions.h"
+#include "RestServer/QueryRegistryFeatureOptions.h"
+#include "Ssl/FipsFeatureOptions.h"
 
 #include <string>
 
@@ -45,11 +47,39 @@ void applyFedRAMPHighLoggerDefaults(LoggerOptions& options) noexcept {
   options.alwaysLogSecurityEvents = true;
 }
 
+void applyFedRAMPHighFipsDefaults(FipsFeatureOptions& options) noexcept {
+  options.enableFips = true;
+}
+
+void applyFedRAMPHighQueryDefaults(
+    QueryRegistryFeatureOptions& options) noexcept {
+  options.requireWith = true;
+}
+
 Result checkFedRAMPHighLoggerOptions(LoggerOptions const& options) {
   if (!options.alwaysLogSecurityEvents) {
     return {TRI_ERROR_BAD_PARAMETER,
             "'--log.always-log-security-events' must not be set to false "
             "in FedRAMP High mode"};
+  }
+  return {};
+}
+
+Result checkFedRAMPHighFipsOptions(FipsFeatureOptions const& options) {
+  if (!options.enableFips) {
+    return {
+        TRI_ERROR_BAD_PARAMETER,
+        "--server.enable-fips must not be set to false in FedRAMP High mode"};
+  }
+  return {};
+}
+
+Result checkFedRAMPHighQueryOptions(
+    QueryRegistryFeatureOptions const& options) {
+  if (!options.requireWith) {
+    return {
+        TRI_ERROR_BAD_PARAMETER,
+        "--query.require-with must not be set to false in FedRAMP High mode"};
   }
   return {};
 }

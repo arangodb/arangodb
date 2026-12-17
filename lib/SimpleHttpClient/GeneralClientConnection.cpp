@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -20,34 +20,28 @@
 ///
 ////////////////////////////////////////////////////////////////////////////////
 
-#include <errno.h>
-#include <limits.h>
-#include <string.h>
+#include "GeneralClientConnection.h"
 
 #include "Basics/operating-system.h"
-
-#ifdef TRI_HAVE_POLL_H
-#include <poll.h>
-#endif
-
-#ifdef TRI_HAVE_WINSOCK2_H
-#include <WS2tcpip.h>
-#include <WinSock2.h>
-#endif
-
-#include "GeneralClientConnection.h"
 
 #include "ApplicationFeatures/ApplicationServer.h"
 #include "ApplicationFeatures/CommunicationFeaturePhase.h"
 #include "Basics/Exceptions.h"
 #include "Basics/StringBuffer.h"
-#include "Basics/debugging.h"
 #include "Basics/error.h"
 #include "Basics/socket-utils.h"
 #include "Basics/system-functions.h"
 #include "Basics/voc-errors.h"
 #include "SimpleHttpClient/ClientConnection.h"
 #include "SimpleHttpClient/SslClientConnection.h"
+
+#ifdef TRI_HAVE_POLL_H
+#include <poll.h>
+#endif
+
+#include <errno.h>
+#include <limits.h>
+#include <string.h>
 
 #define STR_ERROR() strerror(errno)
 

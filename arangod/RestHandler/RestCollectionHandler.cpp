@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -22,23 +22,23 @@
 
 #include "RestCollectionHandler.h"
 
-#include "Async/async.h"
 #include "ApplicationFeatures/ApplicationServer.h"
+#include "Async/async.h"
 #include "Auth/Common.h"
 #include "Basics/Exceptions.h"
 #include "Basics/StaticStrings.h"
 #include "Cluster/ActionDescription.h"
+#include "Cluster/ClusterAdminOperations.h"
 #include "Cluster/ClusterFeature.h"
 #include "Cluster/ClusterInfo.h"
-#include "Cluster/ClusterAdminOperations.h"
 #include "Cluster/MaintenanceFeature.h"
 #include "Cluster/MaintenanceStrings.h"
 #include "Cluster/ServerDefaults.h"
 #include "Cluster/ServerState.h"
 #include "Futures/Utilities.h"
 #include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "Random/RandomGenerator.h"
-#include "VocBase/CollectionSampleOptions.h"
 #include "RestServer/CollectionSampleFeature.h"
 #include "StorageEngine/PhysicalCollection.h"
 #include "StorageEngine/StorageEngine.h"
@@ -49,11 +49,12 @@
 #include "Utils/Events.h"
 #include "Utils/OperationOptions.h"
 #include "Utils/SingleCollectionTransaction.h"
+#include "VocBase/CollectionSampleOptions.h"
 #include "VocBase/LogicalCollection.h"
 #include "VocBase/Methods/Collections.h"
 #include "VocBase/Properties/CreateCollectionRequest.h"
-#include "VocBase/Properties/InternalCollectionCreateOptions.h"
 #include "VocBase/Properties/DatabaseConfiguration.h"
+#include "VocBase/Properties/InternalCollectionCreateOptions.h"
 
 #include <velocypack/Builder.h>
 #include <velocypack/Collection.h>
@@ -257,6 +258,11 @@ async<void> RestCollectionHandler::handleCommandGet() {
   TRI_ASSERT(coll);
 
   std::string const& sub = suffixes[1];
+
+  LOG_SECURITY_IF("2c7e0", DEBUG, Logger::REQUESTS, LogSecurity::DataAccess,
+                  ServerState::instance()->isSingleServerOrCoordinator())
+      << "ddl-read: read collection " << sub << " requested, collection '"
+      << name << "', database '" << _vocbase.name() << "'";
 
   if (sub == "checksum") {
     // /_api/collection/<identifier>/checksum
@@ -513,6 +519,11 @@ async<void> RestCollectionHandler::handleCommandPost() {
                              TRI_ERROR_BAD_PARAMETER);
     co_return;
   }
+  LOG_SECURITY("f3a62", DEBUG, Logger::REQUESTS, LogSecurity::DataAccess)
+      << "ddl: create collection requested, collection '"
+      << VelocyPackHelper::getStringView(body, StaticStrings::DataSourceName,
+                                         std::string_view{})
+      << "', database '" << _vocbase.name() << "'";
   auto& cluster = _vocbase.server().getFeature<ClusterFeature>();
   bool waitForSyncReplication = _request->parsedValue(
       "waitForSyncReplication", cluster.createWaitsForSyncReplication());
@@ -593,6 +604,18 @@ async<void> RestCollectionHandler::handleCommandPut() {
   }
 
   std::string const& sub = suffixes[1];
+
+  LOG_SECURITY_IF("8e4b1", DEBUG, Logger::REQUESTS, LogSecurity::DataAccess,
+                  ServerState::instance()->isSingleServerOrCoordinator() &&
+                      sub == "truncate")
+      << "dml: truncate requested, collection '" << name << "', database '"
+      << _vocbase.name() << "'";
+  LOG_SECURITY_IF("b9d27", DEBUG, Logger::REQUESTS,
+                  LogSecurity::ConfigurationChanges,
+                  ServerState::instance()->isSingleServerOrCoordinator() &&
+                      (sub == "properties" || sub == "rename"))
+      << "ddl: change collection " << sub << " requested, collection '" << name
+      << "', database '" << _vocbase.name() << "'";
 
   if (sub != "responsibleShard" && !body.isObject()) {
     // if the caller has sent an empty body. for convenience, let's turn this
@@ -855,6 +878,11 @@ async<void> RestCollectionHandler::handleCommandDelete() {
   if (rejectNumericCollectionId(name)) {
     co_return;
   }
+
+  LOG_SECURITY_IF("4d6f8", DEBUG, Logger::REQUESTS, LogSecurity::DataAccess,
+                  ServerState::instance()->isSingleServerOrCoordinator())
+      << "ddl: drop collection requested, collection '" << name
+      << "', database '" << _vocbase.name() << "'";
 
   bool allowDropSystem =
       _request->parsedValue(StaticStrings::DataSourceSystem, false);

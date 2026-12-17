@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -140,14 +140,6 @@ auto loadKeyfile(std::filesystem::path filename) -> ResultT<AuthKey> try {
 }
 
 }  // namespace
-
-auto loadJwtSecretString(std::string key) -> ResultT<AuthInfo> {
-  auto r = loadKeyString(key);
-  if (!r.ok()) {
-    return r.result();
-  }
-  return AuthInfo{.activeSecret = std::move(r.get()), .passiveSecrets = {}};
-}
 
 /// load JWT secret from file specified at startup
 auto loadJwtSecretFile(std::filesystem::path filename) -> ResultT<AuthInfo> {

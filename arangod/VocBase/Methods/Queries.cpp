@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -109,7 +109,7 @@ auto checkAllDatabasesAuthorization(TRI_vocbase_t const& vocbase) -> Result {
     // request must be made in the system database
     return {TRI_ERROR_ARANGO_USE_SYSTEM_DATABASE};
   }
-  if (!ExecContext::current().isSuperuserOrDisabled()) {
+  if (!ExecContext::current().isSuperuserOrDisabledForPrivilegedOperation()) {
     // request must be made only by superusers
     return {TRI_ERROR_FORBIDDEN,
             "only superusers are allowed to perform actions on all queries"};
