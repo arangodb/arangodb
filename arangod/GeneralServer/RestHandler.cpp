@@ -288,6 +288,10 @@ futures::Future<Result> RestHandler::forwardRequest(bool& forwarded) {
   // "Connection: Close" or "Connection: Keep-Alive" or such
   headers.erase(StaticStrings::Connection);
 
+  // the x-arango-hlc header is reserved for superuser traffic; a forwarded
+  // request carries the originating user, so never relay the header
+  headers.erase(StaticStrings::HLCHeader);
+
   if (headers.find(StaticStrings::Authorization) == headers.end()) {
     // No authorization header is set.
     // In this case, we have to produce a proper JWT token as authorization:
@@ -308,6 +312,9 @@ futures::Future<Result> RestHandler::forwardRequest(bool& forwarded) {
   network::RequestOptions options;
   options.database = dbname;
   options.timeout = network::Timeout(900);
+  // a forwarded request runs as the originating user, so it must not carry an
+  // x-arango-hlc header (which is reserved for superuser traffic)
+  options.sendHLCHeader = false;
 
   // if the type is unset JSON is used
   options.contentType = rest::contentTypeToString(_request->contentType());
