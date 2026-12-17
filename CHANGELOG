@@ -1,6 +1,12 @@
 4.0.1-devel (XXXX-XX-XX)
 ------------------------
 
+* COR-918: Push path filters with an inline FILTER into K_PATHS and friends
+  Improved path filtering performance by improving query optimization for `K_PATHS`, `K_SHORTEST_PATHS`, and `ALL_SHORTEST_PATHS` queries that use inline `FILTER` 
+  conditions on path vertices or edges. These filters can now be applied earlier while 
+  paths are being enumerated, reducing unnecessary path processing and improving query 
+  performance for affected queries.
+
 * Updated the Ubuntu base of the Docker images to the 2026-12-17 package
   snapshot: dpkg 1.23.7ubuntu1.1, perl 5.40.1-7ubuntu0.6,
   rust-coreutils 0.10.0-1ubuntu2~26.04.2, shadow 1:4.17.4-2ubuntu3.2 and
@@ -27,6 +33,8 @@
 ------------------
 
 * Updated timezone database as of 14.12.2026.
+
+* Updated ArangoDB Starter to v0.20.0-preview-22.
 
 * Updated the Ubuntu base of the Docker images to the 2026-12-14 package
   snapshot: apt 3.2.2ubuntu0.1, gcc-16 16-20260322-1ubuntu1.1,
