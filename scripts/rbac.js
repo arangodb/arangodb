@@ -8,7 +8,8 @@
  *
  *   u = require("@arangodb/users");
  *   rbac = require("scripts/rbac.js");
- *   rbac.RBAC_PORT_BASE = 9107;     // only if started with -b 1000
+ *   rbac.RBAC_PORT_BASE = 9107;     // only if startLocalCluster.sh was
+ *                                   // started with -b 1000 to move ports up
  *
  * Under RBAC, arangod hands the request's JWT to the sidecar, so users must
  * authenticate with a token (rbac.userToken), never with a password. The
