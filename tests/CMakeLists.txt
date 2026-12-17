@@ -188,6 +188,7 @@ set(ARANGODB_TESTS_SOURCES
   Aql/SortLimitTest.cpp
   Aql/SpliceSubqueryOptimizerRuleTest.cpp
   Aql/SplicedSubqueryIntegrationTest.cpp
+  Aql/TypedFunctionTest.cpp
   Aql/WaitingExecutionBlockMock.cpp
   AsyncAgencyComm/AsyncAgencyCommTest.cpp
   Auth/ClassicAuthModeTest.cpp
