@@ -25,8 +25,8 @@
 ### Boost
 
 * Name: Boost
-* Version: 1.92.0
-* Date: 2026-08-12 13:41:00
+* Version: 1.93.0
+* Date: 2026-12-11 18:28:00
 * Project Home: http://www.boost.org/
 * License: http://www.boost.org/LICENSE_1_0.txt
 * License Name: Boost Software License 1.0
