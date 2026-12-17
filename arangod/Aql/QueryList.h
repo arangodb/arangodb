@@ -88,6 +88,10 @@ class QueryList {
   /// @brief set the slow query threshold
   void slowQueryThreshold(double value) noexcept;
 
+  /// @brief 0 is off, otherwise greater than 1
+  double misestimateFactor() const noexcept;
+  void misestimateFactor(double value) noexcept;
+
   /// @brief threshold for slow streaming queries (in seconds)
   double slowStreamingQueryThreshold() const noexcept;
 
@@ -178,6 +182,8 @@ class QueryList {
 
   /// @brief threshold for slow queries (in seconds)
   std::atomic<double> _slowQueryThreshold;
+
+  std::atomic<double> _misestimateFactor;
 
   /// @brief threshold for slow streaming queries (in seconds)
   std::atomic<double> _slowStreamingQueryThreshold;

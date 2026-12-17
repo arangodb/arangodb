@@ -65,6 +65,7 @@ void addQueryTrackingProperties(QueryList const& queryList,
   result.add("trackBindVars", VPackValue(queryList.trackBindVars()));
   result.add("maxSlowQueries", VPackValue(queryList.maxSlowQueries()));
   result.add("slowQueryThreshold", VPackValue(queryList.slowQueryThreshold()));
+  result.add("misestimateFactor", VPackValue(queryList.misestimateFactor()));
   result.add("slowStreamingQueryThreshold",
              VPackValue(queryList.slowStreamingQueryThreshold()));
   result.add("maxQueryStringLength",
@@ -378,6 +379,7 @@ void RestQueryHandler::replaceProperties() {
   bool trackBindVars = queryList->trackBindVars();
   size_t maxSlowQueries = queryList->maxSlowQueries();
   double slowQueryThreshold = queryList->slowQueryThreshold();
+  double misestimateFactor = queryList->misestimateFactor();
   double slowStreamingQueryThreshold = queryList->slowStreamingQueryThreshold();
   size_t maxQueryStringLength = queryList->maxQueryStringLength();
 
@@ -407,6 +409,17 @@ void RestQueryHandler::replaceProperties() {
     slowQueryThreshold = attribute.getNumber<double>();
   }
 
+  attribute = body.get("misestimateFactor");
+  if (attribute.isNumber()) {
+    misestimateFactor = attribute.getNumber<double>();
+    // a factor of 1 or less flags every query
+    if (misestimateFactor != 0.0 && !(misestimateFactor > 1.0)) {
+      generateError(rest::ResponseCode::BAD, TRI_ERROR_HTTP_BAD_PARAMETER,
+                    "misestimateFactor must be 0 or greater than 1");
+      return;
+    }
+  }
+
   attribute = body.get("slowStreamingQueryThreshold");
   if (attribute.isNumber()) {
     slowStreamingQueryThreshold = attribute.getNumber<double>();
@@ -422,6 +435,7 @@ void RestQueryHandler::replaceProperties() {
   queryList->trackBindVars(trackBindVars);
   queryList->maxSlowQueries(maxSlowQueries);
   queryList->slowQueryThreshold(slowQueryThreshold);
+  queryList->misestimateFactor(misestimateFactor);
   queryList->slowStreamingQueryThreshold(slowStreamingQueryThreshold);
   queryList->maxQueryStringLength(maxQueryStringLength);
 
