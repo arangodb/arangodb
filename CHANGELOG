@@ -1,10 +1,10 @@
 3.12.16 (XXXX-XX-XX)
 --------------------
 
-* Fixed a race in the Agency that could delay the delivery of a committed
-  change to Coordinators and DB-Servers by up to 60 seconds. As a result,
-  operations such as creating an index could time out on the client side
-  although they had succeeded.
+* BTS-2634: Fixed a race in the Agency that could delay the delivery of a
+  committed change to Coordinators and DB-Servers by up to 60 seconds. As a
+  result, operations such as creating an index could time out on the client
+  side although they had succeeded.
 
 * BM-455: Added a separate budget for NFA to DFA determinization.
 
