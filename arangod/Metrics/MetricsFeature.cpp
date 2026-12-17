@@ -226,6 +226,13 @@ DECLARE_GAUGE(arangodb_global_statistics_idle_percent, double,
 DECLARE_GAUGE(arangodb_global_statistics_iowait_percent, double,
               "Percentage of time that the system CPUs have been waiting for "
               "I/O");
+// the following two are system-wide values, too. they are reported under their
+// old names in addition to arangodb_global_statistics_* for compatibility
+DECLARE_GAUGE(arangodb_server_statistics_idle_percent, double,
+              "Percentage of time that the system CPUs have been idle");
+DECLARE_GAUGE(arangodb_server_statistics_iowait_percent, double,
+              "Percentage of time that the system CPUs have been waiting for "
+              "I/O");
 
 auto const statStrings =
     std::map<std::string_view, std::vector<std::string_view>>{
@@ -388,6 +395,13 @@ auto const statStrings =
          {"arangodb_global_statistics_iowait_percent", "gauge",
           "Percentage of time that the system CPUs have been waiting for "
           "I/O"}},
+        {"idlePercentCompat",
+         {"arangodb_server_statistics_idle_percent", "gauge",
+          "Percentage of time that the system CPUs have been idle"}},
+        {"iowaitPercentCompat",
+         {"arangodb_server_statistics_iowait_percent", "gauge",
+          "Percentage of time that the system CPUs have been waiting for "
+          "I/O"}},
         {"effectiveCores",
          {"arangodb_server_statistics_effective_cpu_cores", "gauge",
           "Number of effective CPU cores set for the arangod process"}},
@@ -476,6 +490,8 @@ auto const statBuilder = makeStatBuilder({
     {"processSystemPercent", new arangodb_server_statistics_system_percent()},
     {"idlePercent", new arangodb_global_statistics_idle_percent()},
     {"iowaitPercent", new arangodb_global_statistics_iowait_percent()},
+    {"idlePercentCompat", new arangodb_server_statistics_idle_percent()},
+    {"iowaitPercentCompat", new arangodb_server_statistics_iowait_percent()},
 });
 #endif
 
@@ -671,6 +687,10 @@ void MetricsFeature::toPrometheus(std::string& result,
                    "idlePercent", _globals, _options.ensureWhitespace);
       appendMetric(result, std::to_string(snapshot.iowaitPercent()),
                    "iowaitPercent", _globals, _options.ensureWhitespace);
+      appendMetric(result, std::to_string(snapshot.idlePercent()),
+                   "idlePercentCompat", _globals, _options.ensureWhitespace);
+      appendMetric(result, std::to_string(snapshot.iowaitPercent()),
+                   "iowaitPercentCompat", _globals, _options.ensureWhitespace);
     }
 
     // Storage engine only provides standard metrics

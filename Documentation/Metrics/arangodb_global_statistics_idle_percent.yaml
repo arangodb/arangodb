@@ -15,6 +15,6 @@ description: |
   Percentage of time that the system CPUs have been idle, as
   a value between `0` and `100`, and as reported by the operating system.
   This covers the entire system, not only the arangod process.
-  Up to version 3.12, this metric was called
-  `arangodb_server_statistics_idle_percent`.
+  The same value is also reported as `arangodb_server_statistics_idle_percent`
+  for backward compatibility.
   This metric is only reported on some operating systems.

@@ -9,12 +9,11 @@
   `arangodb_global_statistics_user_percent` and
   `arangodb_global_statistics_system_percent`.
 
-  The following metrics always cover the entire system and were renamed
-  accordingly. The old names are no longer reported:
-  - `arangodb_server_statistics_idle_percent` is now
-    `arangodb_global_statistics_idle_percent`.
-  - `arangodb_server_statistics_iowait_percent` is now
-    `arangodb_global_statistics_iowait_percent`.
+  Also added the metrics `arangodb_global_statistics_idle_percent` and
+  `arangodb_global_statistics_iowait_percent`. They have the same values as
+  `arangodb_server_statistics_idle_percent` and
+  `arangodb_server_statistics_iowait_percent`, which are unchanged and still
+  cover the entire system.
 
 * Updated timezone database as of 14.12.2026.
 
