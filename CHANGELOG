@@ -1,6 +1,8 @@
 3.12.16 (XXXX-XX-XX)
 --------------------
 
+* BTS-2644: Fix potential use-after-free in shutdown race on AgencyCache
+
 * COR-1119: `SORT RAND() LIMIT 1` with `fullCount` no longer counts documents
   twice. The random collection scan wrapped to the start and continued past
   its original position.
