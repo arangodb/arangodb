@@ -20,6 +20,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include <gmock/gmock.h>
+#include <gtest/gtest-spi.h>
 #include <gtest/gtest.h>
 
 #include "Basics/VelocyPackAssertions.h"
@@ -27,6 +28,8 @@
 
 #include <velocypack/Builder.h>
 #include <velocypack/Slice.h>
+
+#include <tuple>
 
 namespace arangodb::tests {
 
@@ -87,9 +90,37 @@ TEST(VelocyPackAssertionsTest, DuplicateKeyIsReported) {
   duplicated.add("a", velocypack::Value(1));
   duplicated.close();
 
-  auto const result = EqualsVPack(R"({"a":1})"_vpack, duplicated.slice());
+  auto const inActual = EqualsVPack(R"({"a":1})"_vpack, duplicated.slice());
+  ASSERT_FALSE(inActual);
+  EXPECT_THAT(inActual.message(), HasSubstr("a: duplicate in actual"));
+
+  auto const inExpected = EqualsVPack(duplicated.slice(), R"({"a":1})"_vpack);
+  ASSERT_FALSE(inExpected);
+  EXPECT_THAT(inExpected.message(), HasSubstr("a: duplicate in expected"));
+}
+
+TEST(VelocyPackAssertionsTest, ArrayElementIsReportedAtItsIndex) {
+  auto const result =
+      EqualsVPack(R"({"d":[1,2]})"_vpack, R"({"d":[1,3]})"_vpack);
   ASSERT_FALSE(result);
-  EXPECT_THAT(result.message(), HasSubstr("a: duplicate"));
+  EXPECT_THAT(result.message(), HasSubstr("d[1]: expected 2, actual 3"));
+}
+
+TEST(VelocyPackAssertionsTest, ObjectAndArrayDifferAtRoot) {
+  auto const result = EqualsVPack(R"({})"_vpack, R"([])"_vpack);
+  ASSERT_FALSE(result);
+  EXPECT_THAT(result.message(), HasSubstr("<root>: expected {}, actual []"));
+}
+
+TEST(VelocyPackAssertionsTest, WithoutKeysStripsTheGivenKeys) {
+  EXPECT_TRUE(
+      EqualsVPack(R"({"b":2})"_vpack,
+                  withoutKeys(R"({"a":1,"b":2})"_vpack, {"a"}).slice()));
+}
+
+TEST(VelocyPackAssertionsTest, WithoutKeysFailsOnAMissingKey) {
+  EXPECT_NONFATAL_FAILURE(std::ignore = withoutKeys(R"({"a":1})"_vpack, {"b"}),
+                          "no key b");
 }
 
 }  // namespace arangodb::tests

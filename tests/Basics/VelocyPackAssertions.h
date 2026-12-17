@@ -59,19 +59,22 @@ inline void collectVPackDiffs(velocypack::Slice expected,
                               velocypack::Slice actual, std::string const& path,
                               std::vector<std::string>& diffs) {
   if (expected.isObject() && actual.isObject()) {
+    std::set<std::string_view> seenExpected;
     for (auto pair : velocypack::ObjectIterator(expected)) {
       auto const key = pair.key.stringView();
-      if (auto const other = actual.get(key); other.isNone()) {
+      if (!seenExpected.insert(key).second) {
+        diffs.push_back(childPath(path, key) + ": duplicate in expected");
+      } else if (auto const other = actual.get(key); other.isNone()) {
         diffs.push_back(childPath(path, key) + ": missing");
       } else {
         collectVPackDiffs(pair.value, other, childPath(path, key), diffs);
       }
     }
-    std::set<std::string_view> seen;
+    std::set<std::string_view> seenActual;
     for (auto pair : velocypack::ObjectIterator(actual)) {
       auto const key = pair.key.stringView();
-      if (!seen.insert(key).second) {
-        diffs.push_back(childPath(path, key) + ": duplicate");
+      if (!seenActual.insert(key).second) {
+        diffs.push_back(childPath(path, key) + ": duplicate in actual");
       } else if (expected.get(key).isNone()) {
         diffs.push_back(childPath(path, key) + ": unexpected " +
                         pair.value.toJson());
