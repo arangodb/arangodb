@@ -53,9 +53,6 @@ class GraphManager {
 
   Result readGraphs(velocypack::Builder& builder) const;
 
-  Result readGraphByQuery(velocypack::Builder& builder,
-                          std::string const& queryStr) const;
-
   ////////////////////////////////////////////////////////////////////////////////
   /// @brief find and return a collections if available
   ////////////////////////////////////////////////////////////////////////////////
