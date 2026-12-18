@@ -1,0 +1,19 @@
+name: arangodb_global_statistics_user_percent
+introducedIn: "4.0.0"
+help: |
+  Percentage of time that the system CPUs have spent in user mode.
+unit: percentage
+type: gauge
+category: Statistics
+complexity: simple
+exposedBy:
+  - coordinator
+  - dbserver
+  - agent
+  - single
+description: |
+  Percentage of time that the system CPUs have spent in user mode, as
+  a value between `0` and `100`, and as reported by the operating system.
+  This covers all processes on the system, not only the arangod process. See
+  `arangodb_server_statistics_user_percent` for the arangod process itself.
+  This metric is only reported on some operating systems.
