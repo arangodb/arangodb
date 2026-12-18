@@ -59,7 +59,6 @@ class RocksDBMdiIndexIterator final : public IndexIterator {
       : IndexIterator(collection, trx, readOwnWrites),
         _box(min, max, dim),
         _bound(RocksDBKeyBounds::MdiIndex(index->objectId())),
-        _dim(dim),
         _prefix(std::move(prefix)),
         _index(index),
         _lookahead(lookahead) {
@@ -89,7 +88,7 @@ class RocksDBMdiIndexIterator final : public IndexIterator {
       opts.iterate_upper_bound = &_upperBound;
     });
     TRI_ASSERT(_iter != nullptr);
-    _compareResult.resize(_dim);
+    _compareResult.resize(_box.dimensions());
   }
 
   std::string_view typeName() const noexcept final {
@@ -272,7 +271,6 @@ class RocksDBMdiIndexIterator final : public IndexIterator {
   zkd::byte_string _cur;
   zkd::QueryBox const _box;
   RocksDBKeyBounds _bound;
-  std::size_t const _dim;
   ThreadLocalBuilderLeaser::Lease const _prefix;
 
   enum class IterState {

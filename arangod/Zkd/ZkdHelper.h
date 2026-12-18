@@ -26,6 +26,7 @@
 #include <iosfwd>
 #include <limits>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -67,9 +68,6 @@ std::ostream& operator<<(std::ostream& ostream, CompareResult const& string);
 auto compareWithBox(byte_string_view cur, byte_string_view min,
                     byte_string_view max, std::size_t dimensions)
     -> std::vector<CompareResult>;
-void compareWithBoxInto(byte_string_view cur, byte_string_view min,
-                        byte_string_view max, std::size_t dimensions,
-                        std::vector<CompareResult>& result);
 auto testInBox(byte_string_view cur, byte_string_view min, byte_string_view max,
                std::size_t dimensions) -> bool;
 
@@ -91,10 +89,10 @@ auto getNextZValue(byte_string_view cur, byte_string_view min,
 // z-value in 64-bit words: word `w` holds bytes `8w .. 8w+7` in big-endian
 // order, so bit position `p` is bit `63 - p % 64` of word `p / 64` and
 // "earlier position" means "more significant bit". A bit mask per dimension
-// selects that dimension's bits in a word (see dimMask), which turns the
+// selects that dimension's bits in a word (see dimMasks), which turns the
 // per-bit loops into a few AND/XOR operations and a count of leading or
 // trailing zeros per word. Values shorter than another operand are treated
-// as if padded with zero bits, as in the bit-by-bit functions above.
+// as if padded with zero bits.
 //
 // The results are identical to compareWithBox, testInBox and getNextZValue,
 // bit for bit; tests/Zkd/QueryBox.cpp checks this against a bit-by-bit
@@ -112,9 +110,10 @@ class QueryBox {
   // true iff min <= cur <= max holds in every dimension
   [[nodiscard]] auto contains(byte_string_view cur) const -> bool;
 
-  // Same result as compareWithBoxInto(cur, min, max, dimensions, result):
-  // for every dimension, whether and at which step cur leaves the box, and
-  // from which step on it is strictly inside one of the bounds.
+  // Same result as compareWithBox(cur, min, max, dimensions), written into
+  // `result`, which must have one entry per dimension: for every dimension,
+  // whether and at which step cur leaves the box, and from which step on it is
+  // strictly inside one of the bounds.
   void compare(byte_string_view cur, std::vector<CompareResult>& result) const;
 
   // Same as getNextZValue(cur, min, max, cmpResult): computes the smallest
@@ -126,22 +125,28 @@ class QueryBox {
                   byte_string& result) const -> bool;
 
  private:
-  // The bits of word `word` that belong to dimension `dim`.
-  [[nodiscard]] auto dimMask(std::size_t word, std::size_t dim) const noexcept
-      -> std::uint64_t;
+  // The dimension masks of word `word`: entry `dim` holds the bits of the
+  // word that belong to dimension `dim`.
+  [[nodiscard]] auto dimMasks(std::size_t word) const noexcept
+      -> std::span<std::uint64_t const>;
+  // The latest position before `changeBP` at which cur has a 0 bit that can
+  // be set without taking its dimension above max; see nextZValue.
+  [[nodiscard]] auto findRaisablePosition(
+      byte_string_view cur, std::vector<CompareResult> const& cmpResult,
+      std::size_t changeBP) const -> std::optional<std::size_t>;
   // Word `word` of min or max; zero beyond their end.
   [[nodiscard]] auto minWord(std::size_t word) const noexcept -> std::uint64_t;
   [[nodiscard]] auto maxWord(std::size_t word) const noexcept -> std::uint64_t;
 
   std::size_t _dimensions;
-  // byte length of the longer of min and max
-  std::size_t _size;
+  // min and max as words; both have the word count of the longer one
   std::vector<std::uint64_t> _min;
   std::vector<std::uint64_t> _max;
-  // _dimMasks[k]: the bits of a word at in-word positions i with
-  // i % dimensions == k. As 64 is not a multiple of every dimension count,
-  // the dimension of in-word position 0 changes from word to word; dimMask
-  // picks the right entry for each word.
+  // As 64 is not a multiple of every dimension count, the dimension that
+  // owns in-word position 0 changes from word to word. It repeats every
+  // _maskPeriod words, so _dimMasks holds _maskPeriod rows of _dimensions
+  // masks, row r for the words w with w % _maskPeriod == r.
+  std::size_t _maskPeriod;
   std::vector<std::uint64_t> _dimMasks;
 };
 
