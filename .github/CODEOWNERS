@@ -9,7 +9,7 @@
 /Installation/ @arangodb/team-coredb-qrm
 /scripts/ @arangodb/team-coredb-qrm
 /etc/ @arangodb/team-coredb-qrm
-/tests/test-definitions.txt @arangodb/team-coredb-qrm
+/tests/*.yml @arangodb/team-coredb-qrm
 
 # `team-frontend` ownership
 /js/apps/system/_admin/aardvark/APP/ @arangodb/team-frontend
