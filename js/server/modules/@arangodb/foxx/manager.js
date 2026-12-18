@@ -459,7 +459,7 @@ function initLocalServiceMap () {
     localServiceMap.set(mount, service);
   }
 
-  for (const serviceDefinition of utils.getStorage().all()) {
+  for (const serviceDefinition of internal.foxxServiceDefinitions()) {
     try {
       const service = loadInstalledService(serviceDefinition);
       localServiceMap.set(serviceDefinition.mount, service);
@@ -530,7 +530,8 @@ function getServiceInstance (mount) {
 }
 
 function reloadInstalledService (mount, runSetup) {
-  const serviceDefinition = utils.getServiceDefinition(mount);
+  const serviceDefinition = internal.foxxServiceDefinitions()
+    .find((definition) => definition.mount === mount);
   if (!serviceDefinition) {
     throw new ArangoError({
       errorNum: errors.ERROR_SERVICE_NOT_FOUND.code,

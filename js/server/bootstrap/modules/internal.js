@@ -186,6 +186,11 @@
     delete global.SYS_FOXX_ALLOW_INSTALL_FROM_REMOTE;
   }
 
+  if (typeof global.SYS_FOXX_SERVICE_DEFINITIONS !== 'undefined') {
+    exports.foxxServiceDefinitions = global.SYS_FOXX_SERVICE_DEFINITIONS;
+    delete global.SYS_FOXX_SERVICE_DEFINITIONS;
+  }
+
   if (global.SYS_CLUSTER_API_JWT_POLICY) {
     exports.clusterApiJwtPolicy = global.SYS_CLUSTER_API_JWT_POLICY;
     delete global.SYS_CLUSTER_API_JWT_POLICY;
