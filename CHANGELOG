@@ -1,6 +1,12 @@
 3.12.16 (XXXX-XX-XX)
 --------------------
 
+* Fixed a request that waited for an asynchronous AQL operation (for example a
+  cursor fetch) hanging forever when the scheduler queue was full at the moment
+  it should have been woken up. The hung request kept its query, transaction
+  and collection locks, so dropping the collection timed out and the server
+  could not shut down.
+
 * COR-1306: Fixed issue with subqueries in cluster queries.
 
 * Only apply the `x-arango-hlc` request header for superuser requests.

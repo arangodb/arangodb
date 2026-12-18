@@ -152,40 +152,39 @@ void SharedQueryState::queueHandler() {
   // already finished, the callback will simply do nothing and return
   // immediately. The callbackVersion allows us to realize that the captured
   // callback is no longer valid and simply return _without consuming a wakeup_.
-  bool queued = _scheduler->tryBoundedQueue(
-      lane, [self = shared_from_this(), cb = _wakeupCallback,
-             version = _callbackVersion]() {
-        std::unique_lock<std::mutex> lck(self->_mutex, std::defer_lock);
+  //
+  // the wakeup must not go through a bounded queue: it continues a request
+  // that has already been accepted, and a suspended RestHandler is only ever
+  // resumed by this callback. dropping it because the queue is full would
+  // not shed any load, it would leave the RestHandler suspended forever,
+  // together with its query, the query's transaction and its locks.
+  _scheduler->queue(lane, [self = shared_from_this(), cb = _wakeupCallback,
+                           version = _callbackVersion]() {
+    std::unique_lock<std::mutex> lck(self->_mutex, std::defer_lock);
 
-        do {
-          bool cntn = false;
-          try {
-            cntn = cb();
-          } catch (...) {
-          }
+    do {
+      bool cntn = false;
+      try {
+        cntn = cb();
+      } catch (...) {
+      }
 
-          lck.lock();
-          if (version == self->_callbackVersion) {
-            unsigned c = self->_numWakeups--;
-            TRI_ASSERT(c > 0);
-            if (c == 1 || !cntn || !self->_valid) {
-              break;
-            }
-          } else {
-            return;
-          }
-          lck.unlock();
-        } while (true);
+      lck.lock();
+      if (version == self->_callbackVersion) {
+        unsigned c = self->_numWakeups--;
+        TRI_ASSERT(c > 0);
+        if (c == 1 || !cntn || !self->_valid) {
+          break;
+        }
+      } else {
+        return;
+      }
+      lck.unlock();
+    } while (true);
 
-        TRI_ASSERT(lck);
-        self->queueHandler();
-      });
-
-  if (!queued) {  // just invalidate
-    _wakeupCallback = nullptr;
-    _valid = false;
-    _cv.notify_all();
-  }
+    TRI_ASSERT(lck);
+    self->queueHandler();
+  });
 }
 
 bool SharedQueryState::queueAsyncTask(fu2::unique_function<void()> cb) {
