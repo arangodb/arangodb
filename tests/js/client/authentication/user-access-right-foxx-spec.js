@@ -118,15 +118,96 @@ describe('User Rights Management', () => {
                 // TODO should be forbidden rather than read only
                 // expect(e.errorNum).to.equal(errors.ERROR_FORBIDDEN.code);
               }
+              helper.switchUser('root', dbName);
               const size = db._query(aql`
                 FOR service IN _apps
                 FILTER service.mount == ${mount}
                 RETURN service.checksum
               `).toArray().length;
+              helper.switchUser(name, dbName);
               expect(size).to.equal(0, `${name} could register Foxx service with insufficient rights`);
             }
           });
         });
+      }
+    }
+  });
+});
+
+describe('Foxx service storage access', () => {
+  const mount = '/password_config_mount';
+  const qs = `mount=${encodeURIComponent(mount)}`;
+  const secret = 'stored-secret';
+  const connectableUsers = () => [...dbLevel['rw'], ...dbLevel['ro']];
+  const canWrite = (name) => dbLevel['rw'].has(name);
+
+  before(() => {
+    helper.switchUser('root', dbName);
+    foxxManager.install(fs.join(basePath, 'with-password-configuration'), mount);
+    const res = arango.PUT(`/_api/foxx/configuration?${qs}`,
+                           {secret, label: 'visible'});
+    expect(res.error).to.not.equal(true, JSON.stringify(res));
+  });
+
+  after(() => {
+    helper.switchUser('root', dbName);
+    try {
+      foxxManager.uninstall(mount, {force: true});
+    } catch (e) {}
+  });
+
+  it('only users with database write access can read _apps and _appbundles', () => {
+    for (const name of connectableUsers()) {
+      helper.switchUser(name, dbName);
+      for (const collection of ['_apps', '_appbundles']) {
+        let errorNum = null;
+        try {
+          db._query(`FOR doc IN ${collection} RETURN doc`).toArray();
+        } catch (e) {
+          errorNum = e.errorNum;
+        }
+        const expected = canWrite(name) ? null : errors.ERROR_FORBIDDEN.code;
+        expect(errorNum).to.equal(expected, `${name} reading ${collection}`);
+      }
+    }
+  });
+
+  it('password configuration values are only returned to users with database write access', () => {
+    for (const name of connectableUsers()) {
+      helper.switchUser(name, dbName);
+      const expected = canWrite(name) ? secret : undefined;
+      const full = arango.GET(`/_api/foxx/configuration?${qs}`);
+      expect(full.secret.current).to.equal(expected, `${name} full configuration`);
+      expect(full.secret.currentRaw).to.equal(expected, `${name} raw configuration`);
+      expect(full.label.current).to.equal('visible', `${name} full configuration`);
+      const minimal = arango.GET(`/_api/foxx/configuration?${qs}&minimal=true`);
+      expect(minimal.secret).to.equal(expected, `${name} minimal configuration`);
+      expect(minimal.label).to.equal('visible', `${name} minimal configuration`);
+      const ui = arango.GET(`/_admin/aardvark/foxxes/config?${qs}`);
+      expect(ui.secret.current).to.equal(expected, `${name} web UI configuration`);
+      expect(ui.label.current).to.equal('visible', `${name} web UI configuration`);
+    }
+  });
+
+  it('only users with database write access can download the service bundle', () => {
+    for (const name of connectableUsers()) {
+      helper.switchUser(name, dbName);
+      const res = arango.POST_RAW(`/_api/foxx/download?${qs}`, '');
+      expect(res.code).to.equal(canWrite(name) ? 200 : 403, `${name} download`);
+    }
+  });
+
+  it('a refused configuration change does not alter the running service', () => {
+    for (const name of dbLevel['ro']) {
+      helper.switchUser(name, dbName);
+      for (let i = 0; i < 5; ++i) {
+        const res = arango.PATCH(`/_api/foxx/configuration?${qs}`,
+                                 {secret: 'attacker-secret'});
+        expect(res.error).to.equal(true, `${name} could change configuration`);
+      }
+      for (let i = 0; i < 20; ++i) {
+        const res = arango.GET(`${mount}/config`);
+        expect(res.secret).to.equal(secret, `${name} altered the running service`);
       }
     }
   });

@@ -1086,13 +1086,32 @@ function disableDevelopmentMode (mount) {
   return service;
 }
 
+// Restores in place, as service code may hold references to these objects.
+function restoreInPlace (target, snapshot) {
+  for (const key of Object.keys(target)) {
+    if (!Object.prototype.hasOwnProperty.call(snapshot, key)) {
+      delete target[key];
+    }
+  }
+  Object.assign(target, snapshot);
+}
+
 function setConfiguration (mount, options = {}) {
   const service = getServiceInstance(mount);
   if (service.error) {
     throw service.error;
   }
-  const warnings = service.applyConfiguration(options.configuration, options.replace);
-  utils.updateService(mount, service.toJSON());
+  const previousRaw = Object.assign({}, service._configuration);
+  const previousParsed = Object.assign({}, service.configuration);
+  let warnings;
+  try {
+    warnings = service.applyConfiguration(options.configuration, options.replace);
+    utils.updateService(mount, service.toJSON());
+  } catch (e) {
+    restoreInPlace(service._configuration, previousRaw);
+    restoreInPlace(service.configuration, previousParsed);
+    throw e;
+  }
   propagateSelfHeal();
   reloadRouting();
   return warnings;
@@ -1103,8 +1122,15 @@ function setDependencies (mount, options = {}) {
   if (service.error) {
     throw service.error;
   }
-  const warnings = service.applyDependencies(options.dependencies, options.replace);
-  utils.updateService(mount, service.toJSON());
+  const previous = Object.assign({}, service._dependencies);
+  let warnings;
+  try {
+    warnings = service.applyDependencies(options.dependencies, options.replace);
+    utils.updateService(mount, service.toJSON());
+  } catch (e) {
+    restoreInPlace(service._dependencies, previous);
+    throw e;
+  }
   propagateSelfHeal();
   reloadRouting();
   return warnings;

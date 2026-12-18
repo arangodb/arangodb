@@ -1,0 +1,17 @@
+{
+  "name": "with-password-configuration",
+  "version": "0.0.0",
+  "main": "index.js",
+  "configuration": {
+    "secret": {
+      "description": "a password",
+      "type": "password",
+      "required": false
+    },
+    "label": {
+      "description": "a string",
+      "type": "string",
+      "required": false
+    }
+  }
+}
