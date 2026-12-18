@@ -22,7 +22,7 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
-#include "RocksDBEngine/StorageEngineIndexTest.h"
+#include "RocksDBEngine/StorageEngineIndexDefinitionTest.h"
 
 #include "Basics/AttributeNameParser.h"
 #include "Basics/Exceptions.h"
@@ -33,11 +33,9 @@
 #include "Basics/voc-errors.h"
 #include "RocksDBEngine/RocksDBColumnFamilyManager.h"
 #include "RocksDBEngine/RocksDBVectorIndex.h"
-#include "StorageEngine/PhysicalCollection.h"
 #include "VectorIndex/Definition.h"
 #include "VelocypackUtils/VelocyPackStringLiteral.h"
 #include "VocBase/LogicalCollection.h"
-#include "VocBase/Properties/CollectionDescriptor.h"
 #include "VocBase/vocbase.h"
 
 #include <faiss/IndexFlat.h>
@@ -45,7 +43,6 @@
 #include <faiss/impl/io.h>
 #include <faiss/index_io.h>
 #include <velocypack/Builder.h>
-#include <velocypack/Collection.h>
 #include <velocypack/Iterator.h>
 #include <velocypack/String.h>
 
@@ -101,18 +98,6 @@ VPackString storedDefinition() {
   })"_vpack;
 }
 
-template<typename Value>
-VPackBuilder withKey(VPackSlice definition, std::string_view key,
-                     Value const& value) {
-  VPackBuilder changed;
-  {
-    VPackObjectBuilder guard(&changed);
-    changed.add(key, value);
-  }
-  return VPackCollection::merge(definition, changed.slice(),
-                                /*mergeValues*/ false);
-}
-
 VPackBuilder storedWith(std::string_view key, VPackSlice value) {
   return withKey(storedDefinition(), key, value);
 }
@@ -125,13 +110,6 @@ VPackBuilder storedValuesOf(std::size_t count) {
       builder.add(VPackValue("v" + std::to_string(i)));
     }
   }
-  return builder;
-}
-
-template<typename... Flags>
-VPackBuilder toVPack(Index const& index, Flags... flags) {
-  VPackBuilder builder;
-  index.toVelocyPack(builder, Index::makeFlags(flags...));
   return builder;
 }
 
@@ -198,67 +176,7 @@ VPackBuilder preMigrationMarker() {
 
 }  // namespace
 
-class StorageEngineVectorIndexTest : public StorageEngineIndexTest {
- protected:
-  // reuses _collection's id and objectIds, dropping a copy unmaps the original
-  std::shared_ptr<Index> loadIndex(VPackSlice marker) {
-    VPackBuilder stored;
-    {
-      VPackObjectBuilder guard(&stored);
-      stored.add(StaticStrings::Id,
-                 VPackValue(std::to_string(_collection->id().id())));
-      stored.add(StaticStrings::DataSourceName,
-                 VPackValue(_collection->name()));
-      VPackArrayBuilder indexes(&stored, StaticStrings::Indexes);
-      stored.add(R"({"id": "0", "type": "primary", "fields": ["_key"]})"_vpack);
-      stored.add(marker);
-    }
-    auto const& loaded = _loaded.emplace_back(_database->createCollectionObject(
-        CollectionDescriptor::fromVelocyPack(stored.slice()),
-        /*isAStub*/ false));
-    for (auto const& index : loaded->getPhysical()->getAllIndexes()) {
-      if (index->type() == IndexType::Vector) {
-        return index;
-      }
-    }
-    return nullptr;
-  }
-
-  // same call as a single server restore
-  std::shared_ptr<Index> restore(VPackSlice dump) {
-    bool created = false;
-    auto index = freshCollection()
-                     .getPhysical()
-                     ->createIndex(dump, /*restore*/ true, created)
-                     .waitAndGet();
-    EXPECT_TRUE(created);
-    return index;
-  }
-
-  Result restoreFails(VPackSlice dump) {
-    return basics::catchVoidToResult([&] {
-      bool created = false;
-      std::ignore = freshCollection()
-                        .getPhysical()
-                        ->createIndex(dump, /*restore*/ true, created)
-                        .waitAndGet();
-    });
-  }
-
-  LogicalCollection& freshCollection() {
-    return *_fresh.emplace_back(
-        makeCollection(*_database, "fresh" + std::to_string(_fresh.size())));
-  }
-
-  void TearDown() override {
-    _loaded.clear();
-    _fresh.clear();
-    StorageEngineIndexTest::TearDown();
-  }
-
-  std::vector<std::shared_ptr<LogicalCollection>> _loaded;
-  std::vector<std::shared_ptr<LogicalCollection>> _fresh;
-};
+class StorageEngineVectorIndexTest : public StorageEngineIndexDefinitionTest {};
 
 TEST_F(StorageEngineVectorIndexTest, MinimalDefinitionSerializesWithDefaults) {
   auto index = makeIndex(minimalVectorDefinition());
@@ -709,7 +627,7 @@ TEST_F(StorageEngineVectorIndexTest,
   EXPECT_FALSE(index->matchesDefinition(
       withKey(definition, StaticStrings::IndexId, VPackValue(otherId))
           .slice()));
-  // only a string id is compared
+  // a numeric id never matches
   EXPECT_FALSE(index->matchesDefinition(
       withKey(definition, StaticStrings::IndexId, VPackValue(index->id().id()))
           .slice()));
