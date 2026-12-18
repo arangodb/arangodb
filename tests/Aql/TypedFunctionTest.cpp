@@ -66,12 +66,13 @@ struct ToNumber {
   static double execute(typed::Coerced<double> input) { return input.value; }
 };
 
-struct Add {
-  static constexpr std::string_view Name = "ADD";
+// Not commutative, so that swapped arguments give a different result.
+struct Subtract {
+  static constexpr std::string_view Name = "SUBTRACT";
   static inline int calls = 0;
   static int64_t execute(int64_t a, int64_t b) {
     ++calls;
-    return a + b;
+    return a - b;
   }
 };
 
@@ -282,14 +283,16 @@ TEST_F(TypedFunctionTest, aql_value_accepts_range) {
 
 TEST_F(TypedFunctionTest, coerced_double_casts_any_value) {
   auto cast = [&](std::string_view input) {
-    return call<ToNumber>({json(input)}).slice();
+    // A slice of a number points into the AqlValue itself, so read it while
+    // the returned AqlValue is still alive.
+    return call<ToNumber>({json(input)}).slice().getNumber<double>();
   };
-  EXPECT_EQ(4.0, cast(R"("4")").getNumber<double>());
-  EXPECT_EQ(0.0, cast(R"("foo")").getNumber<double>());
-  EXPECT_EQ(0.0, cast("null").getNumber<double>());
-  EXPECT_EQ(1.0, cast("true").getNumber<double>());
-  EXPECT_EQ(7.0, cast("[7]").getNumber<double>());
-  EXPECT_EQ(0.0, cast("[1, 2]").getNumber<double>());
+  EXPECT_EQ(4.0, cast(R"("4")"));
+  EXPECT_EQ(0.0, cast(R"("foo")"));
+  EXPECT_EQ(0.0, cast("null"));
+  EXPECT_EQ(1.0, cast("true"));
+  EXPECT_EQ(7.0, cast("[7]"));
+  EXPECT_EQ(0.0, cast("[1, 2]"));
 }
 
 TEST_F(TypedFunctionTest, coerced_double_casts_range) {
@@ -304,19 +307,19 @@ TEST_F(TypedFunctionTest, range_is_invalid_for_parsed_types) {
 }
 
 TEST_F(TypedFunctionTest, invalid_argument_skips_execute) {
-  Add::calls = 0;
-  expectInvalidArgument<Add>({json("1"), json(R"("2")")});
-  EXPECT_EQ(0, Add::calls);
+  Subtract::calls = 0;
+  expectInvalidArgument<Subtract>({json("1"), json(R"("2")")});
+  EXPECT_EQ(0, Subtract::calls);
 }
 
 TEST_F(TypedFunctionTest, several_invalid_arguments_give_one_warning) {
-  expectInvalidArgument<Add>({json(R"("1")"), json(R"("2")")});
+  expectInvalidArgument<Subtract>({json(R"("1")"), json(R"("2")")});
 }
 
 TEST_F(TypedFunctionTest, passes_arguments_in_order) {
-  Add::calls = 0;
-  EXPECT_EQ(3, call<Add>({json("1"), json("2")}).slice().getInt());
-  EXPECT_EQ(1, Add::calls);
+  Subtract::calls = 0;
+  EXPECT_EQ(3, call<Subtract>({json("5"), json("2")}).slice().getInt());
+  EXPECT_EQ(1, Subtract::calls);
 }
 
 TEST_F(TypedFunctionTest, execute_receives_expression_context) {
@@ -328,7 +331,7 @@ TEST_F(TypedFunctionTest, execute_receives_expression_context) {
   static_assert(
       functions::TypedFunction<WithContext>::Parameters::Arguments::size() ==
       1);
-  static_assert(!functions::TypedFunction<Add>::Parameters::TakesContext);
+  static_assert(!functions::TypedFunction<Subtract>::Parameters::TakesContext);
 }
 
 TEST_F(TypedFunctionTest, invalid_argument_thrown_by_execute_gives_warning) {
