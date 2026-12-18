@@ -23,6 +23,10 @@
 #pragma once
 
 #include "Basics/ReadWriteLock.h"
+#include "Basics/ResultT.h"
+#include "VocBase/CollectionSample.h"
+#include "VocBase/CollectionSampleOptions.h"
+#include "VocBase/CollectionSampleMemory.h"
 #include "Containers/MerkleTree.h"
 #include "Futures/Future.h"
 #include "Indexes/Index.h"
@@ -33,6 +37,8 @@
 #include "VocBase/Identifiers/IndexId.h"
 #include "VocBase/Identifiers/RevisionId.h"
 #include "VocBase/Identifiers/TransactionId.h"
+
+#include <velocypack/String.h>
 
 #include <functional>
 #include <memory>
@@ -147,6 +153,13 @@ class PhysicalCollection {
   /// @brief return the figures for a collection
   virtual futures::Future<OperationResult> figures(
       bool details, OperationOptions const& options);
+
+  // The transaction must already contain the collection.
+  virtual auto sample(transaction::Methods& trx,
+                      CollectionSampleOptions const& options,
+                      CollectionSampleMemory& memory,
+                      CollectionSampleMetricsRecord& metrics) const
+      -> ResultT<VPackString>;
 
   using Replication2Callback =
       fu2::unique_function<futures::Future<ResultT<replication2::LogIndex>>()>;
