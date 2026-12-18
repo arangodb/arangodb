@@ -450,6 +450,11 @@ async<void> RestCollectionHandler::handleSample(std::string const& name) {
   }
   TRI_ASSERT(coll);
 
+  LOG_SECURITY_IF("acf89", DEBUG, Logger::REQUESTS, LogSecurity::DataAccess,
+                  ServerState::instance()->isSingleServerOrCoordinator())
+      << "dml: collection sample requested, collection '" << name
+      << "', database '" << _vocbase.name() << "'";
+
   bool parseSuccess = false;
   VPackSlice const body = parseVPackBody(parseSuccess);
   if (!parseSuccess) {
