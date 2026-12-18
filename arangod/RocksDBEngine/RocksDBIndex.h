@@ -51,6 +51,7 @@ class Manager;
 }  // namespace cache
 
 class LogicalCollection;
+struct IndexCommonProperties;
 class RocksDBEngine;
 class RocksDBMethods;
 struct OperationOptions;
@@ -179,6 +180,11 @@ class RocksDBIndex : public Index {
 
   RocksDBIndex(IndexId id, LogicalCollection& collection,
                arangodb::velocypack::Slice info,
+               rocksdb::ColumnFamilyHandle* cf, bool useCache,
+               cache::Manager* cacheManager, RocksDBEngine& engine);
+
+  RocksDBIndex(LogicalCollection& collection,
+               IndexCommonProperties const& common,
                rocksdb::ColumnFamilyHandle* cf, bool useCache,
                cache::Manager* cacheManager, RocksDBEngine& engine);
 
