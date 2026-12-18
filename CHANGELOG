@@ -6,6 +6,8 @@
 * Teach `scripts/startLocalCluster.sh` to run with RBAC mode, provided
   the operator executable is installed in the PATH.
 
+* Only apply the `x-arango-hlc` request header for superuser requests.
+
 * COR-918: Push path filters with an inline FILTER into K_PATHS and friends
   Improved path filtering performance by improving query optimization for `K_PATHS`, `K_SHORTEST_PATHS`, and `ALL_SHORTEST_PATHS` queries that use inline `FILTER` 
   conditions on path vertices or edges. These filters can now be applied earlier while 
