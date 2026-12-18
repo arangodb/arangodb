@@ -54,7 +54,26 @@ icu_64_64::UnicodeString toUnicode(std::string_view s) {
 }  // namespace
 
 RegexMatcher::RegexMatcher(std::unique_ptr<icu_64_64::RegexMatcher> m)
-    : _matcher(std::move(m)) {}
+    : _matcher(std::move(m)) {
+  UErrorCode status = U_ZERO_ERROR;
+  _matcher->setMatchCallback(
+      [](void const* context, int32_t steps) -> UBool {
+        auto ctx = static_cast<MatchCallbackContext const*>(context);
+        TRI_ASSERT(ctx != nullptr);
+        if (ctx) {
+          if (ctx->cancellationToken && ctx->cancellationToken->killed()) {
+            return false;
+          }
+          if (ctx->stepLimit > 0 && steps > ctx->stepLimit) {
+            return false;
+          }
+        }
+        return true;
+      },
+      &this->_callbackContext, status);
+  // TODO: status not tested?
+  // TODO: need to set findCallback too?
+}
 
 std::unique_ptr<RegexMatcher> RegexMatcher::create(std::string const& pattern) {
   UErrorCode status = U_ZERO_ERROR;
@@ -85,18 +104,13 @@ std::unique_ptr<RegexMatcher> RegexMatcher::clone() const {
 }
 
 void RegexMatcher::abortWhenKilled(ICancellationToken const* token) {
-  if (token == nullptr) {
-    return;
-  }
-  UErrorCode status = U_ZERO_ERROR;
-  _matcher->setMatchCallback(
-      [](void const* context, int32_t) -> UBool {
-        return !static_cast<ICancellationToken const*>(context)->killed();
-      },
-      token, status);
+  _callbackContext.cancellationToken = token;
 }
 
 ResultT<bool> RegexMatcher::matches(std::string_view value) {
+  // crude limit: if matching exceeds a quadratic number of steps in the input,
+  // abort
+  _callbackContext.stepLimit = value.length() * value.length();
   _input = toUnicode(value);
   _matcher->reset(_input);
   UErrorCode status = U_ZERO_ERROR;
@@ -108,6 +122,7 @@ ResultT<bool> RegexMatcher::matches(std::string_view value) {
 }
 
 ResultT<bool> RegexMatcher::find(std::string_view value) {
+  _callbackContext.stepLimit = value.length() * value.length();
   _input = toUnicode(value);
   _matcher->reset(_input);
   UErrorCode status = U_ZERO_ERROR;
