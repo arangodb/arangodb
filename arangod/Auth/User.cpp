@@ -747,6 +747,11 @@ auth::Level auth::User::collectionAuthLevel(std::string_view dbname,
       return auth::Level::RO;
     } else if (cname == StaticStrings::FrontendCollection) {
       return auth::Level::RW;
+    } else if (cname == StaticStrings::AppsCollection ||
+               cname == StaticStrings::AppBundlesCollection) {
+      // Foxx service storage holds configuration secrets and service code
+      auto const dbLevel = databaseAuthLevel(dbname);
+      return dbLevel == auth::Level::RW ? auth::Level::RW : auth::Level::NONE;
     }
     return databaseAuthLevel(dbname);
   }
