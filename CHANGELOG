@@ -1,6 +1,9 @@
 4.0.1-devel (XXXX-XX-XX)
 ------------------------
 
+* ES-3035: Fixed the handling of velocypack data in ArangoSearch during
+  hotbackup restore.
+
 * COR-1306: Fixed issue with subqueries in cluster queries.
 
 * Teach `scripts/startLocalCluster.sh` to run with RBAC mode, provided
