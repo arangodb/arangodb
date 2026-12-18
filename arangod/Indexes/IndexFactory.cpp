@@ -710,6 +710,19 @@ Result IndexFactory::enhanceJsonIndexMdi(VPackSlice definition,
         "releases might lift this requirement");
   }
 
+  // The z-curve stops pruning effectively beyond a handful of dimensions.
+  // The limit applies only on creation, so existing indexes keep loading.
+  constexpr size_t maxMdiFields = 8;
+  if (create) {
+    if (auto fields = definition.get(StaticStrings::IndexFields);
+        fields.isArray() && fields.length() > maxMdiFields) {
+      return Result(TRI_ERROR_BAD_PARAMETER,
+                    basics::StringUtils::concatT(
+                        "mdi indexes support at most ", maxMdiFields,
+                        " fields"));
+    }
+  }
+
   builder.add("fieldValueTypes", VPackValue("double"));
   Result res =
       processIndexFields(definition, builder, 1, INT_MAX, create,

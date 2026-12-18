@@ -353,6 +353,39 @@ function optimizerRuleMdi2dIndexTestSuite() {
       col.drop();
     },
 
+    testMaxFields: function () {
+      let col = db._create(colName + "MaxFields");
+      try {
+        const fields = (n) => _.range(n).map((i) => "f" + i);
+        for (const type of ["mdi", "mdi-prefixed"]) {
+          const extra = type === "mdi-prefixed" ? { prefixFields: ["p"] } : {};
+          const idx = col.ensureIndex({
+            type,
+            fields: fields(8),
+            fieldValueTypes: "double",
+            ...extra,
+          });
+          assertEqual(8, idx.fields.length);
+          col.dropIndex(idx);
+
+          try {
+            col.ensureIndex({
+              type,
+              fields: fields(9),
+              fieldValueTypes: "double",
+              ...extra,
+            });
+            assertTrue(false, "creating a 9-field " + type + " index must fail");
+          } catch (err) {
+            assertEqual(arangodb.errors.ERROR_BAD_PARAMETER.code,
+                        err.errorNum, err.message);
+          }
+        }
+      } finally {
+        col.drop();
+      }
+    },
+
     testCompareIndex: function () {
       let col = db._create(colName + "4");
       const idx1 = col.ensureIndex({
