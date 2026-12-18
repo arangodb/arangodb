@@ -373,7 +373,10 @@ auto numWords(std::size_t bytes) noexcept -> std::size_t {
   return (bytes + kWordBytes - 1) / kWordBytes;
 }
 
-// Reads word `word` of `s` (big-endian), padding with zero bytes.
+// Reads word `word` of `s`: bytes 8*word .. 8*word+7, the first byte in the
+// most significant position, so that comparing words as integers compares
+// the bytes in memcmp order. Bytes beyond the end of `s` read as zero, which
+// matches how the bit-by-bit code treats positions past the end of a value.
 auto loadWord(zkd::byte_string_view s, std::size_t word) noexcept
     -> std::uint64_t {
   std::array<std::byte, kWordBytes> buffer{};
@@ -389,7 +392,8 @@ auto loadWord(zkd::byte_string_view s, std::size_t word) noexcept
   return value;
 }
 
-// Writes word `word` of `s` (big-endian), dropping bytes beyond s.size().
+// Inverse of loadWord: writes word `word` back into `s`, dropping bytes that
+// lie beyond s.size() (the zero padding loadWord added).
 void storeWord(zkd::byte_string& s, std::size_t word,
                std::uint64_t value) noexcept {
   std::size_t const offset = word * kWordBytes;
@@ -404,12 +408,17 @@ void storeWord(zkd::byte_string& s, std::size_t word,
               std::min(kWordBytes, s.size() - offset));
 }
 
-// The word bit holding in-word position `i` (0 is the most significant bit).
+// The word bit holding in-word position `i`. Position 0 is the most
+// significant bit, matching the big-endian load in loadWord.
 constexpr auto wordBit(std::size_t i) noexcept -> std::uint64_t {
   return std::uint64_t{1} << (kWordBits - 1 - i);
 }
 
-// Bits of word `word` at z-value bit positions greater than `pos`.
+// Bits of word `word` at z-value bit positions greater than `pos`, i.e.
+// later in the z-value. If `pos` lies in this word at in-word offset `o`,
+// those are the bits below wordBit(o): wordBit(o) - 1. If `pos` lies before
+// this word, every bit is later; if it lies after it (or is the word's last
+// bit), none is.
 constexpr auto greaterMask(std::size_t word, std::size_t pos) noexcept
     -> std::uint64_t {
   std::size_t const first = word * kWordBits;
@@ -444,6 +453,8 @@ zkd::QueryBox::QueryBox(byte_string_view min, byte_string_view max,
     _min.push_back(loadWord(min, w));
     _max.push_back(loadWord(max, w));
   }
+  // For 3 dimensions the masks are 100100100..., 010010010...,
+  // 001001001... (most significant bit first).
   _dimMasks.assign(dimensions, 0);
   for (std::size_t i = 0; i < kWordBits; ++i) {
     _dimMasks[i % dimensions] |= wordBit(i);
@@ -452,7 +463,10 @@ zkd::QueryBox::QueryBox(byte_string_view min, byte_string_view max,
 
 auto zkd::QueryBox::dimMask(std::size_t word, std::size_t dim) const noexcept
     -> std::uint64_t {
-  // bit position p = word * 64 + i belongs to dimension p % dims
+  // In-word position i of this word is z-value position p = word * 64 + i,
+  // which belongs to dimension p % dims. With r = (word * 64) % dims, that is
+  // (r + i) % dims, so dimension `dim` owns the in-word positions with
+  // i % dims == (dim - r) mod dims, which is _dimMasks[(dim - r) mod dims].
   auto const rotation = (word * kWordBits) % _dimensions;
   auto const index = dim >= rotation ? dim - rotation
                                      : dim + _dimensions - rotation;
@@ -467,6 +481,12 @@ auto zkd::QueryBox::maxWord(std::size_t word) const noexcept -> std::uint64_t {
   return word < _max.size() ? _max[word] : 0;
 }
 
+// cur is inside the box iff, in every dimension, it is not below min and not
+// above max. Each of these 2 * dims comparisons is decided by the first
+// position of the dimension at which cur differs from the bound (equal
+// values pass). The words are visited in order, so the first word in which a
+// comparison sees a difference contains its deciding bit; after that the
+// comparison is closed and later words are ignored for it.
 auto zkd::QueryBox::contains(byte_string_view cur) const -> bool {
   constexpr std::uint8_t kLowerOpen = 1;
   constexpr std::uint8_t kUpperOpen = 2;
@@ -477,6 +497,8 @@ auto zkd::QueryBox::contains(byte_string_view cur) const -> bool {
   auto const words = numWords(std::max(cur.size(), _size));
   for (std::size_t w = 0; w < words; ++w) {
     auto const value = loadWord(cur, w);
+    // A set bit in diffMin / diffMax marks a position where cur differs from
+    // min / max. A word equal to both bounds decides nothing.
     auto const diffMin = value ^ minWord(w);
     auto const diffMax = value ^ maxWord(w);
     if ((diffMin | diffMax) == 0) {
@@ -484,7 +506,10 @@ auto zkd::QueryBox::contains(byte_string_view cur) const -> bool {
     }
     for (std::size_t dim = 0; dim < _dimensions; ++dim) {
       auto const mask = dimMask(w, dim);
-      // the first differing bit of a dimension decides its comparison
+      // diff & mask keeps the differences in this dimension. bit_floor keeps
+      // only the most significant of them, i.e. the earliest differing
+      // position, and cur's bit there tells which value is larger: a 0 in
+      // cur means cur < min, a 1 means cur > max.
       if (auto const diff = diffMin & mask;
           diff != 0 && (open[dim] & kLowerOpen) != 0) {
         if ((value & std::bit_floor(diff)) == 0) {
@@ -510,6 +535,13 @@ auto zkd::QueryBox::contains(byte_string_view cur) const -> bool {
   return true;
 }
 
+// Works in two passes. The first pass finds, for each dimension, the first
+// position where cur differs from min and the first where it differs from
+// max, a word at a time, using countl_zero to get the earliest differing
+// position within a word. The second pass turns these two "events" into the
+// CompareResult the bit-by-bit compareWithBox produces: it walks the bits in
+// order and stops at the first one that puts cur outside the box, so an
+// event after that is not recorded.
 void zkd::QueryBox::compare(byte_string_view cur,
                             std::vector<CompareResult>& result) const {
   TRI_ASSERT(result.size() == _dimensions);
@@ -542,6 +574,8 @@ void zkd::QueryBox::compare(byte_string_view cur,
         continue;
       }
       auto const mask = dimMask(w, dim);
+      // countl_zero of the masked difference is the in-word position of the
+      // earliest differing bit of this dimension in this word.
       if (auto const diff = diffMin & mask; diff != 0 && f.minPos == kNone) {
         auto const i = static_cast<std::size_t>(std::countl_zero(diff));
         f.minPos = w * kWordBits + i;
@@ -568,6 +602,9 @@ void zkd::QueryBox::compare(byte_string_view cur,
   for (std::size_t dim = 0; dim < _dimensions; ++dim) {
     auto const& f = first[dim];
     auto& r = result[dim];
+    // At its first difference from min, cur has a 0 (below min: it leaves
+    // the box) or a 1 (strictly above min from this step on). Likewise for
+    // max with the roles of 0 and 1 swapped.
     auto const applyMin = [&] {
       auto const step = f.minPos / _dimensions;
       if (!f.curBitAtMinPos) {
@@ -587,7 +624,11 @@ void zkd::QueryBox::compare(byte_string_view cur,
       }
     };
     // Process both events in bit order. Events at the same bit position are
-    // both applied, as their outcomes cannot conflict.
+    // both applied, as their outcomes cannot conflict: cur can only differ
+    // from both bounds at one position if min and max have the same bit
+    // there, so cur is either above both (above min, outside above max) or
+    // below both (outside below min, below max). The later event only counts
+    // if the earlier one left cur inside the box.
     if (f.minPos == kNone && f.maxPos == kNone) {
       continue;
     } else if (f.minPos == f.maxPos) {
@@ -607,6 +648,12 @@ void zkd::QueryBox::compare(byte_string_view cur,
   }
 }
 
+// BIGMIN, the next z-value inside the box after a value outside of it
+// (Tropf and Herzog, 1981). With changeBP the position where cur first
+// leaves the box over all dimensions, the result keeps cur's bits before
+// changeBP, sets a bit at changeBP (or, if cur is above max there, at the
+// latest earlier position where that is allowed), and fills the bits after
+// it with the smallest values that keep every dimension at least min.
 auto zkd::QueryBox::nextZValue(byte_string_view cur,
                                std::vector<CompareResult>& cmpResult,
                                byte_string& result) const -> bool {
@@ -629,10 +676,23 @@ auto zkd::QueryBox::nextZValue(byte_string_view cur,
 
   std::size_t changeBP = dims * minOutstepIter->outStep + d;
 
+  // If cur is below min at changeBP, cur has a 0 there and min a 1: setting
+  // it moves that dimension up towards min. If cur is above max there, no
+  // value with cur's bits before changeBP is inside the box, so the change
+  // has to happen at an earlier position.
   if (minOutstepIter->flag > 0) {
-    // Find the highest bit position below changeBP where cur has a zero bit
-    // in a dimension whose upper bound is not at risk, i.e. cur is already
-    // below max in that dimension at an earlier or the same step.
+    // Find the latest position before changeBP where cur has a 0 bit in a
+    // dimension whose upper bound is not at risk, i.e. where cur is already
+    // strictly below max in that dimension at that step or earlier. Setting
+    // that bit to 1 keeps the dimension at most max, and the latest such
+    // position gives the smallest increase.
+    //
+    // Per word: `allowed` collects, for every dimension that is below max
+    // from bit position dims * saveMax + dim on, its bits from that position
+    // on. The candidates are cur's 0 bits among them before changeBP. The
+    // latest candidate is the least significant set bit, found with
+    // countr_zero. Words are scanned from changeBP's word backwards, so the
+    // first word with a candidate holds the answer.
     bool found = false;
     for (std::size_t w = changeBP / kWordBits + 1; w-- > 0 && !found;) {
       std::uint64_t allowed = 0;
@@ -650,6 +710,8 @@ auto zkd::QueryBox::nextZValue(byte_string_view cur,
             kWordBits - 1 -
             static_cast<std::size_t>(std::countr_zero(candidates));
         changeBP = w * kWordBits + i;
+        // that dimension is now strictly above its old value, hence above
+        // min from this step on, and no longer outside the box
         auto& cmpRes = cmpResult[changeBP % dims];
         cmpRes.saveMin = changeBP / dims;
         cmpRes.flag = 0;
@@ -668,15 +730,20 @@ auto zkd::QueryBox::nextZValue(byte_string_view cur,
              std::byte{0});
   result[changeBP / 8] |= std::byte{0x80} >> (changeBP % 8);
 
-  // For every dimension, decide what happens to its bits after changeBP:
-  // set them to zero, or copy them from min. Dimensions below min copy all
-  // their bits from min.
+  // For every dimension, decide what happens to its bits after changeBP.
+  // A dimension that is strictly above min at or before changeBP stays above
+  // min whatever follows, so its later bits become zero, the smallest value.
+  // Any other dimension that is not below min equals min up to changeBP, so
+  // its later bits are copied from min. A dimension below min takes all its
+  // bits from min, the smallest value it can have inside the box.
   enum class Fill : std::uint8_t { kZeroAfter, kMinAfter, kMinAll };
   containers::SmallVector<Fill, 32> fill(dims);
   for (std::size_t dim = 0; dim < dims; ++dim) {
     auto const& cmpRes = cmpResult[dim];
     if (cmpRes.flag >= 0) {
-      // wraps around for an unset saveMin, which then compares as larger
+      // An unset saveMin is CompareResult::max; dims * max + dim then wraps
+      // around to 2^64 - (dims - dim), which is larger than any position,
+      // so the dimension copies its later bits from min as it should.
       auto const bp = dims * cmpRes.saveMin + dim;
       fill[dim] = changeBP >= bp ? Fill::kZeroAfter : Fill::kMinAfter;
     } else {
@@ -684,6 +751,9 @@ auto zkd::QueryBox::nextZValue(byte_string_view cur,
     }
   }
 
+  // Apply the fill rules a word at a time: collect the bits to clear in
+  // `zero` and the bits to take from min in `fromMin`, then blend the word
+  // in one step.
   auto const words = numWords(resultSize);
   for (std::size_t w = 0; w < words; ++w) {
     auto const after = greaterMask(w, changeBP);

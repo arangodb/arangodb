@@ -45,12 +45,20 @@ auto interleave(std::vector<byte_string> const& vec) -> byte_string;
 auto transpose(byte_string_view bs, std::size_t dimensions)
     -> std::vector<byte_string>;
 
+// How a z-value relates to a query box in one dimension. The bits of a
+// dimension are compared most significant first; a "step" is the index of a
+// bit within its dimension, so step s of dimension d sits at bit position
+// `s * dimensions + d` of the z-value. All steps are `max` if not set.
 struct alignas(32) CompareResult {
   static constexpr auto max = std::numeric_limits<std::size_t>::max();
 
+  // -1: the value is below min in this dimension, 1: above max, 0: neither
   signed flag = 0;
+  // the step at which the value leaves the box (only set if flag != 0)
   std::size_t outStep = CompareResult::max;
+  // the step from which on the value is strictly greater than min
   std::size_t saveMin = CompareResult::max;
+  // the step from which on the value is strictly less than max
   std::size_t saveMax = CompareResult::max;
 };
 
@@ -69,13 +77,32 @@ auto getNextZValue(byte_string_view cur, byte_string_view min,
                    byte_string_view max, std::vector<CompareResult>& cmpResult)
     -> std::optional<byte_string>;
 
-// A query box given by the interleaved z-values of its lower and upper
-// corner. Works on 64-bit words instead of single bits. Each word holds
-// eight bytes of the z-value in big-endian order, so bit position `p` of the
-// z-value is bit `63 - p % 64` of word `p / 64`. Values shorter than another
-// operand are treated as if padded with zero bits.
+// A query box given by the interleaved z-values of its lower corner `min`
+// and upper corner `max`, for testing and advancing z-values against it.
+//
+// Bit layout. A z-value interleaves the bits of its dimensions: bit position
+// `p` (0 is the most significant bit of the first byte) belongs to dimension
+// `p % dimensions`, at step `p / dimensions` within that dimension.
+// Comparing two values in one dimension means comparing that dimension's
+// bits lexicographically, so the first position of the dimension at which
+// they differ decides the result.
+//
+// Word representation. Instead of visiting single bits, QueryBox loads the
+// z-value in 64-bit words: word `w` holds bytes `8w .. 8w+7` in big-endian
+// order, so bit position `p` is bit `63 - p % 64` of word `p / 64` and
+// "earlier position" means "more significant bit". A bit mask per dimension
+// selects that dimension's bits in a word (see dimMask), which turns the
+// per-bit loops into a few AND/XOR operations and a count of leading or
+// trailing zeros per word. Values shorter than another operand are treated
+// as if padded with zero bits, as in the bit-by-bit functions above.
+//
+// The results are identical to compareWithBox, testInBox and getNextZValue,
+// bit for bit; tests/Zkd/QueryBox.cpp checks this against a bit-by-bit
+// reference.
 class QueryBox {
  public:
+  // Copies min and max into words once, so each call afterwards only loads
+  // the words of the value it is given.
   QueryBox(byte_string_view min, byte_string_view max, std::size_t dimensions);
 
   [[nodiscard]] auto dimensions() const noexcept -> std::size_t {
@@ -85,18 +112,24 @@ class QueryBox {
   // true iff min <= cur <= max holds in every dimension
   [[nodiscard]] auto contains(byte_string_view cur) const -> bool;
 
-  // Same result as compareWithBoxInto(cur, min, max, dimensions, result).
+  // Same result as compareWithBoxInto(cur, min, max, dimensions, result):
+  // for every dimension, whether and at which step cur leaves the box, and
+  // from which step on it is strictly inside one of the bounds.
   void compare(byte_string_view cur, std::vector<CompareResult>& result) const;
 
-  // Same as getNextZValue(cur, min, max, cmpResult), but writes the next
-  // z-value into `result` (reusing its memory) and returns false if there is
-  // none. `result` must not alias `cur`.
+  // Same as getNextZValue(cur, min, max, cmpResult): computes the smallest
+  // z-value greater than cur that lies inside the box (BIGMIN), from the
+  // result of compare(cur, cmpResult). Writes it into `result`, reusing its
+  // memory, and returns false if there is none. Updates cmpResult as
+  // getNextZValue does. `result` must not alias `cur`.
   auto nextZValue(byte_string_view cur, std::vector<CompareResult>& cmpResult,
                   byte_string& result) const -> bool;
 
  private:
+  // The bits of word `word` that belong to dimension `dim`.
   [[nodiscard]] auto dimMask(std::size_t word, std::size_t dim) const noexcept
       -> std::uint64_t;
+  // Word `word` of min or max; zero beyond their end.
   [[nodiscard]] auto minWord(std::size_t word) const noexcept -> std::uint64_t;
   [[nodiscard]] auto maxWord(std::size_t word) const noexcept -> std::uint64_t;
 
@@ -105,7 +138,10 @@ class QueryBox {
   std::size_t _size;
   std::vector<std::uint64_t> _min;
   std::vector<std::uint64_t> _max;
-  // _dimMasks[k]: bits of a word at in-word positions i with i % dims == k
+  // _dimMasks[k]: the bits of a word at in-word positions i with
+  // i % dimensions == k. As 64 is not a multiple of every dimension count,
+  // the dimension of in-word position 0 changes from word to word; dimMask
+  // picks the right entry for each word.
   std::vector<std::uint64_t> _dimMasks;
 };
 
