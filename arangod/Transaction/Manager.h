@@ -42,6 +42,7 @@
 #include <atomic>
 #include <functional>
 #include <memory>
+#include <stop_token>
 #include <unordered_map>
 #include <vector>
 
@@ -162,7 +163,8 @@ class Manager final : public IManager {
   Manager& operator=(Manager const&) = delete;
 
   Manager(application_features::ApplicationServer& server,
-          ManagerFeatureOptions options, metrics::Counter& expiredTransactions);
+          ManagerFeatureOptions options, metrics::Counter& expiredTransactions,
+          std::stop_token softShutdownToken);
   ~Manager();
 
   static constexpr double idleTTLDBServer = 5 * 60.0;  //  5 minutes
@@ -313,10 +315,6 @@ class Manager final : public IManager {
 
   TransactionCommitGuard getTransactionCommitGuard();
 
-  void initiateSoftShutdown() noexcept {
-    _softShutdownOngoing.store(true, std::memory_order_relaxed);
-  }
-
  private:
   /// @brief create managed transaction, also generate a tranactionId
   futures::Future<ResultT<TransactionId>> createManagedTrx(
@@ -442,7 +440,7 @@ class Manager final : public IManager {
 
   double _streamingLockTimeout;
 
-  std::atomic<bool> _softShutdownOngoing;
+  std::stop_token _softShutdownToken;
 
 #ifdef ARANGODB_ENABLE_MAINTAINER_MODE
   /// @brief a history of currently ongoing and recently finished

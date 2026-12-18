@@ -65,7 +65,6 @@ class GeneralServerFeature final
 
   void prepare() override final;
   void start() override final;
-  void initiateSoftShutdown() override final;
   void beginShutdown() override final;
   void stop() override final;
   void unprepare() override final;
