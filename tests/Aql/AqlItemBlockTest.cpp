@@ -24,12 +24,19 @@
 #include "gtest/gtest.h"
 
 #include "Aql/InputAqlItemRow.h"
+#include "Aql/OutputAqlItemRow.h"
+#include "Aql/ShadowAqlItemRow.h"
 #include "Basics/GlobalResourceMonitor.h"
 #include "Basics/ResourceUsage.h"
 #include "Basics/VelocyPackHelper.h"
 
 #include <velocypack/Builder.h>
 #include <velocypack/Slice.h>
+#include <boost/container/flat_set.hpp>
+
+#include <cstring>
+#include <memory>
+#include <vector>
 
 using namespace arangodb;
 using namespace arangodb::aql;
@@ -522,6 +529,111 @@ TEST_F(AqlItemBlockTest, test_serialization_deserialization_input_row) {
     compareWithDummy(testee, 0, 1, 1);
     assertShadowRowIndexes(testee, {});
   }
+}
+
+TEST_F(AqlItemBlockTest, test_steal_value_shared_pointer_keeps_refcount) {
+  auto const expected = VPackParser::fromJson(
+      R"({"thisField": "is too large to be inlined, deliberately so"})");
+
+  auto block = itemBlockManager.requestBlock(2, 1);
+  AqlValue shared{AqlValueHintSliceCopy{expected->slice()}};
+  block->setValue(0, 0, shared);
+  block->setValue(1, 0, shared);
+
+  InputAqlItemRow row{block, 0};
+  AqlValue stolen = row.stealValue(RegisterId{0});
+  AqlValueGuard guard{stolen, true};
+  EXPECT_NE(stolen.data(), shared.data());
+
+  block->destroyValue(0, 0);
+
+  EXPECT_EQ(VelocyPackHelper::compare(block->getValueReference(1, 0).slice(),
+                                      expected->slice(), false),
+            0);
+}
+
+// A constant that is not folded into a const register (e.g. `NOOPT("...")`)
+// evaluates to a slice pointer into the AST, and SubqueryStart copies that
+// pointer into every shadow row. The sender dedups slice pointers by address,
+// so the receiver shares one managed value across all shadow rows. See
+// tests/js/client/aql/aql-subquery-shared-shadow-row-value-cluster.js for a
+// query that produces this layout.
+class ReceivedShadowRowsSharingValueTest : public AqlItemBlockTest {
+ protected:
+  std::shared_ptr<VPackBuilder> const constant{
+      VPackParser::fromJson(R"("a constant string, too large to be inlined")")};
+  size_t const size = constant->slice().byteSize();
+
+  SharedAqlItemBlockPtr receiveTwoShadowRowsSharingValue() {
+    auto sent = itemBlockManager.requestBlock(2, 1);
+    for (size_t row : {0, 1}) {
+      sent->setValue(row, 0,
+                     AqlValue{AqlValueHintSliceNoCopy{constant->slice()}});
+      sent->makeShadowRow(row, 0);
+    }
+    VPackBuilder serialized;
+    serialized.openObject();
+    sent->toVelocyPack(nullptr, serialized);
+    serialized.close();
+    return itemBlockManager.requestAndInitBlock(serialized.slice());
+  }
+
+  // If a value points to freed memory, reallocating that size class makes
+  // the checks read garbage instead of stale bytes (ASan reports it anyway).
+  std::vector<std::unique_ptr<uint8_t[]>> reuseFreedMemory() const {
+    std::vector<std::unique_ptr<uint8_t[]>> reused;
+    for (int i = 0; i < 16; ++i) {
+      reused.emplace_back(new uint8_t[size]);
+      std::memset(reused.back().get(), 0xff, size);
+    }
+    return reused;
+  }
+
+  void expectConstant(AqlValue const& value) const {
+    ASSERT_FALSE(value.isEmpty());
+    EXPECT_EQ(
+        std::memcmp(value.slice().start(), constant->slice().start(), size), 0);
+  }
+};
+
+TEST_F(ReceivedShadowRowsSharingValueTest, receiver_shares_one_allocation) {
+  auto received = receiveTwoShadowRowsSharingValue();
+  EXPECT_EQ(received->getValueReference(0, 0).data(),
+            received->getValueReference(1, 0).data());
+}
+
+TEST_F(ReceivedShadowRowsSharingValueTest, clone_for_scatter) {
+  auto received = receiveTwoShadowRowsSharingValue();
+
+  SharedAqlItemBlockPtr copy = received->cloneDataAndMoveShadow();
+  received.reset(nullptr);
+  auto reused = reuseFreedMemory();
+
+  for (size_t row : {0, 1}) {
+    expectConstant(copy->getValueReference(row, 0));
+  }
+}
+
+TEST_F(ReceivedShadowRowsSharingValueTest, move_into_separate_output_blocks) {
+  auto received = receiveTwoShadowRowsSharingValue();
+  RegIdFlatSetStack const registersToKeep{RegIdFlatSet{0}, RegIdFlatSet{0}};
+
+  auto moveShadowRow = [&](size_t row) {
+    OutputAqlItemRow output{itemBlockManager.requestBlock(1, 1), RegIdSet{},
+                            registersToKeep, RegIdFlatSet{}};
+    ShadowAqlItemRow source{received, row};
+    output.moveRow(source);
+    output.advanceRow();
+    return output.stealBlock();
+  };
+
+  // the first output block is shipped and released before the second row
+  // moves
+  moveShadowRow(0).reset(nullptr);
+  auto reused = reuseFreedMemory();
+  SharedAqlItemBlockPtr second = moveShadowRow(1);
+
+  expectConstant(second->getValueReference(0, 0));
 }
 
 }  // namespace aql
