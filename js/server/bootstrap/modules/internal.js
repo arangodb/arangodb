@@ -191,6 +191,11 @@
     delete global.SYS_FOXX_SERVICE_DEFINITIONS;
   }
 
+  if (typeof global.SYS_CAN_WRITE_DATABASE !== 'undefined') {
+    exports.canWriteDatabase = global.SYS_CAN_WRITE_DATABASE;
+    delete global.SYS_CAN_WRITE_DATABASE;
+  }
+
   if (global.SYS_CLUSTER_API_JWT_POLICY) {
     exports.clusterApiJwtPolicy = global.SYS_CLUSTER_API_JWT_POLICY;
     delete global.SYS_CLUSTER_API_JWT_POLICY;

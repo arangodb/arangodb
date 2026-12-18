@@ -295,6 +295,7 @@ foxxRouter.delete('/', function (req, res) {
 `);
 
 router.get('/', function (req, res) {
+  const canWrite = internal.canWriteDatabase();
   res.json(FoxxManager.installedServices().map(service => ({
     mount: service.mount,
     name: service.manifest.name,
@@ -306,7 +307,9 @@ router.get('/', function (req, res) {
     license: service.manifest.license,
     version: service.manifest.version,
     path: service.basePath,
-    config: service.getConfiguration(),
+    config: canWrite
+      ? service.getConfiguration()
+      : fmu.redactConfiguration(service, service.getConfiguration(), false),
     deps: service.getDependencies(),
     scripts: service.getScripts(),
     readme: service.readme
@@ -330,7 +333,11 @@ foxxRouter.get('/thumbnail', function (req, res) {
 foxxRouter.get('/config', function (req, res) {
   const mount = decodeURIComponent(req.queryParams.mount);
   const service = FoxxManager.lookupService(mount);
-  res.json(service.getConfiguration());
+  const config = service.getConfiguration();
+  if (!internal.canWriteDatabase()) {
+    fmu.redactConfiguration(service, config, false);
+  }
+  res.json(config);
 })
 .summary('Get the configuration for a service')
 .description(dd`

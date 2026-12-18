@@ -34,6 +34,7 @@ const { ArangoError, errors } = require('@arangodb');
 const { jsonml2xml } = require('@arangodb/util');
 const { swaggerJson } = require('@arangodb/foxx/legacy/swagger');
 const FoxxManager = require('@arangodb/foxx/manager');
+const FoxxManagerUtils = require('@arangodb/foxx/manager-utils');
 const createRouter = require('@arangodb/foxx/router');
 const { reporters } = require('@arangodb/mocha');
 const schemas = require('./schemas');
@@ -267,7 +268,12 @@ instanceRouter.use('/configuration', configRouter)
 .response(200, schemas.configs);
 
 configRouter.get((req, res) => {
-  res.json(req.service.getConfiguration(req.queryParams.minimal));
+  const minimal = req.queryParams.minimal;
+  const config = req.service.getConfiguration(minimal);
+  if (!internal.canWriteDatabase()) {
+    FoxxManagerUtils.redactConfiguration(req.service, config, minimal);
+  }
+  res.json(config);
 })
 .queryParam('minimal', joi.boolean().default(false));
 
@@ -447,7 +453,7 @@ instanceRouter.post('/tests', (req, res) => {
 .response(200, ['json', LDJSON, 'xml', 'text']);
 
 instanceRouter.post('/download', (req, res) => {
-  if (req.service.mount.startsWith('/_')) {
+  if (req.service.mount.startsWith('/_') || !internal.canWriteDatabase()) {
     throw new ArangoError({
       errorNum: errors.ERROR_FORBIDDEN.code,
       errorMessage: errors.ERROR_FORBIDDEN.message

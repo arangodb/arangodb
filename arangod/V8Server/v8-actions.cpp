@@ -1838,6 +1838,23 @@ static void JS_FoxxServiceDefinitions(
   TRI_V8_TRY_CATCH_END
 }
 
+static void JS_CanWriteDatabase(
+    v8::FunctionCallbackInfo<v8::Value> const& args) {
+  TRI_V8_TRY_CATCH_BEGIN(isolate)
+  v8::HandleScope scope(isolate);
+
+  if (args.Length() != 0) {
+    TRI_V8_THROW_EXCEPTION_USAGE("SYS_CAN_WRITE_DATABASE()");
+  }
+
+  auto& vocbase = GetContextVocBase(isolate);
+  auto const r = ExecContext::current().can(auth::perms::UseDatabase{
+      .name = vocbase.name(), .level = DatabaseAccessLevel::Write});
+  TRI_V8_RETURN_BOOL(r.ok());
+
+  TRI_V8_TRY_CATCH_END
+}
+
 static void JS_RunInRestrictedContext(
     v8::FunctionCallbackInfo<v8::Value> const& args) {
   TRI_V8_TRY_CATCH_BEGIN(isolate)
@@ -1932,6 +1949,9 @@ void TRI_InitV8ServerUtils(v8::Isolate* isolate) {
   TRI_AddGlobalFunctionVocbase(
       isolate, TRI_V8_ASCII_STRING(isolate, "SYS_FOXX_SERVICE_DEFINITIONS"),
       JS_FoxxServiceDefinitions, true);
+  TRI_AddGlobalFunctionVocbase(
+      isolate, TRI_V8_ASCII_STRING(isolate, "SYS_CAN_WRITE_DATABASE"),
+      JS_CanWriteDatabase, true);
   TRI_AddGlobalFunctionVocbase(
       isolate, TRI_V8_ASCII_STRING(isolate, "SYS_RUN_IN_RESTRICTED_CONTEXT"),
       JS_RunInRestrictedContext, true);
