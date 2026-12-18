@@ -35,8 +35,7 @@ using EN = ExecutionNode;
 
 namespace {
 
-struct ParallelizableFinder final
-    : public WalkerWorker<ExecutionNode, WalkerUniqueness::NonUnique> {
+struct ParallelizableFinder final : public WalkerWorker<ExecutionNode> {
   bool _isParallelizable = true;
   bool _hasParallelTraversal = false;
 

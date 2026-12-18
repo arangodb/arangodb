@@ -46,8 +46,7 @@ class ExecutionPlan;
 ///   FILTER path.edges[* FILTER B(CURRENT)].attr ALL|NONE op literal
 ///   (?)
 ///
-struct EnumeratePathsFilterMatcher final
-    : public WalkerWorker<ExecutionNode, WalkerUniqueness::NonUnique> {
+struct EnumeratePathsFilterMatcher final : public WalkerWorker<ExecutionNode> {
  public:
   EnumeratePathsFilterMatcher(ExecutionPlan* plan);
 

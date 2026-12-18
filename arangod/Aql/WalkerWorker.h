@@ -22,27 +22,16 @@
 
 #pragma once
 
-#include "Aql/types.h"
-#include "Basics/debugging.h"
-#include "Containers/HashSet.h"
+namespace arangodb::aql {
 
-namespace arangodb {
-namespace aql {
-
-enum class WalkerUniqueness : std::uint8_t { Unique, NonUnique };
-
-/// @brief base interface to walk an execution plan recursively.
+/// @brief interface to walk an execution plan, see ExecutionNode::walk()
 template<class T>
-class WalkerWorkerBase {
+class WalkerWorker {
  public:
-  WalkerWorkerBase() = default;
+  virtual ~WalkerWorker() = default;
 
-  virtual ~WalkerWorkerBase() = default;
-
-  /// @brief return true to abort walking, false otherwise
-  virtual bool before(T*) {
-    return false;  // true to abort the whole walking process
-  }
+  /// @brief return true to abort the whole walk
+  virtual bool before(T*) { return false; }
 
   virtual void after(T*) {}
 
@@ -50,35 +39,6 @@ class WalkerWorkerBase {
   virtual bool enterSubquery(T* /*super*/, T* /*sub*/) { return true; }
 
   virtual void leaveSubquery(T* /*super*/, T* /*sub*/) {}
-
-  virtual bool done(T* /*en*/) { return false; }
 };
 
-/// @brief functionality to walk an execution plan recursively.
-/// if template parameter `unique == true`, this will visit each node once, even
-/// if multiple paths lead to the same node. no assertions are raised if
-/// multiple paths lead to the same node
-template<class T, WalkerUniqueness U>
-class WalkerWorker : public WalkerWorkerBase<T> {
- public:
-  virtual bool done([[maybe_unused]] T* en) override {
-    if constexpr (U == WalkerUniqueness::Unique) {
-      return !_done.emplace(en).second;
-    }
-
-    return false;
-  }
-
-  void reset() {
-    if constexpr (U == WalkerUniqueness::Unique) {
-      _done.clear();
-      return;
-    }
-  }
-
- private:
-  ::arangodb::containers::HashSet<T*> _done;
-};
-
-}  // namespace aql
-}  // namespace arangodb
+}  // namespace arangodb::aql
