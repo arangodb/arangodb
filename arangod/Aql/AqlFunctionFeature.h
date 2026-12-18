@@ -54,6 +54,11 @@ class AqlFunctionFeature final
   bool exists(std::string const& name) const;
 
  private:
+  // Registers a typed function, see functions::TypedFunction. F also provides
+  // the argument signature string as `static constexpr char const* Signature`.
+  template<typename F>
+  void add(std::underlying_type<Function::Flags>::type flags);
+
   // Internal functions
   void addTypeCheckFunctions();
   void addTypeCastFunctions();
