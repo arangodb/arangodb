@@ -1,8 +1,17 @@
 4.0.1-devel (XXXX-XX-XX)
 ------------------------
 
+* Updated ArangoDB Starter to v0.20.1.
+
+* ES-3035: Fixed the handling of velocypack data in ArangoSearch during
+  hotbackup restore.
+
+* COR-1306: Fixed issue with subqueries in cluster queries.
+
 * Teach `scripts/startLocalCluster.sh` to run with RBAC mode, provided
   the operator executable is installed in the PATH.
+
+* Only apply the `x-arango-hlc` request header for superuser requests.
 
 * COR-918: Push path filters with an inline FILTER into K_PATHS and friends
   Improved path filtering performance by improving query optimization for `K_PATHS`, `K_SHORTEST_PATHS`, and `ALL_SHORTEST_PATHS` queries that use inline `FILTER` 
@@ -30,6 +39,17 @@
   committed change to Coordinators and DB-Servers by up to 60 seconds. As a
   result, operations such as creating an index could time out on the client
   side although they had succeeded.
+
+* Added `POST /_api/collection/{name}/sample`. It returns a uniform random
+  sample of the document keys of a collection. The request body sets the
+  number of keys (`count`) and optionally a `seed`. With the same seed and
+  unchanged data, the request returns the same keys. In arangosh, call
+  `collection.sample()`. In AQL, `COLLECTION_SAMPLE(collection, count, seed)`
+  returns the same keys; `seed` is optional and, as in the request body, a
+  decimal string. The startup options
+  `--collection-sample.max-count` and `--collection-sample.max-memory-usage`
+  limit the size of a sample and the memory the API uses. The new
+  `arangodb_collection_sample_*` metrics report how it is used.
 
 
 4.0.0 (2026-12-14)
@@ -484,6 +504,12 @@
   edge attribute (`_from` or `_to`). A join such as
   `FILTER e._from == v._id OR e._to == v._id` returns the edges of both
   directions, including those stored with a vertex in another shard.
+
+* EE Only: The `smart-join-smart-edge` optimizer rule now also handles a vertex
+  lookup that follows an edge of a disjoint SmartGraph, such as
+  `FILTER v._id == e._to`. Chains of one-hop edges, including the ones in MATCH
+  patterns, now run in a single DB-Server part of the query instead of sending
+  every vertex lookup through the Coordinator.
 
 * COR-299: Upgrade ScatterNode to DistributeNode if shardkey is known
 

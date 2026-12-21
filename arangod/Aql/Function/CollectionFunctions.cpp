@@ -27,14 +27,20 @@
 #include "Aql/ExpressionContext.h"
 #include "Aql/Function.h"
 #include "Aql/Functions.h"
+#include "Async/async.h"
 #include "Basics/Exceptions.h"
 #include "Cluster/ClusterFeature.h"
 #include "Cluster/ClusterInfo.h"
 #include "Cluster/ServerState.h"
+#include "Futures/Future.h"
+#include "Random/RandomGenerator.h"
+#include "RestServer/CollectionSampleFeature.h"
 #include "Transaction/Helpers.h"
 #include "Transaction/Methods.h"
 #include "Utils/ExecContext.h"
 #include "Utils/OperationOptions.h"
+#include "VocBase/CollectionSampleMemory.h"
+#include "VocBase/CollectionSampleOptions.h"
 #include "VocBase/LogicalCollection.h"
 #include "VocBase/Methods/Collections.h"
 #include "VocBase/vocbase.h"
@@ -42,12 +48,63 @@
 #include <velocypack/Builder.h>
 #include <velocypack/Iterator.h>
 #include <velocypack/Slice.h>
+#include <velocypack/String.h>
 
 #include <absl/strings/str_cat.h>
+
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <optional>
+#include <string>
 
 using namespace arangodb;
 
 namespace arangodb::aql {
+namespace {
+
+// AQL functions are synchronous, so COLLECTION_SAMPLE waits for the sample.
+// On a Coordinator this blocks the thread while the DB-Servers sample their
+// shards, as COLLECTION_COUNT does while they count.
+auto awaitSample(transaction::Methods& trx, std::string const& collection,
+                 CollectionSampleOptions const& options,
+                 CollectionSampleMemory& memory)
+    -> futures::Future<ResultT<VPackString>> {
+  co_return co_await trx.sampleAsync(collection, options, memory);
+}
+
+// The largest integer that a double holds exactly.
+constexpr auto kMaxSafeInteger = 9'007'199'254'740'991.0;
+
+// AQL arithmetic produces doubles, so an integer count can arrive as one.
+auto toSampleCount(AqlValue const& count) -> std::optional<std::uint64_t> {
+  if (!count.isNumber()) {
+    return std::nullopt;
+  }
+  auto const number = count.toDouble();
+  // NaN fails every comparison and so the last one.
+  if (number < 0 || number > kMaxSafeInteger || std::trunc(number) != number) {
+    return std::nullopt;
+  }
+  return static_cast<std::uint64_t>(number);
+}
+
+// The seed is passed on as it is, so it has the same form as in the REST API:
+// a decimal string, or null for a seed that the server draws.
+auto buildSampleRequest(std::uint64_t count, velocypack::Slice seed)
+    -> velocypack::Builder {
+  auto request = velocypack::Builder{};
+  request.openObject();
+  request.add("format", velocypack::Value("keys"));
+  request.add("count", velocypack::Value(count));
+  if (!seed.isNone()) {
+    request.add("seed", seed);
+  }
+  request.close();
+  return request;
+}
+
+}  // namespace
 
 /// @brief function IS_SAME_COLLECTION
 AqlValue functions::IsSameCollection(ExpressionContext* expressionContext,
@@ -188,6 +245,46 @@ AqlValue functions::CollectionCount(ExpressionContext* expressionContext,
   }
 
   return AqlValue(res.slice());
+}
+
+/// @brief function COLLECTION_SAMPLE
+AqlValue functions::CollectionSample(ExpressionContext* expressionContext,
+                                     AstNode const&,
+                                     VPackFunctionParametersView parameters) {
+  static char const* AFN = "COLLECTION_SAMPLE";
+
+  AqlValue const& collection = extractFunctionParameterValue(parameters, 0);
+  auto const count =
+      toSampleCount(extractFunctionParameterValue(parameters, 1));
+  if (!collection.isString() || !count) {
+    THROW_ARANGO_EXCEPTION_PARAMS(
+        TRI_ERROR_QUERY_FUNCTION_ARGUMENT_TYPE_MISMATCH, AFN);
+  }
+
+  TRI_ASSERT(ServerState::instance()->isSingleServerOrCoordinator());
+  auto& trx = expressionContext->trx();
+  auto& feature = trx.vocbase().server().getFeature<CollectionSampleFeature>();
+  auto const options = parseCollectionSampleRequest(
+      buildSampleRequest(*count,
+                         extractFunctionParameterValue(parameters, 2).slice())
+          .slice(),
+      CollectionSampleLimits{.maxCount = feature.options().maxCount},
+      RandomGenerator::interval(std::numeric_limits<std::uint64_t>::max()));
+  if (options.fail()) {
+    THROW_ARANGO_EXCEPTION_MESSAGE(
+        options.errorNumber(),
+        absl::StrCat("invalid argument in call to function '", AFN,
+                     "()': ", options.errorMessage()));
+  }
+
+  auto memory = CollectionSampleMemory{feature.memoryBudget()};
+  auto const sample =
+      awaitSample(trx, collection.slice().copyString(), *options, memory)
+          .waitAndGet();
+  if (sample.fail()) {
+    THROW_ARANGO_EXCEPTION(sample.result());
+  }
+  return AqlValue(sample->slice());
 }
 
 }  // namespace arangodb::aql

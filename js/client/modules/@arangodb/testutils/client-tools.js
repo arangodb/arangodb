@@ -574,6 +574,11 @@ function joinBGShells (options, clients, waitFor, cn) {
   let notAllJoined = done !== clients.length;
   if (notAllJoined || haveErrors) {
     IM.options.cleanup = false;
+    if (notAllJoined) {
+      // a client still running may wait for a hung request (BTS-2643);
+      // save what the servers are waiting for while they still answer
+      IM.dumpAsyncRegistries('not all shells could be joined');
+    }
     let msg = '';
     if (notAllJoined) {
       msg += 'not all shells could be joined';

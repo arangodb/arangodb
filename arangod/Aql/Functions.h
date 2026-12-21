@@ -520,6 +520,8 @@ AqlValue CurrentDatabase(arangodb::aql::ExpressionContext*, AstNode const&,
                          VPackFunctionParametersView);
 AqlValue CollectionCount(arangodb::aql::ExpressionContext*, AstNode const&,
                          VPackFunctionParametersView);
+AqlValue CollectionSample(arangodb::aql::ExpressionContext*, AstNode const&,
+                          VPackFunctionParametersView);
 AqlValue VarianceSample(arangodb::aql::ExpressionContext*, AstNode const&,
                         VPackFunctionParametersView);
 AqlValue VariancePopulation(arangodb::aql::ExpressionContext*, AstNode const&,
