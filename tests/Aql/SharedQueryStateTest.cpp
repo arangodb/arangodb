@@ -23,6 +23,8 @@
 #include <gtest/gtest.h>
 
 #include <memory>
+#include <optional>
+#include <vector>
 
 #include "Aql/SharedQueryState.h"
 #include "Mocks/FakeScheduler.h"
@@ -80,4 +82,28 @@ TEST_F(SharedQueryStateTest, wakeup_is_not_dropped_when_queues_are_full) {
   ASSERT_EQ(scheduler.queueSize(), 1u);
   scheduler.runOnce();
   EXPECT_EQ(wakeups, 2);
+}
+
+// when the async task cannot be queued, the callback runs synchronously and
+// must still see the state it captured
+TEST_F(SharedQueryStateTest, async_task_runs_synchronously_when_queues_are_full) {
+  scheduler.rejectBoundedItems = true;
+  sharedState->setMaxTasks(4);
+
+  std::vector<int> captured{1, 2, 3};
+  std::vector<int> seen;
+  std::optional<bool> wasAsync;
+  bool queued = sharedState->asyncExecuteAndWakeup(
+      [captured, &seen, &wasAsync](bool isAsync) {
+        seen = captured;
+        wasAsync = isAsync;
+        return true;
+      });
+
+  EXPECT_FALSE(queued);
+  ASSERT_TRUE(wasAsync.has_value());
+  EXPECT_FALSE(*wasAsync);
+  EXPECT_EQ(seen, (std::vector<int>{1, 2, 3}));
+  EXPECT_TRUE(scheduler.queueEmpty());
+  EXPECT_TRUE(sharedState->noTasksRunning());
 }
