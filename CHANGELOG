@@ -1,6 +1,8 @@
 4.0.1-devel (XXXX-XX-XX)
 ------------------------
 
+* Updated ArangoDB Starter to v0.20.1.
+
 * ES-3035: Fixed the handling of velocypack data in ArangoSearch during
   hotbackup restore.
 
