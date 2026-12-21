@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -689,13 +689,8 @@ void ExecutionNode::cloneDependencies(ExecutionPlan* plan,
   while (it != _dependencies.end()) {
     auto c = (*it)->clone(plan, true);
     TRI_ASSERT(c != nullptr);
-    try {
-      c->_parents.emplace_back(theClone);
-      theClone->_dependencies.emplace_back(c);
-    } catch (...) {
-      delete c;
-      throw;
-    }
+    c->_parents.emplace_back(theClone);
+    theClone->_dependencies.emplace_back(c);
     ++it;
   }
 }

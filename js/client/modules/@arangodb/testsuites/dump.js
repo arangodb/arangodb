@@ -5,7 +5,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
 // /
-// / Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+// / Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 // / Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 // /
 // / Licensed under the Business Source License 1.1 (the "License");
@@ -103,6 +103,7 @@ function dump_backend_two_instances (firstRunOptions, secondRunOptions,
           !PTK.restoreSrc() ||
           !PTK.restoreTo('_system', { separate: true }) ||
           !PTK.restoreRta() ||
+          !PTK.runRtaWaitData() ||
           !PTK.runTests(testFile,'UnitTestsDumpDst') ||
           !PTK.runRtaCheckData() ||
           !PTK.tearDown(tearDownFile)) {
@@ -123,6 +124,7 @@ function dump_backend_two_instances (firstRunOptions, secondRunOptions,
           !PTK.restoreSrc() ||
           !PTK.restoreTo('_system', { separate: true, fromDir: 'dump' }) ||
           !PTK.restoreRta() ||
+          !PTK.runRtaWaitData() ||
           !PTK.runRtaCheckData() ||
           !PTK.runTests(testFile,'UnitTestsDumpDst') ||
           !PTK.tearDown(tearDownFile)) {

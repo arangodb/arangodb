@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2022 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2022-2026 ArangoDB GmbH, Cologne, Germany
 ///
 /// Licensed under the Apache License, Version 2.0 (the "License");
 /// you may not use this file except in compliance with the License.
@@ -62,7 +62,9 @@ bool IsValid(const ByNestedOptions::MatchType& match) noexcept {
   return std::visit(
     irs::Visitor{[](Match v) noexcept { return v.Min <= v.Max; },
                  [](const DocIteratorProvider& v) {
-                   { return nullptr != v; }
+                   {
+                     return nullptr != v;
+                   }
                  }},
     match);
 }

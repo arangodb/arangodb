@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2020 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2020-2026 ArangoDB GmbH, Cologne, Germany
 ///
 /// Licensed under the Apache License, Version 2.0 (the "License");
 /// you may not use this file except in compliance with the License.
@@ -429,6 +429,30 @@ TEST(ngram_match_utils_test, test_similarity_shorter) {
     ASSERT_DOUBLE_EQ(0, (irs::ngram_similarity<char, true>(
                           rhs.data(), rhs.size(), lhs.data(), lhs.size(), 5)));
   }
+}
+
+TEST(ngram_match_utils_test, test_similarity_repeated_ngram) {
+  // A single source n-gram must not be counted once per repeated target
+  // n-gram. The longest common sequence is 1.
+  const std::string_view one = "a";
+  const std::string_view three = "aaa";
+  ASSERT_DOUBLE_EQ(
+    1.f / 3.f, (irs::ngram_similarity<char, true>(three.data(), three.size(),
+                                                  one.data(), one.size(), 1)));
+  ASSERT_DOUBLE_EQ(
+    1, (irs::ngram_similarity<char, true>(one.data(), one.size(), three.data(),
+                                          three.size(), 1)));
+
+  const std::string_view abc = "abc";
+  ASSERT_DOUBLE_EQ(
+    1.f / 3.f, (irs::ngram_similarity<char, false>(three.data(), three.size(),
+                                                   abc.data(), abc.size(), 1)));
+  ASSERT_DOUBLE_EQ(1.f / 3.f,
+                   (irs::ngram_similarity<char, false>(
+                     abc.data(), abc.size(), three.data(), three.size(), 1)));
+  ASSERT_DOUBLE_EQ(
+    1.f / 3.f, (irs::ngram_similarity<char, true>(three.data(), three.size(),
+                                                  abc.data(), abc.size(), 1)));
 }
 
 TEST(ngram_match_utils_test, test_similarity_all_empty) {

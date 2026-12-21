@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2024-2025 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2024-2026 ArangoDB GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
 /// you may not use this file except in compliance with the License.
@@ -99,9 +99,9 @@ struct SuspensionCounter {
 // the async returned by waitingFunToCoro(). When a value (rather than nullopt)
 // is returned, it will be `co_return`ed by waitingFunToCoro().
 template<typename F, typename T = std::invoke_result_t<F>::value_type>
-requires requires(F f) {
-  { f() } -> std::same_as<std::optional<T>>;
-}
+  requires requires(F f) {
+    { f() } -> std::same_as<std::optional<T>>;
+  }
 [[nodiscard]] auto waitingFunToCoro(SuspensionCounter& suspensionCounter,
                                     F&& fun) -> async<T> {
   // Move the function into the coroutine frame to ensure proper lifetime

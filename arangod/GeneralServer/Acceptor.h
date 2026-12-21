@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -25,6 +25,8 @@
 #include "Endpoint/Endpoint.h"
 #include "GeneralServer/GeneralServerFeature.h"
 #include "GeneralServer/IoContext.h"
+
+#include <atomic>
 
 namespace arangodb::rest {
 
@@ -55,7 +57,8 @@ class Acceptor {
   rest::IoContext& _ctx;
   Endpoint* _endpoint;
 
-  bool _open;
+  // written by close() on the shutdown thread, read on the io thread
+  std::atomic<bool> _open;
   size_t _acceptFailures;
 };
 }  // namespace arangodb::rest

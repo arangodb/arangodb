@@ -22,36 +22,39 @@
 
 #include "gtest/gtest.h"
 
-#include "Auth/Rbac/Backend.h"
 #include "Auth/Rbac/ServiceImpl.h"
 
 #include <array>
+#include <ranges>
 
 using namespace arangodb;
 
 namespace {
 
-struct MockBackend : rbac::Backend {
-  rbac::Backend::Effect nextEffect = rbac::Backend::Effect::Allow;
-  std::string nextMessage;  // top-level message returned to the caller
-  std::vector<rbac::Backend::RequestItem> lastItems;
+struct MockCache : rbac::Cache {
+  Result result = {};
+  bool nextLookup = true;
+  std::vector<rbac::RequestItem> lastItems;
   std::string lastJwtToken;
   int calls = 0;
 
-  auto evaluateTokenManyImpl(rbac::JwtToken const& token,
-                             RequestItems const& items, transaction::MethodsApi)
-      -> futures::Future<ResultT<EvaluateResponseMany>> override {
+  auto lookup(rbac::JwtToken const& token, rbac::RequestItems const& items)
+      -> ResultT<std::vector<bool>> override {
     ++calls;
     lastJwtToken = token.jwtToken;
     lastItems = items.items;
-    EvaluateResponseMany resp{};
-    resp.effect = nextEffect;
-    resp.message = nextMessage;
-    for ([[maybe_unused]] auto const& item : items.items) {
-      resp.items.push_back(ResponseItem{.effect = nextEffect, .message = ""});
+    if (not result.ok()) {
+      return result;
     }
-    co_return resp;
+    auto response = std::vector<bool>{};
+    for ([[maybe_unused]] auto const& item : items.items) {
+      response.emplace_back(nextLookup);
+    }
+    return {response};
   }
+  auto refresh() -> async<size_t> override { co_return size_t{0}; }
+  auto gc() -> size_t override { return 0; }
+  auto size() -> size_t override { return 0; }
 };
 
 auto constexpr testToken = "eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCJ9.test";
@@ -59,13 +62,13 @@ auto constexpr testToken = "eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCJ9.test";
 // Helper: build a ServiceImpl over a fresh MockBackend, keeping a raw pointer
 // to the mock for inspection after the move.
 struct CheckFixture {
-  MockBackend* mock;
+  MockCache* mock;
   rbac::ServiceImpl svc;
 
   static CheckFixture make() {
-    auto backend = std::make_unique<MockBackend>();
-    auto* raw = backend.get();
-    return CheckFixture{raw, rbac::ServiceImpl{std::move(backend)}};
+    auto cache = std::make_unique<MockCache>();
+    auto* raw = cache.get();
+    return CheckFixture{raw, rbac::ServiceImpl{std::move(cache)}};
   }
 };
 
@@ -228,7 +231,7 @@ TEST(RbacServiceImplCheckTest, sendsWholeBatchInOrder) {
 
 TEST(RbacServiceImplCheckTest, allowReturnsOk) {
   auto f = CheckFixture::make();
-  f.mock->nextEffect = rbac::Backend::Effect::Allow;
+  f.mock->nextLookup = true;
   std::array queries{rbac::ActionResource{
       rbac::Action::Read, rbac::resources::Database{.name = "mydb"}}};
   EXPECT_TRUE(f.svc.check({testToken}, queries).ok());
@@ -236,28 +239,22 @@ TEST(RbacServiceImplCheckTest, allowReturnsOk) {
 
 TEST(RbacServiceImplCheckTest, denyReturnsForbiddenWithMessage) {
   auto f = CheckFixture::make();
-  f.mock->nextEffect = rbac::Backend::Effect::Deny;
-  f.mock->nextMessage = "role lacks db:Read";
+  f.mock->nextLookup = false;
   std::array queries{rbac::ActionResource{
       rbac::Action::Read, rbac::resources::Database{.name = "mydb"}}};
   auto r = f.svc.check({testToken}, queries);
   EXPECT_EQ(r.errorNumber(), TRI_ERROR_FORBIDDEN);
   EXPECT_EQ(r.errorMessage(),
-            "Failed to read database 'mydb'. role lacks db:Read");
+            "Failed to read database 'mydb'. insufficient permissions: read "
+            "database 'mydb'");
 }
 
 TEST(RbacServiceImplCheckTest, backendErrorIsThrown) {
-  struct ErrorBackend : rbac::Backend {
-    auto evaluateTokenManyImpl(rbac::JwtToken const&, RequestItems const&,
-                               transaction::MethodsApi)
-        -> futures::Future<ResultT<EvaluateResponseMany>> override {
-      co_return Result{TRI_ERROR_INTERNAL, "backend failure"};
-    }
-  };
-  rbac::ServiceImpl svc{std::make_unique<ErrorBackend>()};
+  auto f = CheckFixture::make();
+  f.mock->result = Result{TRI_ERROR_INTERNAL, "backend failure"};
   std::array queries{rbac::ActionResource{
       rbac::Action::Read, rbac::resources::Database{.name = "mydb"}}};
-  EXPECT_THROW((svc.check({testToken}, queries)), basics::Exception);
+  EXPECT_THROW((f.svc.check({testToken}, queries)), basics::Exception);
 }
 
 TEST(RbacServiceImplCheckTest, emptyBatchIsOkWithoutBackendCall) {

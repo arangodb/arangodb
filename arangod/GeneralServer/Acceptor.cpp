@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -22,15 +22,10 @@
 
 #include "GeneralServer/Acceptor.h"
 
-#include "Basics/operating-system.h"
 #include "GeneralServer/AcceptorTcp.h"
 #include "Logger/LogMacros.h"
 #include "Logger/Logger.h"
 #include "Logger/LoggerStream.h"
-
-#ifdef ARANGODB_HAVE_DOMAIN_SOCKETS
-#include "GeneralServer/AcceptorUnixDomain.h"
-#endif
 
 using namespace arangodb;
 using namespace arangodb::rest;
@@ -46,11 +41,6 @@ Acceptor::Acceptor(rest::GeneralServer& server, rest::IoContext& context,
 std::shared_ptr<Acceptor> Acceptor::factory(rest::GeneralServer& server,
                                             rest::IoContext& context,
                                             Endpoint* endpoint) {
-#ifdef ARANGODB_HAVE_DOMAIN_SOCKETS
-  if (endpoint->domainType() == Endpoint::DomainType::UNIX) {
-    return AcceptorUnixDomain::make(server, context, endpoint);
-  }
-#endif
   if (endpoint->encryption() == Endpoint::EncryptionType::SSL) {
     return AcceptorTcp<rest::SocketType::Ssl>::make(server, context, endpoint);
   } else {
@@ -64,7 +54,7 @@ void Acceptor::handleError(asio_ns::error_code const& ec) {
   // acceptor is cancelled and closed, in this case we do not want
   // to start another async_accept. In other cases, we do want to
   // continue after an error.
-  if (!_open && ec == asio_ns::error::operation_aborted) {
+  if (!_open) {
     // this "error" is accepted, so it doesn't justify a warning
     LOG_TOPIC("74339", DEBUG, arangodb::Logger::COMMUNICATION)
         << "accept failed: " << ec.message();
@@ -80,5 +70,4 @@ void Acceptor::handleError(asio_ns::error_code const& ec) {
     }
   }
   asyncAccept();  // retry
-  return;
 }

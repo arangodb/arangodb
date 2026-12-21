@@ -140,6 +140,9 @@ auto makeJsonRequestOptions(transaction::MethodsApi api)
       .acceptType = StaticStrings::MimeTypeJson,
       .skipScheduler = api == transaction::MethodsApi::Synchronous,
       .sendHLCHeader = false,
+      // The RBAC service is not an arangod and cannot decode arangod's
+      // request compression.
+      .allowCompression = false,
   };
 }
 

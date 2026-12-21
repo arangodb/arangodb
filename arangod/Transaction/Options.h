@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -23,11 +23,12 @@
 #pragma once
 
 #include <cstdint>
-#include <optional>
 
 #include "Cluster/RebootTracker.h"
 
 namespace arangodb {
+class Result;
+
 namespace velocypack {
 class Builder;
 class Slice;
@@ -46,8 +47,16 @@ struct Options {
                         uint64_t intermediateCommitSize,
                         uint64_t intermediateCommitCount);
 
+  /// @brief forbid user requests to read collections they did not declare
+  /// (FedRAMP High mode). must be called at startup, before any request.
+  static void forbidImplicitCollectionsForRead() noexcept;
+
   /// @brief read the options from a vpack slice
   void fromVelocyPack(arangodb::velocypack::Slice slice);
+
+  /// @brief applies the restrictions for options taken from a user request.
+  /// fails if `slice` asks for "allowImplicit" while it is forbidden.
+  [[nodiscard]] Result applyUserRestrictions(arangodb::velocypack::Slice slice);
 
   /// @brief add the options to an opened vpack builder
   void toVelocyPack(arangodb::velocypack::Builder& builder) const;
@@ -66,6 +75,8 @@ struct Options {
       defaultIntermediateCommitSize;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
   static std::uint64_t
       defaultIntermediateCommitCount;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+  static bool
+      implicitCollectionsForReadForbidden;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 
   /// @brief time (in seconds) that is spent waiting for a lock
   double lockTimeout = defaultLockTimeout;
@@ -111,14 +122,6 @@ struct Options {
   /// snapshot. This allows us to lock the used keys before the
   /// snapshot is acquired in order to avoid write-write conflict.
   bool avoidSnapshot = false;
-
-  /// @brief time-travel point-in-time read. When set, reads observe the state
-  /// of the data as of this timestamp; when unset they observe the current
-  /// state. Only meaningful for collections with time travel enabled - other
-  /// collections keep no history to select from and ignore it. Selecting a
-  /// point in the past is irreconcilable with writing at a later commit
-  /// timestamp, so it is only accepted on read-only transactions.
-  std::optional<std::uint64_t> readTimestamp;
 
   /// @brief if set to true, skips the fast, unordered lock round and always
   /// uses the sequential, ordered lock round.

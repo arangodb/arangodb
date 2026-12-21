@@ -20,7 +20,9 @@ parameters:
   without-instrumentation:
     type: boolean
     default: true
-    description: "Whether to create workflows for non-instrumented builds"
+    description: "Whether to create workflows for non-instrumented builds. With
+      this, with-tsan and with-alubsan all false, only the non-instrumented
+      build is compiled, without tests"
   with-tsan:
     type: boolean
     default: false
@@ -29,6 +31,16 @@ parameters:
     type: boolean
     default: false
     description: "Whether to create workflows for ALUBSan builds"
+  use-fips:
+    type: boolean
+    default: false
+    description: "Run every generated workflow in FIPS mode: compile with
+      USE_FIPS (sanitizer builds included), run the tests with
+      --server.fips-enable against the OpenSSL FIPS provider of the build image,
+      and suffix the workflow names with -fips (x64-fips-pr, x64-fips-pr-tsan, ...).
+      With create-test-docker-images / create-preview-docker-images, the server
+      image becomes arangodb/core-fips-test / arangodb/core-fips-preview; the
+      client-tools image still comes from a regular, fully static build."
   full:
     type: boolean
     default: false
@@ -52,24 +64,26 @@ parameters:
     description: "filter to be executed testuite names for containing this string"
   create-test-docker-images:
     type: enum
-    enum: [none, alpine]
+    enum: [none, ubuntu]
     default: none
     description: "Build and publish multi-arch (amd64 + arm64) test Docker images
-      of the Enterprise Edition from this commit's build results; 'alpine' builds
-      TWO Alpine-3.24-based images: arangodb/core-test (server only, no client
-      tools) and arangodb/client-tools-test (client tools only); 'none'
+      of the Enterprise Edition from this commit's build results; 'ubuntu' builds
+      TWO Ubuntu-26.04-based images: arangodb/core-test (server only, no client
+      tools; core-fips-test with use-fips) and arangodb/client-tools-test
+      (client tools only); 'none'
       disables. Both are pushed to public ECR under public.ecr.aws/b0b8h2r4/,
       tagged <community sha7>_<enterprise sha7> (multi-arch manifest) with
       -amd64 / -arm64v8 per-arch tags."
   create-preview-docker-images:
     type: enum
-    enum: [none, alpine]
+    enum: [none, ubuntu]
     default: none
     description: "Build and publish multi-arch (amd64 + arm64) preview Docker
       images of the Enterprise Edition from this commit's build results: a
       non-maintainer, release-like build (no assertions, failure points or
-      test-only JS; x64 keeps IPO on like nightly packages); 'alpine' builds
-      arangodb/core-preview and arangodb/client-tools-preview; 'none' disables.
+      test-only JS; x64 keeps IPO on like nightly packages); 'ubuntu' builds
+      arangodb/core-preview (core-fips-preview with use-fips) and
+      arangodb/client-tools-preview; 'none' disables.
       Pushed to public ECR under public.ecr.aws/b0b8h2r4/ with the same tagging
       scheme as the test images. Independent of create-test-docker-images;
       both can be built in one pipeline."
@@ -83,11 +97,11 @@ parameters:
     description: "Additional arguments to pass to arangosh during tests (see arangosh --help)"
   test-docker-image:
     type: string
-    default: public.ecr.aws/b0b8h2r4/test-ubuntu:24.04-d6a8996c8
+    default: public.ecr.aws/b0b8h2r4/test-ubuntu:26.04-73e8b64f
     description: "Docker image to use for testing ArangoDB - only relevant when trying new test images"
   build-docker-image:
     type: string
-    default: "public.ecr.aws/b0b8h2r4/arangodb/ubuntubuildarangodb-40:24.04-07ab72a0"
+    default: "public.ecr.aws/b0b8h2r4/arangodb/ubuntubuildarangodb-40:26.04-73e8b64f"
     description: "Docker image to use for building ArangoDB - only relevant when trying new build images"
   # Rarely used options
   replication-two:
@@ -119,8 +133,8 @@ jobs:
             not:
               or:
                 - equal: [devel, << pipeline.git.branch >>]
-                - equal: [api, << pipeline.trigger_source >>]
-                - equal: [scheduled_pipeline, << pipeline.trigger_source >>]
+                - equal: [api, << pipeline.trigger.type >>]
+                - equal: [schedule, << pipeline.trigger.type >>]
           steps:
             - run: |
                 echo "Intentional build failure - to run an actual build please trigger a pipeline manually."
@@ -139,8 +153,8 @@ jobs:
       - run:
           name: Cancel stale infrastructure workflows on this branch
           command: |
-            if [ "<< pipeline.trigger_source >>" != "webhook" ]; then
-              echo "Not a push-triggered pipeline (<< pipeline.trigger_source >>); leaving infrastructure pipelines alone."
+            if [ "<< pipeline.trigger.type >>" != "github_app" ]; then
+              echo "Not a push-triggered pipeline (<< pipeline.trigger.type >>); leaving infrastructure pipelines alone."
               exit 0
             fi
             SUBJECT="$(curl -s --header "Circle-Token: $CIRCLECI_TOKEN" \
@@ -157,7 +171,7 @@ jobs:
                 "https://circleci.com/api/v2/pipeline/${PIPE_ID}/workflow" | \
                 jq -r '.items[]
                        |select(.status == "running" or .status == "on_hold")
-                       |select(.name == "build-test-docker-images" or .name == "build-ubuntu-build-images" or .name == "build-all-docker-images")
+                       |select(.name | test("^build-(test-docker|ubuntu-build|all-docker)-images(-pr)?$"))
                        |[.id,.name]|@tsv' | \
                 while IFS=$'\t' read -r WF_ID WF_NAME; do
                   echo "Cancelling stale infrastructure workflow ${WF_NAME} (${WF_ID}) of pipeline ${PIPE_ID}"
@@ -231,6 +245,7 @@ jobs:
             echo "without-instrumentation: << pipeline.parameters.without-instrumentation >>"
             echo "with-tsan: << pipeline.parameters.with-tsan >>"
             echo "with-alubsan: << pipeline.parameters.with-alubsan >>"
+            echo "use-fips: << pipeline.parameters.use-fips >>"
             echo "full: << pipeline.parameters.full >>"
             echo "config-definitions: << pipeline.parameters.config-definitions >>"
             echo "config-definitions-branches: << pipeline.parameters.config-definitions-branches >>"
@@ -250,10 +265,32 @@ jobs:
           command: |
             git clone -n --depth=1 --filter=tree:0 https://github.com/arangodb/arangodb
             cd arangodb
-            git sparse-checkout set --no-cone tests/*txt tests/*.yml .circleci
+            # CMakePresets.json: the config script unit tests check the nightly
+            # compile presets against it; scripts/docker: the image sources the
+            # image pin tests check; the other scripts/ci files: the
+            # infrastructure pipeline's scripts and the copyright check, which
+            # the unit tests run.
+            git sparse-checkout set --no-cone tests/*txt tests/*.yml .circleci /CMakePresets.json /VERSIONS /scripts/ci/image-pins.sh /scripts/ci/product_base.py /scripts/ci/product-base.sh /scripts/ci/trivy-gate.sh /scripts/ci/github-app-token.sh /scripts/ci/check_copyright.py /scripts/docker
             git checkout $CIRCLE_SHA1
             mv tests ..
             mv .circleci ..
+            mv CMakePresets.json ..
+            mv VERSIONS ..
+            mkdir -p ../scripts/ci
+            mv scripts/ci/image-pins.sh scripts/ci/product_base.py scripts/ci/product-base.sh scripts/ci/trivy-gate.sh scripts/ci/github-app-token.sh scripts/ci/check_copyright.py ../scripts/ci/
+            mv scripts/docker ../scripts/
+      - run:
+          name: Check the Docker images against their VERSIONS digests
+          command: |
+            # Each tag must resolve to the digest the infrastructure pipeline
+            # recorded in VERSIONS (see scripts/ci/image-pins.sh).
+            bash scripts/ci/image-pins.sh check-ci "<< pipeline.parameters.build-docker-image >>" "<< pipeline.parameters.test-docker-image >>"
+            # The compile jobs run that digest, not the tag, so a tag pushed
+            # again later cannot change the image they compile in.
+            REF="<< pipeline.parameters.build-docker-image >>"
+            PINNED="${REF%:*}@$(bash scripts/ci/image-pins.sh get "$(bash scripts/ci/image-pins.sh key "${REF}")")"
+            echo "export PINNED_BUILD_DOCKER_IMAGE=${PINNED}" >> "$BASH_ENV"
+            echo "Compile jobs run ${PINNED}"
       - add_ssh_keys:
           fingerprints:
             - "f9:49:75:1a:ad:44:89:10:4b:3c:70:70:ba:d3:c3:ce"
@@ -276,7 +313,10 @@ jobs:
             fi
             ENTERPRISE_COMMIT=`git ls-remote --heads git@github.com:arangodb/enterprise.git $ENTERPRISE_BRANCH | cut -f1`
             echo "Using enterprise branch $ENTERPRISE_BRANCH (sha $ENTERPRISE_COMMIT)"
-            printf '{"enterprise-commit":"%s"}\n' "$ENTERPRISE_COMMIT" > parameters.json
+            # The build date of all compile jobs is the pipeline start, pinned
+            # here once so every job and every rerun uses the same value.
+            BUILD_DATE="$(date -u '+%Y-%m-%d %H:%M:%S')"
+            printf '{"enterprise-commit":"%s","pinned-build-date":"%s","pinned-build-docker-image":"%s"}\n' "$ENTERPRISE_COMMIT" "$BUILD_DATE" "$PINNED_BUILD_DOCKER_IMAGE" > parameters.json
             cat parameters.json
             # Exported for the config generator (test docker image tags are
             # <community sha7>_<enterprise sha7>); shell vars don't survive
@@ -300,6 +340,7 @@ jobs:
               <<# pipeline.parameters.without-instrumentation >> --no-sanitizer <</ pipeline.parameters.without-instrumentation >> \
               <<# pipeline.parameters.with-tsan >> --tsan <</ pipeline.parameters.with-tsan >> \
               <<# pipeline.parameters.with-alubsan >> --alubsan <</ pipeline.parameters.with-alubsan >> \
+              <<# pipeline.parameters.use-fips >> --fips <</ pipeline.parameters.use-fips >> \
               --arangosh-args "A<< pipeline.parameters.arangosh_args >>" \
               --extra-args "A<< pipeline.parameters.extra_args >>" \
               --test-image "<< pipeline.parameters.test-docker-image >>" \
@@ -321,6 +362,16 @@ jobs:
 # our single workflow, that triggers the setup job defined above
 workflows:
   setup:
+    # Not for pushes to the product base pull request branches of the
+    # infrastructure pipeline: it starts their testing itself, a push pipeline
+    # there would only fail check-build-trigger and show a red setup check.
+    when:
+      not:
+        and:
+          - equal: [ github_app, << pipeline.trigger.type >> ]
+          - matches:
+              pattern: "^chore/product-base-pins-.+$"
+              value: << pipeline.git.branch >>
     jobs:
       # we always create a workflow and let the build fail in check-build-trigger unless it has been triggered manually
       # or runs on the devel branch (see condition in check-build-trigger)

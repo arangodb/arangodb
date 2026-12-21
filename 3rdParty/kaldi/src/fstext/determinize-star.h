@@ -31,6 +31,12 @@
 
 namespace fst {
 
+enum class DeterminizationResult {
+  Succeeded,
+  QueryAborted,
+  MaxStatesBudgetExceeded
+};
+
 /// \addtogroup fst_extensions
 ///  @{
 
@@ -80,6 +86,8 @@ namespace fst {
     If allow_partial is true, the algorithm will output partial results when the
     specified max_states is reached (when larger than zero), instead of throwing
     out an error.
+    isQueryKilled is polled to see whether an early stop is requested.
+    timed_out is set when determinization exceeds query budget.
 
     Caution, the return status is un-intuitive: this function will return false if
     determinization completed normally, and true if it was stopped early by
@@ -87,12 +95,12 @@ namespace fst {
 */
 template<class F>
 bool DeterminizeStar(F &ifst, MutableFst<typename F::Arc> *ofst,
+                     const std::function<bool(void)>& isQueryKilled,
+                     DeterminizationResult& result,
                      float delta = kDelta,
                      bool *debug_ptr = NULL,
                      int max_states = -1,
                      bool allow_partial = false);
-
-
 
 /*  This is a version of DeterminizeStar with a slightly more "natural" output format,
     where the output sequences are encoded using the GallicArc (i.e. the output symbols
@@ -102,6 +110,8 @@ bool DeterminizeStar(F &ifst, MutableFst<typename F::Arc> *ofst,
     If allow_partial is true, the algorithm will output partial results when the
     specified max_states is reached (when larger than zero), instead of throwing
     out an error.
+    isQueryKilled is polled to see whether an early stop is requested.
+    timed_out is set when determinization exceeds query budget.
 
     Caution, the return status is un-intuitive: this function will return false if
     determinization completed normally, and true if it was stopped early by
@@ -109,6 +119,8 @@ bool DeterminizeStar(F &ifst, MutableFst<typename F::Arc> *ofst,
 */
 template<class F>
 bool DeterminizeStar(F &ifst, MutableFst<GallicArc<typename F::Arc> > *ofst,
+                     std::function<bool(void)>& isQueryKilled,
+                     DeterminizationResult& result,
                      float delta = kDelta, bool *debug_ptr = NULL,
                      int max_states = -1,
                      bool allow_partial = false);

@@ -5,7 +5,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
 // /
-// / Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+// / Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 // / Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 // /
 // / Licensed under the Business Source License 1.1 (the "License");
@@ -33,6 +33,9 @@ const rp = require('@arangodb/testutils/result-processing');
 const pm = require('@arangodb/testutils/portmanager');
 const yaml = require('js-yaml');
 const internal = require('internal');
+// statusExternal() only reports the numeric exit code
+const exitCodeMessages = Object.fromEntries(
+  Object.values(internal.exitCodes).map(exitCode => [exitCode.code, exitCode.message]));
 const crypto = require('@arangodb/crypto');
 const {versionHas} = require("@arangodb/test-helper");
 const crashUtils = require('@arangodb/testutils/crash-utils');
@@ -168,7 +171,7 @@ function endpointToURL (endpoint) {
 class instance {
   #pid = null;
 
-  // / protocol must be one of ["tcp", "ssl", "unix"]
+  // / protocol must be one of ["tcp", "ssl"]
   // devel's signature, plus `rbacPort` appended: the RBAC branch needs it to
   // point --server.external-rbac-service at the locally launched dummy. The
   // authHeaders / JWT / authHeadersJWT parameters this branch used to take are
@@ -380,7 +383,7 @@ class instance {
             table[handle]['localPort'],
             table[handle]['username'],
             table[handle]['password'],
-            table[handle]['jwToken']
+            table[handle]['jwtToken']
           ]);
         });
       } catch (ex) {
@@ -720,7 +723,7 @@ class instance {
   }
 
   status(waitForExit) {
-    let ret = statusExternal(this.pid, waitForExit);
+    let ret = this._addFatalLogLines(statusExternal(this.pid, waitForExit));
     if (ret.status !== 'RUNNING') {
       this.processSanitizerReports();
       this._disconnect();
@@ -773,11 +776,11 @@ class instance {
     if (this.pid === null) {
       return false;
     }
-    let res = statusExternal(this.pid, false);
+    let res = this._addFatalLogLines(statusExternal(this.pid, false));
     if (res.status === 'NOT-FOUND') {
       print(`${Date()} ${this.name}: PID ${this.pid} missing on our list, retry?`);
       sleep(0.2);
-      res = statusExternal(this.pid, false);
+      res = this._addFatalLogLines(statusExternal(this.pid, false));
     }
     const running = res.status === 'RUNNING';
     if (!this.options.coreCheck && this.options.setInterruptable && !running) {
@@ -1097,39 +1100,6 @@ class instance {
         this._disconnect();
         this.pid = null;
         print(sockStat);
-      } else if (this.protocol === 'unix') {
-        let sockStat = this.getSockStat("Sock stat for: ");
-        let reply = {code: 555};
-        let oldTimeout = arango.timeout();
-        try {
-          print(this.connect());
-          arango.timeout(5);
-          reply = arango.DELETE_RAW('/_admin/shutdown');
-          arango.timeout(oldTimeout);
-        } catch(ex) {
-          print(RED + 'while invoking shutdown via unix domain socket: ' + ex + RESET);
-        } finally {
-          arango.timeout(oldTimeout);
-        }
-        if ((reply.code !== 200) && // if the server should reply, we expect 200 - if not:
-            !((reply.code === 500) &&
-              (
-                (reply.parsedBody === "Connection closed by remote") || // http connection
-                  reply.parsedBody.includes('failed with #111')           // https connection
-              ))) {
-          this.serverCrashedLocal = true;
-          print(Date() + ' Wrong shutdown response: ' + JSON.stringify(reply) + "' " + sockStat + " continuing with hard kill!");
-          this.shutdownArangod(true);
-          this._disconnect();
-        } else {
-          this.processSanitizerReports();
-          if (!this.options.noStartStopLogs) {
-            print(sockStat);
-          }
-        }
-        if (this.options.extremeVerbosity) {
-          print(Date() + ' Shutdown response: ' + JSON.stringify(reply));
-        }
       } else {
         let oldTimeout = arango.timeout();
         let sockStat = this.getSockStat("Sock stat for: ");
@@ -1143,11 +1113,12 @@ class instance {
             if ((reply.code !== 200) && // if the server should reply, we expect 200 - if not:
                 !((reply.code === 500) &&
                   (
-                    (reply.message === "Connection closed by remote") || // http connection
+                    (reply.message === "Connection closed") || // http connection
                       reply.message.includes('failed with #111')           // https connection
                   ))) {
               this.serverCrashedLocal = true;
               print(Date() + ' Wrong shutdown response: ' + JSON.stringify(reply) + "' " + sockStat + " continuing with hard kill!");
+              this.dumpConnectionTable(true);
               this.shutdownArangod(true);
               return false;
             }
@@ -1262,11 +1233,24 @@ class instance {
 
   getInstanceProcessStatus() {
     if (this.pid !== null) {
-      this.exitStatus = statusExternal(this.pid, false);
+      this.exitStatus = this._addFatalLogLines(statusExternal(this.pid, false));
       if (this.exitStatus.status !== 'RUNNING') {
         this.pid = null;
       }
     }
+  }
+
+  // the exit status ends up in the failure summary, so the reason
+  // for an abnormal exit should travel with it.
+  _addFatalLogLines(exitStatus) {
+    const nonZeroExit = exitStatus.hasOwnProperty('exit') && exitStatus.exit !== 0;
+    if (nonZeroExit && exitCodeMessages.hasOwnProperty(exitStatus.exit)) {
+      exitStatus.exitMessage = exitCodeMessages[exitStatus.exit];
+    }
+    if (nonZeroExit || exitStatus.hasOwnProperty('signal')) {
+      exitStatus.fatalLines = this.readFatalLogLines();
+    }
+    return exitStatus;
   }
 
   suspend() {
@@ -1383,6 +1367,10 @@ class instance {
     }
     return fnLines;
   }
+  readFatalLogLines () {
+    return this.readImportantLogLines([' FATAL ']);
+  }
+
   aggregateFatalErrors(currentTest) {
     if (this.assertLines.length > 0) {
       this.assertLines.forEach(line => {
@@ -1553,6 +1541,18 @@ class instance {
 
   processSanitizerReports() {
     this.serverCrashedLocal |= this.sanHandler.fetchSanFileAfterExit(this.pid);
+  }
+
+  // sanitizer report lines written since the previous call, or null if none
+  getNewSanitizerReports() {
+    if (this.pid === null) {
+      return null;
+    }
+    const reports = this.sanHandler.readNewReportLines(this.pid);
+    if (reports === null) {
+      return null;
+    }
+    return {instance: this.name, pid: this.pid, reports: reports};
   }
 
   checkNetstat(data) {

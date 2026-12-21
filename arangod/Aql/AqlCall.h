@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -49,34 +49,6 @@ struct AqlCall {
   //      that in terms of data structures.
   class Infinity {};
   using Limit = std::variant<std::size_t, Infinity>;
-
-  /**
-   * @brief We need to implement this wrappter class only for a MSVC compiler
-   * insufficency: For some reason (see bug-report here:
-   * https://developercommunity.visualstudio.com/content/problem/1031281/improper-c4244-warning-in-variant-code.html)
-   * the MSVC compiler decides on every operator<< usage if this implementation
-   * could be used. This causes every operator<<(numberType) to test this
-   * implementation (and discard it afterwards), however if the Number type is
-   * too large, this will result in a valid compilation unit, emitting this
-   * warning (possible dataloss e.g. double -> size_t), which is neither used
-   * nor compiled, but the error is reported.
-   * As we disallow any warnings in the build this will stop compilation here.
-   *
-   * Remove this as soon as the MSVC compiler is fixed.
-   *
-   * So this wrapper class will be wrapped arround every limit to print now.
-   */
-
-  struct LimitPrinter {
-    explicit LimitPrinter(Limit const& limit) : _limit(limit) {}
-    ~LimitPrinter() = default;
-
-    // Never allow any kind of copying
-    LimitPrinter(LimitPrinter const& other) = delete;
-    LimitPrinter(LimitPrinter&& other) = delete;
-
-    Limit _limit;
-  };
 
   AqlCall() = default;
   // Replacements for struct initialization
@@ -287,7 +259,7 @@ constexpr bool operator==(AqlCall const& left, AqlCall const& right) {
          left.skippedRows == right.skippedRows;
 }
 
-auto operator<<(std::ostream& out, AqlCall::LimitPrinter const& limit)
+auto operator<<(std::ostream& out, AqlCall::Limit const& limit)
     -> std::ostream&;
 
 auto operator<<(std::ostream& out, AqlCall const& call) -> std::ostream&;

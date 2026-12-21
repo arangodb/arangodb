@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -40,8 +40,7 @@ class Result;
 /// value contains an error message in case the first two returned parts are
 /// empty strings
 std::tuple<std::string, std::string, std::string> getEndpoint(
-    std::vector<std::string> const& endpoints, std::string& url,
-    std::string const& lastEndpoint);
+    std::string& url, std::string const& lastEndpoint);
 
 ////////////////////////////////////////////////////////////////////////////////
 /// @brief Converts an object to a UTF-8-encoded and normalized character array.

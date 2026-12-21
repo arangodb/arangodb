@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -214,7 +214,7 @@ void MaintenanceWorker::nextState(bool actionMore) {
       // no current action, go back to hunting for one
       _loopState = (_directAction ? eSTOP : eFIND_ACTION);
     }  // else
-  }    // else
+  }  // else
 }
 
 void MaintenanceWorker::recordJobStats(bool failed) {

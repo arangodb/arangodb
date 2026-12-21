@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -852,10 +852,10 @@ std::unique_ptr<SingleCollectionTransaction> Indexes::createTrxForDrop(
 }
 
 template<typename IndexSpec>
-requires std::is_same_v<IndexSpec, IndexId> or
-    std::is_same_v<IndexSpec, velocypack::Slice>
-        futures::Future<arangodb::Result> Indexes::dropDBServer(
-            LogicalCollection& col, IndexSpec indexSpec) {
+  requires std::is_same_v<IndexSpec, IndexId> or
+           std::is_same_v<IndexSpec, velocypack::Slice>
+futures::Future<arangodb::Result> Indexes::dropDBServer(LogicalCollection& col,
+                                                        IndexSpec indexSpec) {
   TRI_ASSERT(!ServerState::instance()->isCoordinator());
 
   // we have one index less now, so we should flush all cached query execution

@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -32,7 +32,7 @@ namespace arangodb::graph {
 template<typename T>
 concept IndexCursor = requires(T t, EdgeCursor::Callback const& callback,
                                std::string_view vertex, uint64_t batchSize) {
-  {t.all(callback)};
+  { t.all(callback) };
   { t.next(callback) } -> std::convertible_to<bool>;
   { t.nextBatch(callback, batchSize) } -> std::same_as<uint64_t>;
   { t.rearm(vertex) };

@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -76,8 +76,8 @@ namespace arangodb::inspection {
 struct inspection_formatter : std::formatter<VPackSlice> {
   template<typename T, typename FormatContext,
            typename Inspector = VPackSaveInspector<NoContext>>
-  requires detail::HasInspectOverload<T, Inspector>::value auto format(
-      const T& value, FormatContext& ctx) const -> decltype(ctx.out()) {
+    requires detail::HasInspectOverload<T, Inspector>::value
+  auto format(const T& value, FormatContext& ctx) const -> decltype(ctx.out()) {
     auto sharedSlice = inspection::serializeWithErrorT(value);
     if (not sharedSlice.ok()) {
       VPackBuilder error;

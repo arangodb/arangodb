@@ -1,8 +1,8 @@
 include(FetchContent)
 
-set(BOOST_VERSION "1.92.0")
+set(BOOST_VERSION "1.93.0")
 set(BOOST_VERSION ${BOOST_VERSION} PARENT_SCOPE)
-set(BOOST_SHA256 "9bed76128d4e46755dbe818487788c6fceb6f72b378f4daa49b7e1e600d9088d")
+set(BOOST_SHA256 "86e28244650fe9204838a7e74fd08e3a31ba4913cafe9cd9e4da30fa192646e5")
 
 set(BOOST_INCLUDE_LIBRARIES
   algorithm
@@ -11,6 +11,8 @@ set(BOOST_INCLUDE_LIBRARIES
   container_hash
   core
   crc
+  hash2
+  intrusive
   lockfree
   predef
   property_tree

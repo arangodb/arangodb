@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -56,6 +56,7 @@
 #include "RocksDBEngine/RocksDBCollection.h"
 #include "StorageEngine/PhysicalCollection.h"
 #include "StorageEngine/StorageEngine.h"
+#include "Transaction/ClusterUtils.h"
 #include "Transaction/OperationOrigin.h"
 #include "Transaction/StandaloneContext.h"
 #include "Utils/CollectionNameResolver.h"
@@ -1181,6 +1182,12 @@ bool SynchronizeShard::first() {
             << ", resetting shard leader to trigger new run.";
       });
 
+      // From now on refuse all replication for this shard until back in sync.
+      // Any follower transaction still here belongs to a previous follower, of
+      // a failed leader or one that has dropped us). It may still hold the
+      // shard's lock.
+      transaction::cluster::abortFollowerTransactionsOnShard(collection->id());
+
       startTime = std::chrono::system_clock::now();
 
       VPackBuilder builder;
@@ -1437,6 +1444,11 @@ Result SynchronizeShard::catchupWithExclusiveLock(
                  collection.name()) {
     TRI_AddFailurePointDebugging("BlockSchedulerMediumQueue");
   }
+  // Abort left follower trans on this shard once more before we
+  // block writes on the leader: one of them may have been in use during the
+  // first attempt.
+  transaction::cluster::abortFollowerTransactionsOnShard(collection.id());
+
   Result res = establishExclusiveLockOnLeader(ep, collection.name(), clientId,
                                               lockJobId);
   if (!res.ok()) {
@@ -1633,7 +1645,8 @@ void SynchronizeShard::setState(ActionState state) {
     });
 
     if (COMPLETE == state) {
-      LOG_TOPIC("50827", INFO, Logger::MAINTENANCE)
+      LOG_SECURITY("50827", INFO, Logger::MAINTENANCE,
+                   LogSecurity::ConfigurationChanges)
           << "SynchronizeShard: synchronization completed for "
           << shardNameForLogging()
           << ", initial document count on leader: " << _initialDocCountOnLeader

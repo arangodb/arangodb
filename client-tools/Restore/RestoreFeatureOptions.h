@@ -35,8 +35,6 @@ struct RestoreFeatureOptions {
   std::vector<std::string> views{};
   std::string inputPath{};
   uint64_t chunkSize{1024 * 1024 * 8};
-  uint64_t defaultNumberOfShards{1};     // deprecated
-  uint64_t defaultReplicationFactor{1};  // deprecated
   uint64_t maxUnusedBufferSize{1024 * 1024 * 512};
   std::vector<std::string> numberOfShards;
   std::vector<std::string> replicationFactor;

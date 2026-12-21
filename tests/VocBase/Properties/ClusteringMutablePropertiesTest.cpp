@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -86,7 +86,9 @@ class ClusteringMutablePropertiesTest : public ::testing::Test {
 
 TEST_F(ClusteringMutablePropertiesTest, test_minimal_user_input) {
   VPackBuilder body;
-  { VPackObjectBuilder bodyBuilder{&body}; }
+  {
+    VPackObjectBuilder bodyBuilder{&body};
+  }
   auto testee = parse(body.slice());
   ASSERT_TRUE(testee.ok());
   // Test Default values

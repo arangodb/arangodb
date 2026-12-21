@@ -1,7 +1,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -46,13 +46,15 @@
 #include "GeneralServer/AuthenticationFeature.h"
 #include "IResearch/IResearchAnalyzerFeature.h"
 #include "Indexes/Index.h"
+#include "Indexes/IndexFactory.h"
+#include "Logger/LogSecurity.h"
 #include "Metrics/Counter.h"
 #include "Network/NetworkFeature.h"
 #include "Network/Utils.h"
 #include "Replication/ReplicationClients.h"
 #include "Replication/ReplicationFeature.h"
 #include "RestServer/DatabaseFeature.h"
-#include "VectorIndex/Feature.h"
+#include "VectorIndex/Feature/Feature.h"
 #include "RocksDBEngine/RocksDBCollection.h"
 #include "StorageEngine/PhysicalCollection.h"
 #include "StorageEngine/StorageEngine.h"
@@ -71,6 +73,7 @@
 #include "VocBase/Properties/InternalCollectionCreateOptions.h"
 #include "VocBase/Methods/Collections.h"
 #include "VocBase/Properties/DatabaseConfiguration.h"
+#include "VocBase/ticks.h"
 
 #include <absl/strings/str_cat.h>
 #include <velocypack/Builder.h>
@@ -522,6 +525,13 @@ auto RestReplicationHandler::executeAsync() -> futures::Future<futures::Unit> {
       if (type != rest::RequestType::GET) {
         goto BAD_CALL;
       }
+      LOG_SECURITY_IF("c6e18", DEBUG, Logger::REPLICATION,
+                      LogSecurity::DataAccess,
+                      ServerState::instance()->isSingleServerOrCoordinator())
+          << "ddl-read: "
+          << (_request->parsedValue("global", false) ? "global " : "")
+          << "replication inventory requested, database '" << _vocbase.name()
+          << "'";
       if (ServerState::instance()->isCoordinator()) {
         handleUnforwardedTrampolineCoordinator();
       } else {
@@ -611,6 +621,12 @@ auto RestReplicationHandler::executeAsync() -> futures::Future<futures::Unit> {
         generateError(isAllowed);
         co_return;
       }
+      LOG_SECURITY_IF("3b6d2", DEBUG, Logger::REPLICATION,
+                      LogSecurity::DataAccess,
+                      ServerState::instance()->isSingleServerOrCoordinator())
+          << "dml: replication dump batch requested, collection '"
+          << _request->value("collection") << "', database '" << _vocbase.name()
+          << "'";
       if (ServerState::instance()->isCoordinator()) {
         handleUnforwardedTrampolineCoordinator();
       } else {
@@ -649,6 +665,10 @@ auto RestReplicationHandler::executeAsync() -> futures::Future<futures::Unit> {
         generateError(rest::ResponseCode::FORBIDDEN,
                       TRI_ERROR_CLUSTER_ONLY_ON_COORDINATOR);
       } else {
+        LOG_SECURITY("27d4b", DEBUG, Logger::REPLICATION,
+                     LogSecurity::DataAccess)
+            << "ddl-read: cluster inventory requested, database '"
+            << _vocbase.name() << "'";
         handleCommandClusterInventory();
       }
     } else if (command == AddFollower) {
@@ -785,6 +805,13 @@ RestReplicationHandler::forwardingTarget() {
       _request->removeHeader(StaticStrings::ReplicationAuthUser);
       _request->addHeader(StaticStrings::ReplicationAuthUser, _request->user());
     }
+    LOG_SECURITY_IF("8b3f2", DEBUG, Logger::REPLICATION,
+                    LogSecurity::DataAccess,
+                    !suffixes.empty() && suffixes[0] == Dump &&
+                        _request->requestType() == rest::RequestType::GET)
+        << "dml: replication dump batch requested, collection '"
+        << _request->value("collection") << "', database '" << _vocbase.name()
+        << "'";
     // if DBserver property present, remove auth header
     return std::make_pair(DBserver, true);
   }
@@ -991,6 +1018,10 @@ RestReplicationHandler::handleCommandRestoreCollection() {
     co_return;
   }
   auto collectionName = parameters.get("name").copyString();
+  LOG_SECURITY_IF("5c81e", DEBUG, Logger::REPLICATION, LogSecurity::DataAccess,
+                  ServerState::instance()->isSingleServerOrCoordinator())
+      << "ddl: restore collection requested, collection '" << collectionName
+      << "', database '" << _vocbase.name() << "'";
   if (collectionName.empty()) {
     generateError(
         Result(TRI_ERROR_HTTP_BAD_PARAMETER, "empty collection name"));
@@ -1059,6 +1090,15 @@ void RestReplicationHandler::handleCommandRestoreIndexes() {
 
   bool force = _request->parsedValue("force", false);
 
+  LOG_SECURITY_IF("a47c9", DEBUG, Logger::REPLICATION,
+                  LogSecurity::ConfigurationChanges,
+                  ServerState::instance()->isSingleServerOrCoordinator())
+      << "ddl: restore indexes requested, collection '"
+      << (body.isObject() && body.get({"parameters", "name"}).isString()
+              ? body.get({"parameters", "name"}).stringView()
+              : std::string_view{})
+      << "', database '" << _vocbase.name() << "'";
+
   Result res;
   if (ServerState::instance()->isCoordinator()) {
     res = processRestoreIndexesCoordinator(body, force);
@@ -1090,6 +1130,11 @@ RestReplicationHandler::handleCommandRestoreData() {
                   "invalid collection parameter, not given");
     co_return;
   }
+
+  LOG_SECURITY_IF("f0d38", DEBUG, Logger::REPLICATION, LogSecurity::DataAccess,
+                  ServerState::instance()->isSingleServerOrCoordinator())
+      << "dml: restore data batch requested, collection '" << colName
+      << "', database '" << _vocbase.name() << "'";
 
   Result res = co_await processRestoreData(colName);
 
@@ -1133,6 +1178,19 @@ futures::Future<Result> RestReplicationHandler::processRestoreCollection(
     if (!indexes.isArray()) {
       co_return Result(TRI_ERROR_HTTP_BAD_PARAMETER,
                        "collection indexes declaration is invalid");
+    }
+
+    // The indexes are restored later via restore-indexes, possibly after
+    // arangosearch views were restored and their links got ids generated
+    // locally. Reserve the dumped index ids now, so that locally generated
+    // ids cannot collide with them.
+    // TODO (COR-1281): This only solves for a single server restoration; the ID
+    // collision problem persists with a cluster restoration.
+    for (VPackSlice idx : VPackArrayIterator(indexes)) {
+      auto id = helpers::extractId(idx);
+      if (id.isSet()) {
+        TRI_UpdateTickServer(static_cast<TRI_voc_tick_t>(id.id()));
+      }
     }
   }
 
@@ -1975,6 +2033,11 @@ void RestReplicationHandler::handleCommandRestoreView() {
 
   LOG_TOPIC("f874e", TRACE, Logger::REPLICATION)
       << "restoring view: " << nameSlice.stringView();
+  LOG_SECURITY_IF("9e215", DEBUG, Logger::REPLICATION,
+                  LogSecurity::ConfigurationChanges,
+                  ServerState::instance()->isSingleServerOrCoordinator())
+      << "ddl: restore view requested, view '" << nameSlice.stringView()
+      << "', database '" << _vocbase.name() << "'";
 
   auto& exec = ExecContext::current();
   std::string name = nameSlice.copyString();
@@ -2132,7 +2195,8 @@ RestReplicationHandler::handleCommandAddFollower() {
           }
 
           generateResult(rest::ResponseCode::OK, b.slice());
-          LOG_TOPIC("c316e", DEBUG, Logger::REPLICATION)
+          LOG_SECURITY("c316e", DEBUG, Logger::REPLICATION,
+                       LogSecurity::ConfigurationChanges)
               << followerId << " is now following on shard " << _vocbase.name()
               << "/" << col->name();
           co_return;
@@ -2277,7 +2341,8 @@ RestReplicationHandler::handleCommandAddFollower() {
     b.add(StaticStrings::Error, VPackValue(false));
   }
 
-  LOG_TOPIC("c13d4", DEBUG, Logger::REPLICATION)
+  LOG_SECURITY("c13d4", DEBUG, Logger::REPLICATION,
+               LogSecurity::ConfigurationChanges)
       << followerId << " is now following on shard " << _vocbase.name() << "/"
       << col->name();
   generateResult(rest::ResponseCode::OK, b.slice());

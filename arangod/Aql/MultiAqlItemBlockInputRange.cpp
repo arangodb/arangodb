@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -254,9 +254,9 @@ auto MultiAqlItemBlockInputRange::skipAllRemainingDataRows() -> size_t {
 }
 
 template<int depthOffset>
-requires(depthOffset == 0 ||
-         depthOffset == -1) auto MultiAqlItemBlockInputRange::
-    skipAllShadowRowsOfDepth(size_t depth) -> std::vector<size_t> {
+  requires(depthOffset == 0 || depthOffset == -1)
+auto MultiAqlItemBlockInputRange::skipAllShadowRowsOfDepth(size_t depth)
+    -> std::vector<size_t> {
   size_t const n = _inputs.size();
   std::vector<size_t> skipped{};
   skipped.reserve(n);

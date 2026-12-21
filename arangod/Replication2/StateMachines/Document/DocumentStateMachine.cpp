@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -47,7 +47,7 @@ DocumentFactory::DocumentFactory(
     std::shared_ptr<IDocumentStateHandlersFactory> handlersFactory,
     transaction::IManager& transactionManager)
     : _handlersFactory(std::move(handlersFactory)),
-      _transactionManager(transactionManager){};
+      _transactionManager(transactionManager) {};
 
 auto DocumentFactory::constructFollower(std::unique_ptr<DocumentCore> core,
                                         std::shared_ptr<IScheduler> scheduler)

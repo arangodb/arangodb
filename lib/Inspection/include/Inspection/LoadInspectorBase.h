@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -48,7 +48,8 @@ struct LoadInspectorBase : InspectorBase<Derived, Context> {
  public:
   static constexpr bool isLoading = true;
 
-  explicit LoadInspectorBase(ParseOptions options) requires(!Base::hasContext)
+  explicit LoadInspectorBase(ParseOptions options)
+    requires(!Base::hasContext)
       : _options(options) {}
 
   explicit LoadInspectorBase(ParseOptions options, Context const& context)

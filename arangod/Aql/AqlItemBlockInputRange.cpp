@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -172,8 +172,8 @@ size_t AqlItemBlockInputRange::numRowsLeft() const noexcept {
 }
 
 template<int depthOffset>
-requires(depthOffset == 0 || depthOffset == -1) size_t
-    AqlItemBlockInputRange::skipAllShadowRowsOfDepth(size_t depth) {
+  requires(depthOffset == 0 || depthOffset == -1)
+size_t AqlItemBlockInputRange::skipAllShadowRowsOfDepth(size_t depth) {
   // Note that depthOffset == -1 iff we're at an SQS node.
   size_t skipped = 0;
   while (hasValidRow()) {

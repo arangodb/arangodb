@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -71,7 +71,7 @@ class WeightedQueue {
   }
 
   template<NeighbourCursor<Step> Cursor>
-  void append(Cursor& cursor) {
+  void append(std::unique_ptr<Cursor>&& cursor) {
     TRI_ASSERT(false);
   }
 

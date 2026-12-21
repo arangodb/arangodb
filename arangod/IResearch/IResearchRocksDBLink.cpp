@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -81,7 +81,7 @@ void IResearchRocksDBLink::toVelocyPack(
 
   if (Index::hasFlag(flags, Index::Serialize::Internals)) {
     TRI_ASSERT(objectId() != 0);  // If we store it, it cannot be 0
-    builder.add("objectId", VPackValue(absl::AlphaNum{objectId()}.Piece()));
+    builder.add("objectId", VPackValue(absl::AlphaNum(objectId()).Piece()));
   }
 
   if (Index::hasFlag(flags, Index::Serialize::Figures)) {

@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -85,9 +85,8 @@ class MultiAqlItemBlockInputRange {
   // locally known ranges. Reports the amount of skipped equal depth
   // ShadowRows per depth.
   template<int depthOffset>
-  requires(depthOffset == 0 ||
-           depthOffset == -1) auto skipAllShadowRowsOfDepth(size_t depth)
-      -> std::vector<size_t>;
+    requires(depthOffset == 0 || depthOffset == -1)
+  auto skipAllShadowRowsOfDepth(size_t depth) -> std::vector<size_t>;
 
   // Subtract up to count rows from the local _skipped state
   auto skipForDependency(size_t dependency, size_t count) -> size_t;

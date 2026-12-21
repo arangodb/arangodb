@@ -56,11 +56,19 @@ class FilterBuilder {
       std::optional<ExpressionRef> const& additionalFilter,
       std::unordered_map<VariableId, Variable const*> const& subst);
 
-  std::tuple<CalculationNode*, FilterNode*> createVertexEdgeFilter(
+  /// @brief Filter placed before the target vertex enumeration.
+  std::tuple<CalculationNode*, FilterNode*> createSourceEdgeFilter(
+      Variable const* leftVertex, Variable const* edge,
+      EdgeDirection direction);
+
+  /// @brief Filter placed after the target vertex enumeration.
+  std::tuple<CalculationNode*, FilterNode*> createEdgeTargetFilter(
       Variable const* leftVertex, Variable const* edge,
       Variable const* rightVertex, EdgeDirection direction);
 
  private:
+  std::tuple<CalculationNode*, FilterNode*> createCalcFilter(AstNode* root);
+
   ExecutionPlan& _plan;
   Ast* _ast;
 };

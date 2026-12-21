@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -42,13 +42,6 @@
 #include "Futures/Utilities.h"
 
 #include <format>
-
-// TODO Remove this conditional as soon as we've upgraded MSVC.
-#ifdef DISABLE_I_HAS_SCHEDULER
-#pragma message(                                                   \
-    "Warning: Not compiling this file due to a compiler bug, see " \
-    "IHasScheduler.h for details.")
-#else
 
 namespace arangodb::replication2::test {
 
@@ -352,13 +345,17 @@ struct LogContainer : IHasScheduler {
   }
 
   template<typename T>
-  requires std::is_same_v<T, ParticipantWithFakes> ||
-      std::is_same_v<T, ParticipantFakeFollower>
-  auto contains() const { return std::holds_alternative<T>(_log); }
+    requires std::is_same_v<T, ParticipantWithFakes> ||
+             std::is_same_v<T, ParticipantFakeFollower>
+  auto contains() const {
+    return std::holds_alternative<T>(_log);
+  }
   template<typename T>
-  requires std::is_same_v<T, ParticipantWithFakes> ||
-      std::is_same_v<T, ParticipantFakeFollower>
-  [[nodiscard]] auto getAs() -> T& { return std::get<T>(_log); }
+    requires std::is_same_v<T, ParticipantWithFakes> ||
+             std::is_same_v<T, ParticipantFakeFollower>
+  [[nodiscard]] auto getAs() -> T& {
+    return std::get<T>(_log);
+  }
   [[nodiscard]] auto getAsParticipant() -> ParticipantWithFakes& {
     return getAs<ParticipantWithFakes>();
   }
@@ -565,7 +562,7 @@ struct ReplicatedLogTest : ::testing::Test {
   }
 
   template<std::size_t replicationFactor>
-  requires requires { replicationFactor >= 1; }
+    requires requires { replicationFactor >= 1; }
   auto createLogs(LogConfig config)
       -> std::pair<LogContainer,
                    std::array<LogContainer, replicationFactor - 1>> {
@@ -638,5 +635,3 @@ MATCHER(MatchesMapLogEntry,
              partialLogEntry.payload));
 }
 }  // namespace arangodb::replication2::test
-
-#endif

@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -46,8 +46,10 @@
 #include "VocBase/LogicalCollection.h"
 #include "VocBase/Methods/Collections.h"
 
-#define ASSERT_ARANGO_OK(x) \
-  { ASSERT_TRUE(x.ok()) << x.errorMessage(); }
+#define ASSERT_ARANGO_OK(x)                  \
+  {                                          \
+    ASSERT_TRUE(x.ok()) << x.errorMessage(); \
+  }
 
 using namespace std::literals::string_literals;
 

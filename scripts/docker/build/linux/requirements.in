@@ -1,0 +1,7 @@
+# Python tools of the build image; scripts/docker/pip-lock.sh locks them, with
+# what they need, into requirements.txt.
+awscli
+cppcheck-junit
+lcov_cobertura
+psutil
+py7zr

@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -58,7 +58,7 @@ RestStatus ClusterRestWalHandler::execute() {
     }
   } else if (operation == "wait_for_estimator_sync") {
 #ifndef ARANGODB_ENABLE_MAINTAINER_MODE
-    if (!ExecContext::current().isSuperuser()) {
+    if (!ExecContext::current().isSuperuserForPrivilegedOperation()) {
       generateError(rest::ResponseCode::FORBIDDEN, TRI_ERROR_HTTP_FORBIDDEN,
                     "system level access is needed for this API");
       return RestStatus::DONE;

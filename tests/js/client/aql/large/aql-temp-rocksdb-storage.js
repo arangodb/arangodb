@@ -4,7 +4,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
 // /
-// / Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+// / Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 // / Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 // /
 // / Licensed under the Business Source License 1.1 (the "License");
@@ -258,8 +258,6 @@ function StorageForQueryCleanUpWhenFailureSuite() {
 
     testQueryFailureIngestAll1ExtraSst: function() {
       // use an .sst filename that doesn't exist under normal circumstances.
-      // filename shouldn't get too long because of lovely Windows' path
-      // name length restriction
       const tempFileName = "999999999999.sst";
       const tempFileNameData = "123456789123456789123456789";
       fs.writeFileSync(fs.join(tempDir, tempFileName), tempFileNameData);
@@ -290,8 +288,6 @@ function StorageForQueryCleanUpWhenFailureSuite() {
 
     testQueryFailureIngestAll2ExtraSst: function() {
       // use an .sst filename that doesn't exist under normal circumstances.
-      // filename shouldn't get too long because of lovely Windows' path
-      // name length restriction
       const tempFileName = "999999999999.sst";
       const tempFileNameData = "123456789123456789123456789";
       fs.writeFileSync(fs.join(tempDir, tempFileName), tempFileNameData);

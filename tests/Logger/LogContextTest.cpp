@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -223,7 +223,9 @@ TEST_F(LogContextTest,
 
   ScopedValue v(LogContext::makeValue().with<LogKey3>("outer"));
 
-  { LogContext::ScopedContext c(ctx); }
+  {
+    LogContext::ScopedContext c(ctx);
+  }
 
   LogContext::current().visit(countingVisitor);
   EXPECT_EQ(1, cnt);

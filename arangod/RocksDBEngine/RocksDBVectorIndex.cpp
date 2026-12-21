@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -621,6 +621,16 @@ Result RocksDBVectorIndex::prepareIndex(std::unique_ptr<rocksdb::Iterator> it,
   }
 
   return {};
+}
+
+Result RocksDBVectorIndex::validateDocument(velocypack::Slice doc) const {
+  std::vector<float> input;
+  input.reserve(_definition.dimension);
+  auto res = readDocumentVectorData(doc, input);
+  if (_sparse && res.is(TRI_ERROR_BAD_PARAMETER)) {
+    return {};
+  }
+  return res;
 }
 
 void RocksDBVectorIndex::truncateCommit(TruncateGuard&& guard,

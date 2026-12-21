@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -83,8 +83,8 @@ class AqlItemBlockInputRange {
 
   // depthOffset is added to depth, except it won't underflow.
   template<int depthOffset>
-  requires(depthOffset == 0 || depthOffset == -1) size_t
-      skipAllShadowRowsOfDepth(size_t depth);
+    requires(depthOffset == 0 || depthOffset == -1)
+  size_t skipAllShadowRowsOfDepth(size_t depth);
 
   // Subtract up to this many rows from the local `_skipped` state; return
   // the number actually skipped. Does not skip data rows.

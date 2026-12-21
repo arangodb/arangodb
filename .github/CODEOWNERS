@@ -6,8 +6,8 @@
 /utils/*Documentation* @arangodb/team-documentation
 
 # `qa-team` ownership
-/Installation/ @arangodb/team-qa
-/scripts/ @arangodb/team-qa
-/etc/ @arangodb/team-qa
-/tests/test-definitions.txt @arangodb/team-qa
+/Installation/ @arangodb/team-coredb-qrm
+/scripts/ @arangodb/team-coredb-qrm
+/etc/ @arangodb/team-coredb-qrm
+/tests/*.yml @arangodb/team-coredb-qrm
 

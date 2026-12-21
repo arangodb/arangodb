@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -22,6 +22,9 @@
 
 #include "RestQueryCacheHandler.h"
 #include "Aql/QueryCache.h"
+#include "Logger/LogMacros.h"
+#include "Logger/Logger.h"
+#include "Utils/ExecContext.h"
 #include "VocBase/vocbase.h"
 
 using namespace arangodb;
@@ -145,6 +148,15 @@ void RestQueryCacheHandler::replaceProperties() {
     return;
   }
 
-  arangodb::aql::QueryCache::instance()->properties(body);
-  readProperties();
+  auto queryCache = arangodb::aql::QueryCache::instance();
+  VPackBuilder oldProperties;
+  queryCache->toVelocyPack(oldProperties);
+  queryCache->properties(body);
+  VPackBuilder newProperties;
+  queryCache->toVelocyPack(newProperties);
+  LOG_SECURITY("d6729", INFO, Logger::CONFIG, LogSecurity::ConfigurationChanges)
+      << "AQL query results cache properties changed, old properties: "
+      << oldProperties.slice().toJson()
+      << ", new properties: " << newProperties.slice().toJson();
+  generateResult(rest::ResponseCode::OK, newProperties.slice());
 }

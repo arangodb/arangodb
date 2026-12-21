@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -162,7 +162,10 @@ AqlValue InputAqlItemRow::stealValue(RegisterId registerId) {
     }
 
     // Now no one is responsible for AqlValue a
-    block().steal(a);
+    if (!block().steal(a)) {
+      // still referenced elsewhere in this block
+      return a.clone();
+    }
   }
   // This cannot fail, caller needs to take immediate ownership.
   return a;

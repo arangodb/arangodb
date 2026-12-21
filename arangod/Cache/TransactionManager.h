@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -92,7 +92,10 @@ class TransactionManager {
   std::atomic<State> _state;
 
   // note: can be a null pointer in unit tests
+
+#ifdef ARANGODB_ENABLE_MAINTAINER_MODE
   Manager* _manager;
+#endif
 };
 
 };  // end namespace arangodb::cache

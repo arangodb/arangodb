@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2019 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2019-2026 ArangoDB GmbH, Cologne, Germany
 ///
 /// Licensed under the Apache License, Version 2.0 (the "License");
 /// you may not use this file except in compliance with the License.
@@ -135,9 +135,7 @@ compressor::ptr get_compressor(std::string_view name, const options& opts,
 
     return factory != nullptr ? factory(opts) : nullptr;
   } catch (...) {
-    IRS_LOG_ERROR(
-      "Caught exception while getting an analyzer instance");  // cppcheck-suppress
-                                                               // syntaxError
+    IRS_LOG_ERROR("Caught exception while getting an analyzer instance");
   }
 
   return nullptr;

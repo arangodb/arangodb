@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -208,8 +208,7 @@ void TemporaryStorageFeature::start() {
       std::make_unique<StorageUsageTracker>(_options.maxDiskCapacity);
 
   auto backend = std::make_unique<RocksDBTempStorage>(
-      _options.basePath, *_usageTracker, _options.useEncryption,
-      _options.allowHWAcceleration);
+      _options.basePath, *_usageTracker, _options.useEncryption);
 
   Result res = backend->init();
   if (res.fail()) {

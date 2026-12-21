@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -156,15 +156,14 @@ class IResearchInvertedIndexIteratorTestBase
         throw arangodb::basics::Exception(res);
       }
       for (size_t i = 0; i < _docs.size() / 2; ++i) {
-        // MSVC fails to compile if EXPECT_TRUE  is called directly
-        auto res = _index
-                       ->insert<InvertedIndexFieldIterator,
-                                arangodb::iresearch::
-                                    IResearchInvertedIndexMetaIndexingContext>(
-                           trx, doc->first, doc->second->slice(),
-                           *_index->meta()._indexingContext)
-                       .ok();
-        EXPECT_TRUE(res);
+        EXPECT_TRUE(
+            (_index
+                 ->insert<InvertedIndexFieldIterator,
+                          arangodb::iresearch::
+                              IResearchInvertedIndexMetaIndexingContext>(
+                     trx, doc->first, doc->second->slice(),
+                     *_index->meta()._indexingContext)
+                 .ok()));
         ++doc;
       }
       EXPECT_TRUE(trx.commitAsync().waitAndGet().ok());
@@ -179,15 +178,13 @@ class IResearchInvertedIndexIteratorTestBase
       throw arangodb::basics::Exception(res);
     }
     while (doc != _docs.end()) {
-      // MSVC fails to compile if EXPECT_TRUE  is called directly
-      auto res = _index
-                     ->insert<InvertedIndexFieldIterator,
-                              arangodb::iresearch::
-                                  IResearchInvertedIndexMetaIndexingContext>(
-                         trx, doc->first, doc->second->slice(),
-                         *_index->meta()._indexingContext)
-                     .ok();
-      EXPECT_TRUE(res);
+      EXPECT_TRUE((_index
+                       ->insert<InvertedIndexFieldIterator,
+                                arangodb::iresearch::
+                                    IResearchInvertedIndexMetaIndexingContext>(
+                           trx, doc->first, doc->second->slice(),
+                           *_index->meta()._indexingContext)
+                       .ok()));
       ++doc;
     }
     EXPECT_TRUE(trx.commitAsync().waitAndGet().ok());

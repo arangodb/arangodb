@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -341,7 +341,9 @@ TEST_F(CStringUtf8Test, tst_klingon) {
   size_t outLength;
   char* unescaped =
       TRI_UnescapeUtf8String(data.data(), data.size(), &outLength, true);
-  EXPECT_EQ(std::string(unescaped), "   ");
+  EXPECT_EQ(
+      std::string(unescaped),
+      "   ");
   TRI_FreeString(unescaped);
 }
 

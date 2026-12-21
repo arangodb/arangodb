@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -141,14 +141,6 @@ auto loadKeyfile(std::filesystem::path filename) -> ResultT<AuthKey> try {
 
 }  // namespace
 
-auto loadJwtSecretString(std::string key) -> ResultT<AuthInfo> {
-  auto r = loadKeyString(key);
-  if (!r.ok()) {
-    return r.result();
-  }
-  return AuthInfo{.activeSecret = std::move(r.get()), .passiveSecrets = {}};
-}
-
 /// load JWT secret from file specified at startup
 auto loadJwtSecretFile(std::filesystem::path filename) -> ResultT<AuthInfo> {
   auto r = loadKeyfile(filename);
@@ -238,14 +230,13 @@ auto loadJwtSecretFolder(std::filesystem::path path) -> ResultT<AuthInfo> {
   return result;
 }
 
-auto generateRandomHS256AuthInfo() -> AuthInfo {
-  uint16_t m = 254;
-  auto result = std::string();
-  result.reserve(HS256Key::kMaxSecretLength);
-  for (size_t i = 0; i < HS256Key::kMaxSecretLength; i++) {
-    result += static_cast<char>(1 + RandomGenerator::interval(m));
+auto generateRandomHS256AuthInfo() -> ResultT<AuthInfo> {
+  auto result = rest::SslInterface::sslRandBytes(HS256Key::kMaxSecretLength);
+  if (!result.has_value()) {
+    return Result{TRI_ERROR_INTERNAL, "Failed to generate a random HS256 key"};
   }
-  return AuthInfo{.activeSecret = HS256Key{result}, .passiveSecrets = {}};
+  return AuthInfo{.activeSecret = HS256Key{result.value()},
+                  .passiveSecrets = {}};
 }
 
 }  // namespace arangodb::auth

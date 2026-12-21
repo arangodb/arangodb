@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -269,8 +269,6 @@ ShellConsoleFeature::Prompt ShellConsoleFeature::buildPrompt(
             ep = ep.substr(strlen("http+tcp://"));
           } else if (ep.compare(0, strlen("ssl://"), "ssl://") == 0) {
             ep = ep.substr(strlen("ssl://"));
-          } else if (ep.compare(0, strlen("unix://"), "unix://") == 0) {
-            ep = ep.substr(strlen("unix://"));
           }
         }
 

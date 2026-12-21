@@ -55,7 +55,8 @@ bool shouldApplyHeapOptimization(SortNode& sortNode, LimitNode& limitNode) {
   return (0.25 * N * lgM + M * lgM) < (N * lgN);
 }
 
-bool isAllowedIntermediateSortLimitNode(ExecutionNode* node) {
+bool isAllowedIntermediateSortLimitNode(ExecutionNode* node,
+                                        LimitNode const& limitNode) {
   switch (node->getType()) {
     case EN::CALCULATION:
     case EN::OFFSET_INFO_MATERIALIZE:
@@ -65,8 +66,16 @@ bool isAllowedIntermediateSortLimitNode(ExecutionNode* node) {
       return true;
     case EN::GATHER:
       return ExecutionNode::castTo<GatherNode*>(node)->isSortingGather();
-    case EN::WINDOW:
-      return !ExecutionNode::castTo<WindowNode*>(node)->needsFollowingRows();
+    case EN::WINDOW: {
+      // Rows after the limit may still be needed by the window's preceding
+      // bound. Applying the offset here would skip rows required for the
+      // calculation.
+      auto* window = ExecutionNode::castTo<WindowNode*>(node);
+      if (window->needsFollowingRows()) {
+        return false;
+      }
+      return limitNode.offset() == 0 || !window->needsPrecedingRows();
+    }
     case EN::SINGLETON:
     case EN::ENUMERATE_COLLECTION:
     case EN::ENUMERATE_LIST:
@@ -174,7 +183,7 @@ void sortLimitRule(Optimizer* opt, std::unique_ptr<ExecutionPlan> plan,
         hasRemoteBeforeSort = true;
       }
 
-      if (!isAllowedIntermediateSortLimitNode(current)) {
+      if (!isAllowedIntermediateSortLimitNode(current, *limitNode)) {
         break;
       }
     }

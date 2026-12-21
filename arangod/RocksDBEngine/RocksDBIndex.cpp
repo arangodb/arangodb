@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -261,6 +261,10 @@ void RocksDBIndex::truncateCommit(TruncateGuard&& guard,
 Result RocksDBIndex::prepareIndex(std::unique_ptr<rocksdb::Iterator> /*it*/,
                                   rocksdb::Slice /*upper*/,
                                   RocksDBMethods* /*methods*/) {
+  return {};
+}
+
+Result RocksDBIndex::validateDocument(velocypack::Slice /*doc*/) const {
   return {};
 }
 

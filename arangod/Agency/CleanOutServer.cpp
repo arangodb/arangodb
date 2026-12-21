@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -239,7 +239,9 @@ bool CleanOutServer::start(bool& aborts) {
   } else {
     // ignore this check
     cleanedServersBuilder.clear();
-    { VPackArrayBuilder guard(&cleanedServersBuilder); }
+    {
+      VPackArrayBuilder guard(&cleanedServersBuilder);
+    }
   }
   VPackSlice cleanedServers = cleanedServersBuilder.slice();
   if (cleanedServers.isArray()) {
@@ -262,12 +264,16 @@ bool CleanOutServer::start(bool& aborts) {
     } else {
       // ignore this check
       failedServersBuilder.clear();
-      { VPackObjectBuilder guard(&failedServersBuilder); }
+      {
+        VPackObjectBuilder guard(&failedServersBuilder);
+      }
     }
   } else {
     // ignore this check
     failedServersBuilder.clear();
-    { VPackObjectBuilder guard(&failedServersBuilder); }
+    {
+      VPackObjectBuilder guard(&failedServersBuilder);
+    }
   }  // if
 
   VPackSlice failedServers = failedServersBuilder.slice();

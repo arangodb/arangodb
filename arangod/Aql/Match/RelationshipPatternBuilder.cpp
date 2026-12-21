@@ -159,7 +159,18 @@ void RelationshipPatternBuilder::emitFixedLengthSingleCollection(
 
   maybeQueueEdgeProjection(_projections, state.projections, edgeBinding, subst);
 
+  // Add the source–edge endpoint filter immediately after the edge
+  // variable becomes available, before processing the target vertex. This keeps
+  // the join condition close to the edge and prevents endpoint filters from
+  // being combined into a single AND expression after subsequent vertex loops.
   Variable const* leftVertexVar = state.prevVar;
+  {
+    auto [srcCalc, srcFilter] =
+        _filters.createSourceEdgeFilter(leftVertexVar, edgeVar, edge.direction);
+    srcCalc->addDependency(state.previous);
+    state.previous = state.en = srcFilter;
+  }
+
   Variable const* rightVertexVar = nullptr;
   Variable const* vertexDestinationVariable = nullptr;
 
@@ -176,10 +187,10 @@ void RelationshipPatternBuilder::emitFixedLengthSingleCollection(
         *target.vertex, targetOutputs.binding, state);
   }
 
-  auto [firstNode, lastNode] = _filters.createVertexEdgeFilter(
+  auto [tgtCalc, tgtFilter] = _filters.createEdgeTargetFilter(
       leftVertexVar, edgeVar, rightVertexVar, edge.direction);
-  firstNode->addDependency(state.previous);
-  state.previous = state.en = lastNode;
+  tgtCalc->addDependency(state.previous);
+  state.previous = state.en = tgtFilter;
   state.prevVar = rightVertexVar;
 
   _paths.addPathEdge(state.pathEdges, edgeBinding.destination);

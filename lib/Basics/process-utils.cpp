@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -619,80 +619,6 @@ static uint64_t _TimeAmount(FILETIME* ft) {
   ts |= help;
 
   return (ts - 116444736000000000) / 10000000;
-}
-
-ProcessInfo TRI_ProcessInfoH(HANDLE processHandle, TRI_pid_t pid) {
-  ProcessInfo result;
-
-  PROCESS_MEMORY_COUNTERS_EX pmc;
-  pmc.cb = sizeof(PROCESS_MEMORY_COUNTERS_EX);
-  // compiler warning wird in kauf genommen!c
-  // http://msdn.microsoft.com/en-us/library/windows/desktop/ms684874(v=vs.85).aspx
-  if (GetProcessMemoryInfo(processHandle, (PPROCESS_MEMORY_COUNTERS)&pmc,
-                           pmc.cb)) {
-    result._majorPageFaults = pmc.PageFaultCount;
-    // there is not any corresponce to minflt in linux
-    result._minorPageFaults = 0;
-
-    // from MSDN:
-    // "The working set is the amount of memory physically mapped to the process
-    // context at a given time.
-    // Memory in the paged pool is system memory that can be transferred to the
-    // paging file on disk(paged) when
-    // it is not being used. Memory in the nonpaged pool is system memory that
-    // cannot be paged to disk as long as
-    // the corresponding objects are allocated. The pagefile usage represents
-    // how much memory is set aside for the
-    // process in the system paging file. When memory usage is too high, the
-    // virtual memory manager pages selected
-    // memory to disk. When a thread needs a page that is not in memory, the
-    // memory manager reloads it from the
-    // paging file."
-
-    result._residentSize = pmc.WorkingSetSize;
-    result._virtualSize = pmc.PrivateUsage;
-  }
-  /// computing times
-  FILETIME creationTime, exitTime, kernelTime, userTime;
-  if (GetProcessTimes(processHandle, &creationTime, &exitTime, &kernelTime,
-                      &userTime)) {
-    // see remarks in
-    // http://msdn.microsoft.com/en-us/library/windows/desktop/ms683223(v=vs.85).aspx
-    // value in seconds
-    result._scClkTck = 10000000;  // 1e7
-    result._systemTime = _TimeAmount(&kernelTime);
-    result._userTime = _TimeAmount(&userTime);
-    // for computing  the timestamps of creation and exit time
-    // the function '_FileTime_to_POSIX' should be called
-  }
-  /// computing number of threads
-  HANDLE snapShot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, pid);
-
-  if (snapShot != INVALID_HANDLE_VALUE) {
-    THREADENTRY32 te32;
-    te32.dwSize = sizeof(THREADENTRY32);
-    if (Thread32First(snapShot, &te32)) {
-      result._numberThreads++;
-      while (Thread32Next(snapShot, &te32)) {
-        if (te32.th32OwnerProcessID == pid) {
-          result._numberThreads++;
-        }
-      }
-    } else {
-      LOG_TOPIC("66667", ERR, arangodb::Logger::FIXME)
-          << "failed to acquire thread from snapshot - " << GetLastError();
-    }
-    CloseHandle(snapShot);
-  } else {
-    LOG_TOPIC("66668", ERR, arangodb::Logger::FIXME)
-        << "failed to acquire process threads count - " << GetLastError();
-  }
-
-  return result;
-}
-
-ProcessInfo TRI_ProcessInfoSelf() {
-  return TRI_ProcessInfoH(GetCurrentProcess(), GetCurrentProcessId());
 }
 
 ProcessInfo TRI_ProcessInfo(TRI_pid_t pid) {

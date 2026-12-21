@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -20,8 +20,6 @@
 ///
 ////////////////////////////////////////////////////////////////////////////////
 
-#include <date/date.h>
-
 #include "Basics/datetime.h"
 #include "gtest/gtest.h"
 
@@ -30,7 +28,6 @@ using namespace arangodb::basics;
 
 TEST(DateTimeTest, testing) {
   using namespace std::chrono;
-  using namespace date;
 
   tp_sys_clock_ms tp;
 

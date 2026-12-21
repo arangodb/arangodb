@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -56,8 +56,8 @@ class SkipResult {
 
   // depthOffset is added to depth, except it won't underflow.
   template<int depthOffset = 0>
-  requires(depthOffset == 0 || depthOffset == -1)  //
-      auto didSkipSubquery(size_t skipped, size_t depth) -> void;
+    requires(depthOffset == 0 || depthOffset == -1)  //
+  auto didSkipSubquery(size_t skipped, size_t depth) -> void;
 
   auto getSkipOnSubqueryLevel(size_t depth) const -> size_t;
 

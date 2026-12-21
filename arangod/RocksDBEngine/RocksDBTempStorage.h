@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -51,7 +51,7 @@ class RocksDBTempStorage {
  public:
   explicit RocksDBTempStorage(std::string const& basePath,
                               StorageUsageTracker& usageTracker,
-                              bool useEncryption, bool allowHWAcceleration);
+                              bool useEncryption);
   ~RocksDBTempStorage();
 
   Result init();
@@ -70,8 +70,6 @@ class RocksDBTempStorage {
 #ifdef USE_ENTERPRISE
   // whether or not to use encryption for the temporary data
   bool const _useEncryption;
-  // whether or not to use hardware acceleration for encryption/decryption
-  bool const _allowHWAcceleration;
 #endif
 
   std::string _tempFilesPath;

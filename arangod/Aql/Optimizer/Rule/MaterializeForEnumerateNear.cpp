@@ -34,7 +34,7 @@
 #include "Containers/FlatHashSet.h"
 #include "Containers/SmallVector.h"
 #include "Indexes/Index.h"
-#include "VectorIndex/VectorSearchStrategy.h"
+#include "VectorIndex/Search/VectorSearchStrategy.h"
 
 namespace arangodb::aql {
 

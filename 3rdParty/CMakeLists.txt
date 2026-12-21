@@ -93,6 +93,13 @@ if (USE_JEMALLOC)
 endif ()
 
 ################################################################################
+## Google Abseil
+################################################################################
+
+# before V8, which needs ABSL_INCLUDE_DIR
+add_subdirectory(abseil-cpp)
+
+################################################################################
 ## V8 and ICU
 ################################################################################
 
@@ -125,16 +132,6 @@ set(ICU64_INCLUDE_DIR "${ICU64_INCLUDE_DIR}" PARENT_SCOPE)
 set(ICU64_LIBRARY_DIR "${ICU64_LIBRARY_DIR}" PARENT_SCOPE)
 set(ICU_DT_LEGACY "${ICU_DT_LEGACY}" PARENT_SCOPE)
 set(ICU_DT_LEGACY_DEST "${ICU_DT_LEGACY_DEST}" PARENT_SCOPE)
-
-################################################################################
-## Google Abseil
-################################################################################
-
-UpdateModule(${GIT_EXECUTABLE} "abseil-cpp" ${CMAKE_CURRENT_SOURCE_DIR} "README.md")
-
-set(ABSL_PROPAGATE_CXX_STD ON)
-
-add_subdirectory(abseil-cpp)
 
 ################################################################################
 ## Google S2
@@ -271,21 +268,12 @@ set(TZ_DATA_FILES ${TZ_DATA_FILES} PARENT_SCOPE)
 
 add_custom_target(tzdata)
 
-if (MSVC)
-  add_custom_command(
-    TARGET tzdata POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/bin/$<CONFIG>/tzdata
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tests/$<CONFIG>/tzdata
-    COMMAND ${CMAKE_COMMAND} -E copy ${TZ_DATA_FILES} ${CMAKE_BINARY_DIR}/bin/$<CONFIG>/tzdata
-    COMMAND ${CMAKE_COMMAND} -E copy ${TZ_DATA_FILES} ${CMAKE_BINARY_DIR}/tests/$<CONFIG>/tzdata)
-else()
-  add_custom_command(
-    TARGET tzdata POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/bin/tzdata
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tests/tzdata
-    COMMAND ${CMAKE_COMMAND} -E copy ${TZ_DATA_FILES} ${CMAKE_BINARY_DIR}/bin/tzdata
-    COMMAND ${CMAKE_COMMAND} -E copy ${TZ_DATA_FILES} ${CMAKE_BINARY_DIR}/tests/tzdata)
-endif()
+add_custom_command(
+  TARGET tzdata POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/bin/tzdata
+  COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tests/tzdata
+  COMMAND ${CMAKE_COMMAND} -E copy ${TZ_DATA_FILES} ${CMAKE_BINARY_DIR}/bin/tzdata
+  COMMAND ${CMAKE_COMMAND} -E copy ${TZ_DATA_FILES} ${CMAKE_BINARY_DIR}/tests/tzdata)
 
 ### Suppressing all warnings from external libs
 add_compile_options(-w)

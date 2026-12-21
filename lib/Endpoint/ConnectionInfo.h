@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -40,8 +40,6 @@ struct ConnectionInfo {
  public:
   std::string portType() const {
     switch (endpointType) {
-      case Endpoint::DomainType::UNIX:
-        return "unix";
       case Endpoint::DomainType::IPV4:
       case Endpoint::DomainType::IPV6:
         return "tcp/ip";

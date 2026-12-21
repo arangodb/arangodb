@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -92,9 +92,6 @@ class RocksDBTransactionState : public TransactionState {
   /// @brief return wrapper around rocksdb transaction
   [[nodiscard]] virtual RocksDBTransactionMethods* rocksdbMethods(
       DataSourceId collectionId) const = 0;
-
-  Result setTimeTravelWriteTimestamp(DataSourceId collectionId,
-                                     std::uint64_t timestamp) final override;
 
   [[nodiscard]] static RocksDBTransactionState* toState(
       transaction::Methods* trx);

@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -111,7 +111,7 @@ rocksdb::Status RocksDBTrxMethods::Get(rocksdb::ColumnFamilyHandle* cf,
                                        ReadOwnWrites readOwnWrites) {
   TRI_ASSERT(cf != nullptr);
   TRI_ASSERT(_rocksTransaction);
-  rocksdb::ReadOptions ro = withUdtReadTimestamp(_readOptions, cf);
+  rocksdb::ReadOptions const& ro = _readOptions;
   if (readOwnWrites == ReadOwnWrites::no) {
     if (_readWriteBatch) {
       return _readWriteBatch->GetFromBatchAndDB(_db, ro, cf, key, val);

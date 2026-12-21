@@ -138,7 +138,7 @@ TEST(RbacBackendTest, evaluateTokenMany_sendsCorrectRequestAndParsesResponse) {
   auto result =
       testee
           .evaluateTokenMany(rbac::JwtToken{.jwtToken = "my.jwt.token"},
-                             rbac::Backend::RequestItems{})
+                             rbac::RequestItems{})
           .waitAndGet();
 
   ASSERT_TRUE(result.ok());
@@ -158,7 +158,7 @@ TEST(RbacBackendTest, evaluateTokenMany_returnsErrorOnNonOkHttpStatus) {
 
   auto result = testee
                     .evaluateTokenMany(rbac::JwtToken{.jwtToken = "bad.token"},
-                                       rbac::Backend::RequestItems{})
+                                       rbac::RequestItems{})
                     .waitAndGet();
 
   EXPECT_FALSE(result.ok());
@@ -177,11 +177,37 @@ TEST(RbacBackendTest, evaluateTokenManySync_setsSkipSchedulerAndReturnsResult) {
   };
   auto testee = rbac::BackendImpl{sendRequestMock, "http://localhost:8080"};
 
-  auto result =
-      testee.evaluateTokenManySync(rbac::JwtToken{.jwtToken = "my.jwt.token"},
-                                   rbac::Backend::RequestItems{});
+  auto result = testee.evaluateTokenManySync(
+      rbac::JwtToken{.jwtToken = "my.jwt.token"}, rbac::RequestItems{});
 
   EXPECT_TRUE(result.ok());
+}
+
+// The RBAC service is not an arangod and cannot decode arangod's request
+// compression (e.g. --network.compression-method lz4).
+TEST(RbacBackendTest, evaluateTokenMany_disallowsRequestCompression) {
+  auto responseJson = buildAllowResponseJson();
+
+  auto sendRequestMock = [&](network::DestinationId const&, fuerte::RestVerb,
+                             std::string const&,
+                             velocypack::Buffer<uint8_t> const&,
+                             network::RequestOptions const& opts,
+                             network::Headers const&) -> network::FutureRes {
+    EXPECT_FALSE(opts.allowCompression);
+    return makeNetworkResponse(fuerte::StatusOK, responseJson);
+  };
+  auto testee = rbac::BackendImpl{sendRequestMock, "http://localhost:8080"};
+
+  auto result =
+      testee
+          .evaluateTokenMany(rbac::JwtToken{.jwtToken = "my.jwt.token"},
+                             rbac::RequestItems{})
+          .waitAndGet();
+  EXPECT_TRUE(result.ok());
+
+  auto syncResult = testee.evaluateTokenManySync(
+      rbac::JwtToken{.jwtToken = "my.jwt.token"}, rbac::RequestItems{});
+  EXPECT_TRUE(syncResult.ok());
 }
 
 TEST(RbacBackendTest, evaluateTokenMany_measuresRequestDuration) {
@@ -199,9 +225,8 @@ TEST(RbacBackendTest, evaluateTokenMany_measuresRequestDuration) {
 
   ASSERT_EQ(totalObservations(requestDuration), 0);
 
-  auto result =
-      testee.evaluateTokenManySync(rbac::JwtToken{.jwtToken = "my.jwt.token"},
-                                   rbac::Backend::RequestItems{});
+  auto result = testee.evaluateTokenManySync(
+      rbac::JwtToken{.jwtToken = "my.jwt.token"}, rbac::RequestItems{});
 
   ASSERT_TRUE(result.ok());
   EXPECT_EQ(totalObservations(requestDuration), 1);
@@ -209,7 +234,7 @@ TEST(RbacBackendTest, evaluateTokenMany_measuresRequestDuration) {
   auto asyncResult =
       testee
           .evaluateTokenMany(rbac::JwtToken{.jwtToken = "my.jwt.token"},
-                             rbac::Backend::RequestItems{})
+                             rbac::RequestItems{})
           .waitAndGet();
 
   ASSERT_TRUE(asyncResult.ok());
@@ -229,7 +254,7 @@ TEST(RbacBackendTest, evaluateTokenMany_measuresRequestDurationOnError) {
                                   &requestDuration};
 
   auto result = testee.evaluateTokenManySync(
-      rbac::JwtToken{.jwtToken = "bad.token"}, rbac::Backend::RequestItems{});
+      rbac::JwtToken{.jwtToken = "bad.token"}, rbac::RequestItems{});
 
   ASSERT_FALSE(result.ok());
   EXPECT_EQ(totalObservations(requestDuration), 1);

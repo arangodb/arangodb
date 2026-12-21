@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -1430,7 +1430,9 @@ static std::tuple<VPackBuilder, bool, bool> assembleLocalCollectionInfo(
           "collection ");
       errorMsg += shard;
       LOG_TOPIC("33a3b", DEBUG, Logger::MAINTENANCE) << errorMsg;
-      { VPackObjectBuilder o(&ret); }
+      {
+        VPackObjectBuilder o(&ret);
+      }
       return {ret, true, true};
     }
 
@@ -1555,7 +1557,9 @@ static std::tuple<VPackBuilder, bool, bool> assembleLocalCollectionInfo(
     errorMsg += e.what();
     errorMsg += " (this is expected if the database was recently deleted).";
     LOG_TOPIC("7fe5d", WARN, Logger::MAINTENANCE) << errorMsg;
-    { VPackObjectBuilder o(&ret); }
+    {
+      VPackObjectBuilder o(&ret);
+    }
     return {ret, true, true};
   }
 }
@@ -1611,7 +1615,9 @@ static VPackBuilder assembleLocalDatabaseInfo(
     errorMsg += ", exception: ";
     errorMsg += e.what();
     LOG_TOPIC("989b6", DEBUG, Logger::MAINTENANCE) << errorMsg;
-    { VPackObjectBuilder o(&ret); }
+    {
+      VPackObjectBuilder o(&ret);
+    }
     return ret;
   }
 }

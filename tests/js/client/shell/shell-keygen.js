@@ -4,7 +4,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
 // /
-// / Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+// / Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 // / Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 // /
 // / Licensed under the Business Source License 1.1 (the "License");
@@ -658,12 +658,12 @@ function AutoIncrementSuite() {
 ////////////////////////////////////////////////////////////////////////////////
 
     testCreateNullKeyGen: function() {
-      // NOTE: This is only passing for 3.11 compatibility mode
-      let c = db._create(cn, {keyOptions: null});
-
-      let options = c.properties().keyOptions;
-      assertEqual("traditional", options.type);
-      assertEqual(true, options.allowUserKeys);
+      try {
+        db._create(cn, {keyOptions: null});
+        fail();
+      } catch (err) {
+        assertEqual(ERRORS.ERROR_ARANGO_INVALID_KEY_GENERATOR.code, err.errorNum);
+      }
     },
 
 ////////////////////////////////////////////////////////////////////////////////

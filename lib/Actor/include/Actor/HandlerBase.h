@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -34,10 +34,8 @@ struct HandlerBase {
   using ActorPID = typename Runtime::ActorPID;
   HandlerBase(ActorPID self, ActorPID sender, std::unique_ptr<State> state,
               std::shared_ptr<Runtime> runtime)
-      : self(self),
-        sender(sender),
-        state{std::move(state)},
-        _runtime(runtime){};
+      : self(self), sender(sender), state{std::move(state)}, _runtime(runtime) {
+        };
 
   template<typename ActorMessage>
   auto dispatch(ActorPID receiver, ActorMessage&& message) -> void {

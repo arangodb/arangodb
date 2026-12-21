@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -20,24 +20,16 @@
 ///
 ////////////////////////////////////////////////////////////////////////////////
 
-#include <errno.h>
-#include <string>
-
-#include "Basics/operating-system.h"
-
-#ifdef TRI_HAVE_WINSOCK2_H
-#include <WS2tcpip.h>
-#include <WinSock2.h>
-#endif
-
 #include "ClientConnection.h"
 
-#include "Basics/StringBuffer.h"
-#include "Basics/debugging.h"
 #include "Basics/error.h"
+#include "Basics/operating-system.h"
 #include "Basics/socket-utils.h"
+#include "Basics/StringBuffer.h"
 #include "Basics/voc-errors.h"
 #include "Endpoint/Endpoint.h"
+
+#include <string>
 
 using namespace arangodb;
 using namespace arangodb::basics;
