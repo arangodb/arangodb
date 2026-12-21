@@ -550,6 +550,8 @@ void AqlFunctionFeature::addMiscFunctions() {
        &functions::CheckDocument});  // not deterministic and not cacheable
   add({"COLLECTION_COUNT", ".h", Function::makeFlags(FF::CanReadDocuments),
        &functions::CollectionCount});  // not deterministic and not cacheable
+  add({"COLLECTION_SAMPLE", ".h,.|.", Function::makeFlags(FF::CanReadDocuments),
+       &functions::CollectionSample});  // not deterministic and not cacheable
   add({"ASSERT", ".,.",
        Function::makeFlags(FF::CanRunOnDBServerCluster,
                            FF::CanRunOnDBServerOneShard, FF::CanUseInAnalyzer),
