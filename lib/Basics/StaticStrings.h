@@ -81,6 +81,7 @@ class StaticStrings {
 
   // dump headers
   static std::string const DumpAuthUser;
+  static std::string const ReplicationAuthUser;
   static std::string const DumpBlockCounts;
   static std::string const DumpId;
   static std::string const DumpShardId;

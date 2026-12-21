@@ -24,6 +24,8 @@
 
 #include "ApplicationFeatures/ApplicationServer.h"
 #include "Basics/StaticStrings.h"
+#include "Cluster/ServerState.h"
+#include "Utils/ExecContext.h"
 #include "Basics/StringBuffer.h"
 #include "Basics/VelocyPackHelper.h"
 #include "Basics/system-functions.h"
@@ -58,6 +60,30 @@ using namespace arangodb;
 using namespace arangodb::basics;
 using namespace arangodb::rest;
 using namespace arangodb::rocksutils;
+
+namespace {
+
+struct ReplicationBatchCaller {
+  std::string user;
+  bool superuser;
+};
+
+// The coordinator forwards the request to the DB server as the cluster
+// superuser and passes the original username in ReplicationAuthUser.
+// Trust this header only for requests from the cluster superuser,
+// so clients cannot provide their own value.
+ReplicationBatchCaller replicationBatchCaller(GeneralRequest const& request) {
+  bool found = false;
+  auto const& headerUser =
+      request.header(StaticStrings::ReplicationAuthUser, found);
+  auto const& exec = ExecContext::current();
+  if (found && exec.isSuperuser()) {
+    return {headerUser, false};
+  }
+  return {std::string{exec.user()}, exec.isSuperuserOrDisabled()};
+}
+
+}  // namespace
 
 RocksDBRestReplicationHandler::RocksDBRestReplicationHandler(
     application_features::ApplicationServer& server, GeneralRequest* request,
@@ -99,8 +125,10 @@ RocksDBRestReplicationHandler::handleCommandBatch() {
         VelocyPackHelper::getNumericValue<double>(
             body, "ttl", replutils::BatchInfo::DefaultTimeout));
     auto& engine = _vocbase.engine<RocksDBEngine>();
+    auto caller = replicationBatchCaller(*_request);
     auto ctx =
-        _manager->createContext(engine, ttl, syncerId, clientId, patchCount);
+        _manager->createContext(engine, ttl, syncerId, clientId, patchCount,
+                                _vocbase.name(), std::move(caller.user));
 
     if (!patchCount.empty()) {
       auto triple =
@@ -169,7 +197,9 @@ RocksDBRestReplicationHandler::handleCommandBatch() {
         VelocyPackHelper::getNumericValue<double>(
             body, "ttl", replutils::BatchInfo::DefaultTimeout));
 
-    auto res = _manager->extendLifetime(id, ttl);
+    auto caller = replicationBatchCaller(*_request);
+    auto res = _manager->extendLifetime(id, ttl, _vocbase.name(), caller.user,
+                                        caller.superuser);
     if (res.fail()) {
       generateError(std::move(res).result());
       co_return;
@@ -192,7 +222,9 @@ RocksDBRestReplicationHandler::handleCommandBatch() {
     // delete an existing blocker
     auto id = static_cast<TRI_voc_tick_t>(StringUtils::uint64(suffixes[1]));
 
-    auto res = _manager->remove(id);
+    auto caller = replicationBatchCaller(*_request);
+    auto res =
+        _manager->remove(id, _vocbase.name(), caller.user, caller.superuser);
     if (res.fail()) {
       generateError(std::move(res).result());
       co_return;

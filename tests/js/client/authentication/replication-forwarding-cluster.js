@@ -184,6 +184,60 @@ function ReplicationForwardingSuite() {
       checkForwardIsForbidden((q) => arango.PUT(`/_api/replication/restore-collection${q}`, {}));
     },
 
+    // SEC-129: Even though the DB server handles the forwarded request as the
+    // cluster superuser, only the user who created the batch can extend or delete
+    // it, and only in the database where it was created.
+    testBatchForwardIsScopedToUserAndDatabase: function () {
+      const { server } = locateShard();
+      const server_q = encodeURIComponent(server);
+      const other = 'UnitTestsDatabaseOther';
+
+      try {
+        try {
+          db._dropDatabase(other);
+        } catch (err) {}
+        db._createDatabase(other);
+        users.grantDatabase(rwUser, other, 'ro');
+        users.grantDatabase(roUser, other, 'ro');
+        users.reload();
+
+        arango.reconnect(IM.endpoint, dbName, rwUser, 'foobar');
+        const created = arango.POST_RAW(
+          `/_api/replication/batch?DBserver=${server_q}`, { ttl: 120 });
+        assertEqual(200, created.code, JSON.stringify(created));
+        const id = created.parsedBody.id;
+
+        arango.reconnect(IM.endpoint, dbName, roUser, 'foobar');
+        let extend = arango.PUT_RAW(
+          `/_api/replication/batch/${id}?DBserver=${server_q}`, { ttl: 120 });
+        assertEqual(403, extend.code, JSON.stringify(extend));
+        let remove = arango.DELETE_RAW(
+          `/_api/replication/batch/${id}?DBserver=${server_q}`);
+        assertEqual(403, remove.code, JSON.stringify(remove));
+
+        arango.reconnect(IM.endpoint, other, rwUser, 'foobar');
+        extend = arango.PUT_RAW(
+          `/_api/replication/batch/${id}?DBserver=${server_q}`, { ttl: 120 });
+        assertEqual(403, extend.code, JSON.stringify(extend));
+        remove = arango.DELETE_RAW(
+          `/_api/replication/batch/${id}?DBserver=${server_q}`);
+        assertEqual(403, remove.code, JSON.stringify(remove));
+
+        arango.reconnect(IM.endpoint, dbName, rwUser, 'foobar');
+        extend = arango.PUT_RAW(
+          `/_api/replication/batch/${id}?DBserver=${server_q}`, { ttl: 120 });
+        assertEqual(204, extend.code, JSON.stringify(extend));
+        remove = arango.DELETE_RAW(
+          `/_api/replication/batch/${id}?DBserver=${server_q}`);
+        assertFalse(remove.error, JSON.stringify(remove));
+      } finally {
+        arango.reconnect(IM.endpoint, '_system', 'root', '');
+        try {
+          db._dropDatabase(other);
+        } catch (err) {}
+      }
+    },
+
     // batch supports the DBserver forward: an authorized user can create a
     // replication batch on the hosting DBServer via ?DBserver= (this is what
     // arangodump uses).

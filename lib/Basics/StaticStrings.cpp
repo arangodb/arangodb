@@ -79,6 +79,8 @@ std::string const StaticStrings::UseOldSmartGraphVariable(
 
 // dump headers
 std::string const StaticStrings::DumpAuthUser("x-arango-dump-auth-user");
+std::string const StaticStrings::ReplicationAuthUser(
+    "x-arango-replication-auth-user");
 std::string const StaticStrings::DumpBlockCounts("x-arango-dump-block-counts");
 std::string const StaticStrings::DumpId("x-arango-dump-id");
 std::string const StaticStrings::DumpShardId("x-arango-dump-shard-id");

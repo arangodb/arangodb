@@ -141,7 +141,8 @@ class RocksDBReplicationContext {
       delete;
 
   RocksDBReplicationContext(RocksDBEngine&, double ttl, SyncerId syncerId,
-                            ServerId clientId);
+                            ServerId clientId, std::string database,
+                            std::string user);
   ~RocksDBReplicationContext();
 
   TRI_voc_tick_t id() const;  // batchId
@@ -236,6 +237,11 @@ class RocksDBReplicationContext {
 
   std::string const& clientInfo() const { return _clientInfo; }
 
+  // Only the user who created the batch or a superuser can extend or delete it,
+  // and only in the database where it was created.
+  bool canAccess(std::string const& database, std::string const& user,
+                 bool callerIsSuperuser) const noexcept;
+
   void removeBlocker(std::string const& dbName, std::string const& collection);
 
   // Ask the context to get the RevisionTree for the specified collectionName
@@ -270,6 +276,8 @@ class RocksDBReplicationContext {
   SyncerId const _syncerId;
   ServerId const _clientId;
   std::string const _clientInfo;
+  std::string const _database;
+  std::string const _user;
 
   /// @brief collection for which we are allowed to patch counts. this can
   /// be empty, meaning that the counts should not be patched for any

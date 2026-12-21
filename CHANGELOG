@@ -538,6 +538,9 @@
 * Changed the default value of `--rocksdb.format-version` from 5 to 6. This invalidates
   hotbackups from earlier versions.
 
+* COR-1340: A replication batch can now be extended or deleted only by its
+  creator or a superuser, and only in the database where it was created.
+
 * Remove the deprecated `algorithm: "legacy"` option from K_SHORTEST_PATHS queries.
   Yen's algorithm is now the only implementation and is used by default.
 

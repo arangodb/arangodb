@@ -109,20 +109,27 @@ bool RocksDBReplicationContext::findCollection(
   return true;
 }
 
-RocksDBReplicationContext::RocksDBReplicationContext(RocksDBEngine& engine,
-                                                     double ttl,
-                                                     SyncerId syncerId,
-                                                     ServerId clientId)
+RocksDBReplicationContext::RocksDBReplicationContext(
+    RocksDBEngine& engine, double ttl, SyncerId syncerId, ServerId clientId,
+    std::string database, std::string user)
     : _engine(engine),
       _id{TRI_NewTickServer()},
       _syncerId{syncerId},
       // buggy clients may not send the serverId
       _clientId{clientId.isSet() ? clientId : ServerId(_id)},
+      _database{std::move(database)},
+      _user{std::move(user)},
       _snapshotTick{0},
       _ttl{replutils::BatchInfo::sanitizeTtl(ttl)},
       _expires{TRI_microtime() + _ttl} {
   TRI_ASSERT(_ttl > 0.0);
   TRI_ASSERT(_patchCount.empty());
+}
+
+bool RocksDBReplicationContext::canAccess(std::string const& database,
+                                          std::string const& user,
+                                          bool callerIsSuperuser) const noexcept {
+  return database == _database && (callerIsSuperuser || user == _user);
 }
 
 RocksDBReplicationContext::~RocksDBReplicationContext() {
