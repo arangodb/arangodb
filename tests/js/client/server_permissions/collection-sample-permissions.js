@@ -24,7 +24,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 
 const jsunity = require('jsunity');
-const { assertEqual, assertFalse } = jsunity.jsUnity.assertions;
+const { assertEqual, assertFalse, fail } = jsunity.jsUnity.assertions;
 const arangodb = require('@arangodb');
 const db = arangodb.db;
 const arango = arangodb.arango;
@@ -87,6 +87,24 @@ function CollectionSamplePermissionsSuite() {
       const res = arango.POST_RAW(url, { format: 'keys', count: 3, seed: '1' });
       assertEqual(403, res.code, JSON.stringify(res.parsedBody));
       assertEqual(errors.ERROR_FORBIDDEN.code, res.parsedBody.errorNum);
+    },
+
+    testAqlWithReadOnlyAccess: function () {
+      arango.reconnect(IM.endpoint, testDb, 'sample_ro', password);
+      const keys = db._query('RETURN COLLECTION_SAMPLE(@cn, 3, "1")', { cn }).toArray()[0];
+      assertEqual(3, keys.length);
+    },
+
+    // The collection is passed as a string, so the query does not check the
+    // permission when it registers its collections. The function has to.
+    testAqlWithoutCollectionAccessIsForbidden: function () {
+      arango.reconnect(IM.endpoint, testDb, 'sample_none', password);
+      try {
+        db._query('RETURN COLLECTION_SAMPLE(@cn, 3, "1")', { cn });
+        fail();
+      } catch (err) {
+        assertEqual(errors.ERROR_FORBIDDEN.code, err.errorNum, String(err));
+      }
     },
   };
 }
