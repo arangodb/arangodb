@@ -74,6 +74,7 @@ class RestCollectionHandler : public RestVocbaseBaseHandler {
   async<void> handleCommandPost();
   async<void> handleCommandPut();
   async<void> handleCommandDelete();
+  async<void> handleSample(std::string const& name);
 
   VPackBuilder _builder;
   std::unique_ptr<transaction::Methods> _activeTrx;
