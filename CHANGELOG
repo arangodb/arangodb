@@ -1,6 +1,12 @@
 4.0.1-devel (XXXX-XX-XX)
 ------------------------
 
+* Fixed a request that waited for an asynchronous AQL operation (for example a
+  cursor fetch) hanging forever when the scheduler queue was full at the moment
+  it should have been woken up. The hung request kept its query, transaction
+  and collection locks, so dropping the collection timed out and the server
+  could not shut down.
+
 * Updated ArangoDB Starter to v0.20.1.
 
 * ES-3035: Fixed the handling of velocypack data in ArangoSearch during
