@@ -101,10 +101,6 @@ class GeneralServerFeature final
 
   metrics::Gauge<std::uint64_t>& _currentRequestsSize;
 
-  [[nodiscard]] bool startedListening() const noexcept {
-    return _options.startedListening;
-  }
-
   [[nodiscard]] ConnectionTimeRecorder startConnection() noexcept {
     return ConnectionTimeRecorder{_connectionDuration};
   }
