@@ -1,6 +1,8 @@
 3.12.16 (XXXX-XX-XX)
 --------------------
 
+* BM-246: Tightened access checks in the Foxx service management API.
+
 * COR-1306: Fixed issue with subqueries in cluster queries.
 
 * Only apply the `x-arango-hlc` request header for superuser requests.
