@@ -24,8 +24,11 @@
 
 #include "Basics/Exceptions.h"
 #include "Basics/VelocyPackHelper.h"
+#include "Basics/voc-errors.h"
+#include "VocBase/ticks.h"
 
 #include <absl/strings/numbers.h>
+#include <absl/strings/str_cat.h>
 #include <velocypack/Exception.h>
 #include <velocypack/Iterator.h>
 #include <velocypack/Value.h>
@@ -116,26 +119,38 @@ inspection::Status
 IndexCommonProperties::Transformers::AttributePaths::fromSerialized(
     velocypack::Builder const& b,
     std::vector<std::vector<basics::AttributeName>>& result) {
-  result.clear();
-  auto v = b.slice();
-  if (!v.isArray()) {
-    return {};
-  }
-  result.reserve(v.length());
-  for (auto serialized : velocypack::ArrayIterator(v)) {
-    if (!serialized.isString()) {
-      return {"invalid index description"};
-    }
-    std::vector<basics::AttributeName> path;
-    try {
-      basics::TRI_ParseAttributeString(serialized.stringView(), path,
-                                       /*allowExpansion*/ true);
-    } catch (basics::Exception const& ex) {
-      return {ex.what()};
-    }
-    result.emplace_back(std::move(path));
+  try {
+    result = parsePaths(b.slice(), /*allowExpansion*/ true);
+  } catch (basics::Exception const& ex) {
+    return {ex.what()};
   }
   return {};
+}
+
+std::vector<std::vector<basics::AttributeName>>
+IndexCommonProperties::parsePaths(velocypack::Slice paths,
+                                  bool allowExpansion) {
+  std::vector<std::vector<basics::AttributeName>> result;
+  if (!paths.isArray()) {
+    return result;
+  }
+  result.reserve(paths.length());
+  for (auto serialized : velocypack::ArrayIterator(paths)) {
+    if (!serialized.isString()) {
+      THROW_ARANGO_EXCEPTION_MESSAGE(TRI_ERROR_ARANGO_ATTRIBUTE_PARSER_FAILED,
+                                     "invalid index description");
+    }
+    basics::TRI_ParseAttributeString(serialized.stringView(),
+                                     result.emplace_back(), allowExpansion);
+  }
+  return result;
+}
+
+std::string IndexCommonProperties::defaultName(velocypack::Slice definition) {
+  auto const id = definition.get(StaticStrings::IndexId);
+  return absl::StrCat("idx_", id.isString()
+                                  ? id.copyString()
+                                  : std::to_string(TRI_NewTickServer()));
 }
 
 }  // namespace arangodb

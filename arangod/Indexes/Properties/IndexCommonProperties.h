@@ -30,6 +30,7 @@
 #include "VocBase/Properties/InspectContexts.h"
 
 #include <velocypack/Builder.h>
+#include <velocypack/Slice.h>
 
 #include <cstdint>
 #include <string>
@@ -84,7 +85,7 @@ struct IndexCommonProperties {
                                                MemoryType& result);
     };
 
-    // [*] depends on the index type, checked by parse
+    // allows [*], parse rejects it for types that don't
     struct AttributePaths {
       using MemoryType = std::vector<std::vector<basics::AttributeName>>;
       using SerializedType = velocypack::Builder;
@@ -102,6 +103,13 @@ struct IndexCommonProperties {
   std::vector<std::vector<basics::AttributeName>> fields;
   bool unique{false};
   bool sparse{false};
+
+  // same codes and messages as Index::parseFields
+  static std::vector<std::vector<basics::AttributeName>> parsePaths(
+      velocypack::Slice paths, bool allowExpansion);
+
+  // only a string id is used, as in defaultIndexName
+  static std::string defaultName(velocypack::Slice definition);
 
   bool operator==(IndexCommonProperties const&) const = default;
 };

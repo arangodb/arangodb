@@ -61,7 +61,7 @@ struct IndexDefinition {
                            velocypack::Slice definition, bool isCreation,
                            Database const& vocbase) const = 0;
 
-  // also runs on startup and restore, which skip normalize()
+  // owns the rules inspect can't check, every path must call it
   virtual ResultT<IndexDescriptor> parse(velocypack::Slice definition) const;
 
  protected:

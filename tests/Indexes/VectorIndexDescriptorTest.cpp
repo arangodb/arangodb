@@ -24,13 +24,21 @@
 #include <gtest/gtest.h>
 
 #include "Basics/AttributeNameParser.h"
+#include "Basics/StaticStrings.h"
 #include "Basics/VelocyPackAssertions.h"
 #include "Basics/voc-errors.h"
+#include "Indexes/Index.h"
 #include "Indexes/Properties/IndexDescriptor.h"
 #include "Indexes/VectorIndexDefinition.h"
+#include "Inspection/VPack.h"
 #include "VectorIndex/Definition.h"
 #include "VelocypackUtils/VelocyPackStringLiteral.h"
+#include "VocBase/Properties/InspectContexts.h"
 
+#include <absl/strings/str_cat.h>
+#include <velocypack/Builder.h>
+#include <velocypack/Exception.h>
+#include <velocypack/Parser.h>
 #include <velocypack/Slice.h>
 #include <velocypack/String.h>
 
@@ -39,6 +47,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <vector>
 
 namespace arangodb::tests {
@@ -59,6 +68,16 @@ VectorIndexDescriptor parsed(velocypack::Slice definition) {
   }
   EXPECT_EQ(res->type(), IndexType::Vector);
   return std::get<VectorIndexDescriptor>(std::move(*res));
+}
+
+constexpr std::string_view kParams = R"({"dimension":2,"metric":"l2"})";
+
+velocypack::Builder definitionWith(std::string_view fields,
+                                   std::string_view storedValues,
+                                   std::string_view params = kParams) {
+  return *velocypack::Parser::fromJson(absl::StrCat(
+      R"({"type":"vector","fields":)", fields, R"(,"storedValues":)",
+      storedValues, R"(,"params":)", params, "}"));
 }
 
 std::vector<std::vector<basics::AttributeName>> paths(
@@ -104,6 +123,56 @@ TEST(VectorIndexDescriptorTest, MarkerParsesIntoEverythingItStores) {
                           d.trainedData.slice()));
 }
 
+TEST(VectorIndexDescriptorTest, StoredShapeRoundTrips) {
+  for (
+      auto const& definition :
+      {R"({"id":"4711","type":"vector","name":"vec","fields":["embedding"],)"
+       R"("objectId":"9000000000000000001","sparse":true,)"
+       R"("params":{"dimension":2,"metric":"l2","nLists":1},)"
+       R"("storedValues":["a","b.c"],"trainedData":{"codeData":[1,2,3]}})"_vpack,
+       R"({"id":"4711","type":"vector","name":"vec","fields":["embedding"],)"
+       R"("objectId":"9000000000000000001",)"
+       R"("params":{"dimension":2,"metric":"l2"}})"_vpack}) {
+    SCOPED_TRACE(definition.toJson());
+    auto first = parsed(definition.slice());
+    auto const saved =
+        velocypack::serializeWithContext(first, InspectInternalContext{});
+    EXPECT_EQ(saved.slice().hasKey("trainedData"),
+              definition.slice().hasKey("trainedData"));
+
+    auto const second = parsed(saved.slice());
+    EXPECT_TRUE(second.common == first.common);
+    EXPECT_TRUE(second.params == first.params);
+    EXPECT_EQ(second.storedValues, first.storedValues);
+    ASSERT_EQ(second.trainedData.isEmpty(), first.trainedData.isEmpty());
+    if (!first.trainedData.isEmpty()) {
+      EXPECT_TRUE(
+          EqualsVPack(first.trainedData.slice(), second.trainedData.slice()));
+    }
+  }
+}
+
+TEST(VectorIndexDescriptorTest, UserShapeLeavesServerFieldsOut) {
+  auto first = parsed(
+      R"({"id":"4711","type":"vector","name":"vec","fields":["embedding"],)"
+      R"("objectId":"9000000000000000001",)"
+      R"("params":{"dimension":2,"metric":"l2"},)"
+      R"("storedValues":["a"],"trainedData":{"codeData":[1,2,3]}})"_vpack
+          .slice());
+  auto const saved = velocypack::serialize(first);
+  EXPECT_FALSE(saved.slice().hasKey(StaticStrings::ObjectId));
+  EXPECT_FALSE(saved.slice().hasKey("trainedData"));
+
+  auto const second = parsed(saved.slice());
+  EXPECT_EQ(second.common.id, first.common.id);
+  EXPECT_EQ(second.common.name, first.common.name);
+  EXPECT_EQ(second.common.fields, first.common.fields);
+  EXPECT_EQ(second.common.objectId, 0u);
+  EXPECT_TRUE(second.params == first.params);
+  EXPECT_EQ(second.storedValues, first.storedValues);
+  EXPECT_TRUE(second.trainedData.isEmpty());
+}
+
 TEST(VectorIndexDescriptorTest, IdIsReadFromAStringOrANumber) {
   for (auto const& definition :
        {R"({"id":"4711","type":"vector","fields":["embedding"],)"
@@ -130,6 +199,13 @@ TEST(VectorIndexDescriptorTest, MissingKeysGetTheConstructorDefaults) {
                      R"("params":{"dimension":2,"metric":"l2"}})"_vpack.slice())
                   .common.name,
               testing::StartsWith("idx_"));
+
+  auto const numericId =
+      parsed(R"({"id":4711,"type":"vector","fields":["embedding"],)"
+             R"("params":{"dimension":2,"metric":"l2"}})"_vpack.slice())
+          .common.name;
+  EXPECT_THAT(numericId, testing::StartsWith("idx_"));
+  EXPECT_NE(numericId, "idx_4711");
 }
 
 TEST(VectorIndexDescriptorTest, WrongTypesFallBackToTheDefaults) {
@@ -162,17 +238,56 @@ TEST(VectorIndexDescriptorTest, UnknownKeysAreDroppedExceptInsideParams) {
               testing::HasSubstr("Found unexpected attribute 'nProbe'"));
 }
 
-TEST(VectorIndexDescriptorTest, ExpansionIsRejected) {
-  for (auto const& definition :
-       {R"({"type":"vector","fields":["embedding[*]"],)"
-        R"("params":{"dimension":2,"metric":"l2"}})"_vpack,
-        R"({"type":"vector","fields":["embedding"],"storedValues":["a[*]"],)"
-        R"("params":{"dimension":2,"metric":"l2"}})"_vpack}) {
-    auto const res = parse(definition.slice());
-    EXPECT_EQ(res.errorNumber(), TRI_ERROR_BAD_PARAMETER);
-    EXPECT_EQ(res.errorMessage(),
-              "cannot use [*] expansion for this type of index");
+TEST(VectorIndexDescriptorTest, AnyBracketIsRejectedAsExpansion) {
+  for (std::string_view path :
+       {"embedding[*]", "embedding[0]", "embedding[*][*]", "embedding[*"}) {
+    auto const quoted = absl::StrCat(R"([")", path, R"("])");
+    for (auto const& definition :
+         {definitionWith(quoted, "[]"),
+          definitionWith(R"(["embedding"])", quoted)}) {
+      SCOPED_TRACE(definition.toJson());
+      auto const res = parse(definition.slice());
+      EXPECT_EQ(res.errorNumber(), TRI_ERROR_BAD_PARAMETER);
+      EXPECT_EQ(res.errorMessage(),
+                "cannot use [*] expansion for this type of index");
+    }
   }
+}
+
+TEST(VectorIndexDescriptorTest, NonStringPathIsRejected) {
+  for (auto const& definition : {definitionWith("[1]", "[]"),
+                                 definitionWith(R"(["embedding"])", "[1]")}) {
+    SCOPED_TRACE(definition.toJson());
+    auto const res = parse(definition.slice());
+    EXPECT_EQ(res.errorNumber(), TRI_ERROR_ARANGO_ATTRIBUTE_PARSER_FAILED);
+    EXPECT_EQ(res.errorMessage(), "invalid index description");
+  }
+}
+
+TEST(VectorIndexDescriptorTest, ErrorsFollowTheLoadOrder) {
+  constexpr std::string_view badParams = R"({"dimension":0,"metric":"l2"})";
+  EXPECT_EQ(
+      parse(R"({"type":"vector","fields":["a[*]"],"objectId":-1,)"
+            R"("storedValues":[1],"params":{"dimension":0}})"_vpack.slice())
+          .errorNumber(),
+      TRI_ERROR_BAD_PARAMETER);
+  // parse only turns a basics::Exception into a Result
+  EXPECT_THROW(
+      std::ignore = parse(R"({"type":"vector","fields":["embedding"],)"
+                          R"("objectId":-1,"storedValues":[1],)"
+                          R"("params":{"dimension":0}})"_vpack.slice()),
+      velocypack::Exception);
+  EXPECT_EQ(parse(definitionWith(R"(["embedding"])", "[1]", badParams).slice())
+                .errorNumber(),
+            TRI_ERROR_ARANGO_ATTRIBUTE_PARSER_FAILED);
+  EXPECT_EQ(parse(definitionWith(R"(["embedding"])", "[]", badParams).slice())
+                .errorNumber(),
+            TRI_ERROR_DESERIALIZE);
+}
+
+TEST(VectorIndexDescriptorTest, NameIsTheStoredType) {
+  EXPECT_EQ(VectorIndexDescriptor::name,
+            Index::oldtypeName(VectorIndexDescriptor::type));
 }
 
 TEST(VectorIndexDescriptorTest, ChecksNoMoreThanTheConstructor) {

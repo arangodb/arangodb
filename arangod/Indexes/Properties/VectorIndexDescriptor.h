@@ -31,11 +31,13 @@
 
 #include <velocypack/Builder.h>
 
+#include <string_view>
 #include <vector>
 
 namespace arangodb {
 
 struct VectorIndexDescriptor {
+  static constexpr std::string_view name = "vector";
   static constexpr IndexType type = IndexType::Vector;
 
   IndexCommonProperties common;
@@ -52,7 +54,13 @@ auto inspect(Inspector& f, VectorIndexDescriptor& d) {
       f.field(StaticStrings::IndexStoredValues, d.storedValues)
           .transformWith(IndexCommonProperties::Transformers::AttributePaths{})
           .fallback(f.keep()),
-      internalFieldDroppingUserInput(f, "trainedData", d.trainedData));
+      f.field("trainedData", d.trainedData).fallback(f.keep()).when([&d] {
+        // an empty Builder would be saved as a None byte
+        return isInternalContext<Inspector> &&
+                       (Inspector::isLoading || !d.trainedData.isEmpty())
+                   ? inspection::FieldCondition::Process
+                   : inspection::FieldCondition::Ignore;
+      }));
 }
 
 }  // namespace arangodb

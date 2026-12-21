@@ -122,7 +122,6 @@ bool indexDefinitionsEqual(IndexType type, velocypack::Slice lhs,
 
 ResultT<IndexDescriptor> IndexDefinition::parse(
     velocypack::Slice /*definition*/) const {
-  // NOT_IMPLEMENTED would make restore skip the index silently
   return Result{TRI_ERROR_INTERNAL};
 }
 
