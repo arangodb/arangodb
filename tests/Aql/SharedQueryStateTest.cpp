@@ -86,7 +86,8 @@ TEST_F(SharedQueryStateTest, wakeup_is_not_dropped_when_queues_are_full) {
 
 // when the async task cannot be queued, the callback runs synchronously and
 // must still see the state it captured
-TEST_F(SharedQueryStateTest, async_task_runs_synchronously_when_queues_are_full) {
+TEST_F(SharedQueryStateTest,
+       async_task_runs_synchronously_when_queues_are_full) {
   scheduler.rejectBoundedItems = true;
   sharedState->setMaxTasks(4);
 
