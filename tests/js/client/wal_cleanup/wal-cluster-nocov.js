@@ -62,7 +62,7 @@ function WalCleanupSuite () {
     const steps = ['growth', 'shrinkage', 'growth', 'shrinkage'];
     let step = 0;
     let peak = null;
-    const timeout = versionHas('tsan') ? 1200 : 600;
+    const timeout = (versionHas('tsan') || versionHas('arm')) ? 1200 : 600;
     let time = require("internal").time;
     const start = time();
     let count = null;

@@ -727,10 +727,13 @@
     options:
       type: cluster
       priority: 2500
+      # on aarch64 and with tsan the test waits up to 1200 s per server role
+      timeLimit: 3600
     requires:
       full: true
     args:
       dumpAgencyOnError: true
+      oneTestTimeout: 3000
 
 # Common Full Tests
 - communication:
