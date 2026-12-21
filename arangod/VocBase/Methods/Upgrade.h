@@ -36,7 +36,7 @@ class Slice;
 namespace methods {
 
 struct UpgradeResult {
-  UpgradeResult() : type(VersionResult::INVALID), _result() {}
+  UpgradeResult() : type(VersionResult::StatusCode::Invalid), _result() {}
   UpgradeResult(ErrorCode err, VersionResult::StatusCode s)
       : type(s), _result(err) {}
   UpgradeResult(ErrorCode err, std::string_view msg,

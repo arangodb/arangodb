@@ -38,15 +38,15 @@ namespace methods {
 /// feel like adding these error codes globally.
 /// Originally from js/server/database-version.js
 struct VersionResult {
-  enum StatusCode : int {
-    INVALID = 0,
-    VERSION_MATCH = 1,
-    UPGRADE_NEEDED = 2,
-    DOWNGRADE_NEEDED = 3,
-    CANNOT_PARSE_VERSION_FILE = -2,
-    CANNOT_READ_VERSION_FILE = -3,
-    NO_VERSION_FILE = -4,
-    NO_SERVER_VERSION = -5
+  enum class StatusCode : int {
+    Invalid = 0,
+    VersionMatch = 1,
+    UpgradeNeeded = 2,
+    DowngradeNeeded = 3,
+    CannotParseVersionFile = -2,
+    CannotReadVersionFile = -3,
+    NoVersionFile = -4,
+    NoServerVersion = -5
   };
 
   /// @brief status code

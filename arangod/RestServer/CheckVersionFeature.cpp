@@ -41,6 +41,8 @@
 #include "VocBase/Methods/Version.h"
 #include "VocBase/vocbase.h"
 
+#include <utility>
+
 using namespace arangodb::application_features;
 using namespace arangodb::basics;
 using namespace arangodb::options;
@@ -145,8 +147,10 @@ void CheckVersionFeature::checkVersion() {
 
     methods::VersionResult res = methods::Version::check(vocbase.get());
 
-    if (res.status == methods::VersionResult::CANNOT_PARSE_VERSION_FILE ||
-        res.status == methods::VersionResult::CANNOT_READ_VERSION_FILE) {
+    if (res.status ==
+            methods::VersionResult::StatusCode::CannotParseVersionFile ||
+        res.status ==
+            methods::VersionResult::StatusCode::CannotReadVersionFile) {
       if (ignoreDatafileErrors) {
         // try to install a fresh new, empty VERSION file instead
         if (methods::Version::write(vocbase.get(),
@@ -161,7 +165,8 @@ void CheckVersionFeature::checkVersion() {
             << "please start the server with option "
                "`--database.ignore-datafile-errors true`";
       }
-    } else if (res.status == methods::VersionResult::NO_VERSION_FILE) {
+    } else if (res.status ==
+               methods::VersionResult::StatusCode::NoVersionFile) {
       // try to install a fresh new, empty VERSION file instead
       if (methods::Version::write(vocbase.get(), std::map<std::string, bool>(),
                                   true)
@@ -172,22 +177,24 @@ void CheckVersionFeature::checkVersion() {
     }
 
     LOG_TOPIC("53cbb", DEBUG, Logger::STARTUP)
-        << "version check return status " << res.status;
-    if (res.status < 0) {
+        << "version check return status " << std::to_underlying(res.status);
+    if (std::to_underlying(res.status) < 0) {
       LOG_TOPIC("52f16", FATAL, arangodb::Logger::FIXME)
           << "Database version check failed for '" << vocbase->name()
           << "'. Please inspect the logs for any errors. If there are no "
              "obvious issues in the logs, please retry with option "
              "`--log.level startup=trace`";
       FATAL_ERROR_EXIT_CODE(TRI_EXIT_VERSION_CHECK_FAILED);
-    } else if (res.status == methods::VersionResult::DOWNGRADE_NEEDED) {
+    } else if (res.status ==
+               methods::VersionResult::StatusCode::DowngradeNeeded) {
       // this is safe to do even if further databases will be checked
       // because we will never set the status back to success
       *_result = 3;
       LOG_TOPIC("ef6ca", WARN, arangodb::Logger::FIXME)
           << "Database version check failed for '" << vocbase->name()
           << "': downgrade needed";
-    } else if (res.status == methods::VersionResult::UPGRADE_NEEDED &&
+    } else if (res.status ==
+                   methods::VersionResult::StatusCode::UpgradeNeeded &&
                *_result == 1) {
       // this is safe to do even if further databases will be checked
       // because we will never set the status back to success

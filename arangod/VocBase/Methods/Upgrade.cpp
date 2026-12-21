@@ -55,7 +55,7 @@ using namespace arangodb::methods;
 /// corresponding to cluster-bootstrap.js
 UpgradeResult Upgrade::clusterBootstrap(TRI_vocbase_t& system) {
   uint64_t cc = Version::current();  // not actually used here
-  VersionResult vinfo = {VersionResult::VERSION_MATCH, cc, cc, {}};
+  VersionResult vinfo = {VersionResult::StatusCode::VersionMatch, cc, cc, {}};
   uint32_t clusterFlag = Flags::CLUSTER_COORDINATOR_GLOBAL;
   if (ServerState::instance()->isDBServer()) {
     clusterFlag = Flags::CLUSTER_DB_SERVER_LOCAL;
@@ -98,7 +98,7 @@ UpgradeResult Upgrade::createDB(TRI_vocbase_t& vocbase,
   uint64_t cc = Version::current();
   // to create a DB we use an empty version result because we want
   // to execute all tasks not needed for an upgrade
-  VersionResult vinfo = {VersionResult::VERSION_MATCH, cc, cc, {}};
+  VersionResult vinfo = {VersionResult::StatusCode::VersionMatch, cc, cc, {}};
   return runTasks(vocbase, vinfo, params.slice(), clusterFlag,
                   Upgrade::Flags::DATABASE_INIT);
 }
@@ -110,7 +110,7 @@ UpgradeResult Upgrade::startup(TRI_vocbase_t& vocbase, bool isUpgrade,
     // available. We don't know the previous version we are upgrading from, so
     // we need to pretend no upgrade is necessary
     return UpgradeResult(TRI_ERROR_NO_ERROR,
-                         methods::VersionResult::VERSION_MATCH);
+                         methods::VersionResult::StatusCode::VersionMatch);
   }
 
   uint32_t clusterFlag = 0;
@@ -124,8 +124,10 @@ UpgradeResult Upgrade::startup(TRI_vocbase_t& vocbase, bool isUpgrade,
   uint32_t dbflag = Flags::DATABASE_EXISTING;
   VersionResult vinfo = Version::check(&vocbase);
 
-  if (vinfo.status == methods::VersionResult::CANNOT_PARSE_VERSION_FILE ||
-      vinfo.status == methods::VersionResult::CANNOT_READ_VERSION_FILE) {
+  if (vinfo.status ==
+          methods::VersionResult::StatusCode::CannotParseVersionFile ||
+      vinfo.status ==
+          methods::VersionResult::StatusCode::CannotReadVersionFile) {
     if (ignoreFileErrors) {
       // try to install a fresh new, empty VERSION file instead
       if (methods::Version::write(&vocbase, std::map<std::string, bool>(), true)
@@ -145,17 +147,17 @@ UpgradeResult Upgrade::startup(TRI_vocbase_t& vocbase, bool isUpgrade,
   }
 
   switch (vinfo.status) {
-    case VersionResult::INVALID:
+    case VersionResult::StatusCode::Invalid:
       TRI_ASSERT(false);  // never returned by Version::check
       break;
-    case VersionResult::VERSION_MATCH:
+    case VersionResult::StatusCode::VersionMatch:
       if (isUpgrade) {
         dbflag = Flags::DATABASE_UPGRADE;  // forcing the upgrade as server is
                                            // in upgrade state with some
                                            // features disabled
       }
       break;  // just run tasks that weren't run yet
-    case VersionResult::UPGRADE_NEEDED: {
+    case VersionResult::StatusCode::UpgradeNeeded: {
       if (!isUpgrade) {
         // we do not perform upgrades without being told so during startup
         LOG_TOPIC("3bc7f", ERR, Logger::STARTUP)
@@ -183,7 +185,7 @@ UpgradeResult Upgrade::startup(TRI_vocbase_t& vocbase, bool isUpgrade,
       dbflag = Flags::DATABASE_UPGRADE;
       break;
     }
-    case VersionResult::DOWNGRADE_NEEDED: {
+    case VersionResult::StatusCode::DowngradeNeeded: {
       // we do not support downgrades, just error out
       LOG_TOPIC("fdbd9", ERR, Logger::STARTUP)
           << "Database directory version (" << vinfo.databaseVersion
@@ -195,9 +197,9 @@ UpgradeResult Upgrade::startup(TRI_vocbase_t& vocbase, bool isUpgrade,
           << " is what you wanted but it is not supported by ArangoDB.";
       return UpgradeResult(TRI_ERROR_NO_ERROR, vinfo.status);
     }
-    case VersionResult::CANNOT_PARSE_VERSION_FILE:
-    case VersionResult::CANNOT_READ_VERSION_FILE:
-    case VersionResult::NO_SERVER_VERSION: {
+    case VersionResult::StatusCode::CannotParseVersionFile:
+    case VersionResult::StatusCode::CannotReadVersionFile:
+    case VersionResult::StatusCode::NoServerVersion: {
       LOG_TOPIC("bb6ba", DEBUG, Logger::STARTUP)
           << "Error reading version file";
       return UpgradeResult(
@@ -205,14 +207,14 @@ UpgradeResult Upgrade::startup(TRI_vocbase_t& vocbase, bool isUpgrade,
           absl::StrCat("error during ", (isUpgrade ? "upgrade" : "startup")),
           vinfo.status);
     }
-    case VersionResult::NO_VERSION_FILE:
+    case VersionResult::StatusCode::NoVersionFile:
       LOG_TOPIC("9ce49", DEBUG, Logger::STARTUP) << "No VERSION file found";
       // VERSION file does not exist, we are running on a new database
       dbflag = DATABASE_INIT;
       break;
   }
 
-  // should not do anything on VERSION_MATCH, and init the database
+  // should not do anything on VersionMatch, and init the database
   // with all tasks if they were not executed yet. Tasks not listed
   // in the "tasks" attribute will be executed automatically
   VPackSlice params = VPackSlice::emptyObjectSlice();

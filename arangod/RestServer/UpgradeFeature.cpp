@@ -246,7 +246,7 @@ void UpgradeFeature::upgradeLocalDatabase() {
       std::string_view typeName = "initialization";
       int exitCode = TRI_EXIT_FAILED;
 
-      if (res.type == methods::VersionResult::UPGRADE_NEEDED) {
+      if (res.type == methods::VersionResult::StatusCode::UpgradeNeeded) {
         typeName = "upgrade";  // an upgrade failed or is required
 
         if (!_options.upgrade) {
@@ -257,11 +257,13 @@ void UpgradeFeature::upgradeLocalDatabase() {
         } else {
           exitCode = TRI_EXIT_UPGRADE_FAILED;
         }
-      } else if (res.type == methods::VersionResult::DOWNGRADE_NEEDED) {
-        exitCode = TRI_EXIT_DOWNGRADE_REQUIRED;
       } else if (res.type ==
-                     methods::VersionResult::CANNOT_PARSE_VERSION_FILE ||
-                 res.type == methods::VersionResult::CANNOT_READ_VERSION_FILE) {
+                 methods::VersionResult::StatusCode::DowngradeNeeded) {
+        exitCode = TRI_EXIT_DOWNGRADE_REQUIRED;
+      } else if (res.type == methods::VersionResult::StatusCode::
+                                 CannotParseVersionFile ||
+                 res.type == methods::VersionResult::StatusCode::
+                                 CannotReadVersionFile) {
         exitCode = TRI_EXIT_VERSION_CHECK_FAILED;
       }
 
