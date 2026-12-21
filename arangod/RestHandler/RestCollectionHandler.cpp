@@ -426,15 +426,9 @@ async<void> RestCollectionHandler::handleCommandGet() {
 async<void> RestCollectionHandler::handleSample(std::string const& name) {
   auto& feature = server().getFeature<CollectionSampleFeature>();
   // On DB-Servers, the requests come from Coordinators, which already applied
-  // the toggle and the count limit. Checking them again on DB-Servers would
-  // turn a configuration mismatch into a misleading error for the client.
+  // the count limit. Checking it again on DB-Servers would turn a
+  // configuration mismatch into a misleading error for the client.
   auto const isDBServer = ServerState::instance()->isDBServer();
-  if (!isDBServer && !feature.options().enabled) {
-    generateError(rest::ResponseCode::FORBIDDEN, TRI_ERROR_HTTP_FORBIDDEN,
-                  "the collection sample API is disabled on this server; the "
-                  "server option --collection-sample.enabled enables it");
-    co_return;
-  }
   if (rejectNumericCollectionId(name)) {
     co_return;
   }

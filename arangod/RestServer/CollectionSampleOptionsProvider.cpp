@@ -34,17 +34,6 @@ void CollectionSampleOptionsProvider::declareOptionsImpl(
   options->addSection("collection-sample", "Collection sampling");
 
   options
-      ->addOption("--collection-sample.enabled",
-                  "Whether the collection sample API is enabled.",
-                  new BooleanParameter(&opts.enabled),
-                  makeFlags(Flags::Uncommon, Flags::DefaultNoComponents,
-                            Flags::OnCoordinator, Flags::OnSingle))
-      .setIntroducedIn(40100)
-      .setLongDescription(R"(If set to `false`, requests to
-`POST /_api/collection/{name}/sample` fail with HTTP 403. In a cluster, the
-Coordinators apply this option.)");
-
-  options
       ->addOption("--collection-sample.max-count",
                   "Maximum number of documents that a single collection "
                   "sample request can return.",

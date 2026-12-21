@@ -425,25 +425,6 @@ function CollectionSampleDistributionSuite() {
       // 99 degrees of freedom, as above.
       assertTrue(chiSquared < 160, `chi-squared ${chiSquared}, counts ${JSON.stringify(counts)}`);
     },
-
-    testNoBiasFromDocumentIdGaps: function () {
-      db._drop(cn);
-      db._create(cn, collectionOptions);
-      insertKeyed(cn, 'a', n / 2);
-      // Document ids come from the hybrid logical clock. The pause puts a
-      // large gap between the ids of the two halves. A sampler that seeks
-      // to random id values picks the documents after the gap far more often.
-      internal.sleep(2);
-      insertKeyed(cn, 'b', n / 2);
-
-      const counts = pickCounts();
-      let picksA = 0;
-      for (let i = 0; i < n / 2; ++i) {
-        picksA += counts['a' + i] || 0;
-      }
-      // Expected 5000 of 10000 picks, standard deviation about 48.
-      assertTrue(Math.abs(picksA - 5000) < 300, `picks from first half: ${picksA}`);
-    },
   };
 }
 

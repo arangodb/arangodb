@@ -23,10 +23,10 @@
   sample of the document keys of a collection. The request body sets the
   number of keys (`count`) and optionally a `seed`. With the same seed and
   unchanged data, the request returns the same keys. In arangosh, call
-  `collection.sample()`. The startup options `--collection-sample.enabled`,
-  `--collection-sample.max-count` and `--collection-sample.max-memory-usage`
-  control the API and its memory use. The new `arangodb_collection_sample_*`
-  metrics report how it is used.
+  `collection.sample()`. The startup options `--collection-sample.max-count`
+  and `--collection-sample.max-memory-usage` limit the size of a sample and
+  the memory the API uses. The new `arangodb_collection_sample_*` metrics
+  report how it is used.
 
 
 4.0.0 (2026-12-14)
