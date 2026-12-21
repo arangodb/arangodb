@@ -62,7 +62,6 @@ VPackBuilder toVPack(Index const& index, Flags... flags) {
   return builder;
 }
 
-// Adds loading and restoring stored index definitions
 class StorageEngineIndexDefinitionTest : public StorageEngineIndexTest {
  protected:
   // reuses _collection's id and objectIds, dropping a copy unmaps the original
