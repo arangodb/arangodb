@@ -126,9 +126,9 @@ RocksDBReplicationContext::RocksDBReplicationContext(
   TRI_ASSERT(_patchCount.empty());
 }
 
-bool RocksDBReplicationContext::canAccess(std::string const& database,
-                                          std::string const& user,
-                                          bool callerIsSuperuser) const noexcept {
+bool RocksDBReplicationContext::canAccess(
+    std::string const& database, std::string const& user,
+    bool callerIsSuperuser) const noexcept {
   return database == _database && (callerIsSuperuser || user == _user);
 }
 
