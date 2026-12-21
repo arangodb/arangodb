@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -292,6 +292,10 @@ futures::Future<Result> RestHandler::forwardRequest(bool& forwarded) {
   // "Connection: Close" or "Connection: Keep-Alive" or such
   headers.erase(StaticStrings::Connection);
 
+  // the x-arango-hlc header is reserved for superuser traffic; a forwarded
+  // request carries the originating user, so never relay the header
+  headers.erase(StaticStrings::HLCHeader);
+
   if (headers.find(StaticStrings::Authorization) == headers.end()) {
     // No authorization header is set.
     // In this case, we have to produce a proper JWT token as authorization:
@@ -312,6 +316,9 @@ futures::Future<Result> RestHandler::forwardRequest(bool& forwarded) {
   network::RequestOptions options;
   options.database = dbname;
   options.timeout = network::Timeout(900);
+  // a forwarded request runs as the originating user, so it must not carry an
+  // x-arango-hlc header (which is reserved for superuser traffic)
+  options.sendHLCHeader = false;
 
   // if the type is unset JSON is used
   options.contentType = rest::contentTypeToString(_request->contentType());
@@ -435,6 +442,11 @@ void RestHandler::handleExceptionPtr(std::exception_ptr eptr) noexcept try {
 }
 
 auto RestHandler::runHandlerStateMachine() -> futures::Future<futures::Unit> {
+  // set up before the authorization checks, so that their log messages (e.g.
+  // RBAC cache hits) carry the request context, too
+  auto const logScopeGuard =
+      LogContext::Accessor::ScopedValue(makeSharedLogContextValue());
+
   auto fail = [&]() {
     TRI_ASSERT(_state == HandlerState::FAILED);
     _timingData.requestEnd = RequestTimingData::now();
@@ -487,9 +499,6 @@ auto RestHandler::runHandlerStateMachine() -> futures::Future<futures::Unit> {
     _sendResponseCallback(this);
     co_return;
   }
-  auto const logScopeGuard =
-      LogContext::Accessor::ScopedValue(makeSharedLogContextValue());
-
   TRI_ASSERT(_state == HandlerState::PREPARE);
   prepareEngine();
 

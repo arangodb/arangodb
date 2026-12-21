@@ -16,7 +16,7 @@ signal:c_exit_handler
 # alloc in signal handers strack trace here:
 signal:arangodb::application_features::ApplicationServer::wait
 
-    
+
 # A compiler optimization in DBImpl::ReleaseSnapshot() produces code where a
 # register is populated with different addresses based on some condition, and
 # this register is later read to populate the variable `oldest_snapshot`.
@@ -88,3 +88,8 @@ race:libopenblas
 
 # Since archer does not manage to ignore all races from libomp this is needed
 race:libomp
+
+# libunwind allocates its scratch buffers with a direct mmap syscall (for
+# async-signal-safety), bypassing TSan's mmap interceptor. The shadow of a
+# reused address range is therefore never reset, which causes false races.
+race:_deps/libunwind-src/

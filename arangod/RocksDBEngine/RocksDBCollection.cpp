@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -51,6 +51,7 @@
 #include "RocksDBEngine/RocksDBMethodsMemoryTracker.h"
 #include "RocksDBEngine/RocksDBBuilderIndex.h"
 #include "RocksDBEngine/RocksDBColumnFamilyManager.h"
+#include "RocksDBEngine/RocksDBCollectionSample.h"
 #include "RocksDBEngine/RocksDBCommon.h"
 #include "RocksDBEngine/RocksDBEngine.h"
 #include "RocksDBEngine/RocksDBIndexingDisabler.h"
@@ -1316,6 +1317,14 @@ bool RocksDBCollection::hasDocuments() {
   return rocksutils::hasKeys(
       _logicalCollection.vocbase().engine<RocksDBEngine>().db(), bounds,
       /*snapshot*/ nullptr, true);
+}
+
+auto RocksDBCollection::sample(transaction::Methods& trx,
+                               CollectionSampleOptions const& options,
+                               CollectionSampleMemory& memory,
+                               CollectionSampleMetricsRecord& metrics) const
+    -> ResultT<VPackString> {
+  return sampleCollection(trx, _logicalCollection, options, memory, metrics);
 }
 
 /// @brief return engine-specific figures

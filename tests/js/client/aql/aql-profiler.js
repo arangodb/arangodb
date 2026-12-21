@@ -6,7 +6,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
 // /
-// / Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+// / Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 // / Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 // /
 // / Licensed under the Business Source License 1.1 (the "License");
@@ -184,6 +184,17 @@ function ahuacatlProfilerTestSuite () {
       } finally {
         collections.forEach((cn) => { db._drop(cn); });
       }
+    },
+
+    testProfilePrintsEstimates : function () {
+      const query = 'FOR i IN 1..1000 FILTER i % 10 == 0 RETURN i';
+      const output = require('@arangodb/aql/explainer').profileQuery({ query, options: { profile: 2, colors: false } }, false);
+      const nodes = db._createStatement(query).explain().plan.nodes;
+
+      assert.assertMatch(/\bEst\.\s+Items\b/, output);
+      nodes.forEach((node) => {
+        assert.assertMatch(new RegExp(`^\\s*${node.id}\\s+${node.type}\\s.*\\s${node.estimatedNrItems}\\s`, 'm'), output);
+      });
     },
 
 ////////////////////////////////////////////////////////////////////////////////

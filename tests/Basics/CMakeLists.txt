@@ -13,6 +13,7 @@ target_sources(arangodbtests
   HybridLogicalClockTest.cpp
   InputProcessorsTest.cpp
   OverloadTest.cpp
+  ProcessUtilsTest.cpp
   SizeLimitedStringTest.cpp
   SourceLocationTest.cpp
   StringBufferTest.cpp
@@ -41,5 +42,6 @@ target_sources(arangodbtests
   ThreadLocalLeaserTest.cpp
   TypeListTests.cpp
   UnshackledMutexTest.cpp
+  VelocyPackAssertionsTest.cpp
   VelocyPackHelperTest.cpp
   VelocyPackHelperCompareRandomTest.cpp)

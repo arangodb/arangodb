@@ -243,6 +243,7 @@ add_library(arango_basic_logger STATIC
         Logger/LogAppenderSyslog.cpp
         Logger/LogContext.cpp
         Logger/LogLevel.cpp
+        Logger/LogSecurity.cpp
         Logger/LogThread.cpp
         Logger/LogTopic.cpp
         Logger/Logger.cpp
@@ -456,6 +457,7 @@ add_subdirectory(Actor)
 add_subdirectory(Async)
 add_subdirectory(Containers)
 add_subdirectory(Futures)
+add_subdirectory(Sampling)
 add_subdirectory(Geo)
 add_subdirectory(V8)
 add_subdirectory(VelocypackUtils)
@@ -464,3 +466,4 @@ add_subdirectory(Assertions)
 add_subdirectory(Inspection)
 add_subdirectory(BuildId)
 add_subdirectory(Activities)
+add_subdirectory(Icu)

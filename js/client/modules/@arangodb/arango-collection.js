@@ -4,7 +4,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
 // /
-// / Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+// / Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 // / Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 // /
 // / Licensed under the Business Source License 1.1 (the "License");
@@ -244,6 +244,8 @@ let helpArangoCollection = arangosh.createHelpHeadline('ArangoCollection help') 
   '         <keepNull>)                                                      ' + '\n' +
   '  remove(<id>)                          remove document                   ' + '\n' +
   '  exists(<id>)                          check whether a document exists   ' + '\n' +
+  '  sample(<count>)                       keys of random documents          ' + '\n' +
+  '  sample({count, seed})                 same, with a seed for repeating it' + '\n' +
   '                                                                          ' + '\n' +
   'Attributes:                                                               ' + '\n' +
   '  _database                             database object                   ' + '\n' +
@@ -567,6 +569,29 @@ ArangoCollection.prototype.count = function (details) {
   }
   arangosh.checkRequestResult(requestResult);
   return requestResult.count;
+};
+
+// //////////////////////////////////////////////////////////////////////////////
+// / @brief draws a uniform random sample of document keys
+// /
+// / `options` is either the number of keys or an object with the attributes of
+// / POST /_api/collection/{name}/sample: `count`, `seed` and `format` (default
+// / "keys"). Returns the array of keys. To reproduce a sample, pass a seed. A
+// / number is accepted as seed if it is a safe integer, because larger numbers
+// / lose precision in JavaScript.
+// //////////////////////////////////////////////////////////////////////////////
+
+ArangoCollection.prototype.sample = function (options) {
+  let body = typeof options === 'number' ? { count: options } : Object.assign({}, options);
+  if (body.format === undefined) {
+    body.format = 'keys';
+  }
+  if (Number.isSafeInteger(body.seed) && body.seed >= 0) {
+    body.seed = String(body.seed);
+  }
+  let requestResult = this._database._connection.POST(this._baseurl('sample'), body);
+  arangosh.checkRequestResult(requestResult);
+  return requestResult.result;
 };
 
 // //////////////////////////////////////////////////////////////////////////////

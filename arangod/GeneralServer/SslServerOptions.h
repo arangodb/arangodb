@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -24,6 +24,7 @@
 
 #include <cstdint>
 #include <string>
+#include <optional>
 
 #include "Basics/asio_ns.h"
 #include "Ssl/ssl-helper.h"
@@ -31,8 +32,8 @@
 namespace arangodb {
 
 struct SslServerOptions {
-  std::string cafile;
-  std::string keyfile;
+  std::optional<std::string> cafile;
+  std::optional<std::string> keyfile;
   std::string cipherList = "HIGH:!EXPORT:!aNULL@STRENGTH";
   uint64_t sslProtocol = TLS_GENERIC;
   uint64_t sslOptions = asio_ns::ssl::context::default_workarounds |

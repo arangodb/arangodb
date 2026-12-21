@@ -39,14 +39,13 @@ def make_generator(
     docker: str = "none",
 ) -> CircleCIGenerator:
     config = GeneratorConfig(
-        filter_criteria=FilterCriteria(full=full),
+        filter_criteria=FilterCriteria(full=full, fips=fips),
         circleci=CircleCIConfig(
             create_test_docker_images=docker,
             create_preview_docker_images=docker,
             test_image="default",
         ),
         build_variants=build_variants or [BuildVariant.NORMAL],
-        fips=fips,
     )
     env = {"CIRCLE_SHA1": "deadbee123456", "ENTERPRISE_COMMIT": "cafe42abcdef"}
     return CircleCIGenerator(
@@ -81,6 +80,15 @@ def suite_jobs_of(workflow: Dict[str, Any]) -> List[Dict[str, Any]]:
         for job_type, params in job.items()
         if job_type not in ("compile-linux", "run-cppcheck", "run-clang-tidy")
     ]
+
+
+class TestSingleSourceOfTruth:
+    def test_generator_fips_follows_filter_criteria(self):
+        """FIPS mode must drive suite filtering and workflow generation
+        together; a second flag could disagree with the criteria."""
+        for fips in (True, False):
+            config = GeneratorConfig(filter_criteria=FilterCriteria(fips=fips))
+            assert config.fips is fips
 
 
 class TestWorkflowNames:

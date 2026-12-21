@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -33,6 +33,7 @@
 #include "Logger/Logger.h"
 #include "Logger/LogTopic.h"
 #include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "Network/Methods.h"
 #include "Network/NetworkFeature.h"
 #include "Network/Utils.h"
@@ -48,6 +49,64 @@
 namespace arangodb {
 
 using namespace basics;
+
+namespace {
+
+using TopicLevels = std::unordered_map<LogTopic*, LogLevel>;
+
+bool isAuditTopic(LogTopic const& topic) {
+  return topic.name().starts_with("audit-");
+}
+
+void logAuditTopicLevelChanges(TopicLevels const& before,
+                               TopicLevels const& after,
+                               std::string_view appender) {
+  for (auto const& [topic, level] : after) {
+    if (!isAuditTopic(*topic)) {
+      continue;
+    }
+    auto it = before.find(topic);
+    if (it != before.end() && it->second == level) {
+      continue;
+    }
+    LOG_SECURITY(
+        "f7bf7", INFO, Logger::CONFIG,
+        LogSecurity::AuditLogAccess | LogSecurity::ConfigurationChanges)
+        << "log level of audit topic '" << topic->name() << "' for " << appender
+        << " changed from '"
+        << (it == before.end() ? std::string_view{"unknown"}
+                               : Logger::translateLogLevel(it->second))
+        << "' to '" << Logger::translateLogLevel(level) << "'";
+  }
+}
+
+// Compares snapshots taken before and after a log level change, because the
+// various request formats (plain string, "all", per-appender, reset) make it
+// impractical to derive the affected audit topics from the request itself.
+void logAuditTopicLevelChanges(AppendersLogLevelConfig const& before,
+                               AppendersLogLevelConfig const& after) {
+  logAuditTopicLevelChanges(before.global.topics, after.global.topics,
+                            "all appenders");
+  for (auto const& [definition, levels] : after.appenders) {
+    auto it = before.appenders.find(definition);
+    logAuditTopicLevelChanges(
+        it == before.appenders.end() ? TopicLevels{} : it->second.topics,
+        levels.topics, absl::StrCat("appender '", definition, "'"));
+  }
+}
+
+VPackBuilder currentStructuredLogParams() {
+  VPackBuilder builder;
+  {
+    VPackObjectBuilder guard(&builder);
+    for (auto const& param : Logger::structuredLogParams()) {
+      builder.add(param, VPackValue(true));
+    }
+  }
+  return builder;
+}
+
+}  // namespace
 
 RestAdminLogHandler::RestAdminLogHandler(
     application_features::ApplicationServer& server, GeneralRequest* request,
@@ -65,7 +124,7 @@ arangodb::Result RestAdminLogHandler::verifyPermitted(RequestType const type) {
 
   // do we have admin rights (if rights are active)
   if (_logApiOptions.apiSwitch == "jwt") {
-    if (!ExecContext::current().isSuperuserOrDisabled()) {
+    if (!ExecContext::current().isSuperuserOrDisabledForPrivilegedOperation()) {
       return arangodb::Result(TRI_ERROR_HTTP_FORBIDDEN,
                               "you need super user rights for log operations");
     }
@@ -413,9 +472,19 @@ auto RestAdminLogHandler::handleLogLevel() -> async<void> {
       auto r = co_await network::sendRequestRetry(
           _connectionPool, "server:" + serverId, requestType,
           _request->requestPath(), std::move(*body), options);
-      if (r.fail()) {
-        generateError(r.combinedResult());
+      // fail() only covers the transport, the target may still reject the
+      // change, e.g. because of an invalid level or missing permissions
+      if (auto res = r.combinedResult(); res.fail()) {
+        generateError(res);
       } else {
+        // the target server only sees the cluster-internal request, so the
+        // originating request is only known here. The old levels are only
+        // known there and are logged by the target server.
+        LOG_SECURITY_IF("59cae", INFO, Logger::CONFIG,
+                        LogSecurity::ConfigurationChanges,
+                        _request->requestType() != rest::RequestType::GET)
+            << "log levels of server '" << serverId
+            << "' changed, new log levels: " << r.slice().toJson();
         generateResult(rest::ResponseCode::OK, r.slice());
       }
       co_return;
@@ -445,6 +514,8 @@ auto RestAdminLogHandler::handleLogLevel() -> async<void> {
     generateResult(rest::ResponseCode::OK, builder.slice());
   } else if (type == rest::RequestType::PUT) {
     // set log level
+    auto const levelsBefore = Logger::getAppendersConfig();
+    VPackBuilder const oldLogLevels = getLogLevels();
     bool parseSuccess = false;
     VPackSlice slice = this->parseVPackBody(parseSuccess);
     if (!parseSuccess) {
@@ -490,14 +561,29 @@ auto RestAdminLogHandler::handleLogLevel() -> async<void> {
       }
     }
 
+    logAuditTopicLevelChanges(levelsBefore, Logger::getAppendersConfig());
+
     // now report current log levels
     VPackBuilder builder = getLogLevels();
+    LOG_SECURITY("205fc", INFO, Logger::CONFIG,
+                 LogSecurity::ConfigurationChanges)
+        << "log levels changed, requested: " << slice.toJson()
+        << ", old log levels: " << oldLogLevels.slice().toJson()
+        << ", new log levels: " << builder.slice().toJson();
     generateResult(rest::ResponseCode::OK, builder.slice());
   } else if (type == rest::RequestType::DELETE_REQ) {
+    auto const levelsBefore = Logger::getAppendersConfig();
+    VPackBuilder const oldLogLevels = getLogLevels();
     Logger::resetLevelsToDefault();
+    logAuditTopicLevelChanges(levelsBefore, Logger::getAppendersConfig());
 
     // now report resetted log levels
     VPackBuilder builder = getLogLevels();
+    LOG_SECURITY("095e0", INFO, Logger::CONFIG,
+                 LogSecurity::ConfigurationChanges)
+        << "log levels reset to defaults, old log levels: "
+        << oldLogLevels.slice().toJson()
+        << ", new log levels: " << builder.slice().toJson();
     generateResult(rest::ResponseCode::OK, builder.slice());
   } else {
     // invalid method
@@ -571,14 +657,7 @@ void RestAdminLogHandler::handleLogStructuredParams() {
   auto const type = _request->requestType();
 
   if (type == rest::RequestType::GET) {
-    VPackBuilder builder;
-    builder.openObject();
-    auto const params = Logger::structuredLogParams();
-    for (auto const& param : params) {
-      builder.add(param, VPackValue(true));
-    }
-    builder.close();
-
+    VPackBuilder builder = currentStructuredLogParams();
     generateResult(rest::ResponseCode::OK, builder.slice());
   } else if (type == rest::RequestType::PUT) {
     // set log level
@@ -588,6 +667,7 @@ void RestAdminLogHandler::handleLogStructuredParams() {
       return;  // error message generated in parseVPackBody
     }
 
+    VPackBuilder const oldParams = currentStructuredLogParams();
     if (slice.isObject()) {
       std::unordered_map<std::string, bool> paramsAndValues;
       for (auto it : VPackObjectIterator(slice)) {
@@ -599,13 +679,13 @@ void RestAdminLogHandler::handleLogStructuredParams() {
       Logger::setLogStructuredParams(paramsAndValues);
     }
 
-    VPackBuilder builder;
-    builder.openObject();
-    auto const params = Logger::structuredLogParams();
-    for (auto const& param : params) {
-      builder.add(param, VPackValue(true));
-    }
-    builder.close();
+    VPackBuilder builder = currentStructuredLogParams();
+
+    LOG_SECURITY("2a576", INFO, Logger::CONFIG,
+                 LogSecurity::ConfigurationChanges)
+        << "structured log parameters changed, requested: " << slice.toJson()
+        << ", old parameters: " << oldParams.slice().toJson()
+        << ", new parameters: " << builder.slice().toJson();
 
     generateResult(rest::ResponseCode::OK, builder.slice());
   } else {

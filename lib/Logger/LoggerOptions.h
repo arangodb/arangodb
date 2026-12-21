@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2025 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -54,6 +54,10 @@ struct LoggerOptions {
   bool showIds = true;
   bool showRole = false;
   bool logRequestParameters = true;
+  /// @brief log security events (log messages marked with a security
+  /// category) regardless of the configured log levels. this is forced to
+  /// true in FedRAMP High mode (see ArangodServer).
+  bool alwaysLogSecurityEvents = false;
 
   LoggerOptions();
 };

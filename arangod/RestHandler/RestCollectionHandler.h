@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -74,6 +74,7 @@ class RestCollectionHandler : public RestVocbaseBaseHandler {
   async<void> handleCommandPost();
   async<void> handleCommandPut();
   async<void> handleCommandDelete();
+  async<void> handleSample(std::string const& name);
 
   VPackBuilder _builder;
   std::unique_ptr<transaction::Methods> _activeTrx;

@@ -4,7 +4,7 @@
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
 // /
-// / Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+// / Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 // / Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 // /
 // / Licensed under the Business Source License 1.1 (the "License");
@@ -32,7 +32,7 @@ const request = require('@arangodb/request');
 const users = require("@arangodb/users");
 let IM = global.instanceManager;
 
-const jwtSecret = 'abc123';
+const jwtSecret = 'ThisIsAThirtyTwoByteJwtSecret123';
 
 if (getOptions === true) {
   return {

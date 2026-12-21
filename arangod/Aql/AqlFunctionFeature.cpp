@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -27,7 +27,7 @@
 #include "Basics/StringUtils.h"
 #include "FeaturePhases/ClusterFeaturePhase.h"
 #include "RestServer/AqlFeature.h"
-#include "VectorIndex/Feature.h"
+#include "VectorIndex/Feature/Feature.h"
 
 namespace arangodb::aql {
 
@@ -550,6 +550,8 @@ void AqlFunctionFeature::addMiscFunctions() {
        &functions::CheckDocument});  // not deterministic and not cacheable
   add({"COLLECTION_COUNT", ".h", Function::makeFlags(FF::CanReadDocuments),
        &functions::CollectionCount});  // not deterministic and not cacheable
+  add({"COLLECTION_SAMPLE", ".h,.|.", Function::makeFlags(FF::CanReadDocuments),
+       &functions::CollectionSample});  // not deterministic and not cacheable
   add({"ASSERT", ".,.",
        Function::makeFlags(FF::CanRunOnDBServerCluster,
                            FF::CanRunOnDBServerOneShard, FF::CanUseInAnalyzer),

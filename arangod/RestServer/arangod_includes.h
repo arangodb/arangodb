@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -98,6 +98,7 @@
 #include "RestServer/DaemonFeature.h"
 #include "RestServer/DatabaseFeature.h"
 #include "RestServer/DatabasePathFeature.h"
+#include "RestServer/CollectionSampleFeature.h"
 #include "RestServer/DumpLimitsFeature.h"
 #include "RestServer/EndpointFeature.h"
 #include "RestServer/EnvironmentFeature.h"
@@ -131,7 +132,7 @@
 #include "Ssl/FipsFeature.h"
 #include "Ssl/SslFeature.h"
 #include "Transaction/ManagerFeature.h"
-#include "VectorIndex/Feature.h"
+#include "VectorIndex/Feature/Feature.h"
 
 #ifdef USE_ENTERPRISE
 #include "Enterprise/Audit/AuditFeature.h"

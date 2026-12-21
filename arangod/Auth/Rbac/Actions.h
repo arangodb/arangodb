@@ -44,7 +44,6 @@ enum class Action {
   AdminMoveShards = 100,
   AdminMonitoring,
   AdminMonitoringInternal,
-  AdminCompaction,
   AdminAuthReload,
   AdminCrashHandler,
   AdminApiCalls,
@@ -134,6 +133,7 @@ struct ActionResource {
 // asynchronous path).
 struct JwtToken {
   std::string jwtToken;
+  constexpr auto operator==(JwtToken const&) const noexcept -> bool = default;
 };
 
 }  // namespace arangodb::rbac

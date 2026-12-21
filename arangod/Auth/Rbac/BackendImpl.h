@@ -64,58 +64,6 @@ struct BackendImpl : Backend {
   RequestDurationMetric* _requestDuration;
 };
 
-// Transformer that maps a flat std::vector<std::string> to the nested JSON
-// shape: { "parameters": { "attribute": { "values": [...] } } }
-// This is used for the "context" field of RequestItem.
-struct AttributeValuesTransformer {
-  // { "values": [...] }
-  struct Values {
-    std::vector<std::string> values;
-    template<class Inspector>
-    friend auto inspect(Inspector& f, Values& x) {
-      return f.object(x).fields(f.field("values", x.values));
-    }
-  };
-  //{ "attribute": { "values": [...] } }
-  struct Attribute {
-    Values attribute;
-    template<class Inspector>
-    friend auto inspect(Inspector& f, Attribute& x) {
-      return f.object(x).fields(f.field("attribute", x.attribute));
-    }
-  };
-  // { "parameters": { "attribute": { "values": [...] } } }
-  struct Parameters {
-    Attribute parameters;
-    template<class Inspector>
-    friend auto inspect(Inspector& f, Parameters& x) {
-      return f.object(x).fields(f.field("parameters", x.parameters));
-    }
-  };
-
-  using MemoryType = std::vector<std::string>;
-  using SerializedType = Parameters;
-
-  inspection::Status toSerialized(MemoryType const& src,
-                                  SerializedType& dst) const {
-    dst.parameters.attribute.values = src;
-    return {};
-  }
-  inspection::Status fromSerialized(SerializedType const& src,
-                                    MemoryType& dst) const {
-    dst = src.parameters.attribute.values;
-    return {};
-  }
-};
-
-template<class Inspector>
-auto inspect(Inspector& f, Backend::RequestItem& v) {
-  return f.object(v).fields(f.field("action", v.action),
-                            f.field("resource", v.resource),
-                            f.field("context", v.attributeValues)
-                                .transformWith(AttributeValuesTransformer{}));
-}
-
 // Transformer that maps Backend::Effect ↔ "Allow"/"Deny" string.
 struct EffectTransformer {
   using MemoryType = Backend::Effect;
@@ -158,7 +106,7 @@ auto inspect(Inspector& f, Backend::EvaluateResponseMany& v) {
 // Request body for POST /_integration/authorization/v1/evaluate-token-many
 struct EvaluateTokenManyRequest {
   std::string token;
-  std::vector<Backend::RequestItem> items;
+  std::vector<RequestItem> items;
 };
 
 template<class Inspector>

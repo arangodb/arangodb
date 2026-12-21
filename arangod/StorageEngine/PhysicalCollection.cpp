@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -314,6 +314,13 @@ void PhysicalCollection::getIndexesVPack(
     }
   }
   result.close();
+}
+
+auto PhysicalCollection::sample(
+    transaction::Methods& /*trx*/, CollectionSampleOptions const& /*options*/,
+    CollectionSampleMemory& /*memory*/,
+    CollectionSampleMetricsRecord& /*metrics*/) const -> ResultT<VPackString> {
+  return Result{TRI_ERROR_NOT_IMPLEMENTED};
 }
 
 /// @brief return the figures for a collection

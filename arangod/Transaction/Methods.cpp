@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -37,7 +37,9 @@
 #include "Basics/encoding.h"
 #include "Basics/system-compiler.h"
 #include "Basics/voc-errors.h"
+#include "Async/async.h"
 #include "Cluster/AgencyCache.h"
+#include "Cluster/ClusterCollectionSample.h"
 #include "Cluster/ClusterFeature.h"
 #include "Cluster/ClusterInfo.h"
 #include "Cluster/ClusterMethods.h"
@@ -50,6 +52,7 @@
 #include "Futures/Utilities.h"
 #include "Indexes/Index.h"
 #include "Logger/Logger.h"
+#include "Logger/LogSecurity.h"
 #include "Metrics/Counter.h"
 #include "Metrics/MetricsFeature.h"
 #include "Network/Methods.h"
@@ -59,6 +62,7 @@
 #include "Replication/ReplicationMetricsFeature.h"
 #include "Replication2/StateMachines/Document/DocumentFollowerState.h"
 #include "Replication2/StateMachines/Document/DocumentLeaderState.h"
+#include "RestServer/CollectionSampleFeature.h"
 #include "RestServer/DatabaseFeature.h"
 #include "RocksDBEngine/ReplicatedRocksDBTransactionCollection.h"
 #include "Scheduler/SchedulerFeature.h"
@@ -93,6 +97,8 @@
 #include <velocypack/Iterator.h>
 #include <velocypack/Options.h>
 #include <velocypack/Slice.h>
+
+#include <chrono>
 
 using namespace arangodb;
 using namespace arangodb::transaction;
@@ -2918,7 +2924,8 @@ Future<OperationResult> Methods::truncateLocal(std::string collectionName,
         if (!replicationWorked) {
           if (!vocbase().server().isStopping()) {
             auto const& followerInfo = collection->followers();
-            LOG_TOPIC("0e2e0", WARN, Logger::REPLICATION)
+            LOG_SECURITY("0e2e0", WARN, Logger::REPLICATION,
+                         LogSecurity::SystemErrors)
                 << "truncateLocal: dropping follower " << (*followers)[i]
                 << " for shard " << collection->vocbase().name() << "/"
                 << collectionName << ": "
@@ -3161,6 +3168,58 @@ futures::Future<OperationResult> Methods::countLocal(
   resultBuilder.add(VPackValue(num));
 
   co_return OperationResult(Result(), resultBuilder.steal(), options);
+}
+
+auto Methods::sampleAsync(std::string const& collectionName,
+                          CollectionSampleOptions const& options,
+                          CollectionSampleMemory& memory)
+    -> async<ResultT<VPackString>> {
+  TRI_ASSERT(_state->status() == Status::RUNNING);
+
+  if (Result res =
+          checkCollectionPermission(collectionName, AccessMode::Type::READ);
+      res.fail()) {
+    co_return res;
+  }
+
+  auto const start = std::chrono::steady_clock::now();
+  auto metrics = CollectionSampleMetricsRecord{};
+  auto sample =
+      _state->isCoordinator()
+          ? co_await sampleCoordinator(collectionName, options, memory)
+          : co_await sampleLocal(collectionName, options, memory, metrics);
+  if (sample.ok()) {
+    vocbase().server().getFeature<CollectionSampleFeature>().recordSample(
+        options.count, metrics, std::chrono::steady_clock::now() - start);
+  }
+  co_return sample;
+}
+
+auto Methods::sampleCoordinator(std::string const& collectionName,
+                                CollectionSampleOptions const& options,
+                                CollectionSampleMemory& memory)
+    -> async<ResultT<VPackString>> {
+  auto collection = resolver()->getCollectionStructCluster(collectionName);
+  if (collection == nullptr) {
+    co_return Result{TRI_ERROR_ARANGO_DATA_SOURCE_NOT_FOUND};
+  }
+  co_return co_await sampleOnCoordinator(*this, *collection, options, memory);
+}
+
+auto Methods::sampleLocal(std::string const& collectionName,
+                          CollectionSampleOptions const& options,
+                          CollectionSampleMemory& memory,
+                          CollectionSampleMetricsRecord& metrics)
+    -> async<ResultT<VPackString>> {
+  DataSourceId cid =
+      co_await addCollectionAtRuntime(collectionName, AccessMode::Type::READ);
+  TransactionCollection* trxColl = trxCollection(cid);
+  if (trxColl == nullptr || trxColl->collection() == nullptr) {
+    co_return Result{TRI_ERROR_ARANGO_DATA_SOURCE_NOT_FOUND};
+  }
+  auto const& collection = trxColl->collection();
+  TRI_ASSERT(isLocked(collection.get(), AccessMode::Type::READ));
+  co_return collection->getPhysical()->sample(*this, options, memory, metrics);
 }
 
 /// @brief factory for IndexIterator objects from AQL
@@ -3699,7 +3758,8 @@ Future<Result> Methods::replicateOperations(
 
     if (!replicationFailureReason.empty()) {
       if (!vocbasePtr->server().isStopping()) {
-        LOG_TOPIC("12d8c", WARN, Logger::REPLICATION)
+        LOG_SECURITY("12d8c", WARN, Logger::REPLICATION,
+                     LogSecurity::SystemErrors)
             << "synchronous replication of " << opName << " operation "
             << "(" << count << " doc(s)): "
             << "dropping follower " << follower << " for shard "

@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -108,13 +108,24 @@ void AcceptorTcp<T>::close() {
     _open = false;  // make sure the _open flag is `false` before we
                     // cancel/close the acceptor, since otherwise the
                     // handleError method will restart async_accept.
-    _ctx.io_context.wrap([this]() { _acceptor.close(); });
+
+    asio_ns::dispatch(_ctx.io_context,
+                      [weakSelf = AcceptorTcp::weak_from_this()]() {
+                        if (auto self = weakSelf.lock()) {
+                          self->_acceptor.close();
+                        }
+                      });
   }
 }
 
 template<SocketType T>
 void AcceptorTcp<T>::cancel() {
-  _ctx.io_context.wrap([this]() { _acceptor.cancel(); });
+  asio_ns::dispatch(_ctx.io_context,
+                    [weakSelf = AcceptorTcp::weak_from_this()]() {
+                      if (auto self = weakSelf.lock()) {
+                        self->_acceptor.cancel();
+                      }
+                    });
 }
 
 template<>
@@ -157,12 +168,6 @@ void AcceptorTcp<SocketType::Tcp>::asyncAccept() {
 
   // cppcheck-suppress accessMoved
   _acceptor.async_accept(socket, peer, withLogContext(std::move(handler)));
-}
-
-template<>
-void AcceptorTcp<SocketType::Tcp>::performHandshake(
-    std::shared_ptr<AsioSocket<SocketType::Tcp>> proto) {
-  TRI_ASSERT(false);  // MSVC requires the implementation to exist
 }
 
 namespace {

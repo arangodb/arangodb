@@ -62,8 +62,15 @@ macro (install_readme input output)
   endif ()
   set(CRLFSTYLE "UNIX")
 
+  # input is relative to the source tree unless it is absolute (generated files)
+  if (IS_ABSOLUTE "${input}")
+    set(readme_source "${input}")
+  else ()
+    set(readme_source "${PROJECT_SOURCE_DIR}/${input}")
+  endif ()
+
   install(
-    CODE "configure_file(${PROJECT_SOURCE_DIR}/${input} \"${PROJECT_BINARY_DIR}/${output}\" NEWLINE_STYLE ${CRLFSTYLE})")
+    CODE "configure_file(${readme_source} \"${PROJECT_BINARY_DIR}/${output}\" NEWLINE_STYLE ${CRLFSTYLE})")
   install(
     FILES "${PROJECT_BINARY_DIR}/${output}"
     DESTINATION "${where}"

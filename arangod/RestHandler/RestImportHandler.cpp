@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -27,6 +27,8 @@
 #include "Basics/ThreadLocalLeaser.h"
 #include "Basics/VelocyPackHelper.h"
 #include "Cluster/ServerState.h"
+#include "Logger/LogMacros.h"
+#include "Logger/LogSecurity.h"
 #include "Transaction/Helpers.h"
 #include "Transaction/OperationOrigin.h"
 #include "Transaction/StandaloneContext.h"
@@ -76,6 +78,11 @@ auto RestImportHandler::executeAsync() -> futures::Future<futures::Unit> {
 
   switch (type) {
     case rest::RequestType::POST: {
+      LOG_SECURITY_IF("1e9a3", DEBUG, Logger::REQUESTS, LogSecurity::DataAccess,
+                      ServerState::instance()->isSingleServerOrCoordinator())
+          << "dml: bulk import requested, collection '"
+          << _request->value("collection") << "', database '" << _vocbase.name()
+          << "'";
       std::string const& from = _request->value("fromPrefix", found);
       if (found) {
         _fromPrefix = from;

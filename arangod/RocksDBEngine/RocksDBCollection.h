@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -193,6 +193,11 @@ class RocksDBCollection final : public RocksDBMetaCollection {
 
   /// @brief return engine-specific figures
   void figuresSpecific(bool details, velocypack::Builder&) override;
+
+  auto sample(transaction::Methods& trx, CollectionSampleOptions const& options,
+              CollectionSampleMemory& memory,
+              CollectionSampleMetricsRecord& metrics) const
+      -> ResultT<VPackString> override;
 
   Result insertDocument(transaction::Methods* trx,
                         IndexesSnapshot const& indexesSnapshot,

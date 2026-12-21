@@ -8,6 +8,9 @@ add_library(arango_rest_server STATIC
   BootstrapOptionsProvider.cpp
   CheckVersionFeature.cpp
   CheckVersionOptionsProvider.cpp
+  CollectionSampleFeature.cpp
+  CollectionSampleFeatureOptions.cpp
+  CollectionSampleOptionsProvider.cpp
   CpuUsageFeature.cpp
   CrashHandlerFeature.cpp
   CrashHandlerOptionsProvider.cpp
@@ -24,6 +27,7 @@ add_library(arango_rest_server STATIC
   EndpointFeatureOptions.cpp
   EndpointOptionsProvider.cpp
   EnvironmentFeature.cpp
+  FedRAMPHigh.cpp
   FileDescriptorsFeature.cpp
   FileDescriptorsOptionsProvider.cpp
   FlushFeature.cpp

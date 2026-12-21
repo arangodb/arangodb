@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2019 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2019-2026 ArangoDB GmbH, Cologne, Germany
 ///
 /// Licensed under the Apache License, Version 2.0 (the "License");
 /// you may not use this file except in compliance with the License.
@@ -40,6 +40,7 @@
 #endif
 
 #include "automaton_utils.hpp"
+#include "error/error.hpp"
 
 namespace irs {
 
@@ -87,7 +88,37 @@ WildcardType ComputeWildcardType(bytes_view pattern) noexcept {
   return WildcardType::kWildcard;
 }
 
-automaton FromWildcard(bytes_view expr) {
+int getMaxStatesThreshold(int inputStateCount) {
+  //  This formula was derived by inspecting the states count
+  //  from real NFA to DFA conversions.
+  //  Refer to BM-455 for more details.
+  int maxStatesDefault = 655361;
+  auto maxStates =
+    inputStateCount +
+    5 * static_cast<int>(std::pow(2, (inputStateCount - 16) / 5)) + 1;
+  return std::min(maxStates, maxStatesDefault);
+}
+
+std::tuple<bool /* queryTimedOut */, bool /* determinizeBudgetExceeded */,
+           bool /* isPartial */>
+DeterminizeStarWrapper(automaton& ifst, automaton* ofst,
+                       const std::function<bool(void)>& isQueryKilled,
+                       bool allow_partial) {
+  //  Refer to BM-455 for more information about this default value.
+  auto max_states = getMaxStatesThreshold(ifst.NumStates());
+
+  fst::DeterminizationResult result;
+  auto isPartial =
+    fst::DeterminizeStar(ifst, ofst, isQueryKilled, result, fst::kDelta,
+                         max_states, nullptr, allow_partial);
+
+  return {result == fst::DeterminizationResult::QueryAborted,
+          result == fst::DeterminizationResult::MaxStatesBudgetExceeded,
+          isPartial};
+}
+
+automaton FromWildcard(bytes_view expr,
+                       const std::function<bool(void)>& isQueryKilled) {
   bool escaped = false;
   std::vector<automaton> parts;
   parts.reserve(expr.size());
@@ -150,7 +181,21 @@ automaton FromWildcard(bytes_view expr) {
   nfa.SetProperties(fst::kILabelSorted, fst::kILabelSorted);
 
   automaton dfa;
-  if (fst::DeterminizeStar(nfa, &dfa)) {
+  auto [queryKilled, determinizationAborted, isPartial] =
+    DeterminizeStarWrapper(nfa, &dfa, isQueryKilled, true);
+
+  if (determinizationAborted) {
+    throw irs::nfa_determinization_aborted{
+      "The query was aborted since the pattern determinization budget was "
+      "exceeded."};
+  }
+
+  if (queryKilled) {
+    throw irs::query_killed{
+      "The query was killed possibly because the runtime budget was exceeded."};
+  }
+
+  if (isPartial) {
     // nfa isn't fully determinized
     return {};
   }

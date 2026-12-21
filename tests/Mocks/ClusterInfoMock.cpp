@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -246,15 +246,6 @@ auto ClusterInfo::waitForReplicatedStatesCreation(
         replicatedStateMethods->waitForLogReady(spec.id, *spec.version));
   }
 
-  // we need to define this here instead of using an inline lambda expression
-  // because MSVC is too stupid to compile it otherwise
-  auto appendErrorMessage = [](result::Error error) {
-    error.appendErrorMessage(
-        "Failed to create a corresponding replicated state "
-        "for each shard!");
-    return error;
-  };
-
   return futures::collectAll(std::move(futureStates))
       .thenValue(
           [&clusterInfo = _server.getFeature<ClusterFeature>().clusterInfo()](
@@ -266,14 +257,19 @@ auto ClusterInfo::waitForReplicatedStatesCreation(
             return clusterInfo.fetchAndWaitForPlanVersion(
                 std::chrono::seconds{240});
           })
-      .then([&appendErrorMessage](auto&& tryResult) {
+      .then([](auto&& tryResult) {
         Result result =
             basics::catchToResult([&] { return std::move(tryResult.get()); });
         if (result.fail()) {
           if (result.is(TRI_ERROR_NO_ERROR)) {
             result = Result(TRI_ERROR_INTERNAL, result.errorMessage());
           }
-          result = result.mapError(appendErrorMessage);
+          result = result.mapError([](result::Error error) {
+            error.appendErrorMessage(
+                "Failed to create a corresponding replicated state "
+                "for each shard!");
+            return error;
+          });
         }
         return result;
       });

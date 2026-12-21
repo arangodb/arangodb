@@ -51,17 +51,6 @@ void LoggerOptionsProvider::declareOptionsImpl(
     std::shared_ptr<ProgramOptions> opts, LoggerOptions& options) {
   opts->addSection("log", "logging");
 
-  opts->addOption("--log",
-                  "Set the topic-specific log level, using `--log level` "
-                  "for the general topic or `--log topic=level` for the "
-                  "specified topic (can be specified multiple times). "
-                  "Available log levels: fatal, error, warning, info, debug, "
-                  "trace.",
-                  new VectorParameter<StringParameter>(&options.levels),
-                  arangodb::options::makeDefaultFlags(
-                      arangodb::options::Flags::Uncommon))
-      .setDeprecatedIn(30500);
-
   opts->addOption(
       "--log.color", "Use colors for TTY logging.",
       new BooleanParameter(&options.useColor),
@@ -133,7 +122,10 @@ configure multiple parameters:
 --log.structured-param username=false`
 
 You can adjust the parameter settings at runtime using the
-`/_admin/log/structured` HTTP API.)");
+`/_admin/log/structured` HTTP API.
+
+Security events always include the `username` and `url` parameters whenever
+they are available, regardless of this setting.)");
 
   opts->addOption("--log.output,-o",
                   "Log destination(s), e.g. "
@@ -467,11 +459,33 @@ full, log entries are written synchronously until the queue has space again.)");
       "include full URLs and HTTP request parameters in trace logs",
       new BooleanParameter(&options.logRequestParameters),
       arangodb::options::makeDefaultFlags(arangodb::options::Flags::Uncommon));
+
+  opts->addOption(
+          "--log.always-log-security-events",
+          "Always log security events, regardless of the configured log "
+          "levels.",
+          new BooleanParameter(&options.alwaysLogSecurityEvents),
+          arangodb::options::makeDefaultFlags(
+              arangodb::options::Flags::Uncommon))
+      .setIntroducedIn(40000)
+      .setLongDescription(R"(Log messages can be marked as security events of
+one or more categories (e.g. authentication, access control, account
+management). Such messages carry the corresponding classifiers, e.g.
+`arango-security-event-authentication`, in their output.
+
+If you set this option to `true`, security events are logged regardless of the
+log level configured for their log topic and regardless of the log levels of
+the log outputs.
+
+In FedRAMP High mode (enabled by setting the environment variable
+`FEDRAMP_HIGH` to `on`), this option defaults to `true` and cannot be turned off:
+the server refuses to start if it is explicitly set to `false`.)");
 }
 
 void LoggerOptionsProvider::processOptionsImpl(
     std::shared_ptr<ProgramOptions> /*progOpts*/, LoggerOptions& options) {
   Logger::setLogLevel(options.levels);
+  Logger::setAlwaysLogSecurityEvents(options.alwaysLogSecurityEvents);
 }
 
 void LoggerOptionsProvider::validateOptionsImpl(
@@ -486,23 +500,6 @@ void LoggerOptionsProvider::validateOptionsImpl(
     }
 
     options.output.push_back(definition);
-  }
-
-  if (opts->processingResult().touched("log.time-format") &&
-      (opts->processingResult().touched("log.use-microtime") ||
-       opts->processingResult().touched("log.use-local-time"))) {
-    LOG_TOPIC("c3f28", FATAL, arangodb::Logger::FIXME)
-        << "cannot combine `--log.time-format` with either "
-           "`--log.use-microtime` or `--log.use-local-time`";
-    FATAL_ERROR_EXIT();
-  }
-
-  if (opts->processingResult().touched("log.use-local-time")) {
-    options.timeFormatString = "local-datestring";
-    LogTimeFormats::formatFromName(options.timeFormatString);
-  } else if (opts->processingResult().touched("log.use-microtime")) {
-    options.timeFormatString = "timestamp-micros";
-    LogTimeFormats::formatFromName(options.timeFormatString);
   }
 
   if (!options.fileMode.empty()) {

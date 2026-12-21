@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -270,7 +270,8 @@ class EnumeratePathsExecutorTest : public ::testing::Test {
                       std::make_unique<FakeKShortestPathsFinder>(
                           options, parameters._paths),
                       std::move(parameters._source),
-                      std::move(parameters._target)),
+                      std::move(parameters._target), {},
+                      options.getExpressionCtx()),
         finder(static_cast<FakeKShortestPathsFinder&>(executorInfos.finder())),
         inputBlock(buildBlock<2>(itemBlockManager,
                                  std::move(parameters._inputMatrix))),

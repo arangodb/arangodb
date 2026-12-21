@@ -308,7 +308,7 @@
     },
     {
       "hidden": true,
-      "name": "nightly-package-base",
+      "name": "package-base",
       "binaryDir": "${sourceDir}/build-presets/${presetName}",
       "inherits": [
         "common-base",
@@ -318,11 +318,30 @@
         "CMAKE_INSTALL_PREFIX": "/",
         "USE_MINIMAL_DEBUGINFO": "On",
         "USE_STRICT_OPENSSL_VERSION": "On",
-        "BUILD_REPO_INFO": "nightly",
         "CMAKE_C_FLAGS": "-fno-stack-protector",
         "CMAKE_CXX_FLAGS": "-fno-stack-protector",
         "CMAKE_EXE_LINKER_FLAGS": "-Wl,--build-id=sha1 -fno-stack-protector -fuse-ld=lld -fopenmp=libomp -L/opt/omp -llapack -lgfortran",
         "CMAKE_SHARED_LINKER_FLAGS": "-fuse-ld=lld"
+      }
+    },
+    {
+      "hidden": true,
+      "name": "nightly-package-base",
+      "inherits": [
+        "package-base"
+      ],
+      "cacheVariables": {
+        "BUILD_REPO_INFO": "nightly"
+      }
+    },
+    {
+      "hidden": true,
+      "name": "release-package-base",
+      "inherits": [
+        "package-base"
+      ],
+      "cacheVariables": {
+        "BUILD_REPO_INFO": "release"
       }
     },
     {
@@ -362,6 +381,44 @@
         "CMAKE_EXE_LINKER_FLAGS": "-Wl,--build-id=sha1 -fno-stack-protector -fuse-ld=lld"
       },
       "displayName": "Nightly FIPS build (dynamic glibc, Enterprise, ARM64)"
+    },
+    {
+      "name": "release-package-x64",
+      "inherits": [
+        "release-package-base",
+        "x64"
+      ],
+      "displayName": "Release package build (static release, Enterprise, x64)"
+    },
+    {
+      "name": "release-package-arm64",
+      "inherits": [
+        "release-package-base",
+        "arm64"
+      ],
+      "displayName": "Release package build (static release, Enterprise, ARM64)"
+    },
+    {
+      "name": "release-package-x64-fips",
+      "inherits": [
+        "fips",
+        "release-package-x64"
+      ],
+      "cacheVariables": {
+        "CMAKE_EXE_LINKER_FLAGS": "-Wl,--build-id=sha1 -fno-stack-protector -fuse-ld=lld"
+      },
+      "displayName": "Release FIPS build (dynamic glibc, Enterprise, x64)"
+    },
+    {
+      "name": "release-package-arm64-fips",
+      "inherits": [
+        "fips",
+        "release-package-arm64"
+      ],
+      "cacheVariables": {
+        "CMAKE_EXE_LINKER_FLAGS": "-Wl,--build-id=sha1 -fno-stack-protector -fuse-ld=lld"
+      },
+      "displayName": "Release FIPS build (dynamic glibc, Enterprise, ARM64)"
     },
     {
       "hidden": true,
@@ -515,6 +572,22 @@
     {
       "name": "nightly-package-arm64-fips",
       "configurePreset": "nightly-package-arm64-fips"
+    },
+    {
+      "name": "release-package-x64",
+      "configurePreset": "release-package-x64"
+    },
+    {
+      "name": "release-package-arm64",
+      "configurePreset": "release-package-arm64"
+    },
+    {
+      "name": "release-package-x64-fips",
+      "configurePreset": "release-package-x64-fips"
+    },
+    {
+      "name": "release-package-arm64-fips",
+      "configurePreset": "release-package-arm64-fips"
     },
     {
       "name": "developer-x64",

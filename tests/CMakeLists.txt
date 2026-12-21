@@ -47,6 +47,7 @@ add_library(arango_tests_basics OBJECT
   ${CMAKE_CURRENT_SOURCE_DIR}/Mocks/PreparedResponseConnectionPool.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/Mocks/PhysicalCollectionMock.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/Mocks/StorageEngineMock.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/Mocks/TestLogger.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/Mocks/Servers.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/Mocks/Auth/UserManagerTester.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/Mocks/MockGraph.cpp
@@ -192,11 +193,15 @@ set(ARANGODB_TESTS_SOURCES
   AsyncAgencyComm/AsyncAgencyCommTest.cpp
   Auth/ClassicAuthModeTest.cpp
   Auth/RbacAuthModeTest.cpp
+  Auth/RbacCacheTest.cpp
+  Auth/RbacHashMapTest.cpp
   Auth/RbacBackendTest.cpp
   # Disabled for now, since this needs docker and does not work in CI:
   Auth/RbacIntegrationTest.cpp
   Auth/RbacSerializationTest.cpp
   Auth/SmockerClient.cpp
+  Auth/TokenCacheTest.cpp
+  Auth/UserDescriptionTest.cpp
   Auth/RbacServiceImplTest.cpp
   Auth/UserManagerClusterTest.cpp
   Auth/UserManagerTest.cpp
@@ -235,6 +240,7 @@ set(ARANGODB_TESTS_SOURCES
   Containers/MerkleTreeTest.cpp
   Containers/SmallVectorTest.cpp
   Errors/ErrorTTest.cpp
+  GeneralServer/AcceptorTest.cpp
   Geo/GeoConstructorTest.cpp
   Geo/GeoFunctionsTest.cpp
   Geo/GeoJsonTest.cpp
@@ -260,11 +266,16 @@ set(ARANGODB_TESTS_SOURCES
   Rest/HttpRequestTest.cpp
   Rest/PathMatchTest.cpp
   RestHandler/RestAnalyzerHandlerTest.cpp
+  RestHandler/RestAuthHandlerTest.cpp
+  RestHandler/RestHandlerLogContextTest.cpp
   RestHandler/RestDocumentHandlerTest.cpp
   RestHandler/RestUsersHandlerTest.cpp
+  RestHandler/RestVocbaseBaseHandlerTest.cpp
   RestHandler/RestViewHandlerTest.cpp
   RestServer/FlushFeatureTest.cpp
+  RestServer/LogBufferFeatureTest.cpp
   RestServer/LanguageFeatureTest.cpp
+  RestServer/ArangodServerFedRAMPTest.cpp
   Restore/CollectionRestoreOrder.cpp
   RocksDBEngine/CachedCollectionNameTest.cpp
   RocksDBEngine/ChecksumCalculatorTest.cpp
@@ -292,7 +303,10 @@ set(ARANGODB_TESTS_SOURCES
   Utils/ExecContextTest.cpp
   Utils/NameValidatorTest.cpp
   Utils/QuickGen.cpp
-  VectorIndex/TrainingSamplerTest.cpp
+  VectorIndex/Build/TrainingSamplerTest.cpp
+  VocBase/CollectionSampleMemoryTest.cpp
+  VocBase/CollectionSampleOptionsTest.cpp
+  VocBase/CollectionSampleRankTest.cpp
   VocBase/ComputedValuesTest.cpp
   VocBase/CreateShardTest.cpp
   VocBase/KeyGeneratorTest.cpp
@@ -326,6 +340,7 @@ add_executable(arangodbtests
   ${ARANGODB_TESTS_SOURCES})
 
 add_subdirectory(Basics)
+add_subdirectory(Icu)
 add_subdirectory(Inspection)
 add_subdirectory(VelocyPackUtils)
 
@@ -353,9 +368,11 @@ endif()
 
 target_link_libraries(arangodbtests
   arango
+  arango_icu
   arango_tests_activities
   arango_tests_basics
   arango_tests_forest
+  arango_tests_sampling
   arango_tests_replication2
   arango_tests_replication2_pure
   arango_tests_graph
@@ -436,6 +453,7 @@ add_subdirectory(Actor)
 add_subdirectory(Async)
 add_subdirectory(Containers)
 add_subdirectory(RocksDBEngine)
+add_subdirectory(Sampling)
 add_subdirectory(sepp)
 add_subdirectory(VocBase/Properties)
 add_subdirectory(SystemMonitor)

@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -44,17 +44,17 @@ void ViewExpressionContextBase::registerError(ErrorCode errorCode,
   _query->warnings().registerError(errorCode, msg);
 }
 
-icu_64_64::RegexMatcher* ViewExpressionContextBase::buildRegexMatcher(
+icu_utils::RegexMatcher* ViewExpressionContextBase::buildRegexMatcher(
     std::string_view expr, bool caseInsensitive) {
   return _aqlFunctionsInternalCache->buildRegexMatcher(expr, caseInsensitive);
 }
 
-icu_64_64::RegexMatcher* ViewExpressionContextBase::buildLikeMatcher(
+icu_utils::RegexMatcher* ViewExpressionContextBase::buildLikeMatcher(
     std::string_view expr, bool caseInsensitive) {
   return _aqlFunctionsInternalCache->buildLikeMatcher(expr, caseInsensitive);
 }
 
-icu_64_64::RegexMatcher* ViewExpressionContextBase::buildSplitMatcher(
+icu_utils::RegexMatcher* ViewExpressionContextBase::buildSplitMatcher(
     AqlValue splitExpression, velocypack::Options const* opts,
     bool& isEmptyExpression) {
   return _aqlFunctionsInternalCache->buildSplitMatcher(splitExpression, opts,

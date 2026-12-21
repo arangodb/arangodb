@@ -354,7 +354,7 @@ The `USE_FIPS` CMake option, set by the `pr-x64-fips` and `pr-arm64-fips`
 presets, builds an `arangod` that can use the OpenSSL FIPS provider. Such a
 build links glibc dynamically instead of statically, because OpenSSL loads the
 provider (`fips.so`) at runtime. The build container provides the provider of
-OpenSSL 3.1.2 at `/opt/lib/ossl-modules/fips.so`.
+OpenSSL 3.5.9 at `/opt/lib/ossl-modules/fips.so`.
 
 The startup option `--server.fips-enable true` makes the server load the
 provider from `/opt/lib/ossl-modules/`, with the configuration
@@ -363,7 +363,7 @@ these up in the build container:
 
     mkdir -p /opt/ssl
     cp scripts/docker/deploy/fips-only.cnf /opt/ssl/
-    openssl fipsinstall -module /opt/lib/ossl-modules/fips.so -out /opt/ssl/fipsmodule.cnf
+    openssl fipsinstall -pedantic -module /opt/lib/ossl-modules/fips.so -out /opt/ssl/fipsmodule.cnf
 
 Builds without `USE_FIPS` refuse to start with `--server.fips-enable`. The
 `arangodb/core-fips-preview` Docker image, which the nightly pipeline builds
@@ -448,11 +448,11 @@ patch file in `js/node/patches`.
 
 #### Build the HTTP API documentation for Swagger-UI
 
-The REST HTTP API of the ArangoDB server is described using the OpenAPI
+The HTTP API of the ArangoDB server is described using the OpenAPI
 specification (formerly Swagger). The source code is in documentation repository
 at <https://github.com/arangodb/docs-hugo>.
 
-To build the `api-docs.json` file for viewing the API documentation in the
+To build the `openapi-*.json` files for viewing the API documentation in the
 Swagger-UI of the web interface (**SUPPORT** section, **Rest API** tab), run
 the following commands in a terminal:
 
@@ -491,8 +491,10 @@ the following commands in a terminal:
 
    `docker compose -f docker-compose.plain-build.yml up --abort-on-container-exit`
 
-7. When the docs building finishes successfully, you can find the `api-docs.json`
-   files in `site/data/<version>/`.
+7. When the docs building finishes successfully, you can find
+  `openapi-<api_version>.json` files in each `site/data/<version>/` folder.
+  For example, `site/data/4.x/` contains `openapi-v1.json` and
+  `openapi-experimental.json`.
 
 ---
 
@@ -528,6 +530,29 @@ Mode:
 - `D`: Starts all DB-Servers in the GNU debugger in separate windows
   (using `xterm`s). Hit _ENTER_ in the original terminal where the script
   runs to continue once all processes have been started up in the debugger.
+
+The script can set up the database in RBAC mode, but for this the
+ArangoDB operator executable must be installed in the PATH. It can be
+downloaded from:
+
+  https://github.com/arangodb/kube-arangodb/releases
+
+for amd64 and arm64 architectures.
+
+Furthermore, for this to work, one needs one directory, created as root once per boot:
+
+  sudo install -d -m 1777 /run/sidecar
+
+Why the directory is needed:
+
+The `arangodb_operator` sidecar always creates its Unix socket
+at `/run/sidecar/socket/api.sock`. The path is a constant in
+`kube-arangodb`, and no flag changes it. In k8s, the pod provides that
+directory. On a plain Linux host, /run belongs to root, so the sidecar
+can't create anything there when you run it as a normal user.
+
+An alternative to this is to allow unprivileged user namespaces
+(e.g. sysctl kernel.apparmor_restrict_unprivileged_userns=0).
 
 ---
 
@@ -827,6 +852,7 @@ or skipped depending on parameters:
 |  `-noinstr`              | These tests will not be ran if instrumented binaries are used, be it *san or gcov                                                                                                                                                                                                                                                                                                             | 
 |  `-nocov`                | These tests will not be ran if gcov instrumented binaries are used.                                                                                                                                                                                                                                                                                                                           | 
 |  `-fp`                   | These tests will only be ran if failurepoints are enabled while building the binaries to be used in the tests                                                                                                                                                                                                                                                                                 |
+|  `-mtm`                  | These tests will only be ran if maintainer mode is enabled while building the binaries to be used in the tests                                                                                                                                                                                                                                                                                |
 |  `-r2`                   | These tests will not be ran if --replicationVersion 1 (default) is specified for an ArangoDB deployment.                                                                                                                                                                                                                                                                                      |
 | `-timecritical`          | These tests are critical to execution time - and thus may fail if arangod is to slow. This may happen i.e. if you run the tests in valgrind, so you want to avoid them since they will fail anyways. To skip them, set the option `skipTimeCritical` to _true_.                                                                                                                               |
 | `-spec`                  | These tests are run using the mocha framework instead of jsunity.                                                                                                                                                                                                                                                                                                                             |

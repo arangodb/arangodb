@@ -1,7 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 /// DISCLAIMER
 ///
-/// Copyright 2014-2024 ArangoDB GmbH, Cologne, Germany
+/// Copyright 2014-2026 ArangoDB GmbH, Cologne, Germany
 /// Copyright 2004-2014 triAGENS GmbH, Cologne, Germany
 ///
 /// Licensed under the Business Source License 1.1 (the "License");
@@ -28,7 +28,7 @@
 #include "Basics/debugging.h"
 #include "RocksDBEngine/RocksDBFormat.h"
 #include "RocksDBEngine/RocksDBVectorIndex.h"
-#include "RocksDBEngine/RocksDBVectorIndexBuilder.h"
+#include "RocksDBEngine/RocksDBVectorIndexIngestion.h"
 #ifdef USE_ENTERPRISE
 #include "Enterprise/RocksDBEngine/RocksDBBuilderIndexEE.h"
 #endif
@@ -275,6 +275,11 @@ Result RocksDBBuilderIndex::insert(transaction::Methods& trx,
                                    velocypack::Slice slice,
                                    OperationOptions const& /*options*/,
                                    bool /*performChecks*/) {
+  // WAL catch-up replays this insert into the wrapped index, so reject now
+  // what the wrapped index would reject later.
+  if (auto res = _wrapped->validateDocument(slice); res.fail()) {
+    return res;
+  }
   RocksDBLogValue val =
       RocksDBLogValue::TrackedDocumentInsert(documentId, slice);
   mthd->PutLogData(val.slice());
