@@ -151,7 +151,11 @@ class Query : public QueryContext, public std::enable_shared_from_this<Query> {
                std::string_view misestimated) const;
 
   /// @brief nodes off their estimate by more than the misestimate factor
-  std::string misestimatedNodes() const;
+  void reportMisestimated(std::string& misestimated,
+                          QuerySerializationOptions const& options) const;
+
+  /// @brief build _finishedPlan, only when an entry is stored
+  void reportPlan(bool blocksDone, QuerySerializationOptions const& options);
 
   /// @brief hash of the executed plan's shape, empty if there is none
   std::string const& planHash() const;
@@ -418,6 +422,9 @@ class Query : public QueryContext, public std::enable_shared_from_this<Query> {
   /// @brief the plan the query runs, as serialized before instantiation
   velocypack::SharedSlice _executedPlan;
   mutable std::optional<std::string> _planHash;
+
+  /// @brief finished plan for the slow query list and _queries
+  velocypack::Builder _finishedPlan;
 
   /// @brief the transaction object, in a distributed query every part of
   /// the query has its own transaction object. The transaction object is
