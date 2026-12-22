@@ -1,6 +1,12 @@
 4.0.1-devel (XXXX-XX-XX)
 ------------------------
 
+* Fixed a request that waited for an asynchronous AQL operation (for example a
+  cursor fetch) hanging forever when the scheduler queue was full at the moment
+  it should have been woken up. The hung request kept its query, transaction
+  and collection locks, so dropping the collection timed out and the server
+  could not shut down.
+
 * Updated the Ubuntu base of the Docker images to the 2026-12-22 package
   snapshot: curl 8.18.0-1ubuntu2.9, dpkg 1.23.7ubuntu1.1,
   krb5 1.22.1-2ubuntu4.4, perl 5.40.1-7ubuntu0.7,

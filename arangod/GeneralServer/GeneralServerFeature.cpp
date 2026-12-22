@@ -390,7 +390,7 @@ void GeneralServerFeature::countHttpResponseCode(
 void GeneralServerFeature::prepare() {
   ServerState::instance()->setServerMode(ServerState::Mode::STARTUP);
 
-  _jobManager = std::make_unique<AsyncJobManager>();
+  _jobManager = std::make_unique<AsyncJobManager>(server().softShutdownToken());
 
   // create an initial, very stripped-down RestHandlerFactory.
   // this initial factory only knows a few selected RestHandlers.
@@ -445,12 +445,6 @@ void GeneralServerFeature::start() {
   TRI_ASSERT(_options.startedListening);
 
   ServerState::setServerMode(ServerState::Mode::MAINTENANCE);
-}
-
-void GeneralServerFeature::initiateSoftShutdown() {
-  if (_jobManager != nullptr) {
-    _jobManager->initiateSoftShutdown();
-  }
 }
 
 void GeneralServerFeature::beginShutdown() {
