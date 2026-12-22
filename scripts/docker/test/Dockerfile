@@ -30,6 +30,24 @@ RUN --mount=type=bind,from=snapshot-ca,source=/etc/ssl/certs/ca-certificates.crt
     apt-get -o Acquire::https::CaInfo=/run/snapshot-ca.crt install -y --no-install-recommends ca-certificates && \
     rm -rf /var/lib/apt/lists/*
 
+# AWS CLI v2 (it brings its own Python) from AWS's installer, at a fixed version
+# and checksum; the image takes /usr/local/aws-cli from this stage.
+FROM base AS awscli
+ARG AWSCLI_VERSION="2.44.7"
+ARG AWSCLI_SHA256_AMD64="814ff4b326b77832924082ce5b23a562795d56972db977a6fe0a64ff683c7129"
+ARG AWSCLI_SHA256_ARM64="82cba68b676b33949cc3e5ba864e3f0f0aaf46609e18a267cbb0ee4dc641b6be"
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends curl unzip && \
+    case "$(dpkg --print-architecture)" in \
+      amd64) zip=x86_64; sha="${AWSCLI_SHA256_AMD64}" ;; \
+      arm64) zip=aarch64; sha="${AWSCLI_SHA256_ARM64}" ;; \
+      *) exit 1 ;; \
+    esac && \
+    curl -fsSL -o /tmp/awscli.zip "https://awscli.amazonaws.com/awscli-exe-linux-${zip}-${AWSCLI_VERSION}.zip" && \
+    echo "${sha}  /tmp/awscli.zip" | sha256sum -c - && \
+    unzip -q /tmp/awscli.zip -d /tmp && \
+    /tmp/aws/install --install-dir /usr/local/aws-cli --bin-dir /usr/local/bin
+
 # The image's packages; pip-env is where scripts/docker/pip-lock.sh resolves
 # requirements.in.
 FROM base AS pip-env
@@ -68,6 +86,9 @@ ARG PROMETHEUS_SHA256="68727009472a2c02e1ff7f062fd5b3e637285bffc8fc2d340c76fb449
 COPY requirements.txt /tmp/requirements.txt
 RUN pip3 install --break-system-packages --require-hashes --no-cache-dir -r /tmp/requirements.txt && \
     rm /tmp/requirements.txt
+
+COPY --from=awscli /usr/local/aws-cli /usr/local/aws-cli
+RUN ln -s /usr/local/aws-cli/v2/current/bin/aws /usr/local/bin/aws && aws --version
 
 # No FIPS provider in this image: the use-fips test jobs install the one of
 # the build image (run-test in .circleci/base_config.yml).

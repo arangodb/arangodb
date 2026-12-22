@@ -82,13 +82,21 @@ commands:
           name: Forget GitHub token
           command: git config --global --unset-all http.https://github.com/.extraheader || true
 
-  # The cimg/python image has no aws CLI.
+  # The cimg/python image has no aws CLI: AWS CLI v2 at the version and
+  # checksum of the build and test images (scripts/docker/test/Dockerfile).
   install-aws-cli:
     steps:
       - run:
           name: Install AWS CLI
           command: |
-            pip install --quiet awscli
+            AWSCLI_VERSION="2.44.7"
+            AWSCLI_SHA256="814ff4b326b77832924082ce5b23a562795d56972db977a6fe0a64ff683c7129"
+            curl -fsSL -o /tmp/awscli.zip "https://awscli.amazonaws.com/awscli-exe-linux-x86_64-${AWSCLI_VERSION}.zip"
+            echo "${AWSCLI_SHA256}  /tmp/awscli.zip" | sha256sum -c -
+            unzip -q /tmp/awscli.zip -d /tmp
+            sudo /tmp/aws/install
+            rm -rf /tmp/awscli.zip /tmp/aws
+            aws --version
             aws configure set profile.anon.s3.multipart_threshold 5GB
 
   ann-benchmark-harness:
