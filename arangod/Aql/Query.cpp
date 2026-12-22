@@ -1911,6 +1911,17 @@ void Query::handlePostProcessing(QueryList& querylist) {
 
   bool isSlowQuery = (querylist.trackSlowQueries() &&
                       queryTime() >= threshold && threshold >= 0.0);
+
+  // count rows only when all blocks finished
+  std::string misestimated;
+  if (queryOptions().misestimateFactor > 0.0 && result().ok() &&
+      !_queryKilled.load(std::memory_order_acquire)) {
+    try {
+      misestimated = misestimatedNodes();
+    } catch (...) {
+    }
+  }
+
   if (isSlowQuery) {
     // yes.
     try {
@@ -1921,18 +1932,16 @@ void Query::handlePostProcessing(QueryList& querylist) {
       auto& queryRegistryFeature =
           vocbase().server().getFeature<QueryRegistryFeature>();
       queryRegistryFeature.trackSlowQuery(queryTime());
-      logSlow(options);
+      logSlow(options, misestimated);
 
       querylist.trackSlow(buildQuerySlice());
     } catch (...) {
     }
   }
 
-  // count rows only when all blocks finished
-  if (queryOptions().misestimateFactor > 0.0 && result().ok() &&
-      !_queryKilled.load(std::memory_order_acquire)) {
+  if (!misestimated.empty() && querylist.logMisestimates()) {
     try {
-      logMisestimated(options);
+      logMisestimated(options, misestimated);
     } catch (...) {
     }
   }
@@ -2724,9 +2733,9 @@ bool stoppedByLimit(ExecutionNode const* node, LimitRows const& limitRows) {
 }
 }  // namespace
 
-void Query::logMisestimated(QuerySerializationOptions const& options) const {
+std::string Query::misestimatedNodes() const {
   if (!Logger::isEnabled(LogLevel::WARN, Logger::QUERIES)) {
-    return;
+    return {};
   }
   double const factor = queryOptions().misestimateFactor;
   auto const limitRows = collectLimitRows(_snippets);
@@ -2768,10 +2777,11 @@ void Query::logMisestimated(QuerySerializationOptions const& options) const {
                       limited ? " limited" : "");
     });
   }
-  if (nodes.empty()) {
-    return;
-  }
+  return nodes;
+}
 
+void Query::logMisestimated(QuerySerializationOptions const& options,
+                            std::string_view nodes) const {
   std::string bindParameters;
   if (options.includeBindParameters) {
     stringifyBindParameters(bindParameters,
@@ -2788,7 +2798,8 @@ void Query::logMisestimated(QuerySerializationOptions const& options) const {
       << "'";
 }
 
-void Query::logSlow(QuerySerializationOptions const& options) const {
+void Query::logSlow(QuerySerializationOptions const& options,
+                    std::string_view misestimated) const {
   auto buildBindParameters = [&]() {
     std::string bindParameters;
     if (options.includeBindParameters) {
@@ -2816,7 +2827,9 @@ void Query::logSlow(QuerySerializationOptions const& options) const {
       << ", id: " << id() << ", token: QRY" << id()
       << ", peak memory usage: " << resourceMonitor().peak()
       << ", exit code: " << result().errorNumber()
-      << ", took: " << Logger::FIXED(queryTime()) << " s";
+      << ", took: " << Logger::FIXED(queryTime()) << " s"
+      << (misestimated.empty() ? "" : ", misestimated: [") << misestimated
+      << (misestimated.empty() ? "" : "]");
 }
 
 std::function<void(velocypack::Builder&)>

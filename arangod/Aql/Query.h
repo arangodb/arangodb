@@ -147,10 +147,14 @@ class Query : public QueryContext, public std::enable_shared_from_this<Query> {
                     QuerySerializationOptions const& options) const;
 
   /// @brief log a query to the slow query log
-  void logSlow(QuerySerializationOptions const& options) const;
+  void logSlow(QuerySerializationOptions const& options,
+               std::string_view misestimated) const;
 
-  /// @brief log a query with misestimated nodes
-  void logMisestimated(QuerySerializationOptions const& options) const;
+  /// @brief nodes off their estimate by more than the misestimate factor
+  std::string misestimatedNodes() const;
+
+  void logMisestimated(QuerySerializationOptions const& options,
+                       std::string_view nodes) const;
 
   /// @brief return the user that started the query
   std::string const& user() const final;

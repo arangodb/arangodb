@@ -35,6 +35,7 @@ const query = `FOR doc IN ${cn} FILTER doc.value == 1 RETURN doc._key`;
 if (getOptions === true) {
   return {
     'query.misestimate-factor': '10',
+    'query.log-misestimates': 'true',
     // no slow query lines, only misestimate lines
     'query.slow-threshold': '1000000',
     'log.in-memory': 'true',
@@ -44,7 +45,10 @@ if (getOptions === true) {
 function QueryMisestimateFactorSuite() {
   const lines = () => arango.GET("/_admin/log/entries?upto=warn").messages
     .filter((m) => /misestimated query:/.test(m.message));
+  const slowLines = () => arango.GET("/_admin/log/entries?upto=warn").messages
+    .filter((m) => /slow query: 'FOR doc IN /.test(m.message));
   const setFactor = (factor) => arango.PUT("/_api/query/properties", { misestimateFactor: factor });
+  const setProperties = (props) => arango.PUT("/_api/query/properties", props);
   let startup;
 
   return {
@@ -59,17 +63,41 @@ function QueryMisestimateFactorSuite() {
     },
 
     tearDownAll: function () {
-      setFactor(10);
+      setProperties({ misestimateFactor: 10, logMisestimates: true, slowQueryThreshold: 1000000 });
       db._drop(cn);
     },
 
     setUp: function () {
-      setFactor(10);
+      setProperties({ misestimateFactor: 10, logMisestimates: true, slowQueryThreshold: 1000000 });
       arango.DELETE("/_admin/log/entries");
     },
 
     testStartupValueIsAProperty: function () {
       assertEqual(10, startup.misestimateFactor);
+      assertEqual(true, startup.logMisestimates);
+    },
+
+    testNoOwnLineWhenLoggingIsOff: function () {
+      assertEqual(false, setProperties({ logMisestimates: false }).logMisestimates);
+      db._query(query).toArray();
+      assertEqual(0, lines().length);
+    },
+
+    testSlowLineNamesMisestimatedNodes: function () {
+      setProperties({ logMisestimates: false, slowQueryThreshold: 0 });
+      db._query(query).toArray();
+      assertEqual(0, lines().length);
+      let found = slowLines();
+      assertEqual(1, found.length);
+      assertMatch(new RegExp(`, misestimated: \\[\\d+ EnumerateCollectionNode ${cn} 1000/1(, |\\])`), found[0].message);
+    },
+
+    testSlowLineWithoutFactorHasNoNodes: function () {
+      setProperties({ misestimateFactor: 0, slowQueryThreshold: 0 });
+      db._query(query).toArray();
+      let found = slowLines();
+      assertEqual(1, found.length);
+      assertEqual(-1, found[0].message.indexOf('misestimated'));
     },
 
     testMisestimatedQueryIsLogged: function () {

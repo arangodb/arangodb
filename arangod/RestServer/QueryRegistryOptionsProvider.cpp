@@ -260,15 +260,22 @@ queries.)");
 
   options
       ->addOption("--query.misestimate-factor",
-                  "Log queries with a plan node whose estimated and produced "
-                  "number of rows differ by more than this factor (0 = off).",
+                  "Report plan nodes whose estimated and produced number of "
+                  "rows differ by more than this factor (0 = off).",
                   new DoubleParameter(&opts.misestimateFactor, 1.0, 0.0))
       .setIntroducedIn(40001)
-      .setLongDescription(R"(If set to a value greater than 1, a finished query
-is logged with a warning when the number of rows a plan node produced differs
-from the optimizer's estimate by more than this factor in either direction.
-The message names each such node with its estimate and its actual count.
-Nodes that run on DB-Servers are not covered.)");
+      .setLongDescription(R"(If set to a value greater than 1, the slow query
+log message of a finished query names each plan node whose number of produced
+rows differs from the optimizer's estimate by more than this factor in either
+direction, with its estimate and its actual count. Nodes that run on
+DB-Servers are not covered.)");
+
+  options
+      ->addOption("--query.log-misestimates",
+                  "Log every finished query with a plan node off by more than "
+                  "`--query.misestimate-factor`, slow or not.",
+                  new BooleanParameter(&opts.logMisestimates))
+      .setIntroducedIn(40001);
 
   // query plan cache
   options

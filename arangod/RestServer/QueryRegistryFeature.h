@@ -70,6 +70,7 @@ class QueryRegistryFeature final
   double misestimateFactor() const noexcept {
     return _options.misestimateFactor;
   }
+  bool logMisestimates() const noexcept { return _options.logMisestimates; }
   double slowQueryThreshold() const noexcept {
     return _options.slowQueryThreshold;
   }

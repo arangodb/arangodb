@@ -66,6 +66,7 @@ void addQueryTrackingProperties(QueryList const& queryList,
   result.add("maxSlowQueries", VPackValue(queryList.maxSlowQueries()));
   result.add("slowQueryThreshold", VPackValue(queryList.slowQueryThreshold()));
   result.add("misestimateFactor", VPackValue(queryList.misestimateFactor()));
+  result.add("logMisestimates", VPackValue(queryList.logMisestimates()));
   result.add("slowStreamingQueryThreshold",
              VPackValue(queryList.slowStreamingQueryThreshold()));
   result.add("maxQueryStringLength",
@@ -380,6 +381,7 @@ void RestQueryHandler::replaceProperties() {
   size_t maxSlowQueries = queryList->maxSlowQueries();
   double slowQueryThreshold = queryList->slowQueryThreshold();
   double misestimateFactor = queryList->misestimateFactor();
+  bool logMisestimates = queryList->logMisestimates();
   double slowStreamingQueryThreshold = queryList->slowStreamingQueryThreshold();
   size_t maxQueryStringLength = queryList->maxQueryStringLength();
 
@@ -420,6 +422,11 @@ void RestQueryHandler::replaceProperties() {
     }
   }
 
+  attribute = body.get("logMisestimates");
+  if (attribute.isBoolean()) {
+    logMisestimates = attribute.getBoolean();
+  }
+
   attribute = body.get("slowStreamingQueryThreshold");
   if (attribute.isNumber()) {
     slowStreamingQueryThreshold = attribute.getNumber<double>();
@@ -436,6 +443,7 @@ void RestQueryHandler::replaceProperties() {
   queryList->maxSlowQueries(maxSlowQueries);
   queryList->slowQueryThreshold(slowQueryThreshold);
   queryList->misestimateFactor(misestimateFactor);
+  queryList->logMisestimates(logMisestimates);
   queryList->slowStreamingQueryThreshold(slowStreamingQueryThreshold);
   queryList->maxQueryStringLength(maxQueryStringLength);
 

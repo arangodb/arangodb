@@ -69,6 +69,7 @@ struct QueryRegistryFeatureOptions {
   double slowQueryThreshold = 10.0;
   double slowStreamingQueryThreshold = 10.0;
   double misestimateFactor = 0.0;
+  bool logMisestimates = false;
   double queryRegistryTTL = 0.0;
   std::string queryCacheMode = "off";
 
