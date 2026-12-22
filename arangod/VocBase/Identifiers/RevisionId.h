@@ -36,9 +36,9 @@ class ClusterInfo;
 class LocalDocumentId;
 
 /// @brief server id type
-class RevisionId final : public arangodb::basics::Identifier {
+class RevisionId final : public basics::Identifier {
  public:
-  constexpr RevisionId() noexcept : Identifier() {}
+  constexpr RevisionId() noexcept = default;
   constexpr explicit RevisionId(BaseType id) noexcept : Identifier(id) {}
   explicit RevisionId(LocalDocumentId id);
 
