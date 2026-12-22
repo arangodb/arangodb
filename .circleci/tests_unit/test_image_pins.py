@@ -232,6 +232,20 @@ def test_set_base_round_trip(family, tmp_path):
         assert pins_script("set-base", *bad, versions=versions).returncode != 0, bad
 
 
+@pytest.mark.parametrize("family", ["build", "test"])
+def test_keep_base_keeps_the_pins(family, tmp_path):
+    """keep-base, with no image built for the commit yet, leaves VERSIONS as it is."""
+    versions = tmp_path / "VERSIONS"
+    shutil.copyfile(VERSIONS, versions)
+    before = versions.read_text(encoding="utf-8")
+    out = pins_script("keep-base", family, versions=versions)
+    assert out.returncode == 0, out.stderr
+    assert versions.read_text(encoding="utf-8") == before
+    digest, snapshot = pins_script("base", family, versions=versions).stdout.split()
+    assert f"keeps {digest}, Ubuntu archive snapshot {snapshot}" in out.stdout
+    assert pins_script("keep-base", "nope", versions=versions).returncode != 0
+
+
 def fips_pins(text):
     version = re.search(r'^OPENSSL_FIPS_VERSION "(\d+\.\d+\.\d+)"$', text, re.M)
     sha256 = re.search(r'^OPENSSL_FIPS_SHA256 "([0-9a-f]{64})"$', text, re.M)
@@ -314,3 +328,20 @@ def test_pin_product_base_switch():
     staging = infra["commands"]["stage-product-base"]["steps"][0]["run"]["command"]
     assert "image-pins.sh set-base product" in staging
     assert "pin-base product" not in staging
+
+
+def test_pin_images_base_switch():
+    """A rebuild keeps the build and test bases VERSIONS pins (keep-base), so
+    GCC, glibc and the other Ubuntu packages stay; pin-images-base re-pins them
+    (pin-base). Either way images built for the commit already keep theirs."""
+    infra = yaml.safe_load((CIRCLECI / "base_infrastructure.yml").read_text(encoding="utf-8"))
+    param = infra["parameters"]["pin-images-base"]
+    assert param["type"] == "boolean" and param["default"] is False
+    step = next(
+        s["run"]["command"] for s in infra["jobs"]["pin-ubuntu-bases"]["steps"]
+        if isinstance(s, dict) and isinstance(s.get("run"), dict) and s["run"]["name"] == "Pin the Ubuntu bases"
+    )
+    assert "PIN=keep-base\n" in step
+    assert 'if [ "<< pipeline.parameters.pin-images-base >>" = "true" ]; then PIN=pin-base; fi' in step
+    assert 'image-pins.sh "${PIN}" "${family}" "${REPO}:${TAG}"' in step
+    assert "image-pins.sh pin-base" not in step
