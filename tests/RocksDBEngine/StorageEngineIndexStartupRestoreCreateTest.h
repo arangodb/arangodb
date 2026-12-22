@@ -25,6 +25,8 @@
 
 #include "Basics/Exceptions.h"
 #include "Basics/StaticStrings.h"
+#include "RocksDBEngine/RocksDBColumnFamilyManager.h"
+#include "RocksDBEngine/RocksDBIndex.h"
 #include "StorageEngine/PhysicalCollection.h"
 #include "VelocypackUtils/VelocyPackStringLiteral.h"
 #include "VocBase/LogicalCollection.h"
@@ -62,7 +64,14 @@ VPackBuilder toVPack(Index const& index, Flags... flags) {
   return builder;
 }
 
-class StorageEngineIndexDefinitionTest : public StorageEngineIndexTest {
+inline bool usesColumnFamily(Index const& index,
+                             RocksDBColumnFamilyManager::Family family) {
+  return dynamic_cast<RocksDBIndex const&>(index).columnFamily() ==
+         RocksDBColumnFamilyManager::get(family);
+}
+
+class StorageEngineIndexStartupRestoreCreateTest
+    : public StorageEngineIndexTest {
  protected:
   // reuses _collection's id and objectIds, dropping a copy unmaps the original
   std::shared_ptr<Index> loadIndex(VPackSlice marker) {
@@ -112,6 +121,22 @@ class StorageEngineIndexDefinitionTest : public StorageEngineIndexTest {
                         .getPhysical()
                         ->createIndex(dump, /*restore*/ true, created)
                         .waitAndGet();
+    });
+  }
+
+  // on one collection a second create would return the first index
+  std::shared_ptr<Index> makeFreshIndex(VPackSlice definition) {
+    bool created = false;
+    auto index =
+        freshCollection().createIndex(definition, created).waitAndGet();
+    EXPECT_TRUE(created);
+    return index;
+  }
+
+  Result createFails(LogicalCollection& collection, VPackSlice definition) {
+    return basics::catchVoidToResult([&] {
+      bool created = false;
+      std::ignore = collection.createIndex(definition, created).waitAndGet();
     });
   }
 

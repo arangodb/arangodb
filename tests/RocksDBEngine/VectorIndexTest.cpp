@@ -22,7 +22,7 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
-#include "RocksDBEngine/StorageEngineIndexDefinitionTest.h"
+#include "RocksDBEngine/StorageEngineIndexStartupRestoreCreateTest.h"
 
 #include "Basics/AttributeNameParser.h"
 #include "Basics/Exceptions.h"
@@ -135,12 +135,6 @@ std::size_t trainingThresholdOf(Index const& index) {
   return asVector(index).trainingThreshold();
 }
 
-bool usesVectorColumnFamily(Index const& index) {
-  return asVector(index).columnFamily() ==
-         RocksDBColumnFamilyManager::get(
-             RocksDBColumnFamilyManager::Family::VectorIndex);
-}
-
 VPackBuilder preMigrationMarker() {
   faiss::IndexFlatL2 quantizer(2);
   faiss::IndexIVFFlat ivf(&quantizer, 2, 1);
@@ -176,14 +170,16 @@ VPackBuilder preMigrationMarker() {
 
 }  // namespace
 
-class StorageEngineVectorIndexTest : public StorageEngineIndexDefinitionTest {};
+class StorageEngineVectorIndexTest
+    : public StorageEngineIndexStartupRestoreCreateTest {};
 
 TEST_F(StorageEngineVectorIndexTest, MinimalDefinitionSerializesWithDefaults) {
   auto index = makeIndex(minimalVectorDefinition());
   ASSERT_NE(index, nullptr);
   EXPECT_EQ(index->type(), IndexType::Vector);
   EXPECT_EQ(trainingThresholdOf(*index), 2U);
-  EXPECT_TRUE(usesVectorColumnFamily(*index));
+  EXPECT_TRUE(usesColumnFamily(
+      *index, RocksDBColumnFamilyManager::Family::VectorIndex));
 
   auto out = toVPack(*index, Index::Serialize::Basics);
   EXPECT_EQ(basics::VelocyPackHelper::getStringView(out.slice(),
@@ -339,7 +335,8 @@ TEST_F(StorageEngineVectorIndexTest, OldMarkerReloadsWithTodaysDefaults) {
       })"_vpack);
   ASSERT_NE(index, nullptr);
   EXPECT_EQ(trainingThresholdOf(*index), 1U);
-  EXPECT_TRUE(usesVectorColumnFamily(*index));
+  EXPECT_TRUE(usesColumnFamily(
+      *index, RocksDBColumnFamilyManager::Family::VectorIndex));
 
   EXPECT_TRUE(EqualsVPack(
       R"({
@@ -662,12 +659,7 @@ TEST_F(StorageEngineVectorIndexTest, BadParamsErrorDependsOnMatchingIndex) {
     "fields": ["embedding"],
     "params": {"dimension": 0, "metric": "l2", "nLists": 1}
   })"_vpack;
-  auto const create = [&] {
-    return basics::catchVoidToResult([&] {
-      bool created = false;
-      std::ignore = _collection->createIndex(badParams, created).waitAndGet();
-    });
-  };
+  auto const create = [&] { return createFails(*_collection, badParams); };
   auto const message =
       ::testing::HasSubstr("Dimension must be greater than 0!");
 
@@ -715,13 +707,8 @@ TEST_F(StorageEngineVectorIndexTest, ConflictingNameOrIdIsRejected) {
 
   for (auto const& definition : conflicting) {
     SCOPED_TRACE(definition.toJson());
-    EXPECT_TRUE(IsError(
-        basics::catchVoidToResult([&] {
-          bool created = false;
-          std::ignore = _collection->createIndex(definition.slice(), created)
-                            .waitAndGet();
-        }),
-        TRI_ERROR_ARANGO_DUPLICATE_IDENTIFIER));
+    EXPECT_TRUE(IsError(createFails(*_collection, definition.slice()),
+                        TRI_ERROR_ARANGO_DUPLICATE_IDENTIFIER));
   }
 }
 
@@ -837,7 +824,8 @@ TEST_F(StorageEngineVectorIndexTest, FrozenDumpRestores) {
   auto restored = restore(dump);
   ASSERT_NE(restored, nullptr);
   EXPECT_EQ(trainingThresholdOf(*restored), 3U);
-  EXPECT_TRUE(usesVectorColumnFamily(*restored));
+  EXPECT_TRUE(usesColumnFamily(
+      *restored, RocksDBColumnFamilyManager::Family::VectorIndex));
   EXPECT_TRUE(EqualsVPack(
       dump, toVPack(*restored, Index::Serialize::Inventory).slice()));
 }
@@ -991,12 +979,8 @@ TEST_F(StorageEngineVectorIndexTest, StartupRestoreAndCreateKeepWhatWasStored) {
                Index::Serialize::Internals);
     EXPECT_NO_THROW(expectKept("restore", restore(stored.slice()),
                                Index::Serialize::Inventory));
-    bool created = false;
-    EXPECT_NO_THROW(expectKept(
-        "create",
-        freshCollection().createIndex(stored.slice(), created).waitAndGet(),
-        Index::Serialize::Inventory));
-    EXPECT_TRUE(created);
+    EXPECT_NO_THROW(expectKept("create", makeFreshIndex(stored.slice()),
+                               Index::Serialize::Inventory));
   }
 }
 

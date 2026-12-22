@@ -22,9 +22,8 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
-#include "RocksDBEngine/StorageEngineIndexDefinitionTest.h"
+#include "RocksDBEngine/StorageEngineIndexStartupRestoreCreateTest.h"
 
-#include "Basics/Exceptions.h"
 #include "Basics/ResultAssertions.h"
 #include "Basics/StaticStrings.h"
 #include "Basics/VelocyPackAssertions.h"
@@ -36,6 +35,7 @@
 #include "VocBase/LogicalCollection.h"
 #include "VocBase/vocbase.h"
 
+#include <s2/s1angle.h>
 #include <s2/s2cell_id.h>
 #include <s2/s2latlng.h>
 #include <velocypack/Builder.h>
@@ -46,7 +46,6 @@
 #include <memory>
 #include <string>
 #include <string_view>
-#include <tuple>
 #include <vector>
 
 namespace arangodb::tests {
@@ -123,12 +122,6 @@ RocksDBGeoIndex const& asGeo(Index const& index) {
   return dynamic_cast<RocksDBGeoIndex const&>(index);
 }
 
-bool usesGeoColumnFamily(Index const& index) {
-  return asGeo(index).columnFamily() ==
-         RocksDBColumnFamilyManager::get(
-             RocksDBColumnFamilyManager::Family::GeoIndex);
-}
-
 std::vector<S2CellId> polygonCells(Index const& index, S2Point& centroid) {
   std::vector<S2CellId> cells;
   EXPECT_TRUE(
@@ -138,17 +131,8 @@ std::vector<S2CellId> polygonCells(Index const& index, S2Point& centroid) {
 
 }  // namespace
 
-class StorageEngineGeoIndexTest : public StorageEngineIndexDefinitionTest {
- protected:
-  // on one collection a second create would return the first index
-  std::shared_ptr<Index> makeFreshIndex(VPackSlice definition) {
-    bool created = false;
-    auto index =
-        freshCollection().createIndex(definition, created).waitAndGet();
-    EXPECT_TRUE(created);
-    return index;
-  }
-};
+class StorageEngineGeoIndexTest
+    : public StorageEngineIndexStartupRestoreCreateTest {};
 
 TEST_F(StorageEngineGeoIndexTest, EveryTypeSerializesWithDefaults) {
   struct Case {
@@ -168,7 +152,8 @@ TEST_F(StorageEngineGeoIndexTest, EveryTypeSerializesWithDefaults) {
     ASSERT_NE(index, nullptr);
     EXPECT_EQ(index->type(), c.type);
     EXPECT_EQ(asGeo(*index).pointsOnly(), c.pointsOnly);
-    EXPECT_TRUE(usesGeoColumnFamily(*index));
+    EXPECT_TRUE(
+        usesColumnFamily(*index, RocksDBColumnFamilyManager::Family::GeoIndex));
 
     auto out = toVPack(*index, Index::Serialize::Basics);
     EXPECT_EQ(basics::VelocyPackHelper::getStringView(
@@ -246,8 +231,9 @@ TEST_F(StorageEngineGeoIndexTest, FieldsAndGeoJsonDecideCoordinateOrder) {
     S2Point centroid;
     ASSERT_TRUE(IsOk(asGeo(*index).indexCells(c.document, cells, centroid)));
     S2LatLng const point(centroid);
-    EXPECT_NEAR(point.lat().degrees(), 10.0, 1e-9);
-    EXPECT_NEAR(point.lng().degrees(), 20.0, 1e-9);
+    EXPECT_TRUE(point.ApproxEquals(S2LatLng::FromDegrees(10, 20),
+                                   S1Angle::Degrees(1e-9)))
+        << point;
   }
 }
 
@@ -334,7 +320,8 @@ TEST_F(StorageEngineGeoIndexTest, InternalsMarkerRoundTripsThroughReload) {
     auto reloaded = loadIndex(marker.slice());
     ASSERT_NE(reloaded, nullptr);
     EXPECT_EQ(reloaded->type(), index->type());
-    EXPECT_TRUE(usesGeoColumnFamily(*reloaded));
+    EXPECT_TRUE(usesColumnFamily(*reloaded,
+                                 RocksDBColumnFamilyManager::Family::GeoIndex));
     EXPECT_TRUE(
         EqualsVPack(marker.slice(),
                     toVPack(*reloaded, Index::Serialize::Internals).slice()));
@@ -555,11 +542,7 @@ TEST_F(StorageEngineGeoIndexTest, ConflictingNameOrIdIsRejected) {
 
   for (auto const& definition : conflicting) {
     SCOPED_TRACE(definition.toJson());
-    auto const res = basics::catchVoidToResult([&] {
-      bool created = false;
-      std::ignore =
-          _collection->createIndex(definition.slice(), created).waitAndGet();
-    });
+    auto const res = createFails(*_collection, definition.slice());
     EXPECT_TRUE(IsError(res, TRI_ERROR_ARANGO_DUPLICATE_IDENTIFIER));
     EXPECT_EQ(res.errorMessage(), "duplicate value for `id` or `name`");
   }
@@ -653,7 +636,8 @@ TEST_F(StorageEngineGeoIndexTest, FrozenDumpRestores) {
 
   auto restored = restore(dump);
   ASSERT_NE(restored, nullptr);
-  EXPECT_TRUE(usesGeoColumnFamily(*restored));
+  EXPECT_TRUE(usesColumnFamily(*restored,
+                               RocksDBColumnFamilyManager::Family::GeoIndex));
   EXPECT_TRUE(EqualsVPack(
       dump, toVPack(*restored, Index::Serialize::Inventory).slice()));
 }
@@ -691,11 +675,7 @@ TEST_F(StorageEngineGeoIndexTest, StartupRestoreAndCreateReadTheSameValues) {
 
     expectLoaded("startup", loadIndex(stored.slice()));
     EXPECT_NO_THROW(expectLoaded("restore", restore(stored.slice())));
-    bool created = false;
-    EXPECT_NO_THROW(expectLoaded(
-        "create",
-        freshCollection().createIndex(stored.slice(), created).waitAndGet()));
-    EXPECT_TRUE(created);
+    EXPECT_NO_THROW(expectLoaded("create", makeFreshIndex(stored.slice())));
   }
 }
 
@@ -784,11 +764,7 @@ TEST_F(StorageEngineGeoIndexTest, StartupSkipsRestoreAndCreateRejectInvalid) {
     if (!c.stored.slice().hasKey(StaticStrings::IndexId)) {
       continue;
     }
-    auto const createRes = basics::catchVoidToResult([&] {
-      bool created = false;
-      std::ignore =
-          freshCollection().createIndex(c.stored.slice(), created).waitAndGet();
-    });
+    auto const createRes = createFails(freshCollection(), c.stored.slice());
     EXPECT_TRUE(IsError(createRes, TRI_ERROR_ARANGO_INDEX_CREATION_FAILED));
     EXPECT_THAT(std::string{createRes.errorMessage()},
                 ::testing::HasSubstr(std::string{c.message}));
