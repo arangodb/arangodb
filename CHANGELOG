@@ -7,6 +7,20 @@
   and collection locks, so dropping the collection timed out and the server
   could not shut down.
 
+* Updated the Ubuntu base of the Docker images to the 2026-12-22 package
+  snapshot: curl 8.18.0-1ubuntu2.9, dpkg 1.23.7ubuntu1.1,
+  krb5 1.22.1-2ubuntu4.4, perl 5.40.1-7ubuntu0.7,
+  rust-coreutils 0.10.0-1ubuntu2~26.04.2, shadow 1:4.17.4-2ubuntu3.2 and
+  wget 1.25.0-2ubuntu4.5, to resolve CVE-2021-31879, CVE-2025-15649,
+  CVE-2026-16599, CVE-2026-35370, CVE-2026-40558, CVE-2026-91094,
+  CVE-2026-111480, CVE-2026-111481, CVE-2026-111482, CVE-2026-111878,
+  CVE-2026-111950, CVE-2026-111951, CVE-2026-111952, CVE-2026-111954,
+  CVE-2026-124333, CVE-2026-124334, CVE-2026-125700, CVE-2026-131918,
+  CVE-2026-137717, CVE-2026-138338, CVE-2026-139841, CVE-2026-139842,
+  CVE-2026-139843, CVE-2026-139845, CVE-2026-144713, CVE-2026-144714,
+  CVE-2026-144716, CVE-2026-148636, CVE-2026-150246, CVE-2026-151128 and
+  CVE-2026-151129.
+
 * Updated ArangoDB Starter to v0.20.1.
 
 * ES-3035: Fixed the handling of velocypack data in ArangoSearch during
@@ -24,13 +38,6 @@
   conditions on path vertices or edges. These filters can now be applied earlier while 
   paths are being enumerated, reducing unnecessary path processing and improving query 
   performance for affected queries.
-
-* Updated the Ubuntu base of the Docker images to the 2026-12-17 package
-  snapshot: dpkg 1.23.7ubuntu1.1, perl 5.40.1-7ubuntu0.6,
-  rust-coreutils 0.10.0-1ubuntu2~26.04.2, shadow 1:4.17.4-2ubuntu3.2 and
-  wget 1.25.0-2ubuntu4.5, to resolve CVE-2021-31879, CVE-2025-15649,
-  CVE-2026-16599, CVE-2026-35370, CVE-2026-40558, CVE-2026-91094,
-  CVE-2026-148636 and CVE-2026-150246.
 
 * The query profile printed by `db._profileQuery` shows the estimated rows of
   each node (`Est.`) beside the rows it produced (`Items`).
@@ -308,6 +315,8 @@
   done to ensure there are no negative impacts of this removal, and upgrades
   from deployments using this acceleration to not using it should work without
   problems.
+
+* COR-1115: A view with optimizeTopK now reports the correct fullCount when the sort and limit are pushed into the view and the limit exceeds 1000. Previously, the first batch used a soft limit, enabling WAND to count only the documents it visited.
 
 * Rename `--server.export-read-write-metrics` startup option to
   `--rocksdb.export-read-write-metrics`

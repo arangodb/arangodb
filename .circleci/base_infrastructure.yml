@@ -12,7 +12,9 @@ version: 2.1
 # Parameters (set when triggering the pipeline):
 #   rebuild-images = test | build | all   which image set to rebuild (default: all)
 #                  = none                 rebuild no image
-#   pin-product-base = true               also re-pin the product images' Ubuntu
+#   pin-images-base = true                also re-pin the rebuilt images' Ubuntu
+#                                         base and package snapshot (default: false)
+#   pin-product-base = true              also re-pin the product images' Ubuntu
 #                                         base and package snapshot (default: false)
 #   pr-run = true                         commit to the branch the pipeline runs
 #                                         on (default)
@@ -24,13 +26,15 @@ version: 2.1
 #   security-check-fail-level             findings at or above it fail a scan
 #                                         (default: HIGH)
 #
-# Each rebuild pins the Ubuntu base and package snapshot of the images it
-# builds anew (VERSIONS BUILD_BASE_* / TEST_BASE_*, see scripts/ci/image-pins.sh),
-# pin-product-base those of the product images (PRODUCT_BASE_*), which the
-# nightly and release pipelines build. Updated image tags and pins are
-# committed back to the triggering branch in a single commit: by the
-# commit-image-tags job after all manifest jobs are done, or by
-# pin-product-base when no image is rebuilt.
+# A rebuild keeps the Ubuntu base and package snapshot VERSIONS pins for the
+# images it builds (BUILD_BASE_* / TEST_BASE_*, see scripts/ci/image-pins.sh),
+# so their Ubuntu packages, GCC and glibc among them, stay as they are;
+# pin-images-base re-pins them to the current ones. pin-product-base re-pins
+# those of the product images (PRODUCT_BASE_*), which the nightly and release
+# pipelines build. Updated image tags and pins are committed back to the
+# triggering branch in a single commit: by the commit-image-tags job after
+# all manifest jobs are done, or by pin-product-base when no image is
+# rebuilt.
 #
 # Product base: the product-base jobs build the Ubuntu part of both product
 # images (the "os" stage of the scripts/docker/deploy Dockerfiles, no
@@ -107,7 +111,11 @@ parameters:
     type: enum
     enum: ["test", "build", "all", "none"]
     default: "all"
-    description: "Image set to rebuild: 'test' (test runner + driver images), 'build' (Ubuntu compiler image), 'all' (both), each on the current Ubuntu base and package snapshot, or 'none'."
+    description: "Image set to rebuild: 'test' (test runner + driver images), 'build' (Ubuntu compiler image), 'all' (both), on the Ubuntu base and package snapshot VERSIONS pins (see pin-images-base), or 'none'."
+  pin-images-base:
+    type: boolean
+    default: false
+    description: "Also re-pin the Ubuntu base digest and package snapshot of the images rebuild-images rebuilds (VERSIONS BUILD_BASE_*, TEST_BASE_*) to the current ones. Off, a rebuild keeps them, so the Ubuntu packages (GCC, glibc and the others) stay as they are. No effect with rebuild-images 'none'."
   pin-product-base:
     type: boolean
     default: false
@@ -600,9 +608,10 @@ jobs:
             fi
 
   # Pins the Ubuntu base digest and package snapshot this run builds the
-  # rebuilt image families with (VERSIONS <FAMILY>_BASE_*), and with
-  # pin-product-base the product images', once for both architectures.
-  # Images an earlier run built for this commit keep theirs.
+  # rebuilt image families with (VERSIONS <FAMILY>_BASE_*): the ones VERSIONS
+  # has, with pin-images-base the current ones; with pin-product-base also
+  # the product images'. Once for both architectures; images an earlier run
+  # built for this commit keep theirs.
   pin-ubuntu-bases:
     docker:
       - image: cimg/base:current
@@ -628,6 +637,10 @@ jobs:
               all) FAMILIES="build test" ;;
               *) FAMILIES="" ;;
             esac
+            # keep-base: the pins in VERSIONS, so GCC, glibc and the other
+            # Ubuntu packages stay as they are
+            PIN=keep-base
+            if [ "<< pipeline.parameters.pin-images-base >>" = "true" ]; then PIN=pin-base; fi
             for family in ${FAMILIES}; do
               case "${family}" in
                 build) REPO="public.ecr.aws/b0b8h2r4/arangodb/ubuntubuildarangodb-${ARANGODB_VERSION_MAJOR}${ARANGODB_VERSION_MINOR}"; ARM=arm64v8 ;;
@@ -636,7 +649,7 @@ jobs:
               esac
               VER="$(bash scripts/ci/image-pins.sh base-ref "${family}")"
               TAG="${VER#ubuntu:}-${SHA}"
-              bash scripts/ci/image-pins.sh pin-base "${family}" "${REPO}:${TAG}" "${REPO}:${TAG}-amd64" "${REPO}:${TAG}-${ARM}"
+              bash scripts/ci/image-pins.sh "${PIN}" "${family}" "${REPO}:${TAG}" "${REPO}:${TAG}-amd64" "${REPO}:${TAG}-${ARM}"
               bash scripts/ci/image-pins.sh base "${family}" > "/tmp/workspace/base-pins/${family}"
             done
       - when:

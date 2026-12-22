@@ -2,7 +2,8 @@
 - edit the docker container definitions in this folder
 - run the infrastructure pipeline with the `rebuild-images` parameter set to
   `test` (test runner + driver images), `build` (Ubuntu compiler image), or
-  `all` (both); `pin-product-base` re-pins the product images' base with them.
+  `all` (both); `pin-images-base` re-pins their Ubuntu base, `pin-product-base`
+  the product images' base with them.
 - the pipeline builds and pushes the images, then automatically commits the
   updated image tags back to the triggering branch (the `default` values in
   `.circleci/config.yml`, `.circleci/base_config.yml`, and — for the build
@@ -15,11 +16,13 @@ push the PR, merge it - done.
 
 ===what the images are built from===
 Everything is pinned, so a rebuild changes only what was updated on purpose:
-- Ubuntu base and packages: each rebuild pins the current `ubuntu:<version>`
-  digest and Ubuntu archive snapshot and commits them with the image digests
-  (VERSIONS `BUILD_BASE_*`, `TEST_BASE_*`, see `scripts/ci/image-pins.sh`).
-  That is how base and security updates get in. The images built on the test
-  image use its snapshot.
+- Ubuntu base and packages: the `ubuntu:<version>` digest and Ubuntu archive
+  snapshot VERSIONS pins (`BUILD_BASE_*`, `TEST_BASE_*`, see
+  `scripts/ci/image-pins.sh`). A rebuild keeps them, so GCC, glibc and the
+  other Ubuntu packages stay as they are; with `pin-images-base` it pins the
+  current ones and commits them with the image digests. That is how base and
+  security updates get in. The images built on the test image use its
+  snapshot.
 - clang: the exact apt.llvm.org build (`LLVM_VERSION`, signing key in
   `apt.llvm.org.asc`). A rebuild fails once apt.llvm.org replaced that build;
   then update it in the build and test Dockerfiles.

@@ -1,4 +1,4 @@
-# pins sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd 20261217T000000Z dockerfile 6ea0af9cbe289f454c5be70cc5a05a0c29200cfd
+# pins sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd 20261222T000000Z dockerfile 6ea0af9cbe289f454c5be70cc5a05a0c29200cfd
 apt	3.2.2ubuntu0.1
 base-files	14ubuntu6.3
 base-passwd	3.6.8
@@ -39,7 +39,7 @@ libc6	2.43-2ubuntu2.8
 libcap-ng0	0.8.5-4build5
 libcom-err2	1.47.2-3ubuntu4
 libcrypt1	1:4.5.1-1
-libcurl3t64-gnutls	8.18.0-1ubuntu2.8
+libcurl3t64-gnutls	8.18.0-1ubuntu2.9
 libdb5.3t64	5.3.28+dfsg2-10ubuntu1
 libdebconfclient0	0.280ubuntu1
 libdebuginfod-common	0.194-4
@@ -53,14 +53,14 @@ libgcrypt20	1.12.0-2ubuntu1.1
 libgmp10	2:6.3.0+dfsg-5ubuntu2
 libgnutls30t64	3.8.12-2ubuntu1.1
 libgpg-error0	1.58-2
-libgssapi-krb5-2	1.22.1-2ubuntu4.3
+libgssapi-krb5-2	1.22.1-2ubuntu4.4
 libhogweed6t64	3.10.2-1
 libidn2-0	2.3.8-4build1
 libjson-c5	0.18+ds-3
-libk5crypto3	1.22.1-2ubuntu4.3
+libk5crypto3	1.22.1-2ubuntu4.4
 libkeyutils1	1.6.3-6ubuntu3
-libkrb5-3	1.22.1-2ubuntu4.3
-libkrb5support0	1.22.1-2ubuntu4.3
+libkrb5-3	1.22.1-2ubuntu4.4
+libkrb5support0	1.22.1-2ubuntu4.4
 libldap-common	2.6.13+dfsg-0ubuntu0.26.04.1
 libldap2	2.6.13+dfsg-0ubuntu0.26.04.1
 liblz4-1	1.10.0-8
@@ -114,7 +114,7 @@ numactl	2.0.19-1build1
 openssl	3.5.5-1ubuntu3.8
 openssl-provider-legacy	3.5.5-1ubuntu3.8
 passwd	1:4.17.4-2ubuntu3.2
-perl-base	5.40.1-7ubuntu0.6
+perl-base	5.40.1-7ubuntu0.7
 procps	2:4.0.4-9ubuntu1
 pwgen	2.08-2build3
 rust-coreutils	0.10.0-1ubuntu2~26.04.2
