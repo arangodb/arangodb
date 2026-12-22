@@ -148,15 +148,4 @@ else
     NUMACTL=""
 fi
 
-# The FIPS image ships the provider and its configuration (see the Dockerfile).
-USE_FIPS_NORM=$(printf '%s' "${USE_FIPS:-}" | tr '[:upper:]' '[:lower:]')
-case "$USE_FIPS_NORM" in
-    ""|0|false|no|off) ;;
-    *)
-        if [ "$1" = "arangod" ]; then
-            set -- "$@" --server.fips-enable=true
-        fi
-        ;;
-esac
-
 exec $NUMACTL "$@"

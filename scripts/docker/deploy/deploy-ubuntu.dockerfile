@@ -11,7 +11,7 @@
 ARG UBUNTU_DIGEST
 ARG UBUNTU_SNAPSHOT
 
-# 1: ship the OpenSSL FIPS provider and its config (arangodb/core-fips-preview).
+# 1: the FIPS image (arangodb/core-fips-preview), server-1 below.
 ARG USE_FIPS=0
 # USE_FIPS=1 only: the image providing /opt/lib/ossl-modules/fips.so (the
 # build image). Not needed otherwise; a FIPS build without it fails at the
@@ -75,12 +75,10 @@ RUN --mount=type=bind,from=snapshot-ca,source=/etc/ssl/certs/ca-certificates.crt
 # it, and the image does not use it.
 RUN rm -rf /usr/bin/pebble /var/lib/pebble
 
-FROM os
+# USE_FIPS=0: the image. USE_FIPS=1: server-1 below takes its files from here.
+FROM os AS server-0
 
 ARG arch
-ARG USE_FIPS
-
-ENV USE_FIPS=${USE_FIPS}
 
 COPY ./install/ /
 COPY setup.sh /setup.sh
@@ -116,3 +114,38 @@ ENTRYPOINT [ "/entrypoint.sh" ]
 
 EXPOSE 8529
 CMD [ "arangod" ]
+
+# USE_FIPS=1: only ArangoDB and the packages it needs, no shell and no package
+# manager. FIPS is on in arangod.conf, so it does not depend on how arangod is
+# started. arangod listens on localhost, because without the entrypoint nothing
+# refuses an empty root password.
+FROM server-0 AS server-1-files
+# glibc loads libgcc_s.so.1 at runtime (pthread_exit), its license is in
+# gcc-*-base. The loop skips documentation that the packages list and the
+# Ubuntu base leaves out.
+RUN --mount=type=bind,source=install,target=/install \
+    sed -i 's~^endpoint = .*~endpoint = tcp://127.0.0.1:8529\nfips-enable = true~' /etc/arangodb4/arangod.conf && \
+    packages="base-files ca-certificates libc6 libgcc-s1 $(dpkg-query -W -f '${Package} ' 'gcc-*-base')" && \
+    mkdir -p /rootfs/var/lib/dpkg && \
+    dpkg-query -s ${packages} > /rootfs/var/lib/dpkg/status && \
+    { dpkg-query -L ${packages} && \
+      find /install -printf '/%P\n' && \
+      find /etc/group /etc/nsswitch.conf /etc/passwd /etc/ssl/certs /etc/timezone /opt; \
+    } > /files && \
+    while read -r path; do \
+      if [ -L "${path}" ] || [ -f "${path}" ]; then \
+        cp -a --parents "${path}" /rootfs; \
+      elif [ -d "${path}" ]; then \
+        install -d -m "$(stat -c %a "${path}")" "/rootfs${path}"; \
+      fi || exit 1; \
+    done < /files
+
+FROM scratch AS server-1
+LABEL org.opencontainers.image.authors="hackers@arangodb.com"
+# arangod finds rclone-arangodb through PATH
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+COPY --from=server-1-files /rootfs/ /
+EXPOSE 8529
+CMD [ "arangod" ]
+
+FROM server-${USE_FIPS}

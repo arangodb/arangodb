@@ -508,13 +508,16 @@ def test_scripts_are_in_the_unit_test_checkout():
 @pytest.mark.parametrize("name", ["deploy-ubuntu.dockerfile", "deploy-ubuntu-client.dockerfile"])
 def test_product_images_build_on_their_os_stage(name):
     """The os stage the pipeline compares and scans is the whole Ubuntu part
-    of the image: the final stage builds on it and installs no packages."""
+    of the image: the stages after it build on it and install no packages."""
     text = (ROOT / "scripts" / "docker" / "deploy" / name).read_text(encoding="utf-8")
     stages = re.split(r"^FROM ", text, flags=re.M)
-    assert re.match(r"ubuntu:[0-9.]+@\$\{UBUNTU_DIGEST\} AS os$", stages[-2], re.M), name
-    final = stages[-1]
-    assert final.startswith("os\n"), name
-    assert "apt-get" not in final and "dpkg" not in final, name
+    bases = [stage.split()[0] for stage in stages]
+    first = bases.index("os")
+    assert re.match(r"ubuntu:[0-9.]+@\$\{UBUNTU_DIGEST\} AS os$", stages[first - 1], re.M), name
+    # the FIPS image is built from scratch with files of server-0
+    assert set(bases[first:]) <= {"os", "server-0", "scratch", "server-${USE_FIPS}"}, name
+    final = "".join(stages[first:])
+    assert "apt-get" not in final and "dpkg -" not in final, name
 
 
 def test_lists_name_the_source_packages(tmp_path):
