@@ -97,9 +97,8 @@ RestGraphHandler::RestGraphHandler(
     application_features::ApplicationServer& server, GeneralRequest* request,
     GeneralResponse* response)
     : RestVocbaseBaseHandler(server, request, response),
-      _graphManagerPtr(std::make_unique<GraphManager>(
-          _vocbase, transaction::OperationOriginREST{::moduleName})),
-      _graphManager(*_graphManagerPtr) {}
+      _graphManager(std::make_unique<GraphManager>(
+          _vocbase, transaction::OperationOriginREST{::moduleName})) {}
 
 // needs to be in .cpp for pimpl
 RestGraphHandler::~RestGraphHandler() = default;
@@ -655,7 +654,7 @@ futures::Future<futures::Unit> RestGraphHandler::edgeActionRead(
 
 std::unique_ptr<Graph> RestGraphHandler::getGraph(
     std::string const& graphName) {
-  auto graphResult = _graphManager.lookupGraphByName(graphName);
+  auto graphResult = _graphManager->lookupGraphByName(graphName);
   if (graphResult.fail()) {
     THROW_ARANGO_EXCEPTION(std::move(graphResult).result());
   }
@@ -1084,7 +1083,7 @@ Result RestGraphHandler::graphActionRemoveGraph(graph::Graph const& graph) {
       _request->parsedValue(StaticStrings::GraphDropCollections, false);
 
   OperationResult result =
-      _graphManager.removeGraph(graph, waitForSync, dropCollections);
+      _graphManager->removeGraph(graph, waitForSync, dropCollections);
 
   if (result.fail()) {
     generateTransactionError(/*collection*/ "", result);
@@ -1111,7 +1110,7 @@ Result RestGraphHandler::graphActionCreateGraph() {
 
   // Actual graph creation process
   {
-    OperationResult result = _graphManager.createGraph(body, waitForSync);
+    OperationResult result = _graphManager->createGraph(body, waitForSync);
 
     if (result.fail()) {
       // collection name? Check generateTransactionError / check return
@@ -1144,7 +1143,7 @@ Result RestGraphHandler::graphActionReadGraphs() {
   transaction::StandaloneContext ctx(_vocbase, origin);
 
   VPackBuilder builder;
-  _graphManager.readGraphs(builder);
+  _graphManager->readGraphs(builder);
 
   generateGraphConfig(builder.slice(), *ctx.getVPackOptions());
 
