@@ -10,8 +10,8 @@ RUN apt-get update --fix-missing && \
     rm -rf /var/cache/apt/archives /var/lib/apt/lists
 
 FROM pip-env
-# python-arango's docs/requirements.txt and allure-pytest, at the versions and
-# hashes of requirements.txt (made from requirements.in by
+# What the python driver tests need on top of the apt packages, at the
+# versions and hashes of requirements.txt (made from requirements.in by
 # scripts/docker/pip-lock.sh)
 COPY requirements.txt /tmp/requirements.txt
 RUN pip3 install --break-system-packages --require-hashes --no-cache-dir -r /tmp/requirements.txt && \
