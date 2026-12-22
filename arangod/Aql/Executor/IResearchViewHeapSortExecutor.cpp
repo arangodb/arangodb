@@ -112,13 +112,13 @@ void IResearchViewHeapSortExecutor<ExecutionTraits>::reset(
         this->_infos.heapSort(), this->_scorers);
   } else {
     this->_wand = {};
-    auto const heapSort = this->_infos.heapSort();
+    auto const& heapSort = this->_infos.heapSort();
     if (!this->_infos.optimizeTopK().empty() && !heapSort.empty() &&
         heapSort.front().isScore() && !heapSort.front().ascending &&
         !_warnedOptimizeTopKDisabled) {
       _warnedOptimizeTopKDisabled = true;
       this->_infos.getQuery().warnings().registerWarning(
-          TRI_ERROR_BAD_PARAMETER,
+          TRI_ERROR_DISABLED,
           "When fullCount is requested, optimizeTopK is disabled so that all "
           "matching documents are read and the total count is accurate.");
     }
