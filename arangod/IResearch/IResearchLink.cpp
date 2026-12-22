@@ -102,7 +102,7 @@ T getMetric(IResearchLink const& link) {
 std::string getLabels(IResearchLink const& link) {
   return absl::StrCat(  // clang-format off
       "db=\"", metrics::escapeLabelValue(link.getDbName()), "\","
-      "view=\"", link.getViewId(), "\","
+      "view=\"", metrics::escapeLabelValue(link.getViewId()), "\","
       "collection=\"", metrics::escapeLabelValue(link.getCollectionName()),
       "\",index_id=\"", link.index().id().id(), "\","
       "shard=\"", link.getShardName(), "\"");  // clang-format on
