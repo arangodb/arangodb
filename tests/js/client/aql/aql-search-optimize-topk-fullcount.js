@@ -1,5 +1,5 @@
 /*jshint globalstrict:false, strict:false, maxlen: 500 */
-/*global assertEqual */
+/*global assertEqual, assertTrue, assertFalse */
 
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
@@ -71,8 +71,27 @@ function optimizeTopKFullCountTestSuite() {
           const rows = cursor.toArray();
           assertEqual(Number(limit.split(",")[1]), rows.length, view + " LIMIT " + limit);
           assertEqual(c.count(), cursor.getExtra().stats.fullCount, view + " LIMIT " + limit);
+          const warnings = cursor.getExtra().warnings || [];
+          const disabled = warnings.some((warning) =>
+            warning.message.indexOf("optimizeTopK") !== -1);
+          if (view === topk) {
+            assertTrue(disabled, JSON.stringify(warnings));
+          } else {
+            assertFalse(disabled, JSON.stringify(warnings));
+          }
         }
       }
+    },
+
+    testOptimizeTopKStaysEnabledWithoutFullCount: function () {
+      const query =
+        `FOR d IN ${topk} SEARCH ANALYZER(d.t == 'common', 'text_en') ` +
+        `OPTIONS {waitForSync: true} SORT BM25(d) DESC LIMIT 10 RETURN d.k`;
+      const cursor = db._query(query);
+      const warnings = cursor.getExtra().warnings || [];
+      const disabled = warnings.some((warning) =>
+        warning.message.indexOf("optimizeTopK") !== -1);
+      assertFalse(disabled, JSON.stringify(warnings));
     },
   };
 }

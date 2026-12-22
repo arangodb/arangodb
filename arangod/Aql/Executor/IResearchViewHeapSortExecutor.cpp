@@ -107,10 +107,16 @@ void IResearchViewHeapSortExecutor<ExecutionTraits>::reset(
   // A soft-limit batch does not calculate fullCount. WAND only visits top-k
   // candidates, so calculating fullCount later would return an incomplete
   // count.
-  if (!(needFullCount || this->_infos.getQuery().queryOptions().fullCount)) {
-    this->_wand = this->_infos.optimizeTopK().makeWandContext(
-        this->_infos.heapSort(), this->_scorers);
-  } else {
+  this->_wand = this->_infos.optimizeTopK().makeWandContext(
+      this->_infos.heapSort(), this->_scorers);
+  if (needFullCount || this->_infos.getQuery().queryOptions().fullCount) {
+    if (this->_wand.Enabled() && !_warnedOptimizeTopKDisabled) {
+      _warnedOptimizeTopKDisabled = true;
+      this->_infos.getQuery().warnings().registerWarning(
+          TRI_ERROR_BAD_PARAMETER,
+          "When fullCount is requested, optimizeTopK is disabled so that all "
+          "matching documents are read and the total count is accurate.");
+    }
     this->_wand = {};
   }
 #endif
