@@ -75,10 +75,11 @@ function WalCleanupSuite () {
       if (peak === null) {
         peak = count;
       } else if (steps[step] === 'growth') {
+        // measure growth from the lowest count since the last drop
         if (count > peak) {
-          peak = count;
           step++;
         }
+        peak = count;
       } else if (count > peak) {
         peak = count;
       } else if (count < peak) {
