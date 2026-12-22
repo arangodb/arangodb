@@ -27,6 +27,7 @@
 #include "Basics/StringUtils.h"
 #include "Cluster/ServerState.h"
 #include "Graph/Graph.h"
+#include "Graph/GraphCrud.h"
 #include "Graph/GraphManager.h"
 #include "Graph/GraphOperations.h"
 #include "Logger/LogMacros.h"
@@ -353,7 +354,7 @@ futures::Future<futures::Unit> RestGraphHandler::vertexActionRead(
   auto origin = transaction::OperationOriginREST{"retrieving vertex"};
 
   auto ctx = co_await createTransactionContext(AccessMode::Type::READ, origin);
-  GraphOperations gops{graph, _vocbase, origin, ctx};
+  auto gops = GraphCrud{graph, _vocbase, origin, ctx};
   OperationResult result =
       co_await gops.getVertex(collectionName, key, maybeRev);
 
@@ -627,7 +628,7 @@ futures::Future<futures::Unit> RestGraphHandler::edgeActionRead(
   auto origin = transaction::OperationOriginREST{"retrieving edge"};
 
   auto ctx = co_await createTransactionContext(AccessMode::Type::READ, origin);
-  GraphOperations gops{graph, _vocbase, origin, ctx};
+  auto gops = GraphCrud{graph, _vocbase, origin, ctx};
   OperationResult result = co_await gops.getEdge(definitionName, key, maybeRev);
 
   if (result.fail()) {
@@ -675,7 +676,7 @@ futures::Future<arangodb::Result> RestGraphHandler::edgeActionRemove(
   auto origin = transaction::OperationOriginREST{"removing edge"};
 
   auto ctx = co_await createTransactionContext(AccessMode::Type::WRITE, origin);
-  GraphOperations gops{graph, _vocbase, origin, ctx};
+  auto gops = GraphCrud{graph, _vocbase, origin, ctx};
 
   OperationResult result = co_await gops.removeEdge(
       definitionName, key, maybeRev, waitForSync, returnOld);
@@ -923,7 +924,7 @@ futures::Future<arangodb::Result> RestGraphHandler::documentModify(
   auto origin = transaction::OperationOriginREST{"modifying vertex/edge"};
 
   auto ctx = co_await createTransactionContext(AccessMode::Type::WRITE, origin);
-  GraphOperations gops{graph, _vocbase, origin, ctx};
+  auto gops = GraphCrud{graph, _vocbase, origin, ctx};
 
   OperationOptions options;
   OperationResult result(Result(), options);
@@ -993,7 +994,7 @@ futures::Future<arangodb::Result> RestGraphHandler::documentCreate(
   auto origin = transaction::OperationOriginREST{"inserting edge/vertex"};
 
   auto ctx = co_await createTransactionContext(AccessMode::Type::WRITE, origin);
-  GraphOperations gops{graph, _vocbase, origin, ctx};
+  auto gops = GraphCrud{graph, _vocbase, origin, ctx};
 
   OperationOptions options;
   OperationResult result(Result(), options);
@@ -1041,7 +1042,7 @@ futures::Future<arangodb::Result> RestGraphHandler::vertexActionRemove(
   auto origin = transaction::OperationOriginREST{"removing vertex"};
 
   auto ctx = co_await createTransactionContext(AccessMode::Type::WRITE, origin);
-  GraphOperations gops{graph, _vocbase, origin, ctx};
+  auto gops = GraphCrud{graph, _vocbase, origin, ctx};
 
   OperationResult result = co_await gops.removeVertex(
       collectionName, key, maybeRev, waitForSync, returnOld);
