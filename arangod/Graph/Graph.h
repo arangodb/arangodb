@@ -400,5 +400,24 @@ void setUnion(std::set<T>& set, C const& container) {
   }
 }
 
+// common helper functions for GraphOperations and GraphCrud; possibly to be
+// moved into a separate file.
+namespace internal {
+enum class VertexValidationOrigin { DEFAULT, FROM_ATTRIBUTE, TO_ATTRIBUTE };
+
+Result checkEdgeCollectionAvailability(Graph const& graph,
+                                       std::string const& edgeCollectionName);
+
+/// @brief Validates the given vertex collection name and checks if it is
+/// available or not. The enum VertexValidationOrigin is used to
+/// differentiate between the origin of the vertex collection name.
+/// If it set to either FROM_ATTRIBUTE or TO_ATTRIBUTE, the vertex collection
+/// name is coming from an edge.
+Result checkVertexCollectionAvailability(
+    Database const& database, Graph const& graph,
+    std::string const& vertexCollectionName,
+    VertexValidationOrigin origin = VertexValidationOrigin::DEFAULT);
+}  // namespace internal
+
 }  // namespace graph
 }  // namespace arangodb
