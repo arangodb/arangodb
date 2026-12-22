@@ -75,10 +75,11 @@ function WalCleanupSuite () {
       if (peak === null) {
         peak = count;
       } else if (steps[step] === 'growth') {
+        // measure growth from the lowest count since the last drop
         if (count > peak) {
-          peak = count;
           step++;
         }
+        peak = count;
       } else if (count > peak) {
         peak = count;
       } else if (count < peak) {
@@ -120,6 +121,7 @@ function WalCleanupSuite () {
         for (let i = 0; i < 20; ++i) {
           c.insert(docs);
         }
+        require("internal").wal.flush(true, true);
       };
 
       const agents = IM.getInstancesRole(instanceRole.agent);
