@@ -94,11 +94,11 @@ COPY --from=fips /fips-files/ /opt/
 
 # USE_FIPS=1: generate fipsmodule.cnf here, not in the entrypoint, so that the
 # image also works when arangod is started directly (e.g. by the Kubernetes
-# operator) and with a read-only root filesystem. The file only holds the
-# settings and the checksum of fips.so (the self-tests run on every load), so it
-# is the same on every machine.
+# operator) and with a read-only root filesystem. With -self_test_onload the
+# file only holds the settings and the checksum of fips.so (the self-tests run
+# on every load), so it is the same on every machine.
 RUN if [ -f /opt/lib/ossl-modules/fips.so ]; then \
-      openssl fipsinstall -pedantic \
+      openssl fipsinstall -pedantic -self_test_onload \
           -module /opt/lib/ossl-modules/fips.so \
           -out /opt/ssl/fipsmodule.cnf; \
     fi
