@@ -1042,6 +1042,7 @@ class instanceManager {
             this.agencyMgr.dumpAgency();
             arangod.serverCrashedLocal = true;
             shutdownSuccess = false;
+            arangod.dumpAsyncRegistry('shutdown timeout');
             arangod.killWithCoreDump(`taking coredump because of timeout ${time()} - ${shutdownTime}) > ${localTimeout} during shutdown`);
             crashUtils.aggregateDebugger(arangod, this.options);
             crashed = true;
@@ -1896,6 +1897,17 @@ class instanceManager {
         arangod.getMemProfSnapshot();
       });
     }
+  }
+
+  // //////////////////////////////////////////////////////////////////////////////
+  // / @brief save the async registries of all running instances, to analyse
+  // /        requests that hang
+  // //////////////////////////////////////////////////////////////////////////////
+
+  dumpAsyncRegistries(reason) {
+    this.arangods.forEach(arangod => {
+      arangod.dumpAsyncRegistry(reason);
+    });
   }
 
   // //////////////////////////////////////////////////////////////////////////////
