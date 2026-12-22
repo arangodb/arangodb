@@ -20,6 +20,8 @@ function help() {
   echo "  -B/--bin-dir            ArangoDB binary dir (default: ./build)"
   echo "  -O/--ongoing-ports      Ongoing ports       (default: false)"
   echo "  --rr                    Run arangod with rr (true|false       default: false)"
+  echo "  --rbac                  RBAC authorization  (true|false       default: false)"
+  echo "                          needs -j and arangodb_operator in PATH"
   echo "  --cluster-init          Use cluster-init dir (default: false)"
   echo "  --auto-upgrade          Use for upgrade     (default: false)"
   echo "  -e/--encryption-secret  Encryption at rest secret (string default: )"
@@ -52,6 +54,7 @@ JWT_SECRET=""
 PORT_OFFSET=0
 SRC_DIR="."
 USE_RR="false"
+RBAC="false"
 ENCRYPTION_SECRET=""
 ENABLE_HOTBACKUP="true"
 REPLICATION_VERSION=""
@@ -147,6 +150,17 @@ while [[ -n "$1" ]]; do
       if [ "$USE_RR" != "false" ] && [ "$USE_RR" != "true" ] ; then
           echo 'Invalid parameter: '\
               '`--rr` expects `true` or `false`, but got `'"$USE_RR"'`' \
+              >&2
+          help
+          exit 1
+      fi
+      shift
+      ;;
+    --rbac)
+      RBAC=${2}
+      if [ "$RBAC" != "false" ] && [ "$RBAC" != "true" ] ; then
+          echo 'Invalid parameter: '\
+              '`--rbac` expects `true` or `false`, but got `'"$RBAC"'`' \
               >&2
           help
           exit 1

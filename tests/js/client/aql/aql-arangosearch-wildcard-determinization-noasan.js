@@ -30,14 +30,14 @@ const errors = internal.errors;
 
 function wildcardDeterminizationBudgetSuite() {
   const dbName = "WildcardDeterminizationBudget";
-  let pattern = "%a" + "_".repeat(20);
+  let pattern = "%_a" + "_".repeat(25);
   const query = `FOR d IN v SEARCH LIKE(d.name, "${pattern}") OPTIONS { waitForSync: true } RETURN d`;
 
   // Allowance for the time check, which runs between determinization steps,
   // and for work done before that loop starts.
   const slack = 2.0;
 
-  function assertBudget(maxRuntime) {
+  function assertBudget(maxRuntime, determinizationShouldTimeout = true) {
     const options = maxRuntime > 0 ? {'maxRuntime': maxRuntime} : {};
     const started = internal.time();
     try {
@@ -47,16 +47,22 @@ function wildcardDeterminizationBudgetSuite() {
     } catch (e) {
       const elapsed = internal.time() - started;
 
-      let expectedErrorStrings = ["time budget", "query killed"];
-      let errMsgFound = (expectedErrorStrings.some(s => e.errorMessage.includes(s)));
+      const errQueryTimeoutMsg = "query killed";
+      const errDetBudgetExceededMsg = "determinization budget";
 
-      assertTrue(errMsgFound, e.errorMessage);
-      assertTrue(elapsed >= maxRuntime,
-                 `elapsed ${elapsed}s, expected at least ${maxRuntime}s ` +
-                 `(maxRuntime=${maxRuntime})`);
-      assertTrue(elapsed < maxRuntime + slack,
-                 `elapsed ${elapsed}s, expected less than ${maxRuntime + slack}s ` +
-                 `(maxRuntime=${maxRuntime})`);
+      if (determinizationShouldTimeout) {
+        //  Query should timeout first
+        assertTrue(e.errorMessage.includes(errQueryTimeoutMsg));
+        assertTrue(elapsed >= maxRuntime,
+          `elapsed ${elapsed}s, expected query budget of ${maxRuntime}s to timeout before` +
+          `pattern determinization budget`);
+      } else {
+        //  Pattern determinization should timeout
+        assertTrue(e.errorMessage.includes(errDetBudgetExceededMsg));
+        assertTrue(elapsed < maxRuntime,
+          `elapsed ${elapsed}s, expected pattern determinization to timeout ` +
+          `before query.maxRuntime = ${maxRuntime}s `);
+      }
     }
   }
 
@@ -91,11 +97,11 @@ function wildcardDeterminizationBudgetSuite() {
     },
 
     testDeterminizationAbortedWithinSmallQueryBudget: function () {
-      assertBudget(2);
+      assertBudget(2, true);
     },
 
     testDeterminizationAbortedWithinLargeQueryBudget: function () {
-      assertBudget(5);
+      assertBudget(25, false);
     },
 
   };
