@@ -192,8 +192,9 @@ class AqlItemBlock {
   void referenceValuesFromRow(size_t currentRow, RegIdFlatSet const& regs,
                               size_t fromRow);
 
-  /// @brief the block won't free the stolen value, so delete the block soon
-  /// Returns false and does nothing if another cell shares the pointer
+  /// @brief steal an AqlValue from the block, which then never frees it.
+  /// Returns false if another cell holds the pointer; nothing changed then.
+  /// The stolen value may be freed at any time, so delete the block soon.
   [[nodiscard]] bool steal(AqlValue const& value);
 
   AqlValue stealAndEraseValue(size_t index, RegisterId varNr);
