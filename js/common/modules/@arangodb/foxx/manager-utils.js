@@ -178,6 +178,27 @@ function updateService (mount, update) {
   return getStorage().replaceByExample({mount}, update);
 }
 
+// //////////////////////////////////////////////////////////////////////////////
+// / @brief Remove password-type values from a service configuration
+// //////////////////////////////////////////////////////////////////////////////
+
+function redactConfiguration (service, config, simple) {
+  const definitions = service.manifest.configuration;
+  for (const name of Object.keys(config)) {
+    if (!definitions[name] || definitions[name].type !== 'password') {
+      continue;
+    }
+    if (simple) {
+      delete config[name];
+    } else {
+      delete config[name].default;
+      delete config[name].current;
+      delete config[name].currentRaw;
+    }
+  }
+  return config;
+}
+
 
 // //////////////////////////////////////////////////////////////////////////////
 // / @brief Exports
@@ -185,6 +206,7 @@ function updateService (mount, update) {
 
 exports.getServiceDefinition = getServiceDefinition;
 exports.updateService = updateService;
+exports.redactConfiguration = redactConfiguration;
 exports.getReadableName = getReadableName;
 exports.list = list;
 exports.listDevelopment = listDevelopment;

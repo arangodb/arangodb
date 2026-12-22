@@ -27,6 +27,10 @@
 #include "v8-actions.h"
 #include "Actions/ActionFeature.h"
 #include "Actions/actions.h"
+#include "Aql/Query.h"
+#include "Aql/QueryOptions.h"
+#include "Aql/QueryResult.h"
+#include "Aql/QueryString.h"
 #include "V8/V8SecurityFeature.h"
 #include "Basics/ReadLocker.h"
 #include "Basics/ScopeGuard.h"
@@ -47,6 +51,8 @@
 #include "Rest/HttpRequest.h"
 #include "Rest/HttpResponse.h"
 #include "StorageEngine/HotBackup.h"
+#include "Transaction/OperationOrigin.h"
+#include "Transaction/StandaloneContext.h"
 #include "Utils/ExecContext.h"
 #include "V8/JavaScriptSecurityContext.h"
 #include "V8/v8-buffer.h"
@@ -56,6 +62,7 @@
 #include "V8Server/FoxxFeature.h"
 #include "V8Server/GlobalExecutorMethods.h"
 #include "V8Server/V8DealerFeature.h"
+#include "V8Server/v8-vocbaseprivate.h"
 #include "VocBase/vocbase.h"
 
 #include <absl/strings/escaping.h>
@@ -1800,6 +1807,54 @@ static void JS_FoxxAllowInstallFromRemote(
   TRI_V8_TRY_CATCH_END
 }
 
+static void JS_FoxxServiceDefinitions(
+    v8::FunctionCallbackInfo<v8::Value> const& args) {
+  TRI_V8_TRY_CATCH_BEGIN(isolate)
+  v8::HandleScope scope(isolate);
+
+  if (args.Length() != 0) {
+    TRI_V8_THROW_EXCEPTION_USAGE("SYS_FOXX_SERVICE_DEFINITIONS()");
+  }
+
+  auto& vocbase = GetContextVocBase(isolate);
+
+  // the Foxx manager loads services on behalf of users who may not read _apps
+  ExecContextSuperuserScope superuserScope;
+  auto origin =
+      transaction::OperationOriginInternal{"loading Foxx service definitions"};
+  auto query = aql::Query::create(
+      transaction::StandaloneContext::create(vocbase, origin),
+      aql::QueryString(std::string_view("FOR doc IN _apps RETURN doc")),
+      nullptr);
+  query->queryOptions().cache = false;
+  query->queryOptions().skipAudit = true;
+
+  aql::QueryResult queryResult = query->executeSync();
+  if (queryResult.result.fail()) {
+    TRI_V8_THROW_EXCEPTION(queryResult.result);
+  }
+
+  TRI_V8_RETURN(TRI_VPackToV8(isolate, queryResult.data->slice()));
+  TRI_V8_TRY_CATCH_END
+}
+
+static void JS_CanWriteDatabase(
+    v8::FunctionCallbackInfo<v8::Value> const& args) {
+  TRI_V8_TRY_CATCH_BEGIN(isolate)
+  v8::HandleScope scope(isolate);
+
+  if (args.Length() != 0) {
+    TRI_V8_THROW_EXCEPTION_USAGE("SYS_CAN_WRITE_DATABASE()");
+  }
+
+  auto& vocbase = GetContextVocBase(isolate);
+  auto const r = ExecContext::current().can(auth::perms::UseDatabase{
+      .name = vocbase.name(), .level = DatabaseAccessLevel::Write});
+  TRI_V8_RETURN_BOOL(r.ok());
+
+  TRI_V8_TRY_CATCH_END
+}
+
 static void JS_RunInRestrictedContext(
     v8::FunctionCallbackInfo<v8::Value> const& args) {
   TRI_V8_TRY_CATCH_BEGIN(isolate)
@@ -1891,6 +1946,12 @@ void TRI_InitV8ServerUtils(v8::Isolate* isolate) {
       isolate,
       TRI_V8_ASCII_STRING(isolate, "SYS_FOXX_ALLOW_INSTALL_FROM_REMOTE"),
       JS_FoxxAllowInstallFromRemote, true);
+  TRI_AddGlobalFunctionVocbase(
+      isolate, TRI_V8_ASCII_STRING(isolate, "SYS_FOXX_SERVICE_DEFINITIONS"),
+      JS_FoxxServiceDefinitions, true);
+  TRI_AddGlobalFunctionVocbase(
+      isolate, TRI_V8_ASCII_STRING(isolate, "SYS_CAN_WRITE_DATABASE"),
+      JS_CanWriteDatabase, true);
   TRI_AddGlobalFunctionVocbase(
       isolate, TRI_V8_ASCII_STRING(isolate, "SYS_RUN_IN_RESTRICTED_CONTEXT"),
       JS_RunInRestrictedContext, true);

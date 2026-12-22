@@ -327,11 +327,15 @@ function catchallAuthzSuite () {
 
     // ── C. system Foxx services behind the catchall ──────────────────────
 
-    // an authRouter route of the aardvark service, i.e. past the allowlist
+    // an authRouter route of the aardvark service, i.e. past the allowlist;
+    // the write question decides whether password config values are redacted
     testAardvarkFoxxes: function () {
       beginObserve();
       arango.GET_RAW(`/_db/_system/_admin/aardvark/foxxes`);
-      assertPermissions(base('_system'), observe());
+      assertPermissions([
+        ...base('_system'),
+        "UseDatabase name=_system level=write"
+      ], observe());
     },
 
     // /_api/foxx is not a C++ handler: it is the system Foxx service mounted at
