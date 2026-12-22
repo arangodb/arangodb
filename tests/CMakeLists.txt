@@ -179,6 +179,7 @@ set(ARANGODB_TESTS_SOURCES
   Aql/RegisterPlanTest.cpp
   Aql/RowFetcherHelper.cpp
   Aql/ShadowRowForwardingTest.cpp
+  Aql/SharedQueryStateTest.cpp
   Aql/SkipResultTest.cpp
   Aql/SortLimitTest.cpp
   Aql/SpliceSubqueryOptimizerRuleTest.cpp
