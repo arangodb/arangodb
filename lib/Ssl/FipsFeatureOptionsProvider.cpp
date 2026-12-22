@@ -69,9 +69,9 @@ The provider is loaded from `/opt/lib/ossl-modules/fips.so` with the
 configuration in `/opt/ssl/fips-only.cnf`, which includes the
 `/opt/ssl/fipsmodule.cnf` file generated for the installed module with
 `openssl fipsinstall`. The server refuses to start if any of these files is
-missing or if the provider cannot be loaded. In the FIPS Docker images, setting
-the `USE_FIPS` environment variable generates `fipsmodule.cnf` and sets this
-option.
+missing or if the provider cannot be loaded. The FIPS Docker images contain
+these files, and their entrypoint sets this option if the `USE_FIPS`
+environment variable is set (the default in these images).
 
 This option is only available in builds with FIPS support. Other builds refuse
 to start if it is set to `true`.)");
