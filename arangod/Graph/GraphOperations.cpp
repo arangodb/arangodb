@@ -22,10 +22,8 @@
 
 #include "GraphOperations.h"
 
-#include <velocypack/Buffer.h>
 #include <velocypack/Collection.h>
 #include <velocypack/Iterator.h>
-#include <array>
 #include <boost/range/join.hpp>
 #include <utility>
 
@@ -48,6 +46,25 @@
 
 using namespace arangodb;
 using namespace arangodb::graph;
+
+namespace {
+
+/// @brief creates a vpack { _key: key } or { _key: key, _rev: rev }
+/// (depending on whether rev is set)
+std::shared_ptr<velocypack::Buffer<uint8_t>> _getSearchSlice(
+    std::string const& key, std::optional<RevisionId>& rev) {
+  VPackBuilder builder;
+  {
+    VPackObjectBuilder guard(&builder);
+    builder.add(StaticStrings::KeyString, VPackValue(key));
+    if (rev) {
+      builder.add(StaticStrings::RevString, VPackValue(rev.value().toString()));
+    }
+  }
+
+  return builder.steal();
+}
+}  // namespace
 
 void GraphOperations::checkForUsedEdgeCollections(
     const Graph& graph, std::string const& collectionName,
@@ -582,7 +599,7 @@ futures::Future<OperationResult> GraphOperations::getDocument(
   OperationOptions options;
   options.ignoreRevs = !rev.has_value();
 
-  VPackBufferPtr searchBuffer = _getSearchSlice(key, rev);
+  auto searchBuffer = _getSearchSlice(key, rev);
   VPackSlice search{searchBuffer->data()};
 
   // find and load collection given by name or identifier
@@ -603,20 +620,6 @@ futures::Future<OperationResult> GraphOperations::getDocument(
     co_return OperationResult(res, options);
   }
   co_return result;
-}
-
-GraphOperations::VPackBufferPtr GraphOperations::_getSearchSlice(
-    std::string const& key, std::optional<RevisionId>& rev) const {
-  VPackBuilder builder;
-  {
-    VPackObjectBuilder guard(&builder);
-    builder.add(StaticStrings::KeyString, VPackValue(key));
-    if (rev) {
-      builder.add(StaticStrings::RevString, VPackValue(rev.value().toString()));
-    }
-  }
-
-  return builder.steal();
 }
 
 futures::Future<OperationResult> GraphOperations::removeEdge(
@@ -1043,8 +1046,19 @@ futures::Future<OperationResult> GraphOperations::removeEdgeOrVertex(
   options.returnOld = returnOld;
   options.ignoreRevs = !rev.has_value();
 
-  VPackBufferPtr searchBuffer = _getSearchSlice(key, rev);
+  auto searchBuffer = _getSearchSlice(key, rev);
   VPackSlice search{searchBuffer->data()};
+
+  // TODO We need to check all edge definitions and read in resulting edge
+  //      collections to find incident edges.
+  //      We must not allow to delete a vertex and leave hanging edges.
+  //      But the user might not be allowed to read all graphs (in particular
+  //      the edge definitions), nor have see/read/write permissions on all
+  //      edge collections of interest.
+  //      We'll have to look up the edges either way: But we have to refuse if
+  //      the user isn't allowed to remove the documents. And we must not reveal
+  //      the documents or edge collections, unless the user has permission to
+  //      see them.
 
   // check for used edge definitions in ALL graphs
   GraphManager gmngr{_vocbase, _operationOrigin};
@@ -1149,10 +1163,6 @@ bool GraphOperations::collectionExists(std::string const& collection) const {
   return gmngr.collectionExists(collection);
 }
 
-bool GraphOperations::hasROPermissionsFor(std::string const& collection) const {
-  return hasPermissionsFor(collection, AccessLevel::Read);
-}
-
 bool GraphOperations::hasRWPermissionsFor(std::string const& collection) const {
   return hasPermissionsFor(collection, AccessLevel::WriteMeta);
 }
@@ -1183,7 +1193,7 @@ Result GraphOperations::checkEdgeDefinitionPermissions(
   std::stringstream stringstream;
   stringstream << "When checking permissions for edge definition `"
                << edgeDefinition.getName() << "` of graph `" << databaseName
-               << "." << graph().name() << "`: ";
+               << "." << _graph.name() << "`: ";
   std::string const logprefix = stringstream.str();
 
   // collect all used collections in one container

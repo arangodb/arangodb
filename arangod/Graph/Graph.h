@@ -27,8 +27,6 @@
 #include "Basics/ResultT.h"
 #include "VocBase/Properties/CollectionDescriptor.h"
 
-#include <velocypack/Buffer.h>
-
 #include <set>
 #include <utility>
 
