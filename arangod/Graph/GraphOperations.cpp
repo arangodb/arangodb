@@ -49,14 +49,6 @@
 using namespace arangodb;
 using namespace arangodb::graph;
 
-std::shared_ptr<transaction::Context> GraphOperations::ctx() {
-  if (!_ctx) {
-    _ctx = std::make_shared<transaction::StandaloneContext>(_vocbase,
-                                                            _operationOrigin);
-  }
-  return _ctx;
-}
-
 void GraphOperations::checkForUsedEdgeCollections(
     const Graph& graph, std::string const& collectionName,
     std::unordered_set<std::string>& possibleEdgeCollections) {
@@ -130,7 +122,7 @@ futures::Future<OperationResult> GraphOperations::eraseEdgeDefinition(
   _graph.toPersistence(builder);
   builder.close();
 
-  SingleCollectionTransaction trx(ctx(), StaticStrings::GraphsCollection,
+  SingleCollectionTransaction trx(_ctx, StaticStrings::GraphsCollection,
                                   AccessMode::Type::WRITE);
   trx.addHint(transaction::Hints::Hint::SINGLE_OPERATION);
 
@@ -302,7 +294,7 @@ futures::Future<OperationResult> GraphOperations::editEdgeDefinition(
     co_return OperationResult{TRI_ERROR_GRAPH_INTERNAL_DATA_CORRUPT, options};
   }
 
-  SingleCollectionTransaction trx(ctx(), StaticStrings::GraphsCollection,
+  SingleCollectionTransaction trx(_ctx, StaticStrings::GraphsCollection,
                                   AccessMode::Type::WRITE);
 
   res = co_await trx.beginAsync();
@@ -429,7 +421,7 @@ futures::Future<OperationResult> GraphOperations::addOrphanCollection(
   _graph.toPersistence(builder);
   builder.close();
 
-  SingleCollectionTransaction trx(ctx(), StaticStrings::GraphsCollection,
+  SingleCollectionTransaction trx(_ctx, StaticStrings::GraphsCollection,
                                   AccessMode::Type::WRITE);
 
   res = co_await trx.beginAsync();
@@ -510,7 +502,7 @@ futures::Future<OperationResult> GraphOperations::eraseOrphanCollection(
 
   OperationResult result(Result(), options);
   {
-    SingleCollectionTransaction trx(ctx(), StaticStrings::GraphsCollection,
+    SingleCollectionTransaction trx(_ctx, StaticStrings::GraphsCollection,
                                     AccessMode::Type::WRITE);
     trx.addHint(transaction::Hints::Hint::SINGLE_OPERATION);
 
@@ -641,8 +633,7 @@ futures::Future<OperationResult> GraphOperations::getDocument(
   VPackSlice search{searchBuffer->data()};
 
   // find and load collection given by name or identifier
-  SingleCollectionTransaction trx(ctx(), collectionName,
-                                  AccessMode::Type::READ);
+  SingleCollectionTransaction trx(_ctx, collectionName, AccessMode::Type::READ);
   trx.addHint(transaction::Hints::Hint::SINGLE_OPERATION);
 
   Result res = co_await trx.beginAsync();
@@ -830,7 +821,7 @@ GraphOperations::validateEdge(std::string const& definitionName,
   trxOptions.waitForSync = waitForSync;
 
   auto trx = std::make_unique<transaction::Methods>(
-      ctx(), readCollections, writeCollections, exclusiveCollections,
+      _ctx, readCollections, writeCollections, exclusiveCollections,
       trxOptions);
 
   Result tRes = co_await trx->beginAsync();
@@ -1013,7 +1004,7 @@ futures::Future<OperationResult> GraphOperations::updateVertex(
 
   transaction::Options trxOptions;
   trxOptions.waitForSync = waitForSync;
-  transaction::Methods trx(ctx(), {}, writeCollections, {}, trxOptions);
+  transaction::Methods trx(_ctx, {}, writeCollections, {}, trxOptions);
 
   Result tRes = co_await trx.beginAsync();
 
@@ -1042,7 +1033,7 @@ futures::Future<OperationResult> GraphOperations::replaceVertex(
 
   transaction::Options trxOptions;
   trxOptions.waitForSync = waitForSync;
-  transaction::Methods trx(ctx(), {}, writeCollections, {}, trxOptions);
+  transaction::Methods trx(_ctx, {}, writeCollections, {}, trxOptions);
 
   Result tRes = co_await trx.beginAsync();
 
@@ -1069,7 +1060,7 @@ futures::Future<OperationResult> GraphOperations::createVertex(
 
   std::vector<std::string> writeCollections;
   writeCollections.emplace_back(collectionName);
-  transaction::Methods trx(ctx(), {}, writeCollections, {}, trxOptions);
+  transaction::Methods trx(_ctx, {}, writeCollections, {}, trxOptions);
 
   Result res = co_await trx.beginAsync();
 
@@ -1131,7 +1122,7 @@ futures::Future<OperationResult> GraphOperations::removeEdgeOrVertex(
 
   transaction::Options trxOptions;
   trxOptions.waitForSync = waitForSync;
-  transaction::Methods trx{ctx(), {}, trxCollections, {}, trxOptions};
+  transaction::Methods trx{_ctx, {}, trxCollections, {}, trxOptions};
   trx.addHint(transaction::Hints::Hint::GLOBAL_MANAGED);
 
   res = co_await trx.beginAsync();
@@ -1160,7 +1151,7 @@ futures::Future<OperationResult> GraphOperations::removeEdgeOrVertex(
       bindVars->close();
 
       auto query =
-          arangodb::aql::Query::create(ctx(), queryString, std::move(bindVars));
+          arangodb::aql::Query::create(_ctx, queryString, std::move(bindVars));
       auto queryResult = query->executeSync();
 
       if (queryResult.result.fail()) {

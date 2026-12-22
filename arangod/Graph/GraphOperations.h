@@ -51,17 +51,18 @@ class GraphOperations {
   std::shared_ptr<transaction::Context> _ctx;
 
   Graph const& graph() const { return _graph; };
-  std::shared_ptr<transaction::Context> ctx();
 
  public:
   GraphOperations() = delete;
   GraphOperations(Graph& graph_, Database& vocbase,
                   transaction::OperationOrigin operationOrigin,
-                  std::shared_ptr<transaction::Context> const& ctx = nullptr)
+                  std::shared_ptr<transaction::Context> ctx)
       : _graph(graph_),
         _vocbase(vocbase),
         _operationOrigin(operationOrigin),
-        _ctx(ctx) {}
+        _ctx(std::move(ctx)) {
+    ADB_PROD_ASSERT(_ctx != nullptr);
+  }
 
   // TODO I added the complex result type for the get* methods to exactly
   // reproduce (in the RestGraphHandler) the behavior of the similar methods
