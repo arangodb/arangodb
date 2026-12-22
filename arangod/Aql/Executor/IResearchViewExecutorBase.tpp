@@ -29,6 +29,7 @@
 #include "IResearch/Search.h"
 #include "IResearch/IResearchFilterFactoryCommon.h"
 #include "IResearch/IResearchReadUtils.h"
+#include "Logger/LogMacros.h"
 #include "error/error.hpp"
 
 namespace arangodb::aql {
@@ -564,20 +565,30 @@ IResearchViewExecutorBase<Impl, ExecutionTraits>::skipRowsRange(
       impl.reset(needFullCount);
     }
     TRI_ASSERT(_inputRow.isInitialized());
-    if (call.getOffset() > 0) {
-      // OffsetPhase need to skip atMost offset
-      call.didSkip(impl.skip(call.getOffset(), stats));
-    } else {
-      TRI_ASSERT(call.getLimit() == 0 && call.hasHardLimit());
-      // skip all - fullCount phase
-      call.didSkip(impl.skipAll(stats));
-    }
     // only heapsort version could possibly fetch more than skip requested
     TRI_ASSERT(_indexReadBuffer.empty() || !infos().heapSort().empty());
 
-    if (call.needSkipMore()) {
-      // We still need to fetch more
-      // trigger refetch of new input row
+    // Advance to the next upstream row only after the current view iterator
+    // has been exhausted. During fullCount processing, call.needSkipMore()
+    // remains true even after the offset is satisfied (offset == 0,
+    // hardLimit == 0, fullCount == true). Advancing based on this condition
+    // alone would skip the remaining documents before skipAll() can count them.
+    if (call.getOffset() > 0) {
+      // Offset phase: skip at most offset from the current input row.
+      size_t const toSkip = call.getOffset();
+      size_t const skipped = impl.skip(toSkip, stats);
+      call.didSkip(skipped);
+
+      if (skipped < toSkip) {
+        // Current input row's view is exhausted before the offset was met.
+        inputRange.advanceDataRow();
+        _inputRow = InputAqlItemRow{CreateInvalidInputRowHint{}};
+      }
+    } else {
+      TRI_ASSERT(call.getLimit() == 0 && call.hasHardLimit());
+      // fullCount / hardLimit 0: count and finish the current input row.
+      call.didSkip(impl.skipAll(stats));
+
       inputRange.advanceDataRow();
       _inputRow = InputAqlItemRow{CreateInvalidInputRowHint{}};
     }

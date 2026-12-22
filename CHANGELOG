@@ -19,6 +19,11 @@
   paths are being enumerated, reducing unnecessary path processing and improving query 
   performance for affected queries.
 
+* COR-1114: Fixed an issue where the fullCount result could be incorrect for AQL 
+  queries using LIMIT with an ArangoSearch view or search-alias view. In some cases, 
+  the reported count included only the skipped documents instead of all documents 
+  matching the search condition.
+
 * Updated the Ubuntu base of the Docker images to the 2026-12-17 package
   snapshot: dpkg 1.23.7ubuntu1.1, perl 5.40.1-7ubuntu0.6,
   rust-coreutils 0.10.0-1ubuntu2~26.04.2, shadow 1:4.17.4-2ubuntu3.2 and
