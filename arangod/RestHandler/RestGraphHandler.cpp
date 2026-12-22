@@ -97,7 +97,12 @@ RestGraphHandler::RestGraphHandler(
     application_features::ApplicationServer& server, GeneralRequest* request,
     GeneralResponse* response)
     : RestVocbaseBaseHandler(server, request, response),
-      _graphManager(_vocbase, transaction::OperationOriginREST{::moduleName}) {}
+      _graphManagerPtr(std::make_unique<GraphManager>(
+          _vocbase, transaction::OperationOriginREST{::moduleName})),
+      _graphManager(*_graphManagerPtr) {}
+
+// needs to be in .cpp for pimpl
+RestGraphHandler::~RestGraphHandler() = default;
 
 // Mounted at /_api/gharial (prefix)
 auto RestGraphHandler::executeAsync() -> futures::Future<futures::Unit> {

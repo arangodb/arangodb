@@ -23,17 +23,18 @@
 #pragma once
 
 #include <optional>
+#include <memory>
 
-#include "Graph/GraphManager.h"
 #include "RestHandler/RestVocbaseBaseHandler.h"
 
 namespace arangodb {
 
 namespace graph {
 class Graph;
-}
+class GraphManager;
+}  // namespace graph
 
-class RestGraphHandler : public arangodb::RestVocbaseBaseHandler {
+class RestGraphHandler : public RestVocbaseBaseHandler {
  private:
   enum class GraphProperty { VERTICES, EDGES };
 
@@ -45,7 +46,7 @@ class RestGraphHandler : public arangodb::RestVocbaseBaseHandler {
   RestGraphHandler(application_features::ApplicationServer& server,
                    GeneralRequest* request, GeneralResponse* response);
 
-  ~RestGraphHandler() = default;
+  ~RestGraphHandler();
 
   char const* name() const override final { return "RestGraphHandler"; }
 
@@ -243,6 +244,10 @@ class RestGraphHandler : public arangodb::RestVocbaseBaseHandler {
   std::optional<RevisionId> handleRevision() const;
 
  private:
-  graph::GraphManager _graphManager;
+  // quick pimpl workaround to get around excessive recompiling; either drop it
+  // before merging, or keep only the unique_ptr and access it directly (drop
+  // the reference)
+  std::unique_ptr<graph::GraphManager> const _graphManagerPtr;
+  graph::GraphManager& _graphManager;
 };
 }  // namespace arangodb
