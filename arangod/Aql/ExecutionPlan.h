@@ -106,6 +106,10 @@ class ExecutionPlan {
   static unsigned buildSerializationFlags(bool verbose, bool includeInternals,
                                           bool explainRegisters) noexcept;
 
+  /// @brief hash a serialized plan's shape, without estimates
+  static uint64_t fingerprint(velocypack::Slice plan);
+  static std::string fingerprintString(uint64_t fingerprint);
+
   /// @brief export to VelocyPack
   void toVelocyPack(velocypack::Builder& builder, unsigned flags,
                     std::function<void(velocypack::Builder&)> const&

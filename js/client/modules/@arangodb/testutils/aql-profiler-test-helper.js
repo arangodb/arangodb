@@ -445,6 +445,7 @@ function assertIsLevel2Profile (profile, {fullCount} = {}) {
     'warnings',
     'profile',
     'plan',
+    'planHash',
   ]);
 
   assertIsProfileStatsObject(profile.stats, {level: 2, fullCount});

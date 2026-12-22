@@ -24,7 +24,7 @@
 
 'use strict';
 const jsunity = require('jsunity');
-const {assertEqual, assertMatch} = jsunity.jsUnity.assertions;
+const {assertEqual, assertNotEqual, assertMatch, assertTrue} = jsunity.jsUnity.assertions;
 const arangodb = require('@arangodb');
 const arango = arangodb.arango;
 const db = arangodb.db;
@@ -90,6 +90,72 @@ function QueryMisestimateFactorSuite() {
       let found = slowLines();
       assertEqual(1, found.length);
       assertMatch(new RegExp(`, misestimated: \\[\\d+ EnumerateCollectionNode ${cn} 1000/1(, |\\])`), found[0].message);
+    },
+
+    testPlanHashMatchesExplainAndProfile: function () {
+      setProperties({ slowQueryThreshold: 0 });
+      db._query(query).toArray();
+      let found = slowLines();
+      assertEqual(1, found.length);
+      let m = found[0].message.match(/, planhash: ([0-9a-f]{16}), /);
+      assertTrue(m !== null, found[0].message);
+      let fingerprint = m[1];
+      assertMatch(new RegExp(`\\], planhash: ${fingerprint}, database: `), lines()[0].message);
+
+      let explained = arango.POST("/_api/explain", { query });
+      assertEqual(fingerprint, explained.planHash);
+      let profiled = db._query(query, {}, { profile: 2 }).getExtra();
+      assertEqual(fingerprint, profiled.planHash);
+
+      // another index changes the plan and its hash
+      db[cn].ensureIndex({ type: "persistent", fields: ["value"], name: "fp" });
+      try {
+        assertNotEqual(fingerprint, arango.POST("/_api/explain", { query }).planHash);
+      } finally {
+        db[cn].dropIndex("fp");
+      }
+    },
+
+    testPlanHashSeesTraversalIndexes: function () {
+      const vn = "UnitTestsMisestimateVertices";
+      const en = "UnitTestsMisestimateEdges";
+      db._create(vn);
+      db._createEdgeCollection(en);
+      try {
+        let edges = [];
+        for (let i = 0; i < 2000; ++i) {
+          db[vn].insert({ _key: `v${i}` });
+          edges.push({ _from: `${vn}/v0`, _to: `${vn}/v${i}`, type: i % 100 === 0 ? "a" : `b${i}` });
+        }
+        db[en].insert(edges);
+        // let the traversal use an index at depth 0
+        const traversal = `FOR v, e, p IN 1..2 OUTBOUND '${vn}/v0' ${en} FILTER p.edges[0].type == 'a' RETURN v._key`;
+        const fingerprint = () => arango.POST("/_api/explain", { query: traversal }).planHash;
+        const executed = () => db._query(traversal, {}, { profile: 2 }).getExtra().planHash;
+        let before = fingerprint();
+        assertEqual(before, executed());
+        db[en].ensureIndex({ type: "persistent", fields: ["_from", "type"] });
+        assertNotEqual(before, fingerprint());
+        assertEqual(fingerprint(), executed());
+        // the same index at another depth
+        assertNotEqual(fingerprint(), arango.POST("/_api/explain", { query: traversal.replace("edges[0]", "edges[1]") }).planHash);
+
+        // a plan from the plan cache hashes the same
+        setProperties({ slowQueryThreshold: 0 });
+        arango.DELETE("/_admin/log/entries");
+        const cachable = `FOR v, e, p IN 1..2 OUTBOUND @start ${en} FILTER p.edges[0].type == 'a' RETURN v._key`;
+        const options = { optimizePlanForCaching: true, usePlanCache: true };
+        db._query(cachable, { start: `${vn}/v0` }, options).toArray();
+        assertTrue(db._query(cachable, { start: `${vn}/v0` }, options).hasOwnProperty("planCacheKey"));
+        let hashes = arango.GET("/_admin/log/entries?upto=warn").messages
+          .filter((m) => /slow query: 'FOR v, e, p IN 1\.\.2 OUTBOUND @start/.test(m.message))
+          .map((m) => m.message.match(/, planhash: ([0-9a-f]{16})/)[1]);
+        assertEqual(2, hashes.length);
+        assertEqual(hashes[0], hashes[1]);
+      } finally {
+        db._drop(en);
+        db._drop(vn);
+      }
     },
 
     testSlowLineWithoutFactorHasNoNodes: function () {

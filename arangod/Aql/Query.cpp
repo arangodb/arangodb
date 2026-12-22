@@ -467,6 +467,7 @@ async<void> Query::prepareQuery() {
       auto const collections = querySlice.get("collections");
       auto const variables = querySlice.get("variables");
       auto const views = querySlice.get("views");
+      _executedPlan = _planSliceCopy;
       prepareFromVelocyPackWithoutInstantiate(querySlice, collections, views,
                                               variables);
       co_await instantiatePlan(querySlice);
@@ -506,7 +507,8 @@ async<void> Query::prepareQuery() {
           buildSerializeQueryDataCallback({.includeNumericIds = true,
                                            .includeViews = false,
                                            .includeViewsSeparately = true}));
-      _activity->setPlanSlice(serialized.sharedSlice());
+      _executedPlan = serialized.sharedSlice();
+      _activity->setPlanSlice(_executedPlan);
     }
 
     // keep serialized copy of unchanged plan to include in query profile
@@ -1209,6 +1211,9 @@ ExecutionState Query::finalize(velocypack::Builder& extras) {
 
     if (keepPlan) {
       extras.add("plan", _planSliceCopy.slice());
+      if (!planHash().empty()) {
+        extras.add("planHash", VPackValue(planHash()));
+      }
     }
   }
 
@@ -1271,6 +1276,9 @@ QueryResult Query::explain() {
       {
         VPackBuilder& b = *result.extra;
         VPackObjectBuilder guard(&b, /*unindexed*/ true);
+        b.add("planHash",
+              VPackValue(ExecutionPlan::fingerprintString(
+                  ExecutionPlan::fingerprint(_planSliceCopy.slice()))));
         // warnings
         TRI_ASSERT(_warnings.empty());
         _warnings.toVelocyPack(b);
@@ -1450,6 +1458,11 @@ QueryResult Query::explain() {
     {
       VPackBuilder& b = *result.extra;
       VPackObjectBuilder guard(&b, /*unindexed*/ true);
+      if (!_queryOptions.allPlans) {
+        b.add("planHash",
+              VPackValue(ExecutionPlan::fingerprintString(
+                  ExecutionPlan::fingerprint(result.data->slice()))));
+      }
       // warnings
       _warnings.toVelocyPack(b);
       b.add(VPackValue("stats"));
@@ -2780,6 +2793,17 @@ std::string Query::misestimatedNodes() const {
   return nodes;
 }
 
+std::string const& Query::planHash() const {
+  if (!_planHash.has_value()) {
+    _planHash.emplace();
+    if (!_executedPlan.isNone()) {
+      *_planHash = ExecutionPlan::fingerprintString(
+          ExecutionPlan::fingerprint(_executedPlan.slice()));
+    }
+  }
+  return *_planHash;
+}
+
 void Query::logMisestimated(QuerySerializationOptions const& options,
                             std::string_view nodes) const {
   std::string bindParameters;
@@ -2789,10 +2813,11 @@ void Query::logMisestimated(QuerySerializationOptions const& options,
   }
   // query text last, so a cut message keeps the rest
   LOG_TOPIC("8bcf1", WARN, Logger::QUERIES)
-      << "misestimated query: [" << nodes << "], database: " << vocbase().name()
-      << ", user: " << user() << ", id: " << id() << ", token: QRY" << id()
-      << bindParameters << ", took: " << Logger::FIXED(queryTime())
-      << " s, query: '"
+      << "misestimated query: [" << nodes << "]"
+      << (planHash().empty() ? "" : ", planhash: ") << planHash()
+      << ", database: " << vocbase().name() << ", user: " << user()
+      << ", id: " << id() << ", token: QRY" << id() << bindParameters
+      << ", took: " << Logger::FIXED(queryTime()) << " s, query: '"
       << extractQueryString(options.queryStringMaxLength,
                             options.includeQueryString)
       << "'";
@@ -2828,6 +2853,7 @@ void Query::logSlow(QuerySerializationOptions const& options,
       << ", peak memory usage: " << resourceMonitor().peak()
       << ", exit code: " << result().errorNumber()
       << ", took: " << Logger::FIXED(queryTime()) << " s"
+      << (planHash().empty() ? "" : ", planhash: ") << planHash()
       << (misestimated.empty() ? "" : ", misestimated: [") << misestimated
       << (misestimated.empty() ? "" : "]");
 }

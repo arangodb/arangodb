@@ -83,7 +83,8 @@
   names each plan node whose produced rows differ from the estimate by more
   than the factor, marked `limited` if a `LIMIT` stopped it early. With
   `logMisestimates` on, such queries also get a warning of their own, slow
-  or not.
+  or not. The slow query message carries `planhash: <hash>`, a hash of the
+  plan's shape, and explain and profile return it as `planHash`.
 
 
 4.0.0 (2026-12-14)
