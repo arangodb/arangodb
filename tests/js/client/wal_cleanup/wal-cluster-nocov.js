@@ -121,6 +121,7 @@ function WalCleanupSuite () {
         for (let i = 0; i < 20; ++i) {
           c.insert(docs);
         }
+        require("internal").wal.flush(true, true);
       };
 
       const agents = IM.getInstancesRole(instanceRole.agent);
