@@ -1,6 +1,12 @@
 4.0.1-devel (XXXX-XX-XX)
 ------------------------
 
+* The FIPS Docker image now contains the OpenSSL FIPS module configuration
+  (`/opt/ssl/fipsmodule.cnf`), generated when the image is built instead of
+  by the entrypoint. `arangod` with `--server.fips-enable` (or
+  `FEDRAMP_HIGH=on`) now also starts when the entrypoint is bypassed, for
+  example by the Kubernetes operator, and with a read-only root filesystem.
+
 * Fixed a request that waited for an asynchronous AQL operation (for example a
   cursor fetch) hanging forever when the scheduler queue was full at the moment
   it should have been woken up. The hung request kept its query, transaction
