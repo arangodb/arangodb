@@ -1,4 +1,4 @@
-# pins sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd 20261217T000000Z dockerfile e3987a4eda7c5eb7d00de05ef3e7cef95af6fd74
+# pins sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd 20261222T000000Z dockerfile e3987a4eda7c5eb7d00de05ef3e7cef95af6fd74
 apt	3.2.2ubuntu0.1
 base-files	14ubuntu6.3
 base-passwd	3.6.8
@@ -78,7 +78,7 @@ ncurses-bin	6.6+20251231-1
 openssl	3.5.5-1ubuntu3.8
 openssl-provider-legacy	3.5.5-1ubuntu3.8
 passwd	1:4.17.4-2ubuntu3.2
-perl-base	5.40.1-7ubuntu0.6
+perl-base	5.40.1-7ubuntu0.7
 procps	2:4.0.4-9ubuntu1
 rust-coreutils	0.10.0-1ubuntu2~26.04.2
 sed	4.9-2ubuntu1
