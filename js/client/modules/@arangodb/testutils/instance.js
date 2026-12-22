@@ -1239,6 +1239,7 @@ class instance {
               ' after ' + timeout + 's grace period; marking crashy.');
         this.serverCrashedLocal = true;
         counters.shutdownSuccess = false;
+        this.dumpAsyncRegistry('shutdown timeout');
         this.killWithCoreDump('shutdown timeout; instance "' +
                               this.name +
                               '" forcefully KILLED after 60s');
@@ -1576,6 +1577,37 @@ class instance {
       }
       this.memProfCounter ++;
     });
+  }
+
+  // Save the async registry (all active coroutines and what they await) next
+  // to the log file, so a hung request can be analysed after the fact; core
+  // dumps of the CI builds lack the type info to read it. Best effort: a hung
+  // server may not answer, so this never throws.
+  dumpAsyncRegistry(reason) {
+    if (this.pid === null || !this.isRunning()) {
+      return;
+    }
+    let fn = fs.join(this.rootDir, `async-registry_${this.pid}_${Date.now()}.json`);
+    let oldTimeout = arango.timeout();
+    try {
+      this.toThisInstance(() => {
+        try {
+          arango.timeout(30);
+          // as JSON, so that the async registry pretty-printer can read the file
+          let reply = arango.GET_RAW('/_admin/async-registry', { accept: 'application/json' });
+          if (reply.code === 200) {
+            fs.write(fn, (typeof reply.body === 'string') ? reply.body : JSON.stringify(reply.parsedBody));
+            print(CYAN + Date() + ` ${reason}: saved async registry of ${this.name} to ${fn}` + RESET);
+          } else {
+            print(RED + Date() + ` ${reason}: acquiring async registry of ${this.name} failed: ${reply.code} ${reply.errorMessage || ''}` + RESET);
+          }
+        } finally {
+          arango.timeout(oldTimeout);
+        }
+      }, false, false);
+    } catch (ex) {
+      print(RED + Date() + ` ${reason}: acquiring async registry of ${this.name} failed: ${ex}` + RESET);
+    }
   }
 
   processSanitizerReports() {
