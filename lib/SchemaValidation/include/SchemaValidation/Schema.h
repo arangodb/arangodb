@@ -27,6 +27,9 @@
 
 #include "boost/regex.hpp"
 
+namespace arangodb {
+struct ICancellationToken;
+}
 namespace tao::json {
 namespace internal {
 // TODO: Check if these grammars are correct.
@@ -862,6 +865,7 @@ class schema_consumer {
  private:
   const std::shared_ptr<const schema_container<Traits>> m_container;
   const schema_node<Traits>* const m_node;
+  arangodb::ICancellationToken const* const m_token;
 
   std::vector<std::unique_ptr<events_compare<Traits>>> m_enum;
   std::unique_ptr<events::hash> m_hash;
@@ -1351,8 +1355,9 @@ class schema_consumer {
 
  public:
   schema_consumer(const std::shared_ptr<const schema_container<Traits>>& c,
-                  const schema_node<Traits>& n)
-      : m_container(c), m_node(&n) {
+                  const schema_node<Traits>& n,
+                  arangodb::ICancellationToken const* token)
+      : m_container(c), m_node(&n), m_token(token) {
     if (m_node->m_flags & HAS_ENUM) {
       const auto& a = m_node->m_value->at("enum").get_array();
       m_enum.reserve(a.size());
@@ -1363,24 +1368,24 @@ class schema_consumer {
     }
     if (const auto* p = m_node->m_all_of) {
       for (const auto& e : p->get_array()) {
-        m_all_of.push_back(m_container->consumer(&e.skip_value_ptr()));
+        m_all_of.push_back(m_container->consumer(&e.skip_value_ptr(), m_token));
       }
     }
     if (const auto* p = m_node->m_any_of) {
       for (const auto& e : p->get_array()) {
-        m_any_of.push_back(m_container->consumer(&e.skip_value_ptr()));
+        m_any_of.push_back(m_container->consumer(&e.skip_value_ptr(), m_token));
       }
     }
     if (const auto* p = m_node->m_one_of) {
       for (const auto& e : p->get_array()) {
-        m_one_of.push_back(m_container->consumer(&e.skip_value_ptr()));
+        m_one_of.push_back(m_container->consumer(&e.skip_value_ptr(), m_token));
       }
     }
     if (const auto* p = m_node->m_not) {
-      m_not = m_container->consumer(p);
+      m_not = m_container->consumer(p, m_token);
     }
     for (const auto& e : m_node->m_schema_dependencies) {
-      m_schema_dependencies.emplace(e.first, m_container->consumer(e.second));
+      m_schema_dependencies.emplace(e.first, m_container->consumer(e.second, m_token));
     }
   }
 
@@ -1615,18 +1620,18 @@ class schema_consumer {
     if (m_match && m_count.empty()) {
       if (const auto* p = m_node->m_items) {
         if (p->is_object()) {
-          m_item = m_container->consumer(p);
+          m_item = m_container->consumer(p, m_token);
         } else {
           const auto& a = p->get_array();
           if (!a.empty()) {
-            m_item = m_container->consumer(&a[0].skip_value_ptr());
+            m_item = m_container->consumer(&a[0].skip_value_ptr(), m_token);
           }
         }
       }
       if (!m_item) {
         if (const auto* p = m_node->m_additional_items) {
           if (p->is_object()) {
-            m_item = m_container->consumer(p);
+            m_item = m_container->consumer(p, m_token);
           }
         }
       }
@@ -1669,18 +1674,18 @@ class schema_consumer {
     if (m_match && (m_count.size() == 1)) {
       if (const auto* p = m_node->m_items) {
         if (p->is_object()) {
-          m_item = m_container->consumer(p);
+          m_item = m_container->consumer(p, m_token);
         } else {
           const auto& a = p->get_array();
           if (next < a.size()) {
-            m_item = m_container->consumer(&a[next].skip_value_ptr());
+            m_item = m_container->consumer(&a[next].skip_value_ptr(), m_token);
           }
         }
       }
       if (!m_item) {
         if (const auto* p = m_node->m_additional_items) {
           if (p->is_object()) {
-            m_item = m_container->consumer(p);
+            m_item = m_container->consumer(p, m_token);
           }
         }
       }
@@ -1779,12 +1784,12 @@ class schema_consumer {
         const auto it = o.find(sv);
         if (it != o.end()) {
           m_properties.push_back(
-              m_container->consumer(&it->second.skip_value_ptr()));
+              m_container->consumer(&it->second.skip_value_ptr(), m_token));
         }
       }
       for (const auto& e : m_node->m_pattern_properties) {
         if (boost::regex_search(sv.begin(), sv.end(), e.first)) {
-          m_properties.push_back(m_container->consumer(e.second));
+          m_properties.push_back(m_container->consumer(e.second, m_token));
         }
       }
       if (m_properties.empty()) {
@@ -1794,7 +1799,7 @@ class schema_consumer {
               m_match = false;
             }
           } else {
-            m_properties.push_back(m_container->consumer(p));
+            m_properties.push_back(m_container->consumer(p, m_token));
           }
         }
       }
@@ -1909,17 +1914,19 @@ class schema_container
   }
 
   [[nodiscard]] std::unique_ptr<schema_consumer<Traits>> consumer(
-      const basic_value<Traits>* p) const {
+      const basic_value<Traits>* p,
+      arangodb::ICancellationToken const* token) const {
     const auto it = m_nodes.find(p);
     if (it == m_nodes.end()) {
       throw std::logic_error("invalid node ptr, no schema registered");
     }
     return std::make_unique<schema_consumer<Traits>>(this->shared_from_this(),
-                                                     *it->second);
+                                                     *it->second, token);
   }
 
-  [[nodiscard]] std::unique_ptr<schema_consumer<Traits>> consumer() const {
-    return consumer(&m_value);
+  [[nodiscard]] std::unique_ptr<schema_consumer<Traits>> consumer(
+      arangodb::ICancellationToken const* token) const {
+    return consumer(&m_value, token);
   }
 };
 
@@ -1934,15 +1941,15 @@ class basic_schema {
   explicit basic_schema(const basic_value<Traits>& v)
       : m_container(std::make_shared<internal::schema_container<Traits>>(v)) {}
 
-  [[nodiscard]] std::unique_ptr<internal::schema_consumer<Traits>> consumer()
-      const {
-    return m_container->consumer();
+  [[nodiscard]] std::unique_ptr<internal::schema_consumer<Traits>> consumer(
+      arangodb::ICancellationToken const* token) const {
+    return m_container->consumer(token);
   }
 
   [[nodiscard]] bool validate(const basic_value<Traits>& v) const {
     // TODO: Value validation should be implemented independently,
     // as it could be more efficient than Events validation!
-    const auto c = consumer();
+    const auto c = consumer(nullptr);
     events::from_value(*c, v);
     return c->finalize();
   }

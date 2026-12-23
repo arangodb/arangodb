@@ -141,7 +141,7 @@ AqlValue functions::SchemaValidate(ExpressionContext* expressionContext,
     });
 
     try {
-      res = validator->validateOne(docValue.slice(), vopts);
+      res = validator->validateOne(docValue.slice(), vopts, expressionContext);
     } catch (std::runtime_error& e) {
       THROW_ARANGO_EXCEPTION_MESSAGE(
           TRI_ERROR_BAD_PARAMETER,

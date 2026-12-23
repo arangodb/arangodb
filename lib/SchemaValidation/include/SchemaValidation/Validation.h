@@ -14,10 +14,13 @@ template<template<typename...> class Traits>
 class basic_schema;
 }
 
-namespace arangodb::validation {
+namespace arangodb {
+struct ICancellationToken;
+namespace validation {
 [[nodiscard]] bool validate(
     tao::json::basic_schema<tao::json::traits> const& schema,
-    SpecialProperties special, VPackSlice const doc, VPackOptions const*);
+    SpecialProperties special, VPackSlice const doc, VPackOptions const*,
+    ICancellationToken const* token);
 
 [[nodiscard]] tao::json::value slice_to_value(
     VPackSlice const& doc, SpecialProperties special = SpecialProperties::None,
@@ -27,6 +30,7 @@ namespace arangodb::validation {
 [[nodiscard]] tao::json::basic_schema<tao::json::traits>* new_schema(
     VPackSlice const& schema);
 
-}  // namespace arangodb::validation
+}  // namespace validation
+}  // namespace arangodb
 
 #endif

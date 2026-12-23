@@ -37,7 +37,7 @@ namespace {
 
 bool isValid(tao::json::schema const& schema, velocypack::Slice doc) {
   return validate(schema, SpecialProperties::None, doc,
-                  &velocypack::Options::Defaults);
+                  &velocypack::Options::Defaults, nullptr);
 }
 
 velocypack::Builder stringRule(std::string const& pattern) {

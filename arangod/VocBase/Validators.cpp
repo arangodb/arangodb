@@ -162,7 +162,7 @@ Result ValidatorBase::validate(VPackSlice newDoc, VPackSlice oldDoc,
   }
 
   if (isInsert) {
-    return this->validateOne(newDoc, options);
+    return this->validateOne(newDoc, options, nullptr);
   }
 
   /* update replace case */
@@ -173,19 +173,19 @@ Result ValidatorBase::validate(VPackSlice newDoc, VPackSlice oldDoc,
 
   if (this->_level == ValidationLevel::Strict) {
     // Changed document must be good!
-    return validateOne(newDoc, options);
+    return validateOne(newDoc, options, nullptr);
   }
 
   TRI_ASSERT(this->_level == ValidationLevel::Moderate);
   // Changed document must be good IIF the unmodified
   // document passed validation.
 
-  auto resNew = this->validateOne(newDoc, options);
+  auto resNew = this->validateOne(newDoc, options, nullptr);
   if (resNew.ok()) {
     return {};
   }
 
-  if (this->validateOne(oldDoc, options).fail()) {
+  if (this->validateOne(oldDoc, options, nullptr).fail()) {
     return {};
   }
 
@@ -206,8 +206,8 @@ void ValidatorBase::toVelocyPack(VPackBuilder& b) const {
 ValidatorBool::ValidatorBool(VPackSlice params) : ValidatorBase(params) {
   _result = params.get(StaticStrings::ValidationParameterRule).getBool();
 }
-Result ValidatorBool::validateOne(VPackSlice slice,
-                                  VPackOptions const* options) const {
+Result ValidatorBool::validateOne(VPackSlice slice, VPackOptions const* options,
+                                  ICancellationToken const* token) const {
   if (_result) {
     return {};
   }
@@ -244,8 +244,9 @@ ValidatorJsonSchema::ValidatorJsonSchema(VPackSlice params)
 }
 
 Result ValidatorJsonSchema::validateOne(VPackSlice slice,
-                                        VPackOptions const* options) const {
-  auto res = validation::validate(*_schema, _special, slice, options);
+                                        VPackOptions const* options,
+                                        ICancellationToken const* token) const {
+  auto res = validation::validate(*_schema, _special, slice, options, token);
   if (res) {
     return {};
   }

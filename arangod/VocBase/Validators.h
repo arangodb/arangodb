@@ -37,6 +37,8 @@ class basic_schema;
 
 namespace arangodb {
 
+struct ICancellationToken;
+
 enum class ValidationLevel {
   None = 0,
   New = 1,
@@ -59,7 +61,8 @@ struct ValidatorBase {
 
   // Validate a single document in the specialized class ignoring the level.
   // This version is used in the implementations of AQL Functions.
-  virtual Result validateOne(VPackSlice slice, VPackOptions const*) const = 0;
+  virtual Result validateOne(VPackSlice slice, VPackOptions const*,
+                             ICancellationToken const*) const = 0;
 
   void toVelocyPack(VPackBuilder&) const;
   virtual char const* type() const = 0;
@@ -80,7 +83,8 @@ struct ValidatorBase {
 
 struct ValidatorJsonSchema : public ValidatorBase {
   explicit ValidatorJsonSchema(VPackSlice params);
-  Result validateOne(VPackSlice slice, VPackOptions const*) const override;
+  Result validateOne(VPackSlice slice, VPackOptions const*,
+                     ICancellationToken const* token) const override;
   void toVelocyPackDerived(VPackBuilder& b) const override;
   char const* type() const override;
 
@@ -91,7 +95,8 @@ struct ValidatorJsonSchema : public ValidatorBase {
 
 struct ValidatorBool : public ValidatorBase {
   explicit ValidatorBool(VPackSlice params);
-  Result validateOne(VPackSlice slice, VPackOptions const*) const override;
+  Result validateOne(VPackSlice slice, VPackOptions const*,
+                     ICancellationToken const* token) const override;
   void toVelocyPackDerived(VPackBuilder& b) const override;
   char const* type() const override;
 

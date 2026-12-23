@@ -73,9 +73,9 @@ namespace {
 template<template<typename...> class Traits>
 [[nodiscard]] bool validate_with_consumer(
     const tao::json::basic_schema<Traits>& schema, SpecialProperties special,
-    VPackSlice const& v,
-    VPackOptions const* options = &VPackOptions::Defaults) {
-  const auto c = schema.consumer();
+    VPackSlice const& v, VPackOptions const* options,
+    ICancellationToken const* token) {
+  const auto c = schema.consumer(token);
   tao::json::events::from_value<Traits>(*c, v, options, nullptr, special);
   return c->finalize();
 }
@@ -126,8 +126,9 @@ bool skip_special(std::string_view view, SpecialProperties special) {
 }
 
 bool validate(tao::json::schema const& schema, SpecialProperties special,
-              VPackSlice const doc, VPackOptions const* options) {
-  return validate_with_consumer(schema, special, doc, options);
+              VPackSlice const doc, VPackOptions const* options,
+              ICancellationToken const* token) {
+  return validate_with_consumer(schema, special, doc, options, token);
 }
 
 bool validate(tao::json::value const& doc, tao::json::schema const& schema) {
