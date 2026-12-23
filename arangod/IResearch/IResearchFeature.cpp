@@ -531,7 +531,8 @@ void registerFilters(aql::AqlFunctionFeature& functions) {
   using arangodb::iresearch::addFunction;
 
   constexpr auto flags = aql::Function::makeFlags(
-      aql::Function::Flags::Deterministic, aql::Function::Flags::Cacheable,
+      aql::Function::Flags::Pure, aql::Function::Flags::Deterministic,
+      aql::Function::Flags::Cacheable,
       aql::Function::Flags::CanRunOnDBServerCluster,
       aql::Function::Flags::CanRunOnDBServerOneShard,
       aql::Function::Flags::CanUseInAnalyzer);
@@ -561,7 +562,14 @@ void registerFilters(aql::AqlFunctionFeature& functions) {
 
   // (filter expression, analyzer)
   // cannot be used in analyzers!
-  addFunction(functions, {"ANALYZER", ".,.", flagsNoAnalyzer, &contextFunc});
+  addFunction(functions, {"ANALYZER", ".,.",
+                          aql::Function::makeFlags(
+                              aql::Function::Flags::Pure,
+                              aql::Function::Flags::Deterministic,
+                              aql::Function::Flags::Cacheable,
+                              aql::Function::Flags::CanRunOnDBServerCluster,
+                              aql::Function::Flags::CanRunOnDBServerOneShard),
+                          &contextFunc});
 }
 
 void registerFunctions(aql::AqlFunctionFeature& functions) {
