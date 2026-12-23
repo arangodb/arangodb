@@ -58,6 +58,79 @@ const testPaths = {
   'python_driver': []
 };
 
+// Run before the servers start: the driver's pyproject.toml against what the
+// python-test image has. Its Python, its dependencies, and the development
+// ones the image has or the tests import must be installed at versions they
+// accept; other development tools (linters, docs) are only listed. Arguments:
+// the driver checkout and the file to write what is missing to.
+const checkDependencies = String.raw`
+import sys
+sys.path[:] = [p for p in sys.path if p]
+try:
+    import tomllib
+except ModuleNotFoundError:
+    print("Python before 3.11, python driver dependencies not checked")
+    sys.exit(0)
+import ast, pathlib, platform
+from importlib import metadata
+from packaging.requirements import Requirement
+from packaging.specifiers import SpecifierSet
+from packaging.utils import canonicalize_name
+
+root, report = pathlib.Path(sys.argv[1]), sys.argv[2]
+pyproject = root / "pyproject.toml"
+if not pyproject.exists():
+    print(f"{pyproject} missing, python driver dependencies not checked")
+    sys.exit(0)
+data = tomllib.loads(pyproject.read_text())
+project = data.get("project", {})
+reqs = [(r, "") for r in project.get("dependencies", [])]
+for extra in ("dev", "test", "tests", "testing"):
+    reqs += [(r, extra) for r in project.get("optional-dependencies", {}).get(extra, [])]
+    reqs += [(r, extra) for r in data.get("dependency-groups", {}).get(extra, []) if isinstance(r, str)]
+
+imported = set()
+for path in (root / "tests").rglob("*.py"):
+    try:
+        tree = ast.parse(path.read_bytes())
+    except (SyntaxError, ValueError):
+        continue
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported.update(canonicalize_name(a.name.split(".")[0]) for a in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            imported.add(canonicalize_name(node.module.split(".")[0]))
+
+problems, unchecked, ok = [], [], 0
+python = project.get("requires-python")
+if python and not SpecifierSet(python).contains(platform.python_version(), prereleases=True):
+    problems.append(f"Python {python}: {platform.python_version()} installed")
+for text, extra in reqs:
+    req = Requirement(text)
+    if req.marker and not req.marker.evaluate({"extra": extra}):
+        continue
+    try:
+        have = metadata.version(req.name)
+    except metadata.PackageNotFoundError:
+        if extra and canonicalize_name(req.name) not in imported:
+            unchecked.append(req.name)
+        else:
+            problems.append(f"{text}: not installed")
+        continue
+    if not req.specifier.contains(have, prereleases=True):
+        problems.append(f"{text}: {have} installed")
+    else:
+        ok += 1
+
+pathlib.Path(report).write_text("".join(p + "\n" for p in problems))
+for p in problems:
+    print(f"python-test image lacks {p}")
+if unchecked:
+    print("not installed, not imported by the tests:", ", ".join(unchecked))
+print(f"python driver dependencies: {ok} satisfied, {len(problems)} not")
+sys.exit(1 if problems else 0)
+`;
+
 // //////////////////////////////////////////////////////////////////////////////
 // / @brief TEST: shell_http
 // //////////////////////////////////////////////////////////////////////////////
@@ -88,6 +161,27 @@ class runInPythonTest extends runWithAllureReport {
   }
   checkSutCleannessBefore() {}
   checkSutCleannessAfter() { return true; }
+  preStart() {
+    const report = fs.join(fs.getTempPath(), 'python_driver_dependencies.txt');
+    if (fs.exists(report)) {
+      fs.remove(report);
+    }
+    const rc = internal.executeExternalAndWait(
+      'python3', ['-c', checkDependencies, this.options.pythonsource, report]);
+    if (rc.exit === 0) {
+      return {state: true};
+    }
+    const lacks = fs.exists(report) && fs.read(report).trim() !== ''
+          ? fs.read(report).trim().split('\n').join('; ')
+          : 'see the dependency check output above';
+    return {
+      state: false,
+      shutdown: true,
+      message: ` The python-test image lacks what ${this.options.pythonsource} declares: ${lacks}. ` +
+        'Update scripts/docker/python-test/requirements.in, lock it with ' +
+        'scripts/docker/pip-lock.sh and rebuild the test images.'
+    };
+  }
   runOneTest(file) {
     print(this.instanceManager.setPassvoid(this.options.password));
     let testResultsDir = fs.join(this.instanceManager.rootDir, 'pythonresults');

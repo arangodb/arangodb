@@ -37,8 +37,7 @@ class SortCondition;
 struct Variable;
 
 /// @brief condition finder
-class ConditionFinder final
-    : public WalkerWorker<ExecutionNode, WalkerUniqueness::NonUnique> {
+class ConditionFinder final : public WalkerWorker<ExecutionNode> {
  public:
   ConditionFinder(ExecutionPlan* plan,
                   std::unordered_map<ExecutionNodeId, ExecutionNode*>& changes);

@@ -174,6 +174,7 @@ def test_setup_and_base_declare_the_same_parameters():
     assert params["pr-run"]["default"] is True
     assert params["security-check"]["default"] is False
     assert params["pin-product-base"]["default"] is False
+    assert params["pin-images-base"]["default"] is False
 
 
 def test_setup_workflow_is_named_after_pr_run():

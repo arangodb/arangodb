@@ -131,27 +131,28 @@ class SharedQueryState final
       std::forward<F>(cb)(false);
       return false;
     }
-    bool queued =
-        queueAsyncTask([cb(std::forward<F>(cb)), self(shared_from_this())] {
-          if (self->_valid) {
-            bool triggerWakeUp = true;
-            try {
-              triggerWakeUp = cb(true);
-            } catch (...) {
-              TRI_ASSERT(false);
-            }
-            std::unique_lock<std::mutex> guard(self->_mutex);
-            self->_numTasks.fetch_sub(1);  // simon: intentionally under lock
-            if (triggerWakeUp) {
-              self->notifyWaiter(guard);
-            }
-          } else {  // need to wakeup everybody
-            std::unique_lock<std::mutex> guard(self->_mutex);
-            self->_numTasks.fetch_sub(1);  // simon: intentionally under lock
-            guard.unlock();
-            self->_cv.notify_all();
-          }
-        });
+    // cb is copied, not moved: if queueing fails, the original cb is still
+    // needed for the synchronous fallback below.
+    bool queued = queueAsyncTask([cb, self(shared_from_this())] {
+      if (self->_valid) {
+        bool triggerWakeUp = true;
+        try {
+          triggerWakeUp = cb(true);
+        } catch (...) {
+          TRI_ASSERT(false);
+        }
+        std::unique_lock<std::mutex> guard(self->_mutex);
+        self->_numTasks.fetch_sub(1);  // simon: intentionally under lock
+        if (triggerWakeUp) {
+          self->notifyWaiter(guard);
+        }
+      } else {  // need to wakeup everybody
+        std::unique_lock<std::mutex> guard(self->_mutex);
+        self->_numTasks.fetch_sub(1);  // simon: intentionally under lock
+        guard.unlock();
+        self->_cv.notify_all();
+      }
+    });
 
     if (!queued) {
       // We first count down _numTasks to revert the counting up, since

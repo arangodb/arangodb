@@ -70,6 +70,7 @@
 #include "Aql/WalkerWorker.h"
 #include "Basics/VelocyPackHelper.h"
 #include "Basics/StaticStrings.h"
+#include "Containers/FlatHashMap.h"
 
 #include <absl/strings/str_cat.h>
 #include <frozen/unordered_map.h>
@@ -627,8 +628,7 @@ ExecutionNode::ExecutionNode(ExecutionPlan& plan, ExecutionNode const& other)
 /// will be the last in the array.
 void ExecutionNode::allToVelocyPack(velocypack::Builder& builder,
                                     unsigned flags) const {
-  struct NodeSerializer
-      : WalkerWorker<ExecutionNode, WalkerUniqueness::Unique> {
+  struct NodeSerializer : WalkerWorker<ExecutionNode> {
     NodeSerializer(VPackBuilder& builder, unsigned flags)
         : builder(builder), flags(flags) {}
     void after(ExecutionNode* n) override { n->toVelocyPack(builder, flags); }
@@ -637,8 +637,7 @@ void ExecutionNode::allToVelocyPack(velocypack::Builder& builder,
   } nodeSerializer{builder, flags};
 
   VPackArrayBuilder guard(&builder);
-  const_cast<ExecutionNode*>(this)->flatWalk(nodeSerializer,
-                                             FlattenType::INLINE_ASYNC);
+  const_cast<ExecutionNode*>(this)->walk(nodeSerializer);
 }
 
 /// @brief execution Node clone utility to be called by derived classes
@@ -733,7 +732,7 @@ bool ExecutionNode::isEqualTo(ExecutionNode const& other) const {
 
 /// @brief invalidate the cost estimation for the node and its dependencies
 void ExecutionNode::invalidateCost() {
-  struct CostInvalidator : WalkerWorkerBase<ExecutionNode> {
+  struct CostInvalidator : WalkerWorker<ExecutionNode> {
     void after(ExecutionNode* n) override { n->_costEstimate.invalidate(); }
   } invalidator;
   this->walk(invalidator);
@@ -746,7 +745,7 @@ CostEstimate ExecutionNode::getCost() const {
     // Use a walker to estimate cost of all direct and indirect dependencies.
     // This is necessary to avoid deeply nested recursive calls in
     // estimateCosts which could result in a stack overflow.
-    struct CostEstimator : WalkerWorkerBase<ExecutionNode> {
+    struct CostEstimator : WalkerWorker<ExecutionNode> {
       void after(ExecutionNode* n) override {
         if (!n->_costEstimate.isValid()) {
           n->_costEstimate = n->estimateCost();
@@ -760,38 +759,18 @@ CostEstimate ExecutionNode::getCost() const {
   return _costEstimate;
 }
 
-/// @brief functionality to walk an execution plan recursively
-bool ExecutionNode::walk(WalkerWorkerBase<ExecutionNode>& worker) {
-  return doWalk(worker, false, FlattenType::NONE);
-}
-
-/// @brief functionality to walk an execution plan recursively.
-/// This variant of walk(), when visiting a node,
-///  - first, when at a SubqueryNode, recurses into its subquery
-///  - after that recurses on its dependencies.
-/// This is in contrast to walk(), which recurses on the dependencies before
-/// recursing into the subquery.
-bool ExecutionNode::walkSubqueriesFirst(
-    WalkerWorkerBase<ExecutionNode>& worker) {
-  return doWalk(worker, true, FlattenType::NONE);
-}
-
-bool ExecutionNode::flatWalk(WalkerWorkerBase<ExecutionNode>& worker,
-                             FlattenType ft) {
-  return doWalk(worker, false, ft);
-}
-
-/*
- FlattenType::NONE : enumerate all paths, depth first through the execution DAG
-                     starting from this execution node in dependency direction
-                     (towards SINGLETON).
- FlattenType::INLINE_ASYNC:
- FlattenType::INLINE_ALL: enumerates dependencies of this execution node in a
-                          topoligical order.
-
- */
-bool ExecutionNode::doWalk(WalkerWorkerBase<ExecutionNode>& worker,
-                           bool subQueryFirst, FlattenType flattenType) {
+// A node with several parents is put on the stack once by each parent. The
+// walk counts how often it has seen the node and ignores it until the last
+// parent has reached it. Only then is before() called for the node.
+//
+// after() is called for a node only when all its dependencies are done. If a
+// dependency is still waiting for parents that were not visited yet, the walk
+// cannot finish said node. Those parents are still further down the stack,
+// so the walk moves the closest unvisited entry to the top and continues there.
+bool ExecutionNode::walk(WalkerWorker<ExecutionNode>& worker) {
+  // Pending: before() not called yet
+  // Processed: before() called and dependencies pushed, after() is still due
+  // InSubQuery: the subquery of this SubqueryNode is being walked
   enum class State { Pending, Processed, InSubQuery };
 
   using Entry = std::pair<ExecutionNode*, State>;
@@ -799,73 +778,51 @@ bool ExecutionNode::doWalk(WalkerWorkerBase<ExecutionNode>& worker,
   // not recursive.
   constexpr std::size_t NumBufferedEntries = 1000;
   containers::SmallVector<Entry, NumBufferedEntries> nodes;
-  nodes.emplace_back(const_cast<ExecutionNode*>(this), State::Pending);
+  nodes.emplace_back(this, State::Pending);
 
-  auto enqueDependencies = [&nodes](std::vector<ExecutionNode*>& deps) {
-    // we enqueue the dependencies in reversed order, because we always
-    // continue with the _last_ node in the list.
-    for (auto it = deps.rbegin(); it != deps.rend(); ++it) {
-      nodes.emplace_back(*it, State::Pending);
-    }
+  containers::FlatHashMap<ExecutionNode const*, std::size_t> parentsArrived;
+
+  auto isShared = [this](ExecutionNode const* n) {
+    return n != this && n->_parents.size() > 1;
   };
-
-  constexpr std::size_t NumJumpBackPointers = 10;
-  struct ParallelEntry {
-    explicit ParallelEntry(ExecutionNode* n) : _node(n), _nextVisit(1) {}
-
-    /// @brief Indicates that we have now visited all parallel paths
-    bool isComplete() const {
-      return _node->getDependencies().size() <= _nextVisit;
+  auto waitsForSharedDependency = [&](ExecutionNode const* n) {
+    if (parentsArrived.empty()) {
+      return false;
     }
-
-    /// @brief Return the Next child to visit
-    ExecutionNode* visitNext() {
-      TRI_ASSERT(!isComplete());
-      return _node->getDependencies().at(_nextVisit++);
-    }
-
-   private:
-    ExecutionNode* _node;
-    size_t _nextVisit;
+    return std::any_of(n->_dependencies.begin(), n->_dependencies.end(),
+                       [&](ExecutionNode const* dep) {
+                         if (!isShared(dep)) {
+                           return false;
+                         }
+                         auto it = parentsArrived.find(dep);
+                         return it == parentsArrived.end() ||
+                                it->second < dep->_parents.size();
+                       });
   };
-
-  containers::SmallVector<ParallelEntry, NumJumpBackPointers> parallelStarter;
+  // moves the nearest pending entry below the top of the stack to the top
+  auto continueWithNextPendingEntry = [&nodes]() {
+    for (auto it = std::next(nodes.rbegin()); it != nodes.rend(); ++it) {
+      ADB_PROD_ASSERT(it->second != State::InSubQuery);
+      if (it->second == State::Pending) {
+        auto entry = *it;
+        nodes.erase(std::next(it).base());
+        nodes.push_back(entry);
+        return;
+      }
+    }
+    ADB_PROD_ASSERT(false)
+        << "plan walk is stuck at node " << nodes.back().first->id() << " "
+        << nodes.back().first->getTypeString()
+        << ": a shared dependency has a parent that is not reachable from the "
+           "start of the walk";
+  };
 
   while (!nodes.empty()) {
     auto& [n, state] = nodes.back();
     switch (state) {
       case State::Pending: {
-        if (flattenType != FlattenType::NONE && n->getParents().size() > 1) {
-          // This assert is not strictly necessary,
-          // by the time this code was implemented only
-          // SCATTER, MUTEX and DISTRIBUTE nodes were allowed to have more
-          // than one parent, so all others indicated an issue on plan
-          TRI_ASSERT(n->getType() == SCATTER || n->getType() == MUTEX ||
-                     n->getType() == DISTRIBUTE);
-          if (flattenType == FlattenType::INLINE_ALL || n->getType() == MUTEX) {
-            ADB_PROD_ASSERT(!parallelStarter.empty())
-                << n->id() << " " << n->getTypeString();
-            // If we are not INLINE_ALL, only flatten the MUTEX, which is the
-            // counterpart of ASYNC
-            auto& starter = parallelStarter.back();
-            if (starter.isComplete()) {
-              // All parallel steps complete drop the corresponding parallel
-              // starter
-              parallelStarter.pop_back();
-            } else {
-              // Discard this state, we will visit it in the next time around
-              // on the parallel branch
-              nodes.pop_back();
-              // Jump back, and continue visiting the next parallel branch.
-              nodes.emplace_back(starter.visitNext(), State::Pending);
-              // Just pretend we have not seen this
-              // and continue with the next one to visit
-              continue;
-            }
-          }
-        }
-
-        if (worker.done(n)) {
+        if (isShared(n) && ++parentsArrived[n] < n->_parents.size()) {
+          // the last parent to arrive continues the walk into this node
           nodes.pop_back();
           break;
         }
@@ -874,57 +831,21 @@ bool ExecutionNode::doWalk(WalkerWorkerBase<ExecutionNode>& worker,
           return true;
         }
 
-        if (subQueryFirst && n->getType() == SUBQUERY) {
-          auto p = ExecutionNode::castTo<SubqueryNode*>(n);
-          auto subquery = p->getSubquery();
-
-          if (worker.enterSubquery(n, subquery)) {
-            state = State::InSubQuery;
-            nodes.emplace_back(subquery, State::Pending);
-            break;
-          }
-        }
         state = State::Processed;
-        if (flattenType == FlattenType::NONE ||
-            n->getDependencies().size() <= 1) {
-          enqueDependencies(n->_dependencies);
-        } else {
-          if (n->getDependencies().size() > 1) {
-            // We have a multi-dependency node, that we need to handle
-
-            // This assert is not strictly necessary,
-            // by the time this code was implemented only
-            // GATHER nodes were allowed to have more than
-            // one dependency, so all others indicated an issue on plan
-            TRI_ASSERT(n->getType() == GATHER)
-                << "unexpected multiple dependencies on node " << n->id() << " "
-                << n->getTypeString();
-            if (flattenType == FlattenType::INLINE_ALL) {
-              // Remember where we started the flattening process
-              parallelStarter.emplace_back(n);
-              // Add the next dependency to continue
-              nodes.emplace_back(n->getFirstDependency(), State::Pending);
-            } else {
-              TRI_ASSERT(flattenType == FlattenType::INLINE_ASYNC);
-              auto peek = n->getFirstDependency();
-              if (peek->getType() == ASYNC) {
-                // So yes we found the combination we want to flatten here
-                // Remember where we started the flattening process
-                parallelStarter.emplace_back(n);
-                // Add the next dependency to continue
-                nodes.emplace_back(n->getFirstDependency(), State::Pending);
-              } else {
-                // Non-Async gather, do not flatten.
-                enqueDependencies(n->_dependencies);
-              }
-            }
-          }
+        // reversed, so that the first dependency is walked first
+        for (auto it = n->_dependencies.rbegin(); it != n->_dependencies.rend();
+             ++it) {
+          nodes.emplace_back(*it, State::Pending);
         }
         break;
       }
 
       case State::Processed: {
-        if (!subQueryFirst && n->getType() == SUBQUERY) {
+        if (waitsForSharedDependency(n)) {
+          continueWithNextPendingEntry();
+          break;
+        }
+        if (n->getType() == SUBQUERY) {
           auto p = ExecutionNode::castTo<SubqueryNode*>(n);
           auto subquery = p->getSubquery();
 
@@ -943,13 +864,8 @@ bool ExecutionNode::doWalk(WalkerWorkerBase<ExecutionNode>& worker,
         TRI_ASSERT(n->getType() == SUBQUERY);
         auto p = ExecutionNode::castTo<SubqueryNode*>(n);
         worker.leaveSubquery(n, p->getSubquery());
-        if (subQueryFirst) {
-          state = State::Processed;
-          enqueDependencies(n->_dependencies);
-        } else {
-          worker.after(n);
-          nodes.pop_back();
-        }
+        worker.after(n);
+        nodes.pop_back();
         break;
       }
     }
@@ -1149,7 +1065,7 @@ void ExecutionNode::toVelocyPack(velocypack::Builder& builder,
 
 /// @brief static analysis debugger
 #if 0
-struct RegisterPlanningDebugger final : public WalkerWorker<ExecutionNode, WalkerUniqueness::NonUnique> {
+struct RegisterPlanningDebugger final : public WalkerWorker<ExecutionNode> {
   RegisterPlanningDebugger()
     : indent(0) {
   }

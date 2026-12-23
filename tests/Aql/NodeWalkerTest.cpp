@@ -24,12 +24,15 @@
 #include "Aql/Executor/AqlExecutorTestCase.h"
 #include "gtest/gtest.h"
 
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
 using namespace arangodb;
 using namespace arangodb::aql;
 
 namespace arangodb::tests::aql {
-struct TestWalker final
-    : public WalkerWorker<ExecutionNode, WalkerUniqueness::NonUnique> {
+struct TestWalker final : public WalkerWorker<ExecutionNode> {
   std::vector<std::tuple<uint64_t, std::string, bool>> _visitedNode{};
 
   bool before(ExecutionNode* en) final {
@@ -45,7 +48,7 @@ struct TestWalker final
 };
 
 class NodeWalkerTest : public AqlExecutorTestCase<false> {
- protected:
+ public:
   // Builds a linear chain of Execution Nodes using the given types in order.
   // If parent is not a nullptr the beginning of the ExecutionNodeChain will be
   // added as dependency to parent. if dependency is not nullptr the end of the
@@ -137,245 +140,52 @@ TEST_F(NodeWalkerTest, simple_query_walker) {
   tester.verify(walker._visitedNode);
 }
 
-TEST_F(NodeWalkerTest, simple_query_walker_multiple_dependency) {
-  auto singleton = generateNodeDummy(ExecutionNode::NodeType::SINGLETON);
-  auto scatter = generateNodeDummy(ExecutionNode::NodeType::SCATTER);
-
-  auto remote1 = generateNodeDummy(ExecutionNode::NodeType::REMOTE);
-  auto enumerate1 =
-      generateNodeDummy(ExecutionNode::NodeType::ENUMERATE_COLLECTION);
-  auto innerRemote1 = generateNodeDummy(ExecutionNode::NodeType::REMOTE);
-
-  auto remote2 = generateNodeDummy(ExecutionNode::NodeType::REMOTE);
-  auto enumerate2 =
-      generateNodeDummy(ExecutionNode::NodeType::ENUMERATE_COLLECTION);
-  auto innerRemote2 = generateNodeDummy(ExecutionNode::NodeType::REMOTE);
-
-  auto gather = generateNodeDummy(ExecutionNode::NodeType::GATHER);
-  auto returnNode = generateNodeDummy(ExecutionNode::NodeType::RETURN);
-
-  scatter->addDependency(singleton);
-
-  remote1->addDependency(scatter);
-  enumerate1->addDependency(remote1);
-  innerRemote1->addDependency(enumerate1);
-
-  remote2->addDependency(scatter);
-  enumerate2->addDependency(remote2);
-  innerRemote2->addDependency(enumerate2);
-
-  gather->addDependency(innerRemote1);
-  gather->addDependency(innerRemote2);
-  returnNode->addDependency(gather);
+// Builds RETURN -> GATHER -> two branches of `branchTypes` -> `sharedType`
+// -> SINGLETON and checks that both branches are walked before the shared node.
+auto expectDiamondWalk(NodeWalkerTest& test,
+                       std::vector<ExecutionNode::NodeType> const& branchTypes,
+                       ExecutionNode::NodeType sharedType) -> void {
+  auto queryStart = test.buildBranch(
+      {ExecutionNode::NodeType::RETURN, ExecutionNode::NodeType::GATHER},
+      nullptr, nullptr);
+  auto shared = test.buildBranch(
+      {sharedType, ExecutionNode::NodeType::SINGLETON}, nullptr, nullptr);
+  auto branch1 =
+      test.buildBranch(branchTypes, queryStart.back(), shared.front());
+  auto branch2 =
+      test.buildBranch(branchTypes, queryStart.back(), shared.front());
 
   TestWalker walker{};
-
-  returnNode->walk(walker);
+  queryStart.front()->walk(walker);
 
   ExpectedVisits tester;
-  tester.addExpectedBefore({returnNode, gather, innerRemote1, enumerate1,
-                            remote1, scatter, singleton});
-
-  tester.addExpectedAfter(
-      {singleton, scatter, remote1, enumerate1, innerRemote1});
-
-  tester.addExpectedBefore(
-      {innerRemote2, enumerate2, remote2, scatter, singleton});
-
-  tester.addExpectedAfter({singleton, scatter, remote2, enumerate2,
-                           innerRemote2, gather, returnNode});
-
+  tester.addExpectedBefore(queryStart);
+  tester.addExpectedBefore(branch1);
+  tester.addExpectedBefore(branch2);
+  tester.addExpectedBackAndForth(shared);
+  tester.addExpectedAfterReverse(branch2);
+  tester.addExpectedAfterReverse(branch1);
+  tester.addExpectedAfterReverse(queryStart);
   tester.verify(walker._visitedNode);
 }
 
-TEST_F(NodeWalkerTest, simple_query_walker_flatten_cluster_all) {
-  auto singleton = generateNodeDummy(ExecutionNode::NodeType::SINGLETON);
-  auto scatter = generateNodeDummy(ExecutionNode::NodeType::SCATTER);
-
-  auto remote1 = generateNodeDummy(ExecutionNode::NodeType::REMOTE);
-  auto enumerate1 =
-      generateNodeDummy(ExecutionNode::NodeType::ENUMERATE_COLLECTION);
-  auto innerRemote1 = generateNodeDummy(ExecutionNode::NodeType::REMOTE);
-
-  auto remote2 = generateNodeDummy(ExecutionNode::NodeType::REMOTE);
-  auto enumerate2 =
-      generateNodeDummy(ExecutionNode::NodeType::ENUMERATE_COLLECTION);
-  auto innerRemote2 = generateNodeDummy(ExecutionNode::NodeType::REMOTE);
-
-  auto gather = generateNodeDummy(ExecutionNode::NodeType::GATHER);
-  auto returnNode = generateNodeDummy(ExecutionNode::NodeType::RETURN);
-
-  scatter->addDependency(singleton);
-
-  remote1->addDependency(scatter);
-  enumerate1->addDependency(remote1);
-  innerRemote1->addDependency(enumerate1);
-
-  remote2->addDependency(scatter);
-  enumerate2->addDependency(remote2);
-  innerRemote2->addDependency(enumerate2);
-
-  gather->addDependency(innerRemote1);
-  gather->addDependency(innerRemote2);
-  returnNode->addDependency(gather);
-
-  TestWalker walker{};
-
-  returnNode->flatWalk(walker, ExecutionNode::FlattenType::INLINE_ALL);
-
-  ExpectedVisits tester;
-
-  tester.addExpectedBackAndForth({returnNode, gather, innerRemote1, enumerate1,
-                                  remote1, innerRemote2, enumerate2, remote2,
-                                  scatter, singleton});
-
-  tester.verify(walker._visitedNode);
+TEST_F(NodeWalkerTest, scatter_diamond_visits_all_branches_before_shared_node) {
+  expectDiamondWalk(*this,
+                    {ExecutionNode::NodeType::REMOTE,
+                     ExecutionNode::NodeType::ENUMERATE_COLLECTION,
+                     ExecutionNode::NodeType::REMOTE},
+                    ExecutionNode::NodeType::SCATTER);
 }
 
-TEST_F(NodeWalkerTest, simple_query_walker_flatten_async_all) {
-  auto singleton = generateNodeDummy(ExecutionNode::NodeType::SINGLETON);
-  auto mutex = generateNodeDummy(ExecutionNode::NodeType::MUTEX);
-
-  auto consumer1 =
-      generateNodeDummy(ExecutionNode::NodeType::DISTRIBUTE_CONSUMER);
-  auto enumerate1 =
-      generateNodeDummy(ExecutionNode::NodeType::ENUMERATE_COLLECTION);
-  auto async1 = generateNodeDummy(ExecutionNode::NodeType::ASYNC);
-
-  auto consumer2 =
-      generateNodeDummy(ExecutionNode::NodeType::DISTRIBUTE_CONSUMER);
-  auto enumerate2 =
-      generateNodeDummy(ExecutionNode::NodeType::ENUMERATE_COLLECTION);
-  auto async2 = generateNodeDummy(ExecutionNode::NodeType::ASYNC);
-
-  auto gather = generateNodeDummy(ExecutionNode::NodeType::GATHER);
-  auto returnNode = generateNodeDummy(ExecutionNode::NodeType::RETURN);
-
-  mutex->addDependency(singleton);
-
-  consumer1->addDependency(mutex);
-  enumerate1->addDependency(consumer1);
-  async1->addDependency(enumerate1);
-
-  consumer2->addDependency(mutex);
-  enumerate2->addDependency(consumer2);
-  async2->addDependency(enumerate2);
-
-  gather->addDependency(async1);
-  gather->addDependency(async2);
-  returnNode->addDependency(gather);
-
-  TestWalker walker{};
-
-  returnNode->flatWalk(walker, ExecutionNode::FlattenType::INLINE_ALL);
-
-  ExpectedVisits tester;
-
-  tester.addExpectedBackAndForth({returnNode, gather, async1, enumerate1,
-                                  consumer1, async2, enumerate2, consumer2,
-                                  mutex, singleton});
-
-  tester.verify(walker._visitedNode);
+TEST_F(NodeWalkerTest, mutex_diamond_visits_all_branches_before_shared_node) {
+  expectDiamondWalk(*this,
+                    {ExecutionNode::NodeType::ASYNC,
+                     ExecutionNode::NodeType::ENUMERATE_COLLECTION,
+                     ExecutionNode::NodeType::DISTRIBUTE_CONSUMER},
+                    ExecutionNode::NodeType::MUTEX);
 }
 
-TEST_F(NodeWalkerTest, simple_query_walker_flatten_cluster_async) {
-  auto singleton = generateNodeDummy(ExecutionNode::NodeType::SINGLETON);
-  auto scatter = generateNodeDummy(ExecutionNode::NodeType::SCATTER);
-
-  auto remote1 = generateNodeDummy(ExecutionNode::NodeType::REMOTE);
-  auto enumerate1 =
-      generateNodeDummy(ExecutionNode::NodeType::ENUMERATE_COLLECTION);
-  auto innerRemote1 = generateNodeDummy(ExecutionNode::NodeType::REMOTE);
-
-  auto remote2 = generateNodeDummy(ExecutionNode::NodeType::REMOTE);
-  auto enumerate2 =
-      generateNodeDummy(ExecutionNode::NodeType::ENUMERATE_COLLECTION);
-  auto innerRemote2 = generateNodeDummy(ExecutionNode::NodeType::REMOTE);
-
-  auto gather = generateNodeDummy(ExecutionNode::NodeType::GATHER);
-  auto returnNode = generateNodeDummy(ExecutionNode::NodeType::RETURN);
-
-  scatter->addDependency(singleton);
-
-  remote1->addDependency(scatter);
-  enumerate1->addDependency(remote1);
-  innerRemote1->addDependency(enumerate1);
-
-  remote2->addDependency(scatter);
-  enumerate2->addDependency(remote2);
-  innerRemote2->addDependency(enumerate2);
-
-  gather->addDependency(innerRemote1);
-  gather->addDependency(innerRemote2);
-  returnNode->addDependency(gather);
-
-  TestWalker walker{};
-
-  returnNode->flatWalk(walker, ExecutionNode::FlattenType::INLINE_ASYNC);
-
-  ExpectedVisits tester;
-  tester.addExpectedBefore({returnNode, gather, innerRemote1, enumerate1,
-                            remote1, scatter, singleton});
-
-  tester.addExpectedAfter(
-      {singleton, scatter, remote1, enumerate1, innerRemote1});
-
-  tester.addExpectedBefore(
-      {innerRemote2, enumerate2, remote2, scatter, singleton});
-
-  tester.addExpectedAfter({singleton, scatter, remote2, enumerate2,
-                           innerRemote2, gather, returnNode});
-
-  tester.verify(walker._visitedNode);
-}
-
-TEST_F(NodeWalkerTest, simple_query_walker_flatten_async_async) {
-  auto singleton = generateNodeDummy(ExecutionNode::NodeType::SINGLETON);
-  auto mutex = generateNodeDummy(ExecutionNode::NodeType::MUTEX);
-
-  auto consumer1 =
-      generateNodeDummy(ExecutionNode::NodeType::DISTRIBUTE_CONSUMER);
-  auto enumerate1 =
-      generateNodeDummy(ExecutionNode::NodeType::ENUMERATE_COLLECTION);
-  auto async1 = generateNodeDummy(ExecutionNode::NodeType::ASYNC);
-
-  auto consumer2 =
-      generateNodeDummy(ExecutionNode::NodeType::DISTRIBUTE_CONSUMER);
-  auto enumerate2 =
-      generateNodeDummy(ExecutionNode::NodeType::ENUMERATE_COLLECTION);
-  auto async2 = generateNodeDummy(ExecutionNode::NodeType::ASYNC);
-
-  auto gather = generateNodeDummy(ExecutionNode::NodeType::GATHER);
-  auto returnNode = generateNodeDummy(ExecutionNode::NodeType::RETURN);
-
-  mutex->addDependency(singleton);
-
-  consumer1->addDependency(mutex);
-  enumerate1->addDependency(consumer1);
-  async1->addDependency(enumerate1);
-
-  consumer2->addDependency(mutex);
-  enumerate2->addDependency(consumer2);
-  async2->addDependency(enumerate2);
-
-  gather->addDependency(async1);
-  gather->addDependency(async2);
-  returnNode->addDependency(gather);
-
-  TestWalker walker{};
-
-  returnNode->flatWalk(walker, ExecutionNode::FlattenType::INLINE_ALL);
-
-  ExpectedVisits tester;
-
-  tester.addExpectedBackAndForth({returnNode, gather, async1, enumerate1,
-                                  consumer1, async2, enumerate2, consumer2,
-                                  mutex, singleton});
-
-  tester.verify(walker._visitedNode);
-}
-
-TEST_F(NodeWalkerTest, simple_query_walker_nested_flatten_all) {
+TEST_F(NodeWalkerTest, nested_diamonds_across_servers) {
   auto topCoordinatorPart = buildBranch(
       {ExecutionNode::NodeType::SCATTER, ExecutionNode::NodeType::SINGLETON},
       nullptr, nullptr);
@@ -427,7 +237,7 @@ TEST_F(NodeWalkerTest, simple_query_walker_nested_flatten_all) {
                   localGather_2, localMutex_2);
   TestWalker walker{};
 
-  queryStart.front()->flatWalk(walker, ExecutionNode::FlattenType::INLINE_ALL);
+  queryStart.front()->walk(walker);
 
   ExpectedVisits tester;
   // We will first visit all branches in before, and stack them
@@ -471,6 +281,156 @@ TEST_F(NodeWalkerTest, simple_query_walker_nested_flatten_all) {
   tester.addExpectedAfterReverse(queryStart);
 
   tester.verify(walker._visitedNode);
+}
+
+// Walks the DAG below `root` and checks the guarantees of the walk: every node
+// is visited exactly once, before() of a node comes after before() of all its
+// parents, after() of a node comes after after() of all its dependencies, and
+// before()/after() calls are properly nested.
+auto verifyTopologicalWalk(ExecutionNode* root) -> void {
+  TestWalker walker{};
+  root->walk(walker);
+  auto const& visits = walker._visitedNode;
+
+  std::unordered_map<uint64_t, size_t> beforePosition;
+  std::unordered_map<uint64_t, size_t> afterPosition;
+  std::vector<uint64_t> open;
+  for (size_t i = 0; i < visits.size(); ++i) {
+    auto const& [id, type, isAfter] = visits[i];
+    if (isAfter) {
+      EXPECT_TRUE(afterPosition.emplace(id, i).second)
+          << "after() twice for node " << id << " " << type;
+      ASSERT_FALSE(open.empty());
+      EXPECT_EQ(open.back(), id) << "after() not nested for node " << id;
+      open.pop_back();
+    } else {
+      EXPECT_TRUE(beforePosition.emplace(id, i).second)
+          << "before() twice for node " << id << " " << type;
+      open.push_back(id);
+    }
+  }
+  EXPECT_TRUE(open.empty());
+
+  std::vector<ExecutionNode*> toCheck{root};
+  std::unordered_set<ExecutionNode*> seen{root};
+  while (!toCheck.empty()) {
+    auto node = toCheck.back();
+    toCheck.pop_back();
+    auto id = node->id().id();
+    ASSERT_TRUE(beforePosition.contains(id)) << "node " << id << " skipped";
+    for (auto dep : node->getDependencies()) {
+      auto depId = dep->id().id();
+      EXPECT_LT(beforePosition[id], beforePosition[depId]);
+      EXPECT_LT(afterPosition[depId], afterPosition[id]);
+      if (seen.emplace(dep).second) {
+        toCheck.push_back(dep);
+      }
+    }
+  }
+  EXPECT_EQ(beforePosition.size(), seen.size());
+}
+
+TEST_F(NodeWalkerTest, gather_with_branches_that_do_not_meet) {
+  // a DB-Server snippet cloned per shard without a Remote at the bottom
+  auto queryStart = buildBranch(
+      {ExecutionNode::NodeType::RETURN, ExecutionNode::NodeType::GATHER},
+      nullptr, nullptr);
+  auto gather = queryStart.back();
+  auto shard1 = buildBranch(
+      {ExecutionNode::NodeType::INDEX, ExecutionNode::NodeType::SINGLETON},
+      gather, nullptr);
+  auto shard2 = buildBranch(
+      {ExecutionNode::NodeType::INDEX, ExecutionNode::NodeType::SINGLETON},
+      gather, nullptr);
+
+  TestWalker walker{};
+  queryStart.front()->walk(walker);
+
+  ExpectedVisits tester;
+  tester.addExpectedBefore(queryStart);
+  tester.addExpectedBackAndForth(shard1);
+  tester.addExpectedBackAndForth(shard2);
+  tester.addExpectedAfterReverse(queryStart);
+  tester.verify(walker._visitedNode);
+}
+
+TEST_F(NodeWalkerTest, gather_with_some_branches_meeting) {
+  auto queryStart = buildBranch(
+      {ExecutionNode::NodeType::RETURN, ExecutionNode::NodeType::GATHER},
+      nullptr, nullptr);
+  auto gather = queryStart.back();
+  auto shared = buildBranch(
+      {ExecutionNode::NodeType::SCATTER, ExecutionNode::NodeType::SINGLETON},
+      nullptr, nullptr);
+  auto branch1 = buildBranch({ExecutionNode::NodeType::DISTRIBUTE_CONSUMER},
+                             gather, shared.front());
+  auto branch2 = buildBranch({ExecutionNode::NodeType::DISTRIBUTE_CONSUMER},
+                             gather, shared.front());
+  auto branch3 = buildBranch(
+      {ExecutionNode::NodeType::INDEX, ExecutionNode::NodeType::SINGLETON},
+      gather, nullptr);
+
+  TestWalker walker{};
+  queryStart.front()->walk(walker);
+
+  ExpectedVisits tester;
+  tester.addExpectedBefore(queryStart);
+  tester.addExpectedBefore(branch1);
+  tester.addExpectedBefore(branch2);
+  tester.addExpectedBackAndForth(shared);
+  tester.addExpectedAfter(branch2);
+  tester.addExpectedAfter(branch1);
+  tester.addExpectedBackAndForth(branch3);
+  tester.addExpectedAfterReverse(queryStart);
+  tester.verify(walker._visitedNode);
+}
+
+TEST_F(NodeWalkerTest, shard_clones_each_with_parallel_traversal_diamond) {
+  auto queryStart = buildBranch(
+      {ExecutionNode::NodeType::RETURN, ExecutionNode::NodeType::GATHER},
+      nullptr, nullptr);
+  for (int shard = 0; shard < 2; ++shard) {
+    auto bottom = buildBranch(
+        {ExecutionNode::NodeType::MUTEX, ExecutionNode::NodeType::SINGLETON},
+        nullptr, nullptr);
+    auto traversalGather = buildBranch({ExecutionNode::NodeType::GATHER},
+                                       queryStart.back(), nullptr);
+    for (int branch = 0; branch < 3; ++branch) {
+      buildBranch(
+          {ExecutionNode::NodeType::ASYNC, ExecutionNode::NodeType::TRAVERSAL,
+           ExecutionNode::NodeType::DISTRIBUTE_CONSUMER},
+          traversalGather.front(), bottom.front());
+    }
+  }
+
+  verifyTopologicalWalk(queryStart.front());
+}
+
+TEST_F(NodeWalkerTest, many_stacked_diamonds_visit_each_node_once) {
+  // 20 parallel traversals with 4 branches each: walking every path would
+  // take 4^20 steps
+  constexpr int numDiamonds = 20;
+  constexpr int numBranches = 4;
+
+  ExecutionNode* current =
+      generateNodeDummy(ExecutionNode::NodeType::SINGLETON);
+  for (int diamond = 0; diamond < numDiamonds; ++diamond) {
+    auto mutex =
+        buildBranch({ExecutionNode::NodeType::MUTEX}, nullptr, current);
+    auto gather =
+        buildBranch({ExecutionNode::NodeType::GATHER}, nullptr, nullptr);
+    for (int branch = 0; branch < numBranches; ++branch) {
+      buildBranch(
+          {ExecutionNode::NodeType::ASYNC, ExecutionNode::NodeType::TRAVERSAL,
+           ExecutionNode::NodeType::DISTRIBUTE_CONSUMER},
+          gather.front(), mutex.front());
+    }
+    current = gather.front();
+  }
+  auto returnNode =
+      buildBranch({ExecutionNode::NodeType::RETURN}, nullptr, current);
+
+  verifyTopologicalWalk(returnNode.front());
 }
 
 }  // namespace arangodb::tests::aql
