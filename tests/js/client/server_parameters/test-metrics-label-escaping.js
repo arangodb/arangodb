@@ -1,5 +1,5 @@
 /*jshint globalstrict:false, strict:false */
-/* global getOptions, assertTrue */
+/* global getOptions, assertEqual, assertTrue */
 
 // //////////////////////////////////////////////////////////////////////////////
 // / DISCLAIMER
@@ -32,10 +32,13 @@ const jsunity = require('jsunity');
 const internal = require('internal');
 const db = require('@arangodb').db;
 const { instanceRole } = require('@arangodb/testutils/instance');
+const { checkIndexMetrics } = require('@arangodb/test-helper-common');
 const IM = global.instanceManager;
 
 const cn = "UnitTestsMetricsLabels";
 const vn = "UnitTestsMetricsLabelsView";
+const quotedCn = 'UnitTests"Metrics\\Labels';
+const quotedCnView = "UnitTestsMetricsLabelsQuotedCollectionView";
 const metricName = "arangodb_search_num_docs";
 
 // legal index names under extended names and how they must appear in a label
@@ -57,6 +60,17 @@ const metricLines = () => {
   return lines;
 };
 
+const assertLinkFiguresAreReported = (collectionName) => {
+  if (internal.isCluster()) {
+    IM.triggerMetrics();
+  }
+  checkIndexMetrics(() => {
+    const link = db._collection(collectionName).indexes(true, true)
+      .find((index) => index.type === 'arangosearch');
+    assertEqual(1, link.figures.numDocs, link);
+  });
+};
+
 function testSuite() {
   return {
     setUpAll: function () {
@@ -69,9 +83,16 @@ function testSuite() {
         links: { [cn]: { includeAllFields: true } },
       });
       c.insert([{ f0: 1, f1: 1 }]);
+
+      db._create(quotedCn).insert({ f0: 1 });
+      db._createView(quotedCnView, 'arangosearch', {
+        links: { [quotedCn]: { includeAllFields: true } },
+      });
     },
 
     tearDownAll: function () {
+      db._dropView(quotedCnView);
+      db._drop(quotedCn);
       db._dropView(vn);
       db._drop(cn);
     },
@@ -86,6 +107,14 @@ function testSuite() {
     testViewGuidIsEscapedInLabels: function () {
       const lines = metricLines();
       assertTrue(lines.some((line) => line.includes(view.label)), lines);
+    },
+
+    testLinkFiguresAreReportedForEscapedViewGuid: function () {
+      assertLinkFiguresAreReported(cn);
+    },
+
+    testLinkFiguresAreReportedForEscapedCollectionName: function () {
+      assertLinkFiguresAreReported(quotedCn);
     },
   };
 }
