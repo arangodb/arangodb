@@ -32,8 +32,7 @@ namespace arangodb::aql {
 struct Variable;
 
 /// @brief WalkerWorker to replace variables in an execution plan
-struct VariableReplacer final
-    : public WalkerWorker<ExecutionNode, WalkerUniqueness::NonUnique> {
+struct VariableReplacer final : public WalkerWorker<ExecutionNode> {
  public:
   explicit VariableReplacer(
       std::unordered_map<VariableId, Variable const*> const& replacements)

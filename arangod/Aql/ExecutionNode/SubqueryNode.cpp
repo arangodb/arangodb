@@ -40,8 +40,7 @@ using namespace arangodb::aql;
 namespace {
 
 /// @brief helper struct to find all (outer) variables used in a SubqueryNode
-struct SubqueryVarUsageFinder final
-    : public WalkerWorker<ExecutionNode, WalkerUniqueness::Unique> {
+struct SubqueryVarUsageFinder final : public WalkerWorker<ExecutionNode> {
   VarSet _usedLater;
   VarSet _valid;
 
@@ -80,8 +79,7 @@ struct SubqueryVarUsageFinder final
 };
 
 /// @brief is the node determistic?
-struct DeterministicFinder final
-    : public WalkerWorker<ExecutionNode, WalkerUniqueness::Unique> {
+struct DeterministicFinder final : public WalkerWorker<ExecutionNode> {
   bool _isDeterministic = true;
 
   DeterministicFinder() : _isDeterministic(true) {}
@@ -204,9 +202,8 @@ bool SubqueryNode::mayAccessCollections() {
 
   containers::SmallVector<ExecutionNode*, 8> nodes;
 
-  NodeFinder<std::initializer_list<ExecutionNode::NodeType>,
-             WalkerUniqueness::Unique>
-      finder(types, nodes, true);
+  NodeFinder<std::initializer_list<ExecutionNode::NodeType>> finder(
+      types, nodes, true);
   _subquery->walk(finder);
 
   if (!nodes.empty()) {
