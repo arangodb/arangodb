@@ -1,6 +1,12 @@
 3.12.16 (XXXX-XX-XX)
 --------------------
 
+* Teach `scripts/startLocalCluster.sh` to run with RBAC mode, provided
+  the operator executable is installed in the PATH.
+
+* COR-1356: Escape the View GUID in the view label of ArangoSearch link
+  metrics.
+
 * Fixed a request that waited for an asynchronous AQL operation (for example a
   cursor fetch) hanging forever when the scheduler queue was full at the moment
   it should have been woken up. The hung request kept its query, transaction
