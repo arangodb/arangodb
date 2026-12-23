@@ -12,7 +12,7 @@
 #include <velocypack/velocypack-aliases.h>
 
 #include "tao/json/internal/format.hpp"
-#include "types.hpp"
+#include "SchemaValidation/Types.h"
 
 namespace tao::json::events {
 // Events producer to generate events from a VPackSlice Value.

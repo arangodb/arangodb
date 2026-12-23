@@ -1,16 +1,16 @@
 #include <cassert>
 
-#include <tao/json/contrib/schema.hpp>
+#include "SchemaValidation/Schema.h"
 
 #include <velocypack/Iterator.h>
 
-#include <validation/events_from_slice.hpp>
-#include <validation/types.hpp>
-#include <validation/validation.hpp>
+#include "SchemaValidation/EventsFromSlice.h"
+#include "SchemaValidation/Types.h"
+#include "SchemaValidation/Validation.h"
 
+namespace arangodb::validation {
 namespace {
-using namespace arangodb;
-using namespace arangodb::validation;
+
 [[nodiscard]] tao::json::value slice_object_to_value(VPackSlice const& slice,
                                                      SpecialProperties special,
                                                      VPackOptions const* options,
@@ -70,10 +70,10 @@ using namespace arangodb::validation;
 }
 
 template<template<typename...> class Traits>
-[[nodiscard]] bool validate(const tao::json::basic_schema<Traits>& schema,
-                            SpecialProperties special,
-                            VPackSlice const& v,
-                            VPackOptions const* options = &VPackOptions::Defaults) {
+[[nodiscard]] bool validate_with_consumer(const tao::json::basic_schema<Traits>& schema,
+                                          SpecialProperties special,
+                                          VPackSlice const& v,
+                                          VPackOptions const* options = &VPackOptions::Defaults) {
     const auto c = schema.consumer();
     tao::json::events::from_value<Traits>(*c, v, options, nullptr, special);
     return c->finalize();
@@ -90,7 +90,6 @@ std::string const to = "_to";
 
 } // namespace
 
-namespace arangodb::validation {
 SpecialProperties view_to_special(std::string_view view) {
     if (view == strings::key) {
         return SpecialProperties::Key;
@@ -129,7 +128,7 @@ bool validate(tao::json::schema const& schema,
               SpecialProperties special,
               VPackSlice const doc,
               VPackOptions const* options) {
-    return ::validate(schema, special, doc, options);
+    return validate_with_consumer(schema, special, doc, options);
 }
 
 bool validate(tao::json::value const& doc, tao::json::schema const& schema) {

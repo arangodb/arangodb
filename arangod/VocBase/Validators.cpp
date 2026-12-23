@@ -26,9 +26,10 @@
 #include "Basics/debugging.h"
 #include "Logger/LogMacros.h"
 
-#include <tao/json/contrib/schema.hpp>
+#include "SchemaValidation/Schema.h"
+#include "SchemaValidation/Validation.h"
+
 #include <tao/json/jaxn/to_string.hpp>
-#include <validation/validation.hpp>
 
 #include <array>
 #include <iostream>

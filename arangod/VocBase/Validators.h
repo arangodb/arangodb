@@ -26,8 +26,9 @@
 #include <velocypack/Slice.h>
 #include <string>
 
+#include "SchemaValidation/Types.h"
+
 #include <tao/json/forward.hpp>
-#include <validation/types.hpp>
 
 namespace tao::json {
 template<template<typename...> class Traits>

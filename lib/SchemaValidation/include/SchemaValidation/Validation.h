@@ -7,7 +7,7 @@
 #include <velocypack/Slice.h>
 #include <velocypack/velocypack-aliases.h>
 
-#include "types.hpp"
+#include "SchemaValidation/Types.h"
 #include <tao/json/from_file.hpp>
 
 namespace tao::json {
