@@ -145,7 +145,7 @@ AqlValue functions::SchemaValidate(ExpressionContext* expressionContext,
     } catch (std::runtime_error& e) {
       THROW_ARANGO_EXCEPTION_MESSAGE(
           TRI_ERROR_BAD_PARAMETER,
-          "matching regular expression exceeded quadratic step bound.");
+          absl::StrCat("matching regular expression failed: ", e.what()));
     }
   }
 

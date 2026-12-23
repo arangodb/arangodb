@@ -4,6 +4,8 @@
 #ifndef TAO_JSON_CONTRIB_SCHEMA_HPP
 #define TAO_JSON_CONTRIB_SCHEMA_HPP
 
+#include "Icu/RegexMatcher.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -25,13 +27,13 @@
 #include <tao/json/external/pegtl/contrib/uri.hpp>
 #include <tao/json/external/pegtl/parse.hpp>
 
-#include "boost/regex.hpp"
-
 namespace arangodb {
 struct ICancellationToken;
 }
 namespace tao::json {
 namespace internal {
+using regex_matcher = arangodb::icu_utils::RegexMatcher;
+
 // TODO: Check if these grammars are correct.
 struct local_part_label
     : pegtl::plus<
@@ -58,10 +60,13 @@ template<typename Rule>
 }
 
 [[nodiscard]] inline bool parse_date_time(const std::string_view v) {
-  static boost::regex re(
-      "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:[0-5]\\d:[0-5]\\d(\\.\\d+)?(Z|[+-]\\d{2}:["
-      "0-5]\\d)$");
-  if (!boost::regex_search(v.begin(), v.end(), re)) {
+  static auto const re = regex_matcher::create(
+      "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-5][0-9]:[0-5][0-9](\\.[0-9]+)?"
+      "(Z|[+-][0-9]{2}:[0-5][0-9])$");
+  // Each schema_consumer is new, never shared within a regex tree, however,
+  // they would share the same regex matcher (cached one), so we need to clone()
+  auto found = re->clone()->find(v);
+  if (found.fail() || !found.get()) {
     return false;
   }
 
@@ -195,7 +200,8 @@ struct schema_node {
   std::map<std::string, std::set<std::string>> m_property_dependencies;
   std::map<std::string, const basic_value<Traits>*> m_schema_dependencies;
 
-  std::vector<std::pair<boost::regex, const basic_value<Traits>*>>
+  std::vector<
+      std::pair<std::unique_ptr<regex_matcher>, const basic_value<Traits>*>>
       m_pattern_properties;
 
   std::set<const basic_value<Traits>*> m_referenced_pointers;
@@ -208,7 +214,7 @@ struct schema_node {
   // string
   std::uint64_t m_max_length;
   std::uint64_t m_min_length;
-  std::unique_ptr<boost::regex> m_pattern;
+  std::unique_ptr<regex_matcher> m_pattern;
 
   // array
   std::uint64_t m_max_items;
@@ -572,12 +578,10 @@ struct schema_node {
         throw std::runtime_error(
             "invalid JSON Schema: \"pattern\" must be of type 'string'");
       }
-      try {
-        m_pattern = std::make_unique<boost::regex>(p->get_string());
-      } catch (const boost::regex_error& e) {
+      m_pattern = regex_matcher::create(p->get_string());
+      if (!m_pattern) {
         throw std::runtime_error(
-            "invalid JSON Schema: \"pattern\" must be a regular expression: " +
-            std::string(e.what()));
+            "invalid JSON Schema: \"pattern\" must be a regular expression");
       }
     }
 
@@ -772,15 +776,14 @@ struct schema_node {
             "'object'");
       }
       for (const auto& e : p->get_object()) {
-        try {
-          m_pattern_properties.emplace_back(boost::regex(e.first),
-                                            &e.second.skip_value_ptr());
-        } catch (const boost::regex_error& ex) {
+        auto matcher = regex_matcher::create(e.first);
+        if (!matcher) {
           throw std::runtime_error(
               "invalid JSON Schema: keys in object \"patternProperties\" must "
-              "be regular expressions: " +
-              std::string(ex.what()));
+              "be regular expressions");
         }
+        m_pattern_properties.emplace_back(std::move(matcher),
+                                          &e.second.skip_value_ptr());
         m_referenced_pointers.insert(&e.second.skip_value_ptr());
       }
     }
@@ -1292,7 +1295,7 @@ class schema_consumer {
       m_match = false;
     }
     if (m_match && m_node->m_pattern) {
-      if (!boost::regex_search(v.begin(), v.end(), *m_node->m_pattern)) {
+      if (!regex_find(*m_node->m_pattern, v)) {
         m_match = false;
       }
     }
@@ -1353,6 +1356,17 @@ class schema_consumer {
     }
   }
 
+  [[nodiscard]] bool regex_find(regex_matcher const& pattern,
+                                std::string_view v) const {
+    auto m = pattern.clone();
+    m->abortWhenKilled(m_token);
+    auto found = m->find(v);
+    if (found.fail()) {
+      throw std::runtime_error(std::string(found.errorMessage()));
+    }
+    return found.get();
+  }
+
  public:
   schema_consumer(const std::shared_ptr<const schema_container<Traits>>& c,
                   const schema_node<Traits>& n,
@@ -1385,7 +1399,8 @@ class schema_consumer {
       m_not = m_container->consumer(p, m_token);
     }
     for (const auto& e : m_node->m_schema_dependencies) {
-      m_schema_dependencies.emplace(e.first, m_container->consumer(e.second, m_token));
+      m_schema_dependencies.emplace(e.first,
+                                    m_container->consumer(e.second, m_token));
     }
   }
 
@@ -1788,7 +1803,7 @@ class schema_consumer {
         }
       }
       for (const auto& e : m_node->m_pattern_properties) {
-        if (boost::regex_search(sv.begin(), sv.end(), e.first)) {
+        if (regex_find(*e.first, sv)) {
           m_properties.push_back(m_container->consumer(e.second, m_token));
         }
       }
