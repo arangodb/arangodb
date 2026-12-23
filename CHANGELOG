@@ -36,6 +36,11 @@
   ignoreErrors: true and a LIMIT offset could fail during execution when some 
   operations were ignored due to errors.
 
+* COR-1115: A view with optimizeTopK now reports the correct fullCount when
+  the sort and limit are pushed into the view and the limit exceeds 1000.
+  Previously, the first batch used a soft limit, enabling WAND to count only
+  the documents it visited.
+
 
 3.12.15 (2026-12-14)
 --------------------
