@@ -150,6 +150,57 @@ TEST_F(EnumerateListExecutorTest, test_check_state_second_row_border) {
   }
 }
 
+TEST_F(EnumerateListExecutorTest, skips_and_produces_from_compact_arrays) {
+  auto fakeUnusedBlock = VPackParser::fromJson("[  ]");
+  SingleRowFetcherHelper<::arangodb::aql::BlockPassthrough::Disable> fetcher(
+      itemBlockManager, fakeUnusedBlock->steal(), false);
+
+  RegisterInfos registerInfos(RegIdSet{0}, RegIdSet{1}, 1, 2, {},
+                              {RegIdSet{0}});
+  Variable var("test", std::numeric_limits<VariableId>::max(), false, monitor);
+  std::vector<const Variable*> variableId{&var};
+  EnumerateListExecutorInfos executorInfos(0, {1}, *fakedQuery, nullptr,
+                                           std::move(variableId), {});
+  EnumerateListExecutor testee(fetcher, executorInfos);
+
+  auto const elements = std::vector<std::string>{
+      "a", "a string that is not stored inline", "", "ccc", "dd", "eeeee"};
+  velocypack::Builder compact;
+  compact.openArray(/*unindexed*/ true);
+  for (auto const& element : elements) {
+    compact.add(velocypack::Value(element));
+  }
+  compact.close();
+  ASSERT_EQ(compact.slice().head(), 0x13);
+
+  auto inBlock = itemBlockManager.requestBlock(2, 1);
+  inBlock->emplaceValue(0, 0, compact.slice());
+  inBlock->emplaceValue(1, 0, compact.slice());
+  AqlItemBlockInputRange input{MainQueryState::DONE, 0, inBlock, 0};
+
+  AqlCall skipCall{2u, AqlCall::Infinity{}, AqlCall::Infinity{}, false};
+  auto const [skipState, skipStats, skipped, skipUpstreamCall] =
+      testee.skipRowsRange(input, skipCall);
+  EXPECT_EQ(skipState, ExecutorState::HASMORE);
+  EXPECT_EQ(skipped, 2);
+
+  OutputAqlItemRow output(itemBlockManager.requestBlock(1000, 2),
+                          registerInfos.getOutputRegisters(),
+                          registerInfos.registersToKeep(),
+                          registerInfos.registersToClear());
+  output.setCall(AqlCall{});
+  auto const [state, stats, call] = testee.produceRows(input, output);
+  EXPECT_EQ(state, ExecutorState::DONE);
+
+  auto result = output.stealBlock();
+  ASSERT_NE(result, nullptr);
+  ASSERT_EQ(result->numRows(), 2 * elements.size() - 2);
+  for (size_t row = 0; row < result->numRows(); ++row) {
+    EXPECT_EQ(result->getValueReference(row, 1).slice().stringView(),
+              elements[(row + 2) % elements.size()]);
+  }
+}
+
 // new framework tests
 using EnumerateListTestHelper = ExecutorTestHelper<1, 1>;
 using EnumerateListParamType = std::tuple<SplitType>;

@@ -34,6 +34,8 @@
 #include "Transaction/Methods.h"
 #include "Aql/ExecutionNode/EnumerateListNode.h"
 
+#include <velocypack/Iterator.h>
+
 #include <memory>
 #include <utility>
 #include <vector>
@@ -143,8 +145,9 @@ class EnumerateListExecutor {
       AqlItemBlockInputRange& inputRange, AqlCall& call);
 
  private:
-  AqlValue getAqlValue(AqlValue const& inVarReg, size_t const& pos,
-                       bool& mustDestroy);
+  AqlValue getCurrentElement(bool& mustDestroy) const;
+
+  void advanceArrayPosition(size_t count);
 
   bool checkFilter(AqlValue const& currentValue);
 
@@ -155,6 +158,7 @@ class EnumerateListExecutor {
   ExecutorState _currentRowState;
   size_t _inputArrayPosition;
   size_t _inputArrayLength;
+  velocypack::ArrayIterator _arrayIterator;
   std::unique_ptr<EnumerateListExpressionContext> _expressionContext;
 
   // note: it is fine if this counter overflows

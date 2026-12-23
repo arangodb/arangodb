@@ -39,6 +39,9 @@
 
 * Only apply the `x-arango-hlc` request header for superuser requests.
 
+* Fixed quadratic runtime of `FOR ... IN` over arrays without an index table,
+  such as the results of `COLLECTION_SAMPLE()` and of `RANGE()` with a step.
+
 * COR-918: Push path filters with an inline FILTER into K_PATHS and friends
   Improved path filtering performance by improving query optimization for `K_PATHS`, `K_SHORTEST_PATHS`, and `ALL_SHORTEST_PATHS` queries that use inline `FILTER` 
   conditions on path vertices or edges. These filters can now be applied earlier while 
