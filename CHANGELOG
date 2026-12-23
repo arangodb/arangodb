@@ -4,6 +4,16 @@
 * Teach `scripts/startLocalCluster.sh` to run with RBAC mode, provided
   the operator executable is installed in the PATH.
 
+* Fixed a request that waited for an asynchronous AQL operation (for example a
+  cursor fetch) hanging forever when the scheduler queue was full at the moment
+  it should have been woken up. The hung request kept its query, transaction
+  and collection locks, so dropping the collection timed out and the server
+  could not shut down.
+
+* COR-1306: Fixed issue with subqueries in cluster queries.
+
+* Only apply the `x-arango-hlc` request header for superuser requests.
+
 * BTS-2634: Fixed a race in the Agency that could delay the delivery of a
   committed change to Coordinators and DB-Servers by up to 60 seconds. As a
   result, operations such as creating an index could time out on the client
