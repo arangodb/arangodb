@@ -341,6 +341,7 @@ add_executable(arangodbtests
 
 add_subdirectory(Basics)
 add_subdirectory(Icu)
+add_subdirectory(SchemaValidation)
 add_subdirectory(Inspection)
 add_subdirectory(VelocyPackUtils)
 
