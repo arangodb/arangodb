@@ -95,7 +95,8 @@ bool isDateTime(std::string const& value) {
 
 bool isAccepted(std::string const& pattern) {
   try {
-    std::ignore = tao::json::schema(slice_to_value(stringRule(pattern).slice()));
+    std::ignore =
+        tao::json::schema(slice_to_value(stringRule(pattern).slice()));
     return true;
   } catch (std::runtime_error const&) {
     return false;
