@@ -192,7 +192,7 @@ TEST(SchemaValidationPatternTest, invalid_patterns_are_rejected_by_the_schema) {
   EXPECT_FALSE(isAccepted("a{2,1}"));
   EXPECT_FALSE(isAccepted("*a"));
   EXPECT_FALSE(isAccepted("\\"));
-  EXPECT_FALSE(isAccepted("^\\x{e9}$"));
+  EXPECT_FALSE(isAccepted("^\\x{100}$"));
   EXPECT_FALSE(isAccepted("(?<=a+)b"));
   EXPECT_FALSE(isAccepted("^(?P<n>a)(?P=n)$"));
 }
