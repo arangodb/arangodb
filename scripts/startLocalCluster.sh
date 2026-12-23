@@ -96,6 +96,21 @@ NATH=$(( $NRDBSERVERS + $NRCOORDINATORS + $NRAGENTS ))
 ENDPOINT=0.0.0.0
 ADDRESS=${ADDRESS:-localhost}
 
+RBAC_OPTIONS=""
+if [ "$RBAC" == "true" ]; then
+  if [ -z "$JWT_SECRET" ]; then
+    echo "**ERROR**: --rbac true needs a JWT secret (-j), shared with the RBAC sidecar. Bailing out."
+    exit 1
+  fi
+  if [ "$TRANSPORT" == "ssl" ]; then
+    echo "**ERROR**: --rbac true supports only tcp transport. Bailing out."
+    exit 1
+  fi
+  export RBAC_WORK="$PWD/cluster/rbac"
+  export RBAC_PORT_BASE=$(( $PORT_OFFSET + 8107 ))
+  RBAC_OPTIONS="--server.external-rbac-service http://127.0.0.1:$(( $RBAC_PORT_BASE + 1 )) --server.harden true"
+fi
+
 if [ -z "$JWT_SECRET" ];then
   AUTHENTICATION="--server.authentication false"
   AUTHORIZATION_HEADER=""
@@ -106,6 +121,13 @@ else
   fi
   echo "$JWT_SECRET" > cluster/jwt.secret
   AUTHENTICATION="--server.jwt-secret-keyfile cluster/jwt.secret"
+  if [ "$RBAC" == "true" ]; then
+    # The sidecar reads the secret from a folder, file name "-", and takes a
+    # trailing newline as part of the key.
+    mkdir -p "$RBAC_WORK/jwt"
+    printf '%s' "$JWT_SECRET" > "$RBAC_WORK/jwt/-"
+    AUTHENTICATION="--server.jwt-secret-folder $RBAC_WORK/jwt"
+  fi
   export AUTHORIZATION_HEADER="Authorization: bearer $(jwtgen -a HS256 -s "$JWT_SECRET" -c 'iss=arangodb' -c 'server_id=setup')"
 fi
 
@@ -199,10 +221,13 @@ start() {
         ROLE="COORDINATOR"
     fi
 
+    # As in k8s, only coordinators consult the RBAC service.
     if [ "$1" == "coordinator" ]; then
         CMD=$CO_ARANGOD
+        ROLE_RBAC_OPTIONS=$RBAC_OPTIONS
     else
         CMD=$ARANGOD
+        ROLE_RBAC_OPTIONS=""
     fi
 
     if [ "$USE_RR" = "true" ]; then
@@ -254,7 +279,7 @@ start() {
       $REPLICATION_VERSION_PARAM
 EOM
 
-    SERVER_OPTIONS="$SERVER_OPTIONS $SYSTEM_REPLICATION_FACTOR $AUTHENTICATION $SSLKEYFILE $ENCRYPTION"
+    SERVER_OPTIONS="$SERVER_OPTIONS $SYSTEM_REPLICATION_FACTOR $AUTHENTICATION $ROLE_RBAC_OPTIONS $SSLKEYFILE $ENCRYPTION"
     if [ "$AUTOUPGRADE" == "1" ];then
       $CMD $SERVER_OPTIONS \
           --database.auto-upgrade true \
@@ -310,6 +335,11 @@ done
 for p in `seq $CO_BASE $PORTTOPCO` ; do
     testServer $p
 done
+
+if [ "$RBAC" == "true" ]; then
+  ARANGODB_ENDPOINT="http://$ADDRESS:$CO_BASE" \
+    "$(dirname "$lib")/startRBACServices.sh" || exit 1
+fi
 
 echo == Done, your cluster is ready at
 for p in `seq $CO_BASE $PORTTOPCO` ; do
