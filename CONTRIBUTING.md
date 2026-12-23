@@ -368,7 +368,7 @@ these up in the build container:
 Builds without `USE_FIPS` refuse to start with `--server.fips-enable`. The
 `arangodb/core-fips-preview` Docker image, which the nightly pipeline builds
 when its `build-fips-image` parameter is set, contains these files (generated
-at image build time) and its entrypoint enables the option.
+at image build time) and its `arangod.conf` enables the option.
 
 To run a CircleCI test pipeline in FIPS mode, trigger it with `use-fips: true`:
 every workflow (including sanitizer builds) is then compiled with `USE_FIPS`,

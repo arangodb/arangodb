@@ -1,6 +1,24 @@
 4.0.1-devel (XXXX-XX-XX)
 ------------------------
 
+* The FIPS Docker image no longer contains a shell, a package manager or an
+  entrypoint script, only ArangoDB and the five Ubuntu packages it needs. This
+  changes how the image is used:
+  - `/etc/arangodb4/arangod.conf` enables FIPS mode, so it is also on if
+    `arangod` is started directly, for example by the Kubernetes operator.
+    `arangod` then refuses to start with TLS endpoints or encryption at rest.
+    Use `--server.fips-enable false` to turn FIPS mode off, `USE_FIPS=0` is
+    ignored.
+  - `arangod` only listens on localhost, unless `--server.endpoint` is set.
+  - `ARANGO_ROOT_PASSWORD`, the other variables of the entrypoint and scripts in
+    `/docker-entrypoint-initdb.d` are ignored. To set the root password of a new
+    database, use `ARANGODB_DEFAULT_ROOT_PASSWORD`.
+  - The command has to start with the program, for example
+    `arangod --log.level info`. Options alone no longer work.
+  - `--server.uid`, `--server.gid` and `--log.file-group` do not work, they need
+    the tools `id` and `getent`.
+  - `arangod` is not started with `numactl` on NUMA machines.
+
 * The FIPS Docker image now contains the OpenSSL FIPS module configuration
   (`/opt/ssl/fipsmodule.cnf`), generated when the image is built instead of
   by the entrypoint. `arangod` with `--server.fips-enable` (or
