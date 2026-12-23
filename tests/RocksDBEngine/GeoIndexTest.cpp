@@ -35,7 +35,6 @@
 #include "VocBase/LogicalCollection.h"
 #include "VocBase/vocbase.h"
 
-#include <s2/s1angle.h>
 #include <s2/s2cell_id.h>
 #include <s2/s2latlng.h>
 #include <velocypack/Builder.h>
@@ -230,10 +229,7 @@ TEST_F(StorageEngineGeoIndexTest, FieldsAndGeoJsonDecideCoordinateOrder) {
     std::vector<S2CellId> cells;
     S2Point centroid;
     ASSERT_TRUE(IsOk(asGeo(*index).indexCells(c.document, cells, centroid)));
-    S2LatLng const point(centroid);
-    EXPECT_TRUE(point.ApproxEquals(S2LatLng::FromDegrees(10, 20),
-                                   S1Angle::Degrees(1e-9)))
-        << point;
+    EXPECT_EQ(cells, std::vector{S2CellId(S2LatLng::FromDegrees(10, 20))});
   }
 }
 
