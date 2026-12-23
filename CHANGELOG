@@ -27,6 +27,9 @@
   CVE-2026-144716, CVE-2026-148636, CVE-2026-150246, CVE-2026-151128 and
   CVE-2026-151129.
 
+* COR-1356: Escape the View GUID in the view label of ArangoSearch link
+  metrics.
+
 * Updated ArangoDB Starter to v0.20.1.
 
 * ES-3035: Fixed the handling of velocypack data in ArangoSearch during
