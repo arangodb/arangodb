@@ -35,6 +35,7 @@ const { instanceRole } = require('@arangodb/testutils/instance');
 const IM = global.instanceManager;
 
 const cn = "UnitTestsMetricsLabels";
+const vn = "UnitTestsMetricsLabelsView";
 const metricName = "arangodb_search_num_docs";
 
 // legal index names under extended names and how they must appear in a label
@@ -42,6 +43,9 @@ const indexes = [
   { name: 'inv",injected="1\\x', label: 'index="inv\\",injected=\\"1\\\\x"' },
   { name: 'broken"', label: 'index="broken\\""' },
 ];
+
+// the view GUID is taken from the caller's globallyUniqueId
+const view = { guid: 'v",injected="1\\', label: 'view="v\\",injected=\\"1\\\\"' };
 
 const metricLines = () => {
   const role = internal.isCluster() ? instanceRole.dbserver : instanceRole.single;
@@ -55,15 +59,20 @@ const metricLines = () => {
 
 function testSuite() {
   return {
-    setUp: function () {
+    setUpAll: function () {
       let c = db._create(cn);
       indexes.forEach((index, i) => {
         c.ensureIndex({ type: 'inverted', name: index.name, fields: ['f' + i] });
       });
+      db._createView(vn, 'arangosearch', {
+        globallyUniqueId: view.guid,
+        links: { [cn]: { includeAllFields: true } },
+      });
       c.insert([{ f0: 1, f1: 1 }]);
     },
 
-    tearDown: function () {
+    tearDownAll: function () {
+      db._dropView(vn);
       db._drop(cn);
     },
 
@@ -72,6 +81,11 @@ function testSuite() {
       indexes.forEach((index) => {
         assertTrue(lines.some((line) => line.includes(index.label)), lines);
       });
+    },
+
+    testViewGuidIsEscapedInLabels: function () {
+      const lines = metricLines();
+      assertTrue(lines.some((line) => line.includes(view.label)), lines);
     },
   };
 }
