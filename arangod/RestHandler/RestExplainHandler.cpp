@@ -134,6 +134,9 @@ void RestExplainHandler::explainQuery() {
   if (extras.hasKey("stats")) {
     result.add("stats", extras.get("stats"));
   }
+  if (extras.hasKey("planHash")) {
+    result.add("planHash", extras.get("planHash"));
+  }
   if (queryResult.planCacheKey.has_value()) {
     result.add("planCacheKey",
                VPackValue(std::to_string(queryResult.planCacheKey.value())));

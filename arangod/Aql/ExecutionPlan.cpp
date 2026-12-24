@@ -79,6 +79,8 @@
 #include "VocBase/vocbase.h"
 
 #include <absl/strings/str_cat.h>
+#include <unordered_map>
+#include <vector>
 #include <absl/strings/str_join.h>
 #include <velocypack/Iterator.h>
 
@@ -800,6 +802,80 @@ std::unique_ptr<ExecutionPlan> ExecutionPlan::clone(Ast* ast) {
 
 /// @brief clone an existing execution plan
 std::unique_ptr<ExecutionPlan> ExecutionPlan::clone() { return clone(_ast); }
+
+namespace {
+// collect index ids from index lists, single indexes and traversal depths
+void addIndexIds(velocypack::Slice value, velocypack::Builder& shape) {
+  if (value.isArray()) {
+    for (auto member : velocypack::ArrayIterator(value)) {
+      addIndexIds(member, shape);
+    }
+  } else if (value.isObject()) {
+    if (auto id = value.get("id"); !id.isNone()) {
+      shape.add(id);
+      return;
+    }
+    // keep the keys, they name the traversal depth
+    std::vector<std::pair<std::string_view, velocypack::Slice>> members;
+    for (auto member : velocypack::ObjectIterator(value)) {
+      members.emplace_back(member.key.stringView(), member.value);
+    }
+    std::ranges::sort(members, {}, &decltype(members)::value_type::first);
+    for (auto const& [key, member] : members) {
+      shape.add(VPackValue(key));
+      addIndexIds(member, shape);
+    }
+  }
+}
+}  // namespace
+
+uint64_t ExecutionPlan::fingerprint(velocypack::Slice plan) {
+  // hash the shape only, with node ids as positions.
+  // use only keys that both explain and execution serialize
+  auto nodes = plan.get("nodes");
+  std::unordered_map<uint64_t, uint64_t> positions;
+  for (auto node : velocypack::ArrayIterator(nodes)) {
+    positions.emplace(node.get("id").getNumber<uint64_t>(), positions.size());
+  }
+  velocypack::Builder shape;
+  shape.openArray();
+  for (auto node : velocypack::ArrayIterator(nodes)) {
+    shape.openArray();
+    shape.add(node.get("type"));
+    shape.openArray();
+    if (auto deps = node.get("dependencies"); deps.isArray()) {
+      for (auto dep : velocypack::ArrayIterator(deps)) {
+        auto it = positions.find(dep.getNumber<uint64_t>());
+        shape.add(VPackValue(it == positions.end() ? -1 : int64_t(it->second)));
+      }
+    }
+    shape.close();
+    for (std::string_view key :
+         {"collection", "view", "graph", "graphDefinition"}) {
+      auto value = node.get(key);
+      shape.add(value.isNone() ? velocypack::Slice::nullSlice() : value);
+    }
+    shape.openArray();
+    addIndexIds(node.get("indexes"), shape);
+    addIndexIds(node.get("index"), shape);
+    if (auto infos = node.get("indexInfos"); infos.isArray()) {
+      for (auto info : velocypack::ArrayIterator(infos)) {
+        auto collection = info.get("collection");
+        shape.add(collection.isNone() ? velocypack::Slice::nullSlice()
+                                      : collection);
+        addIndexIds(info.get("index"), shape);
+      }
+    }
+    shape.close();
+    shape.close();
+  }
+  shape.close();
+  return shape.slice().normalizedHash();
+}
+
+std::string ExecutionPlan::fingerprintString(uint64_t fingerprint) {
+  return absl::StrCat(absl::Hex(fingerprint, absl::kZeroPad16));
+}
 
 // build flags for plan serialization
 unsigned ExecutionPlan::buildSerializationFlags(

@@ -76,6 +76,18 @@
   limit the size of a sample and the memory the API uses. The new
   `arangodb_collection_sample_*` metrics report how it is used.
 
+* Added the startup options `--query.misestimate-factor` and
+  `--query.log-misestimates` and the query tracking properties
+  `misestimateFactor` and `logMisestimates` (`PUT /_api/query/properties`).
+  With a factor greater than 1 (default 0, off), the slow query log message
+  names each plan node whose produced rows differ from the estimate by more
+  than the factor, marked `limited` if a `LIMIT` stopped it early. With
+  `logMisestimates` on, such queries also get a warning of their own, slow
+  or not. The slow query message carries `planhash: <hash>`, a hash of the
+  plan's shape, and explain and profile return it as `planHash`. Entries in
+  the slow query list and in the `_queries` collection get a compact `plan`
+  object with the nodes, indexes, estimated and, with a factor, actual rows.
+
 
 4.0.0 (2026-12-14)
 ------------------

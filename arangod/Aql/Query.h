@@ -147,7 +147,21 @@ class Query : public QueryContext, public std::enable_shared_from_this<Query> {
                     QuerySerializationOptions const& options) const;
 
   /// @brief log a query to the slow query log
-  void logSlow(QuerySerializationOptions const& options) const;
+  void logSlow(QuerySerializationOptions const& options,
+               std::string_view misestimated) const;
+
+  /// @brief nodes off their estimate by more than the misestimate factor
+  void reportMisestimated(std::string& misestimated,
+                          QuerySerializationOptions const& options) const;
+
+  /// @brief build _finishedPlan, only when an entry is stored
+  void reportPlan(bool blocksDone, QuerySerializationOptions const& options);
+
+  /// @brief hash of the executed plan's shape, empty if there is none
+  std::string const& planHash() const;
+
+  void logMisestimated(QuerySerializationOptions const& options,
+                       std::string_view nodes) const;
 
   /// @brief return the user that started the query
   std::string const& user() const final;
@@ -404,6 +418,13 @@ class Query : public QueryContext, public std::enable_shared_from_this<Query> {
 
   /// plan serialized before instantiation, used for query profiling
   velocypack::SharedSlice _planSliceCopy;
+
+  /// @brief the plan the query runs, as serialized before instantiation
+  velocypack::SharedSlice _executedPlan;
+  mutable std::optional<std::string> _planHash;
+
+  /// @brief finished plan for the slow query list and _queries
+  velocypack::Builder _finishedPlan;
 
   /// @brief the transaction object, in a distributed query every part of
   /// the query has its own transaction object. The transaction object is

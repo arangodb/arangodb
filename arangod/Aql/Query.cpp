@@ -36,9 +36,19 @@
 #include "Aql/Collection.h"
 #include "Aql/ExecutionBlock.h"
 #include "Aql/ExecutionEngine.h"
+#include "Aql/Condition.h"
+#include "Aql/ExecutionNode/CalculationNode.h"
+#include "Aql/ExecutionNode/CollectionAccessingNode.h"
+#include "Aql/ExecutionNode/DocumentProducingNode.h"
+#include "Aql/ExecutionNode/IndexNode.h"
+#include "Aql/ExecutionNode/LimitNode.h"
 #include "Aql/ExecutionNode/GraphNode.h"
 #include "Aql/ExecutionPlan.h"
+#include "Aql/Expression.h"
 #include "Aql/Optimizer.h"
+#include "Aql/Variable.h"
+#include "Basics/AttributeNameParser.h"
+#include "Indexes/Index.h"
 #include "Aql/Parser/Parser.h"
 #include "Aql/ProfileLevel.h"
 #include "Aql/QueryActivity.h"
@@ -85,11 +95,14 @@
 #include "VocBase/ticks.h"
 #include "VocBase/vocbase.h"
 
+#include <absl/strings/ascii.h>
+#include <absl/strings/numbers.h>
 #include <absl/strings/str_cat.h>
 #include <velocypack/Dumper.h>
 #include <velocypack/Iterator.h>
 #include <velocypack/Sink.h>
 
+#include <algorithm>
 #include <optional>
 
 using namespace arangodb;
@@ -207,6 +220,11 @@ Query::Query(QueryId id, std::shared_ptr<transaction::Context> ctx,
   // set memory limit for query
   _resourceMonitor->memoryLimit(_queryOptions.memoryLimit);
   _warnings.updateFromOptions(_queryOptions);
+
+  // keep the factor the query started with
+  if (auto const* list = vocbase().queryList(); list != nullptr) {
+    _queryOptions.misestimateFactor = list->misestimateFactor();
+  }
 
   // store name of user that started the query, plus the full ExecContext
   // for the maintainer-mode identity assertion in the execution entry
@@ -459,6 +477,7 @@ async<void> Query::prepareQuery() {
       auto const collections = querySlice.get("collections");
       auto const variables = querySlice.get("variables");
       auto const views = querySlice.get("views");
+      _executedPlan = _planSliceCopy;
       prepareFromVelocyPackWithoutInstantiate(querySlice, collections, views,
                                               variables);
       co_await instantiatePlan(querySlice);
@@ -498,7 +517,8 @@ async<void> Query::prepareQuery() {
           buildSerializeQueryDataCallback({.includeNumericIds = true,
                                            .includeViews = false,
                                            .includeViewsSeparately = true}));
-      _activity->setPlanSlice(serialized.sharedSlice());
+      _executedPlan = serialized.sharedSlice();
+      _activity->setPlanSlice(_executedPlan);
     }
 
     // keep serialized copy of unchanged plan to include in query profile
@@ -1201,6 +1221,9 @@ ExecutionState Query::finalize(velocypack::Builder& extras) {
 
     if (keepPlan) {
       extras.add("plan", _planSliceCopy.slice());
+      if (!planHash().empty()) {
+        extras.add("planHash", VPackValue(planHash()));
+      }
     }
   }
 
@@ -1263,6 +1286,9 @@ QueryResult Query::explain() {
       {
         VPackBuilder& b = *result.extra;
         VPackObjectBuilder guard(&b, /*unindexed*/ true);
+        b.add("planHash",
+              VPackValue(ExecutionPlan::fingerprintString(
+                  ExecutionPlan::fingerprint(_planSliceCopy.slice()))));
         // warnings
         TRI_ASSERT(_warnings.empty());
         _warnings.toVelocyPack(b);
@@ -1442,6 +1468,11 @@ QueryResult Query::explain() {
     {
       VPackBuilder& b = *result.extra;
       VPackObjectBuilder guard(&b, /*unindexed*/ true);
+      if (!_queryOptions.allPlans) {
+        b.add("planHash",
+              VPackValue(ExecutionPlan::fingerprintString(
+                  ExecutionPlan::fingerprint(result.data->slice()))));
+      }
       // warnings
       _warnings.toVelocyPack(b);
       b.add(VPackValue("stats"));
@@ -1882,11 +1913,27 @@ void Query::handlePostProcessing(QueryList& querylist) {
       .queryStringMaxLength = querylist.maxQueryStringLength(),
   };
 
+  // count rows only when all blocks finished
+  bool const blocksDone =
+      result().ok() && !_queryKilled.load(std::memory_order_acquire);
+  bool planReported = false;
+  auto reportPlanOnce = [&]() {
+    if (!planReported) {
+      planReported = true;
+      try {
+        reportPlan(blocksDone, options);
+      } catch (...) {
+        _finishedPlan.clear();
+      }
+    }
+  };
+
   // building the query slice is expensive. only do it if we actually need
   // to log the query.
   std::shared_ptr<velocypack::String> querySlice;
-  auto buildQuerySlice = [&querySlice, &options, this]() {
+  auto buildQuerySlice = [&querySlice, &options, &reportPlanOnce, this]() {
     if (querySlice == nullptr) {
+      reportPlanOnce();
       velocypack::Builder builder;
       toVelocyPack(builder, /*isCurrent*/ false, options);
 
@@ -1903,6 +1950,18 @@ void Query::handlePostProcessing(QueryList& querylist) {
 
   bool isSlowQuery = (querylist.trackSlowQueries() &&
                       queryTime() >= threshold && threshold >= 0.0);
+
+  // count only, build the plan when an entry is stored
+  std::string misestimated;
+  if (queryOptions().misestimateFactor > 0.0 && blocksDone &&
+      (isSlowQuery || querylist.logMisestimates())) {
+    try {
+      reportMisestimated(misestimated, options);
+    } catch (...) {
+      misestimated.clear();
+    }
+  }
+
   if (isSlowQuery) {
     // yes.
     try {
@@ -1913,9 +1972,16 @@ void Query::handlePostProcessing(QueryList& querylist) {
       auto& queryRegistryFeature =
           vocbase().server().getFeature<QueryRegistryFeature>();
       queryRegistryFeature.trackSlowQuery(queryTime());
-      logSlow(options);
+      logSlow(options, misestimated);
 
       querylist.trackSlow(buildQuerySlice());
+    } catch (...) {
+    }
+  }
+
+  if (!misestimated.empty() && querylist.logMisestimates()) {
+    try {
+      logMisestimated(options, misestimated);
     } catch (...) {
     }
   }
@@ -2613,6 +2679,10 @@ void Query::toVelocyPack(velocypack::Builder& builder, bool isCurrent,
   // state
   builder.add("state", VPackValue(QueryExecutionState::toString(currentState)));
 
+  if (!isCurrent && !_finishedPlan.isEmpty()) {
+    builder.add("plan", _finishedPlan.slice());
+  }
+
   // streaming yes/no?
   builder.add("stream", VPackValue(queryOptions().stream));
 
@@ -2652,7 +2722,330 @@ void Query::toVelocyPack(velocypack::Builder& builder, bool isCurrent,
   builder.close();
 }
 
-void Query::logSlow(QuerySerializationOptions const& options) const {
+namespace {
+using LimitRows = std::unordered_map<ExecutionNode const*, uint64_t>;
+
+// data rows of LIMIT blocks
+template<typename Snippets>
+LimitRows collectLimitRows(Snippets const& snippets) {
+  LimitRows rows;
+  for (auto const& snippet : snippets) {
+    snippet->forEveryBlock([&](ExecutionBlock const& block) {
+      if (block.getPlanNode()->getType() == ExecutionNode::LIMIT) {
+        rows[block.getPlanNode()] = block.items();
+      }
+    });
+  }
+  return rows;
+}
+
+bool insideSubquery(ExecutionNode const* node) {
+  int depth = 0;
+  for (auto const* p = node->getFirstParent(); p != nullptr;
+       p = p->getFirstParent()) {
+    if (p->getType() == ExecutionNode::SUBQUERY_START) {
+      ++depth;
+    } else if (p->getType() == ExecutionNode::SUBQUERY_END && depth-- == 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// whether a full LIMIT right above the node may have stopped it early
+// TODO: attribute LIMITs inside subqueries and behind SORT or COLLECT
+bool stoppedByLimit(ExecutionNode const* node, LimitRows const& limitRows) {
+  for (auto const* p = node->getFirstParent(); p != nullptr;
+       p = p->getFirstParent()) {
+    switch (p->getType()) {
+      case ExecutionNode::LIMIT: {
+        auto const* limit = ExecutionNode::castTo<LimitNode const*>(p);
+        auto it = limitRows.find(p);
+        return !limit->fullCount() && it != limitRows.end() &&
+               it->second >= limit->limit() && !insideSubquery(p);
+      }
+      case ExecutionNode::SORT:
+      case ExecutionNode::COLLECT:
+      case ExecutionNode::SUBQUERY_START:
+      case ExecutionNode::SUBQUERY_END:
+        return false;
+      default:
+        break;
+    }
+  }
+  return false;
+}
+}  // namespace
+
+std::string const& Query::planHash() const {
+  if (!_planHash.has_value()) {
+    _planHash.emplace();
+    if (!_executedPlan.isNone()) {
+      *_planHash = ExecutionPlan::fingerprintString(
+          ExecutionPlan::fingerprint(_executedPlan.slice()));
+    }
+  }
+  return *_planHash;
+}
+
+namespace {
+// replace $<id> outside string values with the variable name
+std::string withVariableNames(std::string_view text, VarSet const& vars) {
+  std::string out;
+  bool inString = false;
+  for (size_t i = 0; i < text.size(); ++i) {
+    char const c = text[i];
+    if (inString) {
+      out.push_back(c);
+      if (c == '\\') {
+        if (i + 1 < text.size()) {
+          out.push_back(text[++i]);
+        }
+      } else if (c == '"') {
+        inString = false;
+      }
+      continue;
+    }
+    inString = c == '"';
+    // $<id> after a dot is an attribute name
+    if (c == '$' && (i == 0 || text[i - 1] != '.')) {
+      size_t end = i + 1;
+      while (end < text.size() && absl::ascii_isdigit(text[end])) {
+        ++end;
+      }
+      uint64_t id = 0;
+      Variable const* named = nullptr;
+      if (absl::SimpleAtoi(text.substr(i + 1, end - i - 1), &id)) {
+        for (auto const* var : vars) {
+          if (var->id == id) {
+            named = var;
+          }
+        }
+      }
+      if (named != nullptr) {
+        out.append(named->name);
+        i = end - 1;
+        continue;
+      }
+    }
+    out.push_back(c);
+  }
+  return out;
+}
+
+// explain text, cut to keep entries small
+void addText(velocypack::Builder& b, std::string_view key,
+             AstNode const* node) {
+  constexpr size_t kMaxLength = 256;
+  std::string raw;
+  try {
+    node->stringify(raw, /*failIfLong*/ true);
+  } catch (...) {
+    return;
+  }
+  VarSet vars;
+  Ast::getReferencedVariables(node, vars);
+  // names are short, so twice the limit is enough to name before cutting
+  bool const trimmed = raw.size() > 2 * kMaxLength;
+  std::string text = withVariableNames(
+      std::string_view(raw).substr(0, 2 * kMaxLength), vars);
+  if (trimmed || text.size() > kMaxLength) {
+    // cut at a character boundary
+    size_t cut = std::min(kMaxLength, text.size());
+    while (cut > 0 && (static_cast<unsigned char>(text[cut]) & 0xC0) == 0x80) {
+      --cut;
+    }
+    text.resize(cut);
+    text.append("...");
+  }
+  b.add(key, VPackValue(text));
+}
+}  // namespace
+
+namespace {
+// compare a node's rows to its estimate, skip cluster plumbing nodes
+bool isMisestimated(ExecutionNode const* node, uint64_t produced,
+                    double factor) {
+  switch (node->getType()) {
+    case ExecutionNode::REMOTE:
+    case ExecutionNode::SCATTER:
+    case ExecutionNode::DISTRIBUTE:
+    case ExecutionNode::MUTEX:
+      return false;
+    default:
+      break;
+  }
+  if (factor <= 0.0 || !node->hasCostEstimate()) {
+    return false;
+  }
+  uint64_t const estimated = node->getCost().estimatedNrItems;
+  return static_cast<double>(std::max(estimated, produced)) >
+         factor * static_cast<double>(
+                      std::max<uint64_t>(std::min(estimated, produced), 1));
+}
+}  // namespace
+
+void Query::reportMisestimated(std::string& misestimated,
+                               QuerySerializationOptions const& options) const {
+  double const factor = queryOptions().misestimateFactor;
+  // name collections only when the query text or data sources are tracked
+  bool const withCollections =
+      options.includeQueryString || options.includeDataSources;
+  auto const limitRows = collectLimitRows(_snippets);
+  for (auto const& snippet : _snippets) {
+    snippet->forEveryBlock([&](ExecutionBlock const& block) {
+      ExecutionNode const* node = block.getPlanNode();
+      uint64_t const produced = block.items();
+      if (!isMisestimated(node, produced, factor)) {
+        return;
+      }
+      uint64_t const estimated = node->getCost().estimatedNrItems;
+      // report it, marked limited
+      bool const limited =
+          produced < estimated && stoppedByLimit(node, limitRows);
+      absl::StrAppend(&misestimated, misestimated.empty() ? "" : ", ",
+                      node->id().id(), " ", node->getTypeString());
+      if (auto const* accessing =
+              dynamic_cast<CollectionAccessingNode const*>(node);
+          withCollections && accessing != nullptr &&
+          accessing->collection() != nullptr) {
+        absl::StrAppend(&misestimated, " ", accessing->collection()->name());
+      }
+      absl::StrAppend(&misestimated, " ", estimated, "/", produced,
+                      limited ? " limited" : "");
+    });
+  }
+}
+
+// short keys keep stored entries small
+void Query::reportPlan(bool blocksDone,
+                       QuerySerializationOptions const& options) {
+  double const factor = queryOptions().misestimateFactor;
+  // texts only when the query text and bind values are tracked
+  bool const withTexts =
+      options.includeQueryString && options.includeBindParameters;
+  bool const withCollections =
+      options.includeQueryString || options.includeDataSources;
+  // a killed query may still be running, so read no counters then
+  auto const limitRows = blocksDone ? collectLimitRows(_snippets) : LimitRows{};
+  auto& b = _finishedPlan;
+  b.clear();
+  b.openObject();
+  if (!planHash().empty()) {
+    b.add("hash", VPackValue(planHash()));
+    auto plan = _executedPlan.slice();
+    if (auto cost = plan.get("estimatedCost"); cost.isNumber()) {
+      b.add("cost", cost);
+    }
+    if (auto rules = plan.get("rules"); rules.isArray()) {
+      b.add("rules", rules);
+    }
+  }
+  b.add(VPackValue("nodes"));
+  b.openArray();
+  for (auto const& snippet : _snippets) {
+    if (!blocksDone) {
+      break;
+    }
+    snippet->forEveryBlock([&](ExecutionBlock const& block) {
+      ExecutionNode const* node = block.getPlanNode();
+      VPackObjectBuilder guard(&b);
+      b.add("id", VPackValue(node->id().id()));
+      std::string_view type = node->getTypeString();
+      if (type.ends_with("Node")) {
+        type.remove_suffix(4);
+      }
+      b.add("t", VPackValue(type));
+      {
+        VPackArrayBuilder deps(&b, "d");
+        for (auto const* dep : node->getDependencies()) {
+          b.add(VPackValue(dep->id().id()));
+        }
+      }
+      if (auto const* accessing =
+              dynamic_cast<CollectionAccessingNode const*>(node);
+          withCollections && accessing != nullptr &&
+          accessing->collection() != nullptr) {
+        b.add("c", VPackValue(accessing->collection()->name()));
+      }
+      if (withTexts && node->getType() == ExecutionNode::CALCULATION) {
+        addText(b, "x",
+                ExecutionNode::castTo<CalculationNode const*>(node)
+                    ->expression()
+                    ->node());
+      } else if (auto const* producing =
+                     dynamic_cast<DocumentProducingNode const*>(node);
+                 withTexts && producing != nullptr && producing->hasFilter()) {
+        addText(b, "x", producing->filter()->node());
+      }
+      if (node->getType() == ExecutionNode::INDEX) {
+        auto const* indexNode = ExecutionNode::castTo<IndexNode const*>(node);
+        if (auto const* condition = indexNode->condition();
+            withTexts && condition != nullptr && condition->root() != nullptr) {
+          addText(b, "ixc", condition->root());
+        }
+        VPackArrayBuilder indexes(&b, "ix");
+        for (auto const& index : indexNode->getIndexes()) {
+          VPackObjectBuilder entry(&b);
+          b.add("t", VPackValue(index->oldtypeName()));
+          // an index name can tell the collection
+          if (withCollections) {
+            b.add("n", VPackValue(index->name()));
+            VPackArrayBuilder fields(&b, "f");
+            for (auto const& field : index->fields()) {
+              std::string name;
+              TRI_AttributeNamesToString(field, name);
+              b.add(VPackValue(name));
+            }
+          }
+          if (index->hasSelectivityEstimate()) {
+            b.add("s", VPackValue(index->selectivityEstimate()));
+          }
+        }
+      }
+      if (!node->hasCostEstimate()) {
+        return;
+      }
+      uint64_t const estimated = node->getCost().estimatedNrItems;
+      b.add("e", VPackValue(estimated));
+      if (factor <= 0.0) {
+        return;
+      }
+      uint64_t const produced = block.items();
+      b.add("a", VPackValue(produced));
+      if (isMisestimated(node, produced, factor)) {
+        b.add("m", VPackValue(true));
+        if (produced < estimated && stoppedByLimit(node, limitRows)) {
+          b.add("l", VPackValue(true));
+        }
+      }
+    });
+  }
+  b.close();
+  b.close();
+}
+
+void Query::logMisestimated(QuerySerializationOptions const& options,
+                            std::string_view nodes) const {
+  std::string bindParameters;
+  if (options.includeBindParameters) {
+    stringifyBindParameters(bindParameters,
+                            ", bind vars: ", options.queryStringMaxLength);
+  }
+  // query text last, so a cut message keeps the rest
+  LOG_TOPIC("8bcf1", WARN, Logger::QUERIES)
+      << "misestimated query: [" << nodes << "]"
+      << (planHash().empty() ? "" : ", planhash: ") << planHash()
+      << ", database: " << vocbase().name() << ", user: " << user()
+      << ", id: " << id() << ", token: QRY" << id() << bindParameters
+      << ", took: " << Logger::FIXED(queryTime()) << " s, query: '"
+      << extractQueryString(options.queryStringMaxLength,
+                            options.includeQueryString)
+      << "'";
+}
+
+void Query::logSlow(QuerySerializationOptions const& options,
+                    std::string_view misestimated) const {
   auto buildBindParameters = [&]() {
     std::string bindParameters;
     if (options.includeBindParameters) {
@@ -2680,7 +3073,10 @@ void Query::logSlow(QuerySerializationOptions const& options) const {
       << ", id: " << id() << ", token: QRY" << id()
       << ", peak memory usage: " << resourceMonitor().peak()
       << ", exit code: " << result().errorNumber()
-      << ", took: " << Logger::FIXED(queryTime()) << " s";
+      << ", took: " << Logger::FIXED(queryTime()) << " s"
+      << (planHash().empty() ? "" : ", planhash: ") << planHash()
+      << (misestimated.empty() ? "" : ", misestimated: [") << misestimated
+      << (misestimated.empty() ? "" : "]");
 }
 
 std::function<void(velocypack::Builder&)>

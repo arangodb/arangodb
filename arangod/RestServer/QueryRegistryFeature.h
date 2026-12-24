@@ -67,6 +67,10 @@ class QueryRegistryFeature final
   bool trackQueryString() const noexcept { return _options.trackQueryString; }
   bool trackBindVars() const noexcept { return _options.trackBindVars; }
   bool trackDataSources() const noexcept { return _options.trackDataSources; }
+  double misestimateFactor() const noexcept {
+    return _options.misestimateFactor;
+  }
+  bool logMisestimates() const noexcept { return _options.logMisestimates; }
   double slowQueryThreshold() const noexcept {
     return _options.slowQueryThreshold;
   }

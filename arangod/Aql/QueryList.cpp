@@ -59,6 +59,8 @@ QueryList::QueryList(QueryRegistryFeature& feature)
       _trackBindVars(feature.trackBindVars()),
       _trackDataSources(feature.trackDataSources()),
       _slowQueryThreshold(feature.slowQueryThreshold()),
+      _misestimateFactor(feature.misestimateFactor()),
+      _logMisestimates(feature.logMisestimates()),
       _slowStreamingQueryThreshold(feature.slowStreamingQueryThreshold()),
       _maxSlowQueries(kDefaultMaxSlowQueries),
       _maxQueryStringLength(feature.maxQueryStringLength()) {
@@ -122,6 +124,22 @@ void QueryList::slowQueryThreshold(double value) noexcept {
     value = 0.0;
   }
   _slowQueryThreshold.store(value, std::memory_order_relaxed);
+}
+
+double QueryList::misestimateFactor() const noexcept {
+  return _misestimateFactor.load(std::memory_order_relaxed);
+}
+
+void QueryList::misestimateFactor(double value) noexcept {
+  _misestimateFactor.store(value, std::memory_order_relaxed);
+}
+
+bool QueryList::logMisestimates() const noexcept {
+  return _logMisestimates.load(std::memory_order_relaxed);
+}
+
+void QueryList::logMisestimates(bool value) noexcept {
+  _logMisestimates.store(value, std::memory_order_relaxed);
 }
 
 /// @brief threshold for slow streaming queries (in seconds)
