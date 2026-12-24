@@ -22,7 +22,7 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
-#include "RocksDBEngine/StorageEngineIndexTest.h"
+#include "RocksDBEngine/StorageEngineIndexStartupRestoreCreateTest.h"
 
 #include "Basics/AttributeNameParser.h"
 #include "Basics/Exceptions.h"
@@ -33,11 +33,9 @@
 #include "Basics/voc-errors.h"
 #include "RocksDBEngine/RocksDBColumnFamilyManager.h"
 #include "RocksDBEngine/RocksDBVectorIndex.h"
-#include "StorageEngine/PhysicalCollection.h"
 #include "VectorIndex/Definition.h"
 #include "VelocypackUtils/VelocyPackStringLiteral.h"
 #include "VocBase/LogicalCollection.h"
-#include "VocBase/Properties/CollectionDescriptor.h"
 #include "VocBase/vocbase.h"
 
 #include <faiss/IndexFlat.h>
@@ -45,7 +43,6 @@
 #include <faiss/impl/io.h>
 #include <faiss/index_io.h>
 #include <velocypack/Builder.h>
-#include <velocypack/Collection.h>
 #include <velocypack/Iterator.h>
 #include <velocypack/String.h>
 
@@ -101,18 +98,6 @@ VPackString storedDefinition() {
   })"_vpack;
 }
 
-template<typename Value>
-VPackBuilder withKey(VPackSlice definition, std::string_view key,
-                     Value const& value) {
-  VPackBuilder changed;
-  {
-    VPackObjectBuilder guard(&changed);
-    changed.add(key, value);
-  }
-  return VPackCollection::merge(definition, changed.slice(),
-                                /*mergeValues*/ false);
-}
-
 VPackBuilder storedWith(std::string_view key, VPackSlice value) {
   return withKey(storedDefinition(), key, value);
 }
@@ -125,13 +110,6 @@ VPackBuilder storedValuesOf(std::size_t count) {
       builder.add(VPackValue("v" + std::to_string(i)));
     }
   }
-  return builder;
-}
-
-template<typename... Flags>
-VPackBuilder toVPack(Index const& index, Flags... flags) {
-  VPackBuilder builder;
-  index.toVelocyPack(builder, Index::makeFlags(flags...));
   return builder;
 }
 
@@ -155,12 +133,6 @@ vector::FormatVersion formatVersionOf(Index const& index) {
 
 std::size_t trainingThresholdOf(Index const& index) {
   return asVector(index).trainingThreshold();
-}
-
-bool usesVectorColumnFamily(Index const& index) {
-  return asVector(index).columnFamily() ==
-         RocksDBColumnFamilyManager::get(
-             RocksDBColumnFamilyManager::Family::VectorIndex);
 }
 
 VPackBuilder preMigrationMarker() {
@@ -198,74 +170,16 @@ VPackBuilder preMigrationMarker() {
 
 }  // namespace
 
-class StorageEngineVectorIndexTest : public StorageEngineIndexTest {
- protected:
-  // reuses _collection's id and objectIds, dropping a copy unmaps the original
-  std::shared_ptr<Index> loadIndex(VPackSlice marker) {
-    VPackBuilder stored;
-    {
-      VPackObjectBuilder guard(&stored);
-      stored.add(StaticStrings::Id,
-                 VPackValue(std::to_string(_collection->id().id())));
-      stored.add(StaticStrings::DataSourceName,
-                 VPackValue(_collection->name()));
-      VPackArrayBuilder indexes(&stored, StaticStrings::Indexes);
-      stored.add(R"({"id": "0", "type": "primary", "fields": ["_key"]})"_vpack);
-      stored.add(marker);
-    }
-    auto const& loaded = _loaded.emplace_back(_database->createCollectionObject(
-        CollectionDescriptor::fromVelocyPack(stored.slice()),
-        /*isAStub*/ false));
-    for (auto const& index : loaded->getPhysical()->getAllIndexes()) {
-      if (index->type() == IndexType::Vector) {
-        return index;
-      }
-    }
-    return nullptr;
-  }
-
-  // same call as a single server restore
-  std::shared_ptr<Index> restore(VPackSlice dump) {
-    bool created = false;
-    auto index = freshCollection()
-                     .getPhysical()
-                     ->createIndex(dump, /*restore*/ true, created)
-                     .waitAndGet();
-    EXPECT_TRUE(created);
-    return index;
-  }
-
-  Result restoreFails(VPackSlice dump) {
-    return basics::catchVoidToResult([&] {
-      bool created = false;
-      std::ignore = freshCollection()
-                        .getPhysical()
-                        ->createIndex(dump, /*restore*/ true, created)
-                        .waitAndGet();
-    });
-  }
-
-  LogicalCollection& freshCollection() {
-    return *_fresh.emplace_back(
-        makeCollection(*_database, "fresh" + std::to_string(_fresh.size())));
-  }
-
-  void TearDown() override {
-    _loaded.clear();
-    _fresh.clear();
-    StorageEngineIndexTest::TearDown();
-  }
-
-  std::vector<std::shared_ptr<LogicalCollection>> _loaded;
-  std::vector<std::shared_ptr<LogicalCollection>> _fresh;
-};
+class StorageEngineVectorIndexTest
+    : public StorageEngineIndexStartupRestoreCreateTest {};
 
 TEST_F(StorageEngineVectorIndexTest, MinimalDefinitionSerializesWithDefaults) {
   auto index = makeIndex(minimalVectorDefinition());
   ASSERT_NE(index, nullptr);
   EXPECT_EQ(index->type(), IndexType::Vector);
   EXPECT_EQ(trainingThresholdOf(*index), 2U);
-  EXPECT_TRUE(usesVectorColumnFamily(*index));
+  EXPECT_TRUE(usesColumnFamily(
+      *index, RocksDBColumnFamilyManager::Family::VectorIndex));
 
   auto out = toVPack(*index, Index::Serialize::Basics);
   EXPECT_EQ(basics::VelocyPackHelper::getStringView(out.slice(),
@@ -421,7 +335,8 @@ TEST_F(StorageEngineVectorIndexTest, OldMarkerReloadsWithTodaysDefaults) {
       })"_vpack);
   ASSERT_NE(index, nullptr);
   EXPECT_EQ(trainingThresholdOf(*index), 1U);
-  EXPECT_TRUE(usesVectorColumnFamily(*index));
+  EXPECT_TRUE(usesColumnFamily(
+      *index, RocksDBColumnFamilyManager::Family::VectorIndex));
 
   EXPECT_TRUE(EqualsVPack(
       R"({
@@ -709,7 +624,7 @@ TEST_F(StorageEngineVectorIndexTest,
   EXPECT_FALSE(index->matchesDefinition(
       withKey(definition, StaticStrings::IndexId, VPackValue(otherId))
           .slice()));
-  // only a string id is compared
+  // a numeric id never matches
   EXPECT_FALSE(index->matchesDefinition(
       withKey(definition, StaticStrings::IndexId, VPackValue(index->id().id()))
           .slice()));
@@ -744,12 +659,7 @@ TEST_F(StorageEngineVectorIndexTest, BadParamsErrorDependsOnMatchingIndex) {
     "fields": ["embedding"],
     "params": {"dimension": 0, "metric": "l2", "nLists": 1}
   })"_vpack;
-  auto const create = [&] {
-    return basics::catchVoidToResult([&] {
-      bool created = false;
-      std::ignore = _collection->createIndex(badParams, created).waitAndGet();
-    });
-  };
+  auto const create = [&] { return createFails(*_collection, badParams); };
   auto const message =
       ::testing::HasSubstr("Dimension must be greater than 0!");
 
@@ -797,13 +707,8 @@ TEST_F(StorageEngineVectorIndexTest, ConflictingNameOrIdIsRejected) {
 
   for (auto const& definition : conflicting) {
     SCOPED_TRACE(definition.toJson());
-    EXPECT_TRUE(IsError(
-        basics::catchVoidToResult([&] {
-          bool created = false;
-          std::ignore = _collection->createIndex(definition.slice(), created)
-                            .waitAndGet();
-        }),
-        TRI_ERROR_ARANGO_DUPLICATE_IDENTIFIER));
+    EXPECT_TRUE(IsError(createFails(*_collection, definition.slice()),
+                        TRI_ERROR_ARANGO_DUPLICATE_IDENTIFIER));
   }
 }
 
@@ -919,7 +824,8 @@ TEST_F(StorageEngineVectorIndexTest, FrozenDumpRestores) {
   auto restored = restore(dump);
   ASSERT_NE(restored, nullptr);
   EXPECT_EQ(trainingThresholdOf(*restored), 3U);
-  EXPECT_TRUE(usesVectorColumnFamily(*restored));
+  EXPECT_TRUE(usesColumnFamily(
+      *restored, RocksDBColumnFamilyManager::Family::VectorIndex));
   EXPECT_TRUE(EqualsVPack(
       dump, toVPack(*restored, Index::Serialize::Inventory).slice()));
 }
@@ -1073,12 +979,8 @@ TEST_F(StorageEngineVectorIndexTest, StartupRestoreAndCreateKeepWhatWasStored) {
                Index::Serialize::Internals);
     EXPECT_NO_THROW(expectKept("restore", restore(stored.slice()),
                                Index::Serialize::Inventory));
-    bool created = false;
-    EXPECT_NO_THROW(expectKept(
-        "create",
-        freshCollection().createIndex(stored.slice(), created).waitAndGet(),
-        Index::Serialize::Inventory));
-    EXPECT_TRUE(created);
+    EXPECT_NO_THROW(expectKept("create", makeFreshIndex(stored.slice()),
+                               Index::Serialize::Inventory));
   }
 }
 
