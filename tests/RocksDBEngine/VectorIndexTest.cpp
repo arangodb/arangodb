@@ -50,7 +50,6 @@
 #include <velocypack/String.h>
 
 #include <cstddef>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -1118,27 +1117,38 @@ TEST_F(StorageEngineVectorIndexTest, StartupSkipsAndRestoreRejectsUnparseable) {
   ASSERT_NE(loadIndex(storedDefinition()), nullptr);
   ASSERT_NE(restore(storedDefinition()), nullptr);
 
+  using ::testing::Eq;
+  using ::testing::HasSubstr;
   struct Case {
     VPackBuilder stored;
-    // unset when the wording depends on how the parse is built
-    std::optional<std::string_view> message;
+    ::testing::Matcher<std::string> message;
   };
+  auto const expansion = Eq("cannot use [*] expansion for this type of index");
   std::vector<Case> const cases{
       {withoutKeys(storedDefinition(), {StaticStrings::IndexId}),
-       "cannot restore index without index identifier"},
+       Eq("cannot restore index without index identifier")},
       {storedWith(StaticStrings::IndexFields, R"(["embedding[*]"])"_vpack),
-       "cannot use [*] expansion for this type of index"},
+       expansion},
+      {storedWith(StaticStrings::IndexFields, R"(["embedding[0]"])"_vpack),
+       expansion},
+      {storedWith(StaticStrings::IndexFields, R"(["embedding[*][*]"])"_vpack),
+       expansion},
+      {storedWith(StaticStrings::IndexFields, R"(["embedding[*"])"_vpack),
+       expansion},
       {storedWith(StaticStrings::IndexFields, R"([1])"_vpack),
-       "invalid index description"},
+       Eq("invalid index description")},
       {storedWith(StaticStrings::IndexStoredValues, R"(["a[*]"])"_vpack),
-       "cannot use [*] expansion for this type of index"},
-      {withoutKeys(storedDefinition(), {"params"}), std::nullopt},
+       expansion},
+      {storedWith(StaticStrings::IndexStoredValues, R"([1])"_vpack),
+       Eq("invalid index description")},
+      // wording comes from the inspection library
+      {withoutKeys(storedDefinition(), {"params"}), ::testing::_},
       {storedWith("params",
                   R"({"dimension": 0, "metric": "l2", "nLists": 1})"_vpack),
-       "Dimension must be greater than 0!"},
+       HasSubstr("Dimension must be greater than 0!")},
       {storedWith("params",
                   R"({"dimension": 2, "metric": "l2", "nLists": 0})"_vpack),
-       "nLists must be 1 or greater!"},
+       HasSubstr("nLists must be 1 or greater!")},
       {storedWith("params",
                   R"({
                     "dimension": 2,
@@ -1146,10 +1156,10 @@ TEST_F(StorageEngineVectorIndexTest, StartupSkipsAndRestoreRejectsUnparseable) {
                     "nLists": 1,
                     "defaultNProbe": 0
                   })"_vpack),
-       "defaultNProbe must be 1 or greater!"},
+       HasSubstr("defaultNProbe must be 1 or greater!")},
       {storedWith("params",
                   R"({"dimension": 2, "metric": "foo", "nLists": 1})"_vpack),
-       "Unknown enum value foo"},
+       HasSubstr("Unknown enum value foo")},
       {storedWith("params",
                   R"({
                     "dimension": 2,
@@ -1157,7 +1167,7 @@ TEST_F(StorageEngineVectorIndexTest, StartupSkipsAndRestoreRejectsUnparseable) {
                     "nLists": 1,
                     "nProbe": 1
                   })"_vpack),
-       "Found unexpected attribute 'nProbe'"},
+       HasSubstr("Found unexpected attribute 'nProbe'")},
   };
 
   for (auto const& c : cases) {
@@ -1166,10 +1176,7 @@ TEST_F(StorageEngineVectorIndexTest, StartupSkipsAndRestoreRejectsUnparseable) {
 
     auto const res = restoreFails(c.stored.slice());
     EXPECT_TRUE(IsError(res, TRI_ERROR_ARANGO_INDEX_CREATION_FAILED));
-    if (c.message.has_value()) {
-      EXPECT_THAT(std::string{res.errorMessage()},
-                  ::testing::HasSubstr(std::string{*c.message}));
-    }
+    EXPECT_THAT(std::string{res.errorMessage()}, c.message);
   }
 }
 

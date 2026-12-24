@@ -30,6 +30,7 @@
 #include "Cache/Common.h"
 #include "Cache/Manager.h"
 #include "Cache/TransactionalCache.h"
+#include "Indexes/Properties/IndexCommonProperties.h"
 #include "Logger/LogMacros.h"
 #include "RocksDBEngine/RocksDBCollection.h"
 #include "RocksDBEngine/RocksDBColumnFamilyManager.h"
@@ -105,6 +106,14 @@ RocksDBIndex::RocksDBIndex(IndexId id, LogicalCollection& collection,
   _engine.addIndexMapping(_objectId, collection.vocbase().id(), collection.id(),
                           _iid);
 }
+
+RocksDBIndex::RocksDBIndex(LogicalCollection& collection,
+                           IndexCommonProperties const& common,
+                           rocksdb::ColumnFamilyHandle* cf, bool useCache,
+                           cache::Manager* cacheManager, RocksDBEngine& engine)
+    : RocksDBIndex(common.id, collection, common.name, common.fields,
+                   common.unique, common.sparse, cf, common.objectId, useCache,
+                   cacheManager, engine) {}
 
 RocksDBIndex::~RocksDBIndex() {
   _engine.removeIndexMapping(_objectId);
