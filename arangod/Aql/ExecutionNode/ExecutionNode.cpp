@@ -818,7 +818,9 @@ bool ExecutionNode::walk(WalkerWorker<ExecutionNode>& worker) {
   };
 
   while (!nodes.empty()) {
-    auto& [n, state] = nodes.back();
+    // n is a copy, because pushing to nodes invalidates references into it
+    auto* const n = nodes.back().first;
+    auto& state = nodes.back().second;
     switch (state) {
       case State::Pending: {
         if (isShared(n) && ++parentsArrived[n] < n->_parents.size()) {
