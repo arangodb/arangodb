@@ -62,6 +62,15 @@ auto expiryOf(JwtToken const& token) -> std::optional<JwtClock::time_point> {
 }
 
 /**
+ * Whether /_open/auth/renew answered that it does not accept the token
+ */
+auto isRefusal(int httpStatus) -> bool {
+  return httpStatus == static_cast<int>(rest::ResponseCode::UNAUTHORIZED) ||
+         httpStatus == static_cast<int>(rest::ResponseCode::FORBIDDEN) ||
+         httpStatus == static_cast<int>(rest::ResponseCode::NOT_FOUND);
+}
+
+/**
  * Reports the outcome of a renewal attempt
  */
 void logRenewal(TokenOutcome const& outcome, JwtTokenState const& state,
@@ -166,6 +175,30 @@ auto applyRenewal(JwtTokenState state, TokenOutcome const& outcome,
   return state;
 }
 
+auto renewOrLogin(JwtTokenState const& state, JwtClock::time_point now,
+                  std::function<TokenOutcome()> const& renew,
+                  std::function<TokenOutcome()> const& login) -> TokenOutcome {
+  if (state.expiresAt.has_value() && now < *state.expiresAt) {
+    auto renewed = renew();
+    if (!renewed.is(TRI_ERROR_HTTP_UNAUTHORIZED)) {
+      return renewed;
+    }
+  }
+  return login();
+}
+
+auto tokenPath(TokenRequest request) -> char const* {
+  // no default: -Wswitch flags a new TokenRequest without a path
+  switch (request) {
+    case TokenRequest::kAuthenticate:
+      return "/_open/auth";
+    case TokenRequest::kRenew:
+      return "/_open/auth/renew";
+  }
+  TRI_ASSERT(false);
+  return "";
+}
+
 auto parseTokenReply(TokenRequest request, int httpStatus,
                      velocypack::Slice body) -> TokenOutcome {
   if (request == TokenRequest::kAuthenticate &&
@@ -175,7 +208,13 @@ auto parseTokenReply(TokenRequest request, int httpStatus,
     return TokenOutcome::success(std::nullopt);
   }
   if (httpStatus >= static_cast<int>(rest::ResponseCode::BAD)) {
-    return httpError(httpStatus, body);
+    auto error = httpError(httpStatus, body);
+    if (request == TokenRequest::kRenew && isRefusal(httpStatus)) {
+      // the caller logs in again on a refusal, but not on other errors
+      return TokenOutcome::error(TRI_ERROR_HTTP_UNAUTHORIZED,
+                                 std::move(error).errorMessage());
+    }
+    return error;
   }
   return parseTokenBody(body);
 }
