@@ -1,6 +1,20 @@
 4.0.1-devel (XXXX-XX-XX)
 ------------------------
 
+* Updated the Ubuntu base of the Docker images to the 2026-12-24 package
+  snapshot: curl 8.18.0-1ubuntu2.9, dpkg 1.23.7ubuntu1.1, glibc 2.43-2ubuntu2.9,
+  krb5 1.22.1-2ubuntu4.4, perl 5.40.1-7ubuntu0.7,
+  rust-coreutils 0.10.0-1ubuntu2~26.04.2, shadow 1:4.17.4-2ubuntu3.2 and
+  wget 1.25.0-2ubuntu4.5, to resolve CVE-2021-31879, CVE-2025-15649,
+  CVE-2026-16599, CVE-2026-35370, CVE-2026-40558, CVE-2026-91094,
+  CVE-2026-111480, CVE-2026-111481, CVE-2026-111482, CVE-2026-111878,
+  CVE-2026-111950, CVE-2026-111951, CVE-2026-111952, CVE-2026-111954,
+  CVE-2026-124333, CVE-2026-124334, CVE-2026-125700, CVE-2026-131918,
+  CVE-2026-137717, CVE-2026-138338, CVE-2026-139841, CVE-2026-139842,
+  CVE-2026-139843, CVE-2026-139845, CVE-2026-144713, CVE-2026-144714,
+  CVE-2026-144716, CVE-2026-146837, CVE-2026-146838, CVE-2026-148636,
+  CVE-2026-148716, CVE-2026-150246, CVE-2026-151128 and CVE-2026-151129.
+
 * The FIPS Docker image now contains the OpenSSL FIPS module configuration
   (`/opt/ssl/fipsmodule.cnf`), generated when the image is built instead of
   by the entrypoint. `arangod` with `--server.fips-enable` (or
@@ -12,20 +26,6 @@
   it should have been woken up. The hung request kept its query, transaction
   and collection locks, so dropping the collection timed out and the server
   could not shut down.
-
-* Updated the Ubuntu base of the Docker images to the 2026-12-22 package
-  snapshot: curl 8.18.0-1ubuntu2.9, dpkg 1.23.7ubuntu1.1,
-  krb5 1.22.1-2ubuntu4.4, perl 5.40.1-7ubuntu0.7,
-  rust-coreutils 0.10.0-1ubuntu2~26.04.2, shadow 1:4.17.4-2ubuntu3.2 and
-  wget 1.25.0-2ubuntu4.5, to resolve CVE-2021-31879, CVE-2025-15649,
-  CVE-2026-16599, CVE-2026-35370, CVE-2026-40558, CVE-2026-91094,
-  CVE-2026-111480, CVE-2026-111481, CVE-2026-111482, CVE-2026-111878,
-  CVE-2026-111950, CVE-2026-111951, CVE-2026-111952, CVE-2026-111954,
-  CVE-2026-124333, CVE-2026-124334, CVE-2026-125700, CVE-2026-131918,
-  CVE-2026-137717, CVE-2026-138338, CVE-2026-139841, CVE-2026-139842,
-  CVE-2026-139843, CVE-2026-139845, CVE-2026-144713, CVE-2026-144714,
-  CVE-2026-144716, CVE-2026-148636, CVE-2026-150246, CVE-2026-151128 and
-  CVE-2026-151129.
 
 * COR-1356: Escape the View GUID in the view label of ArangoSearch link
   metrics.
