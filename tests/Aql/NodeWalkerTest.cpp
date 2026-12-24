@@ -433,4 +433,19 @@ TEST_F(NodeWalkerTest, many_stacked_diamonds_visit_each_node_once) {
   verifyTopologicalWalk(returnNode.front());
 }
 
+TEST_F(NodeWalkerTest, chain_longer_than_the_buffered_entries) {
+  std::vector<ExecutionNode::NodeType> types(
+      5000, ExecutionNode::NodeType::CALCULATION);
+  types.front() = ExecutionNode::NodeType::RETURN;
+  types.back() = ExecutionNode::NodeType::SINGLETON;
+  auto chain = buildBranch(types, nullptr, nullptr);
+
+  TestWalker walker{};
+  chain.front()->walk(walker);
+
+  ExpectedVisits tester;
+  tester.addExpectedBackAndForth(chain);
+  tester.verify(walker._visitedNode);
+}
+
 }  // namespace arangodb::tests::aql
