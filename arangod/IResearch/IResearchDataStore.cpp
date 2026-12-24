@@ -1139,6 +1139,10 @@ Result IResearchDataStore::consolidateUnsafeImpl(
 
 void IResearchDataStore::shutdownDataStore() noexcept {
   // the data-store is being deallocated, link use is no longer valid
+
+  if (!_dataStore) {
+    return;
+  }
   _asyncSelf->reset();         // wait for all the view users to finish
   _flushSubscription.reset();  // reset together with _asyncSelf
   _recoveryRemoves.reset();
