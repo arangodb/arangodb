@@ -14,6 +14,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <type_traits>
 
 #include <tao/json/contrib/reference.hpp>
@@ -33,6 +34,41 @@ struct ICancellationToken;
 namespace tao::json {
 namespace internal {
 using regex_matcher = arangodb::icu_utils::RegexMatcher;
+
+namespace ecma_detail {
+// ECMA's `$` matches only at the very end; ICU's `$` also matches before a
+// final line break. ICU's \z is equivalent to ECMA's $, so we convert it.
+inline std::string dollar_to_icu(std::string_view pattern) {
+  std::string out;
+  out.reserve(pattern.size() + 4);
+  bool inSet = false;
+  for (std::size_t i = 0; i < pattern.size(); ++i) {
+    char c = pattern[i];
+    if (c == '\\' && i + 1 < pattern.size()) {  // keep escapes like \$
+      out += c;
+      out += pattern[++i];
+      continue;
+    }
+    if (inSet) {
+      if (c == ']') {
+        inSet = false;
+      }
+    } else if (c == '[') {
+      inSet = true;
+    } else if (c == '$') {  // inside [...] a $ is a literal
+      out += "\\z";
+      continue;
+    }
+    out += c;
+  }
+  return out;
+}
+}  // namespace ecma_detail
+
+inline std::unique_ptr<regex_matcher> compile_ecma_pattern(
+    std::string_view pattern) {
+  return regex_matcher::create(ecma_detail::dollar_to_icu(pattern));
+}
 
 // TODO: Check if these grammars are correct.
 struct local_part_label
@@ -62,7 +98,7 @@ template<typename Rule>
 [[nodiscard]] inline bool parse_date_time(const std::string_view v) {
   static auto const re = regex_matcher::create(
       "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-5][0-9]:[0-5][0-9](\\.[0-9]+)?"
-      "(Z|[+-][0-9]{2}:[0-5][0-9])$");
+      "(Z|[+-][0-9]{2}:[0-5][0-9])\\z");
   // Each schema_consumer is new, never shared within a regex tree, however,
   // they would share the same regex matcher (cached one), so we need to clone()
   auto found = re->clone()->find(v);
@@ -578,7 +614,7 @@ struct schema_node {
         throw std::runtime_error(
             "invalid JSON Schema: \"pattern\" must be of type 'string'");
       }
-      m_pattern = regex_matcher::create(p->get_string());
+      m_pattern = compile_ecma_pattern(p->get_string());
       if (!m_pattern) {
         throw std::runtime_error(
             "invalid JSON Schema: \"pattern\" must be a regular expression");
@@ -776,7 +812,7 @@ struct schema_node {
             "'object'");
       }
       for (const auto& e : p->get_object()) {
-        auto matcher = regex_matcher::create(e.first);
+        auto matcher = compile_ecma_pattern(e.first);
         if (!matcher) {
           throw std::runtime_error(
               "invalid JSON Schema: keys in object \"patternProperties\" must "

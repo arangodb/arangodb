@@ -292,6 +292,7 @@ TEST(SchemaValidationPatternTest, pattern_properties_follow_the_same_rules) {
                std::runtime_error);
   EXPECT_TRUE(keyMatches("^é$", "é"));
   EXPECT_FALSE(keyMatches("^a.b$", "a\nb"));
+  EXPECT_FALSE(keyMatches("^a$", "a\n"));
 }
 
 TEST(SchemaValidationPatternTest, date_time_format_is_checked_with_a_regex) {
