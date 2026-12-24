@@ -3271,9 +3271,6 @@ TEST_F(
         assertField<irs::null_token_stream>(server, *it,
                                             mangleNull("array[*].id"));
       },
-      [](auto& server, auto const& it) {
-        assertField<irs::null_token_stream>(server, *it,
-                                            mangleNull("never_present"));
       }};
 
   InvertedIndexFieldIterator it(irs::kEmptyStringView<char>,
@@ -3407,9 +3404,6 @@ TEST_F(IResearchDocumentTest, InvertedFieldIterator_traverse_complex_with_geo) {
         assertField<irs::null_token_stream>(server, *it,
                                             mangleNull("array[*].id"));
       },
-      [](auto& server, auto const& it) {
-        assertField<irs::null_token_stream>(server, *it,
-                                            mangleNull("never_present"));
       }};
 
   InvertedIndexFieldIterator it(irs::kEmptyStringView<char>,

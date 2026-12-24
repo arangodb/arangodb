@@ -694,7 +694,11 @@ void FieldIterator<IndexMetaStruct>::next() {
     while (true) {
       // pop all exhausted iterators
       while (!top().it.next()) {
-        // need to emit "missing" fields as NULLs if index requires so
+        // Missing fields must not be emitted as NULLs.  An explicitly indexed
+        // field that is absent from a document is different from a field that
+        // is present and contains JSON null.  Emitting a synthetic null here
+        // would make both values share the same column and would make column
+        // existence-based filters (e.g. EXISTS) unable to distinguish them.
         if (top().missingFields && !top().missingFields->empty()) {
 #ifdef USE_ENTERPRISE
           switch (processNestedNulls()) {
@@ -707,10 +711,12 @@ void FieldIterator<IndexMetaStruct>::next() {
               break;
           }
 #endif
+          // Consume only the current level's tracker.  fieldSeen() is for
+          // fields actually encountered during traversal and would also erase
+          // the name from ancestor trackers.
           _nameBuffer = *top().missingFields->begin();
-          fieldSeen(_nameBuffer);
-          setNullValue(VPackSlice::nullSlice());
-          return;
+          top().missingFields->erase(_nameBuffer);
+          continue;
         }
         popLevel();
         if (!valid()) {
