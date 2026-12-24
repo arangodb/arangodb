@@ -125,7 +125,7 @@ Function const* AqlFunctionFeature::byName(std::string const& name) const {
 void AqlFunctionFeature::addTypeCheckFunctions() {
   // common flags for all these functions
   constexpr auto flags = Function::makeFlags(
-      FF::Deterministic, FF::Cacheable, FF::CanRunOnDBServerCluster,
+      FF::Pure, FF::Deterministic, FF::Cacheable, FF::CanRunOnDBServerCluster,
       FF::CanRunOnDBServerOneShard, FF::CanUseInAnalyzer);
 
   // type check functions
@@ -149,7 +149,7 @@ void AqlFunctionFeature::addTypeCheckFunctions() {
 void AqlFunctionFeature::addTypeCastFunctions() {
   // common flags for all these functions
   constexpr auto flags = Function::makeFlags(
-      FF::Deterministic, FF::Cacheable, FF::CanRunOnDBServerCluster,
+      FF::Pure, FF::Deterministic, FF::Cacheable, FF::CanRunOnDBServerCluster,
       FF::CanRunOnDBServerOneShard, FF::CanUseInAnalyzer);
 
   // type cast functions
@@ -164,7 +164,7 @@ void AqlFunctionFeature::addTypeCastFunctions() {
 void AqlFunctionFeature::addStringFunctions() {
   // common flags for all these functions
   constexpr auto flags = Function::makeFlags(
-      FF::Deterministic, FF::Cacheable, FF::CanRunOnDBServerCluster,
+      FF::Pure, FF::Deterministic, FF::Cacheable, FF::CanRunOnDBServerCluster,
       FF::CanRunOnDBServerOneShard, FF::CanUseInAnalyzer);
 
   // string functions
@@ -245,7 +245,7 @@ void AqlFunctionFeature::addStringFunctions() {
 void AqlFunctionFeature::addNumericFunctions() {
   // common flags for all these functions
   constexpr auto flags = Function::makeFlags(
-      FF::Deterministic, FF::Cacheable, FF::CanRunOnDBServerCluster,
+      FF::Pure, FF::Deterministic, FF::Cacheable, FF::CanRunOnDBServerCluster,
       FF::CanRunOnDBServerOneShard, FF::CanUseInAnalyzer);
 
   // numeric functions
@@ -299,13 +299,18 @@ void AqlFunctionFeature::addNumericFunctions() {
 void AqlFunctionFeature::addListFunctions() {
   // common flags for all these functions
   constexpr auto flags = Function::makeFlags(
+      FF::Pure, FF::Deterministic, FF::Cacheable, FF::CanRunOnDBServerCluster,
+      FF::CanRunOnDBServerOneShard, FF::CanUseInAnalyzer);
+
+  // not pure: iterates a hash table with a randomized order
+  constexpr auto notPureFlags = Function::makeFlags(
       FF::Deterministic, FF::Cacheable, FF::CanRunOnDBServerCluster,
       FF::CanRunOnDBServerOneShard, FF::CanUseInAnalyzer);
 
   // list functions
   add({"RANGE", ".,.|.", flags, &functions::Range});
   add({"UNION", ".,.|+", flags, &functions::Union});
-  add({"UNION_DISTINCT", ".,.|+", flags, &functions::UnionDistinct});
+  add({"UNION_DISTINCT", ".,.|+", notPureFlags, &functions::UnionDistinct});
   add({"UNION_DISTINCT_STABLE", ".,.|+", flags,
        &functions::UnionDistinctStable});
   add({"MINUS", ".,.|+", flags, &functions::Minus});
@@ -379,6 +384,11 @@ void AqlFunctionFeature::addListFunctions() {
 void AqlFunctionFeature::addDocumentFunctions() {
   // common flags for all these functions
   constexpr auto flags = Function::makeFlags(
+      FF::Pure, FF::Deterministic, FF::Cacheable, FF::CanRunOnDBServerCluster,
+      FF::CanRunOnDBServerOneShard, FF::CanUseInAnalyzer);
+
+  // not pure: MERGE([...]) has a randomized attribute order
+  constexpr auto notPureFlags = Function::makeFlags(
       FF::Deterministic, FF::Cacheable, FF::CanRunOnDBServerCluster,
       FF::CanRunOnDBServerOneShard, FF::CanUseInAnalyzer);
 
@@ -389,7 +399,7 @@ void AqlFunctionFeature::addDocumentFunctions() {
   addAlias("KEYS", "ATTRIBUTES");
   add({"VALUES", ".|.", flags, &functions::Values});
   add({"VALUE", ".,.", flags, &functions::Value});
-  add({"MERGE", ".|+", flags, &functions::Merge});
+  add({"MERGE", ".|+", notPureFlags, &functions::Merge});
   add({"MERGE_RECURSIVE", ".|+", flags, &functions::MergeRecursive});
   add({"MATCHES", ".,.|.", flags, &functions::Matches});
   add({"UNSET", ".,.|+", flags, &functions::Unset});
@@ -413,7 +423,7 @@ void AqlFunctionFeature::addDocumentFunctions() {
 void AqlFunctionFeature::addGeoFunctions() {
   // common flags for all these functions
   constexpr auto flags = Function::makeFlags(
-      FF::Deterministic, FF::Cacheable, FF::CanRunOnDBServerCluster,
+      FF::Pure, FF::Deterministic, FF::Cacheable, FF::CanRunOnDBServerCluster,
       FF::CanRunOnDBServerOneShard, FF::CanUseInAnalyzer);
 
   // geo functions
@@ -432,7 +442,7 @@ void AqlFunctionFeature::addGeoFunctions() {
 void AqlFunctionFeature::addGeometryConstructors() {
   // common flags for all these functions
   constexpr auto flags = Function::makeFlags(
-      FF::Deterministic, FF::Cacheable, FF::CanRunOnDBServerCluster,
+      FF::Pure, FF::Deterministic, FF::Cacheable, FF::CanRunOnDBServerCluster,
       FF::CanRunOnDBServerOneShard, FF::CanUseInAnalyzer);
 
   // geometry types
@@ -447,6 +457,11 @@ void AqlFunctionFeature::addGeometryConstructors() {
 void AqlFunctionFeature::addDateFunctions() {
   // common flags for all these functions
   constexpr auto flags = Function::makeFlags(
+      FF::Pure, FF::Deterministic, FF::Cacheable, FF::CanRunOnDBServerCluster,
+      FF::CanRunOnDBServerOneShard, FF::CanUseInAnalyzer);
+
+  // not pure: reads the system time zone on every call
+  constexpr auto notPureFlags = Function::makeFlags(
       FF::Deterministic, FF::Cacheable, FF::CanRunOnDBServerCluster,
       FF::CanRunOnDBServerOneShard, FF::CanUseInAnalyzer);
 
@@ -475,7 +490,7 @@ void AqlFunctionFeature::addDateFunctions() {
   add({"DATE_TRUNC", ".,.|.", flags, &functions::DateTrunc});
   add({"DATE_UTCTOLOCAL", ".,.|.", flags, &functions::DateUtcToLocal});
   add({"DATE_LOCALTOUTC", ".,.|.", flags, &functions::DateLocalToUtc});
-  add({"DATE_TIMEZONE", "", flags, &functions::DateTimeZone});
+  add({"DATE_TIMEZONE", "", notPureFlags, &functions::DateTimeZone});
   add({"DATE_TIMEZONES", "", flags, &functions::DateTimeZones});
   add({"DATE_ROUND", ".,.,.|.", flags, &functions::DateRound});
 
@@ -489,7 +504,7 @@ void AqlFunctionFeature::addDateFunctions() {
 void AqlFunctionFeature::addMiscFunctions() {
   // common flags for most of these functions
   constexpr auto flags = Function::makeFlags(
-      FF::Deterministic, FF::Cacheable, FF::CanRunOnDBServerCluster,
+      FF::Pure, FF::Deterministic, FF::Cacheable, FF::CanRunOnDBServerCluster,
       FF::CanRunOnDBServerOneShard, FF::CanUseInAnalyzer);
 
   // misc functions
@@ -562,16 +577,16 @@ void AqlFunctionFeature::addMiscFunctions() {
        &functions::Warn});  // not deterministic and not cacheable
 
   add({"MAKE_DISTRIBUTE_INPUT", ".,.",
-       Function::makeFlags(FF::Deterministic, FF::Cacheable, FF::Internal,
-                           FF::CanRunOnDBServerCluster,
+       Function::makeFlags(FF::Pure, FF::Deterministic, FF::Cacheable,
+                           FF::Internal, FF::CanRunOnDBServerCluster,
                            FF::CanRunOnDBServerOneShard),
        &functions::MakeDistributeInput});
   add({"MAKE_DISTRIBUTE_INPUT_WITH_KEY_CREATION", ".,.,.",
        Function::makeFlags(FF::Internal),
        &functions::MakeDistributeInputWithKeyCreation});
   add({"MAKE_DISTRIBUTE_GRAPH_INPUT", ".",
-       Function::makeFlags(FF::Deterministic, FF::Cacheable, FF::Internal,
-                           FF::CanRunOnDBServerCluster,
+       Function::makeFlags(FF::Pure, FF::Deterministic, FF::Cacheable,
+                           FF::Internal, FF::CanRunOnDBServerCluster,
                            FF::CanRunOnDBServerOneShard),
        &functions::MakeDistributeGraphInput});
 
