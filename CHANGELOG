@@ -1,6 +1,9 @@
 4.0.1-devel (XXXX-XX-XX)
 ------------------------
 
+* ES-3022: Added a fix to refresh analyzers cache on Coordinators before
+  creating inverted indexes.
+
 * Updated the Ubuntu base of the Docker images to the 2026-12-24 package
   snapshot: curl 8.18.0-1ubuntu2.9, dpkg 1.23.7ubuntu1.1, glibc 2.43-2ubuntu2.9,
   krb5 1.22.1-2ubuntu4.4, perl 5.40.1-7ubuntu0.7,

@@ -51,6 +51,8 @@
 #include "VectorIndex/Feature/Feature.h"
 #include "VocBase/LogicalCollection.h"
 #include "VocBase/Methods/Indexes.h"
+#include "IResearch/IResearchAnalyzerFeature.h"
+#include "Transaction/OperationOrigin.h"
 
 #include <absl/strings/str_cat.h>
 
@@ -974,6 +976,19 @@ async<void> RestIndexHandler::createIndex() {
 
   Result result;
   try {
+    if (ServerState::instance()->isCoordinator()) {
+      // coordinators resolve custom analyzers from the cache only, which is
+      // empty after a restart
+      auto res =
+          _server.getFeature<arangodb::iresearch::IResearchAnalyzerFeature>()
+              .loadAvailableAnalyzers(
+                  _vocbase.name(),
+                  transaction::OperationOriginInternal{"creating index"});
+      if (res.fail()) {
+        co_return;
+      }
+    }
+
     arangodb::velocypack::Builder response;
     result = co_await methods::Indexes::ensureIndex(*coll, indexInfo.slice(),
                                                     true, response);
