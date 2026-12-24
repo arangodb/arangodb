@@ -155,16 +155,17 @@ class ClientFeature final : public HttpEndpointProvider {
       bool suppressError) const;
 
   /**
-   * POSTs to the given /_open/auth path and interprets the reply
+   * POSTs the request to /_open/auth or /_open/auth/renew and interprets the
+   * reply
    */
   TokenOutcome postForToken(
-      std::string const& path, std::string const& body,
+      TokenRequest request, std::string const& body,
       std::unordered_map<std::string, std::string> const& headers) const;
 
   /**
    * POSTs /_open/auth with the configured username and password
    */
-  TokenOutcome loginViaOpenAuth() const;
+  TokenOutcome authenticateViaOpenAuth() const;
 
   /**
    * POSTs /_open/auth/renew authenticated with the given token
