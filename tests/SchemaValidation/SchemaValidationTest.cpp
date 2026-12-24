@@ -107,9 +107,7 @@ bool isAccepted(std::string const& pattern) {
 bool isValidJson(std::string const& ruleJson, std::string const& docJson) {
   tao::json::schema schema(
       slice_to_value(velocypack::Parser::fromJson(ruleJson)->slice()));
-  return validate(schema, SpecialProperties::None,
-                  velocypack::Parser::fromJson(docJson)->slice(),
-                  &velocypack::Options::Defaults);
+  return isValid(schema, velocypack::Parser::fromJson(docJson)->slice());
 }
 
 }  // namespace
