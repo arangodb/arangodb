@@ -24,6 +24,7 @@
 #include "Aql/AstNode.h"
 #include "Aql/ExpressionContext.h"
 #include "Aql/Functions.h"
+#include "Aql/TypedFunction.h"
 #include "Transaction/Methods.h"
 
 #include <velocypack/Builder.h>
@@ -84,13 +85,8 @@ AqlValue functions::Floor(ExpressionContext*, AstNode const&,
 }
 
 /// @brief function SQRT
-AqlValue functions::Sqrt(ExpressionContext*, AstNode const&,
-                         VPackFunctionParametersView parameters) {
-  AqlValue const& value =
-      aql::functions::extractFunctionParameterValue(parameters, 0);
-
-  double input = value.toDouble();
-  return numberValue(std::sqrt(input), true);
+double functions::Sqrt::execute(typed::Coerced<double> input) {
+  return std::sqrt(input.value);
 }
 
 /// @brief function POW

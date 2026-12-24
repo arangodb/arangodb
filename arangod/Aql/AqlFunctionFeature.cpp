@@ -24,6 +24,7 @@
 
 #include "Aql/Function.h"
 #include "Aql/Functions.h"
+#include "Aql/TypedFunction.h"
 #include "Basics/StringUtils.h"
 #include "FeaturePhases/ClusterFeaturePhase.h"
 #include "RestServer/AqlFeature.h"
@@ -59,6 +60,13 @@ void AqlFunctionFeature::add(Function const& func) {
   TRI_ASSERT(func.name == basics::StringUtils::toupper(func.name));
   _functionNames.doUnderLock(
       [&](auto& functions) { functions.try_emplace(func.name, func); });
+}
+
+template<typename F>
+void AqlFunctionFeature::add(
+    std::underlying_type<Function::Flags>::type flags) {
+  add({std::string{F::Name}, F::Signature, flags,
+       &functions::TypedFunction<F>::invoke});
 }
 
 void AqlFunctionFeature::addAlias(std::string const& alias,
@@ -253,7 +261,7 @@ void AqlFunctionFeature::addNumericFunctions() {
   add({"CEIL", ".", flags, &functions::Ceil});
   add({"ROUND", ".", flags, &functions::Round});
   add({"ABS", ".", flags, &functions::Abs});
-  add({"SQRT", ".", flags, &functions::Sqrt});
+  add<functions::Sqrt>(flags);
   add({"POW", ".,.", flags, &functions::Pow});
   add({"LOG", ".", flags, &functions::Log});
   add({"LOG2", ".", flags, &functions::Log2});

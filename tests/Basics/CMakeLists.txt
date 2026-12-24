@@ -8,6 +8,7 @@ target_sources(arangodbtests
   DenyAllowTest.cpp
   FilesTest.cpp
   FpConvTest.cpp
+  FunctionTraitsTest.cpp
   FutureSharedLockTest.cpp
   HashesTest.cpp
   HybridLogicalClockTest.cpp

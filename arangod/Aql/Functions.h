@@ -53,6 +53,12 @@ typedef AqlValue (*FunctionImplementation)(arangodb::aql::ExpressionContext*,
                                            AstNode const&,
                                            VPackFunctionParametersView);
 
+namespace typed {
+// Defined in TypedFunction.h.
+template<typename T>
+struct Coerced;
+}  // namespace typed
+
 void registerError(ExpressionContext* expressionContext,
                    std::string_view functionName, ErrorCode code);
 void registerWarning(ExpressionContext* expressionContext,
@@ -430,8 +436,11 @@ AqlValue Ceil(arangodb::aql::ExpressionContext*, AstNode const&,
               VPackFunctionParametersView);
 AqlValue Floor(arangodb::aql::ExpressionContext*, AstNode const&,
                VPackFunctionParametersView);
-AqlValue Sqrt(arangodb::aql::ExpressionContext*, AstNode const&,
-              VPackFunctionParametersView);
+struct Sqrt {
+  static constexpr std::string_view Name = "SQRT";
+  static constexpr char const* Signature = ".";
+  static double execute(typed::Coerced<double> input);
+};
 AqlValue Pow(arangodb::aql::ExpressionContext*, AstNode const&,
              VPackFunctionParametersView);
 AqlValue Log(arangodb::aql::ExpressionContext*, AstNode const&,
