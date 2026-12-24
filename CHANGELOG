@@ -1,6 +1,10 @@
 4.0.1-devel (XXXX-XX-XX)
 ------------------------
 
+* Fixed the auto-completion of graph objects in arangosh. It now suggests the
+  methods of the graph in addition to the collections. Removed the unfinished
+  `_getConnectingEdges()` graph method that always returned an empty array.
+
 * The FIPS Docker image now contains the OpenSSL FIPS module configuration
   (`/opt/ssl/fipsmodule.cnf`), generated when the image is built instead of
   by the entrypoint. `arangod` with `--server.fips-enable` (or

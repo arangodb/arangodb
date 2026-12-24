@@ -1326,6 +1326,23 @@ function EdgesAndVerticesSuite() {
       assertEqual(vertexCollections[3].name(), vc4);
     },
 
+    test_completions: function () {
+      const completions = g._COMPLETIONS();
+      // collections
+      [vc1, vc2, vc3, vc4, ec1, ec2].forEach((name) => {
+        assertNotEqual(-1, completions.indexOf(name), name);
+      });
+      // methods of the base class and the derived class
+      ["_shortestPath", "_vertexCollections", "_extendEdgeDefinitions"].forEach((name) => {
+        assertNotEqual(-1, completions.indexOf(name), name);
+      });
+      // no internal properties and methods, no duplicates
+      assertEqual([], completions.filter((name) => /^(__|_[A-Z]|constructor$)/.test(name)));
+      assertEqual(completions.length, new Set(completions).size);
+      // must not show up when iterating over the graph object
+      assertEqual(-1, Object.keys(g).indexOf("_COMPLETIONS"));
+    },
+
     test_vC_save: function () {
       var vertex = g[vc1].save({first_name: "Tom"});
       assertFalse(vertex.error);

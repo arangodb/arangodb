@@ -332,6 +332,24 @@ var createHiddenProperty = function (obj, name, value) {
 };
 
 // //////////////////////////////////////////////////////////////////////////////
+// / @brief names to suggest for a graph object in the arangosh auto-completion.
+// / class methods are not enumerable, so that the shell cannot find them itself.
+// / only includes methods starting with a single underscore and a lowercase
+// / letter, the others are considered internal
+// //////////////////////////////////////////////////////////////////////////////
+var getCompletions = function () {
+  let names = new Set(Object.keys(this));
+  let proto = Object.getPrototypeOf(this);
+  while (proto && proto !== Object.prototype) {
+    Object.getOwnPropertyNames(proto)
+      .filter((name) => /^_[a-z]/.test(name))
+      .forEach((name) => names.add(name));
+    proto = Object.getPrototypeOf(proto);
+  }
+  return Array.from(names);
+};
+
+// //////////////////////////////////////////////////////////////////////////////
 // / @brief helper for updating binded collections
 // //////////////////////////////////////////////////////////////////////////////
 
@@ -600,6 +618,7 @@ class AbstractGraph {
     // Create Hidden Functions
     createHiddenProperty(this, '__updateBindCollections', updateBindCollections);
     createHiddenProperty(this, '__sortEdgeDefinition', sortEdgeDefinitionInplace);
+    createHiddenProperty(this, '_COMPLETIONS', getCompletions);
     updateBindCollections(self);
   }
 
@@ -1298,48 +1317,6 @@ class AbstractGraph {
 
   _orphanCollections () {
     return this.__orphanCollections;
-  }
-
-  _getConnectingEdges (vertexExample1, vertexExample2, options) {
-    options = options || {};
-    if (options.vertex1CollectionRestriction) {
-      if (!Array.isArray(options.vertex1CollectionRestriction)) {
-        options.vertex1CollectionRestriction = [ options.vertex1CollectionRestriction ];
-      }
-    }
-    if (options.vertex2CollectionRestriction) {
-      if (!Array.isArray(options.vertex2CollectionRestriction)) {
-        options.vertex2CollectionRestriction = [ options.vertex2CollectionRestriction ];
-      }
-    }
-
-    /*var query = `
-      ${generateWithStatement(this, optionsVertex1.hasOwnProperty('edgeCollectionRestriction') ? optionsVertex1 : optionsVertex2)}
-      ${transformExampleToAQL(vertex1Example, Object.keys(this.__vertexCollections), bindVars, 'left')}
-        LET leftNeighbors = (FOR v IN ${optionsVertex1.minDepth || 1}..${optionsVertex1.maxDepth || 1} ${optionsVertex1.direction || 'ANY'} left
-          ${buildEdgeCollectionRestriction(optionsVertex1.edgeCollectionRestriction, bindVars, this)}
-          OPTIONS {order: "bfs", uniqueVertices: "global"}
-          ${Array.isArray(optionsVertex1.vertexCollectionRestriction) && optionsVertex1.vertexCollectionRestriction.length > 0 ? buildVertexCollectionRestriction(optionsVertex1.vertexCollectionRestriction, 'v') : ''}
-          RETURN v)
-        ${transformExampleToAQL(vertex2Example, Object.keys(this.__vertexCollections), bindVars, 'right')}
-          FILTER right != left
-          LET rightNeighbors = (FOR v IN ${optionsVertex2.minDepth || 1}..${optionsVertex2.maxDepth || 1} ${optionsVertex2.direction || 'ANY'} right
-          ${buildEdgeCollectionRestriction(optionsVertex2.edgeCollectionRestriction, bindVars, this)}
-          OPTIONS {order: "bfs", uniqueVertices: "global"}
-          ${Array.isArray(optionsVertex2.vertexCollectionRestriction) && optionsVertex2.vertexCollectionRestriction.length > 0 ? buildVertexCollectionRestriction(optionsVertex2.vertexCollectionRestriction, 'v') : ''}
-          RETURN v)
-          LET neighbors = INTERSECTION(leftNeighbors, rightNeighbors)
-          FILTER LENGTH(neighbors) > 0 `;
-    if (optionsVertex1.includeData === true || optionsVertex2.includeData === true) {
-      query += `RETURN {left : left, right: right, neighbors: neighbors}`;
-    } else {
-      query += `RETURN {left : left._id, right: right._id, neighbors: neighbors[*]._id}`;
-    }
-    return db._query(query, bindVars).toArray();*/
-
-
-    // TODO
-    return [];
   }
 
 // //////////////////////////////////////////////////////////////////////////////
