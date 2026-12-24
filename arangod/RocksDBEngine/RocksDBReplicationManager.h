@@ -51,14 +51,14 @@ class RocksDBReplicationManager {
   /// @brief creates a new context which must be later returned using release()
   /// or destroy(); guarantees that RocksDB file deletion is disabled while
   /// there are active contexts
-  RocksDBReplicationContextGuard createContext(RocksDBEngine&, double ttl,
-                                               SyncerId syncerId,
-                                               ServerId clientId,
-                                               std::string const& patchCount);
+  RocksDBReplicationContextGuard createContext(
+      RocksDBEngine&, double ttl, SyncerId syncerId, ServerId clientId,
+      std::string const& patchCount, std::string database, std::string user);
 
   /// @brief remove a context by id
   ResultT<std::tuple<SyncerId, ServerId, std::string>> remove(
-      RocksDBReplicationId id);
+      RocksDBReplicationId id, std::string const& database,
+      std::string const& user, bool callerIsSuperuser);
 
   /// @brief find an existing context by id
   /// if found, the context will be returned with the isUsed() flag set to true.
@@ -72,7 +72,8 @@ class RocksDBReplicationManager {
   /// may be used concurrently on used contexts
   /// populates clientId
   ResultT<std::tuple<SyncerId, ServerId, std::string>> extendLifetime(
-      RocksDBReplicationId, double ttl = replutils::BatchInfo::DefaultTimeout);
+      RocksDBReplicationId id, double ttl, std::string const& database,
+      std::string const& user, bool callerIsSuperuser);
 
   /// @brief return a context for later use (if deleted = false - otherwise
   /// remove the context)

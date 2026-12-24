@@ -35,9 +35,9 @@
 //   batch (POST/PUT/DELETE)  Neither RestReplicationHandler::executeAsync()
 //                            nor RocksDBRestReplicationHandler::
 //                            handleCommandBatch() performs an ExecContext::can()
-//                            check - the batch lifecycle is intentionally
-//                            unrestricted (see checkDBserverForwardingAllowed()). So
-//                            only the base UseDatabase question is observed.
+//                            check, so only the base UseDatabase question is
+//                            observed. Extend and delete are still limited to
+//                            the user and database that created the batch.
 //   restore-collection (PUT) handleCommandRestoreCollection() asks
 //                            canRestoreCollection(overwrite), where `overwrite`
 //                            is the parsed "overwrite" URL parameter OR'ed with
@@ -108,7 +108,7 @@ function replicationApiAuthzSuite() {
       db._drop(cn);
     },
 
-    // POST /_api/replication/batch - batch lifecycle is unrestricted (no can())
+    // POST /_api/replication/batch - no ExecContext::can() beyond UseDatabase
     testCreateBatch: function () {
       beginObserve();
       const res = arango.POST_RAW(

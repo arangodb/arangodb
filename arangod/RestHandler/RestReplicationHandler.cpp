@@ -798,6 +798,13 @@ RestReplicationHandler::forwardingTarget() {
       return res;
     }
     auto const& suffixes = _request->suffixes();
+    if (!suffixes.empty() && suffixes[0] == Batch) {
+      // Set the authenticated username, ignoring any value sent by the client.
+      // The DB server trusts this header because the request comes from the
+      // cluster superuser.
+      _request->removeHeader(StaticStrings::ReplicationAuthUser);
+      _request->addHeader(StaticStrings::ReplicationAuthUser, _request->user());
+    }
     LOG_SECURITY_IF("8b3f2", DEBUG, Logger::REPLICATION,
                     LogSecurity::DataAccess,
                     !suffixes.empty() && suffixes[0] == Dump &&
@@ -826,8 +833,11 @@ Result RestReplicationHandler::checkDBserverForwardingAllowed() const {
   // The only replication commands that are legitimately invoked with a
   // client-supplied 'DBserver' parameter are the ones used by arangodump:
   //   - "dump"  (GET):           permissions checked below
-  //   - "batch" (POST/PUT/DEL):  batch/snapshot lifecycle management,
-  //                              intentionally unrestricted
+  //   - "batch" (POST/PUT/DEL): Handles replication batch creation, extension,
+  //                            and deletion. The authenticated user is
+  //                            forwarded in ReplicationAuthUser. Only that user
+  //                            can extend or delete the batch in the database
+  //                            where it was created.
   // No other command must be forwardable with the caller's authorization
   // stripped; see forwardingTarget().
 
