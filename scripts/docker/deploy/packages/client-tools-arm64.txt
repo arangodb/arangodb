@@ -1,4 +1,4 @@
-# pins sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd 20261222T000000Z dockerfile e3987a4eda7c5eb7d00de05ef3e7cef95af6fd74
+# pins sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd 20261224T000000Z dockerfile e3987a4eda7c5eb7d00de05ef3e7cef95af6fd74
 apt	3.2.2ubuntu0.1
 base-files	14ubuntu6.3
 base-passwd	3.6.8
@@ -29,9 +29,9 @@ libaudit1	1:4.1.2-1ubuntu0.1
 libblkid1	2.41.3-3ubuntu2.4
 libbsd0	0.12.2-2build2
 libbz2-1.0	1.0.8-6ubuntu0.1
-libc-bin	2.43-2ubuntu2.8
-libc-gconv-modules-extra	2.43-2ubuntu2.8
-libc6	2.43-2ubuntu2.8
+libc-bin	2.43-2ubuntu2.9
+libc-gconv-modules-extra	2.43-2ubuntu2.9
+libc6	2.43-2ubuntu2.9
 libcap-ng0	0.8.5-4build5
 libcom-err2	1.47.2-3ubuntu4
 libcrypt1	1:4.5.1-1
