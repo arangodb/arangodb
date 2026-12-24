@@ -20,6 +20,9 @@
 ///
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "Basics/Exceptions.h"
+#include "Basics/ICancellationToken.h"
+#include "Basics/voc-errors.h"
 #include "SchemaValidation/Schema.h"
 #include "SchemaValidation/Validation.h"
 
@@ -36,9 +39,14 @@
 namespace arangodb::validation {
 namespace {
 
-bool isValid(tao::json::schema const& schema, velocypack::Slice doc) {
+struct AlwaysKilled final : ICancellationToken {
+  bool killed() const override { return true; }
+};
+
+bool isValid(tao::json::schema const& schema, velocypack::Slice doc,
+             ICancellationToken const* token = nullptr) {
   return validate(schema, SpecialProperties::None, doc,
-                  &velocypack::Options::Defaults, nullptr);
+                  &velocypack::Options::Defaults, token);
 }
 
 velocypack::Builder stringRule(std::string const& pattern) {
@@ -110,6 +118,19 @@ bool isValidJson(std::string const& ruleJson, std::string const& docJson) {
   return isValid(schema, velocypack::Parser::fromJson(docJson)->slice());
 }
 
+bool isStoppedByKill(std::string const& ruleJson, std::string const& docJson) {
+  tao::json::schema schema(
+      slice_to_value(velocypack::Parser::fromJson(ruleJson)->slice()));
+  AlwaysKilled killed;
+  try {
+    std::ignore = isValid(
+        schema, velocypack::Parser::fromJson(docJson)->slice(), &killed);
+  } catch (basics::Exception const& e) {
+    return e.code() == TRI_ERROR_QUERY_KILLED;
+  }
+  return false;
+}
+
 }  // namespace
 
 // Cases follow the regex subset json-schema.org recommends for portable
@@ -132,6 +153,9 @@ TEST(SchemaValidationPatternTest, unicode_character_matches_itself) {
   EXPECT_TRUE(matches("^日本$", "日本"));
   EXPECT_TRUE(matches("^(é|a)$", "é"));
   EXPECT_TRUE(matches("^(é)+$", "éé"));
+  EXPECT_TRUE(matches("^é{2}$", "éé"));
+  EXPECT_TRUE(matches("^[é]$", "é"));
+  EXPECT_TRUE(matches("^[^a]$", "é"));
 }
 
 TEST(SchemaValidationPatternTest,
@@ -142,10 +166,15 @@ TEST(SchemaValidationPatternTest,
   EXPECT_FALSE(matches("^\\{\\{(.|[\\r\\n])*\\}\\}$", "{ foo }"));
   EXPECT_TRUE(matches("^...$", "abc"));
   EXPECT_FALSE(matches("a.c", "ac"));
+  EXPECT_TRUE(matches("^.$", "é"));
+  EXPECT_TRUE(matches("^a.c$", "aéc"));
+  EXPECT_FALSE(matches("^a.b$", "a\nb"));
+  EXPECT_FALSE(matches("^a.b$", "a\rb"));
 }
 
 TEST(SchemaValidationPatternTest, caret_matches_only_at_the_start) {
   EXPECT_FALSE(matches("^b", "abc"));
+  EXPECT_FALSE(matches("^b", "a\nb"));
 }
 
 TEST(SchemaValidationPatternTest, dollar_matches_only_at_the_end) {
@@ -156,6 +185,11 @@ TEST(SchemaValidationPatternTest, dollar_matches_only_at_the_end) {
   EXPECT_TRUE(matches("^[$]$", "$"));
   EXPECT_TRUE(matches("^[\\]$]$", "$"));
   EXPECT_TRUE(matches("a$|b", "xb"));
+  EXPECT_FALSE(matches("a$", "a\nb"));
+  EXPECT_FALSE(matches("^a$", "a\n"));
+  EXPECT_FALSE(matches("^a$", "a\r\n"));
+  EXPECT_FALSE(matches("^[a-z]+$", "bob\n"));
+  EXPECT_FALSE(matches("a$|b", "a\n"));
 }
 
 TEST(SchemaValidationPatternTest, groups_and_alternation) {
@@ -257,6 +291,7 @@ TEST(SchemaValidationPatternTest, pattern_properties_follow_the_same_rules) {
   EXPECT_THROW(tao::json::schema(slice_to_value(keyRule("(").slice())),
                std::runtime_error);
   EXPECT_TRUE(keyMatches("^é$", "é"));
+  EXPECT_FALSE(keyMatches("^a.b$", "a\nb"));
 }
 
 TEST(SchemaValidationPatternTest, date_time_format_is_checked_with_a_regex) {
@@ -304,11 +339,23 @@ TEST(SchemaValidationPatternTest, every_matching_pattern_property_applies) {
       R"({"ab": "xyz"})"));
 }
 
-TEST(SchemaValidationPatternTest, pathological_pattern_fails_validation) {
-  tao::json::schema schema(slice_to_value(stringRule("^(a+)+$").slice()));
-  velocypack::Builder doc;
-  doc.add(velocypack::Value(std::string(30, 'a') + "!"));
-  EXPECT_THROW(std::ignore = isValid(schema, doc.slice()), std::runtime_error);
+TEST(SchemaValidationPatternTest,
+     killed_validation_stops_pathological_matches) {
+  std::string const value = "\"" + std::string(30, 'a') + "!\"";
+  EXPECT_TRUE(isStoppedByKill(R"({"pattern": "^(a+)+$"})", value));
+  // the padded pattern from the bug report
+  EXPECT_TRUE(isStoppedByKill(
+      R"({"pattern": "^(a+)+$|)" + std::string(992, 'x') + R"("})",
+      "\"" + std::string(10000, 'a') + "!\""));
+  // the token must reach nested schemas too
+  EXPECT_TRUE(isStoppedByKill(R"({"anyOf": [{"pattern": "^(a+)+$"}]})", value));
+  EXPECT_TRUE(isStoppedByKill(R"({"items": {"pattern": "^(a+)+$"}})",
+                              "[" + value + "]"));
+  EXPECT_TRUE(
+      isStoppedByKill(R"({"properties": {"x": {"pattern": "^(a+)+$"}}})",
+                      R"({"x": )" + value + "}"));
+  EXPECT_TRUE(isStoppedByKill(R"({"patternProperties": {"^(a+)+$": {}}})",
+                              "{" + value + ": 1}"));
 }
 
 }  // namespace arangodb::validation
