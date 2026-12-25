@@ -6,6 +6,6 @@ target_include_directories(arango_schema_validation PUBLIC include)
 target_link_libraries(arango_schema_validation
   PUBLIC taocpp::json
          velocypack
-         Boost::regex)
+         arango_icu)
 
 add_library(arango::validation ALIAS arango_schema_validation)

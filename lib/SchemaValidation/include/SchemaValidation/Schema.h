@@ -4,6 +4,8 @@
 #ifndef TAO_JSON_CONTRIB_SCHEMA_HPP
 #define TAO_JSON_CONTRIB_SCHEMA_HPP
 
+#include "Icu/RegexMatcher.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -12,6 +14,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <type_traits>
 
 #include <tao/json/contrib/reference.hpp>
@@ -25,10 +28,48 @@
 #include <tao/json/external/pegtl/contrib/uri.hpp>
 #include <tao/json/external/pegtl/parse.hpp>
 
-#include "boost/regex.hpp"
-
+namespace arangodb {
+struct ICancellationToken;
+}
 namespace tao::json {
 namespace internal {
+using regex_matcher = arangodb::icu_utils::RegexMatcher;
+
+namespace ecma_detail {
+// ECMA's `$` matches only at the very end; ICU's `$` also matches before a
+// final line break. ICU's \z is equivalent to ECMA's $, so we convert it.
+inline std::string dollar_to_icu(std::string_view pattern) {
+  std::string out;
+  out.reserve(pattern.size() + 4);
+  bool inSet = false;
+  for (std::size_t i = 0; i < pattern.size(); ++i) {
+    char c = pattern[i];
+    if (c == '\\' && i + 1 < pattern.size()) {  // keep escapes like \$
+      out += c;
+      out += pattern[++i];
+      continue;
+    }
+    if (inSet) {
+      if (c == ']') {
+        inSet = false;
+      }
+    } else if (c == '[') {
+      inSet = true;
+    } else if (c == '$') {  // inside [...] a $ is a literal
+      out += "\\z";
+      continue;
+    }
+    out += c;
+  }
+  return out;
+}
+}  // namespace ecma_detail
+
+inline std::unique_ptr<regex_matcher> compile_ecma_pattern(
+    std::string_view pattern) {
+  return regex_matcher::create(ecma_detail::dollar_to_icu(pattern));
+}
+
 // TODO: Check if these grammars are correct.
 struct local_part_label
     : pegtl::plus<
@@ -55,10 +96,13 @@ template<typename Rule>
 }
 
 [[nodiscard]] inline bool parse_date_time(const std::string_view v) {
-  static boost::regex re(
-      "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:[0-5]\\d:[0-5]\\d(\\.\\d+)?(Z|[+-]\\d{2}:["
-      "0-5]\\d)$");
-  if (!boost::regex_search(v.begin(), v.end(), re)) {
+  static auto const re = regex_matcher::create(
+      "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-5][0-9]:[0-5][0-9](\\.[0-9]+)?"
+      "(Z|[+-][0-9]{2}:[0-5][0-9])\\z");
+  // Each schema_consumer is new, never shared within a regex tree, however,
+  // they would share the same regex matcher (cached one), so we need to clone()
+  auto found = re->clone()->find(v);
+  if (found.fail() || !found.get()) {
     return false;
   }
 
@@ -192,7 +236,8 @@ struct schema_node {
   std::map<std::string, std::set<std::string>> m_property_dependencies;
   std::map<std::string, const basic_value<Traits>*> m_schema_dependencies;
 
-  std::vector<std::pair<boost::regex, const basic_value<Traits>*>>
+  std::vector<
+      std::pair<std::unique_ptr<regex_matcher>, const basic_value<Traits>*>>
       m_pattern_properties;
 
   std::set<const basic_value<Traits>*> m_referenced_pointers;
@@ -205,7 +250,7 @@ struct schema_node {
   // string
   std::uint64_t m_max_length;
   std::uint64_t m_min_length;
-  std::unique_ptr<boost::regex> m_pattern;
+  std::unique_ptr<regex_matcher> m_pattern;
 
   // array
   std::uint64_t m_max_items;
@@ -569,12 +614,10 @@ struct schema_node {
         throw std::runtime_error(
             "invalid JSON Schema: \"pattern\" must be of type 'string'");
       }
-      try {
-        m_pattern = std::make_unique<boost::regex>(p->get_string());
-      } catch (const boost::regex_error& e) {
+      m_pattern = compile_ecma_pattern(p->get_string());
+      if (!m_pattern) {
         throw std::runtime_error(
-            "invalid JSON Schema: \"pattern\" must be a regular expression: " +
-            std::string(e.what()));
+            "invalid JSON Schema: \"pattern\" must be a regular expression");
       }
     }
 
@@ -769,15 +812,14 @@ struct schema_node {
             "'object'");
       }
       for (const auto& e : p->get_object()) {
-        try {
-          m_pattern_properties.emplace_back(boost::regex(e.first),
-                                            &e.second.skip_value_ptr());
-        } catch (const boost::regex_error& ex) {
+        auto matcher = compile_ecma_pattern(e.first);
+        if (!matcher) {
           throw std::runtime_error(
               "invalid JSON Schema: keys in object \"patternProperties\" must "
-              "be regular expressions: " +
-              std::string(ex.what()));
+              "be regular expressions");
         }
+        m_pattern_properties.emplace_back(std::move(matcher),
+                                          &e.second.skip_value_ptr());
         m_referenced_pointers.insert(&e.second.skip_value_ptr());
       }
     }
@@ -862,6 +904,7 @@ class schema_consumer {
  private:
   const std::shared_ptr<const schema_container<Traits>> m_container;
   const schema_node<Traits>* const m_node;
+  arangodb::ICancellationToken const* const m_token;
 
   std::vector<std::unique_ptr<events_compare<Traits>>> m_enum;
   std::unique_ptr<events::hash> m_hash;
@@ -1288,7 +1331,7 @@ class schema_consumer {
       m_match = false;
     }
     if (m_match && m_node->m_pattern) {
-      if (!boost::regex_search(v.begin(), v.end(), *m_node->m_pattern)) {
+      if (!regex_find(*m_node->m_pattern, v)) {
         m_match = false;
       }
     }
@@ -1349,10 +1392,22 @@ class schema_consumer {
     }
   }
 
+  [[nodiscard]] bool regex_find(regex_matcher const& pattern,
+                                std::string_view v) const {
+    auto m = pattern.clone();
+    m->abortWhenKilled(m_token);
+    auto found = m->find(v);
+    if (found.fail()) {
+      throw std::runtime_error(std::string(found.errorMessage()));
+    }
+    return found.get();
+  }
+
  public:
   schema_consumer(const std::shared_ptr<const schema_container<Traits>>& c,
-                  const schema_node<Traits>& n)
-      : m_container(c), m_node(&n) {
+                  const schema_node<Traits>& n,
+                  arangodb::ICancellationToken const* token)
+      : m_container(c), m_node(&n), m_token(token) {
     if (m_node->m_flags & HAS_ENUM) {
       const auto& a = m_node->m_value->at("enum").get_array();
       m_enum.reserve(a.size());
@@ -1363,24 +1418,25 @@ class schema_consumer {
     }
     if (const auto* p = m_node->m_all_of) {
       for (const auto& e : p->get_array()) {
-        m_all_of.push_back(m_container->consumer(&e.skip_value_ptr()));
+        m_all_of.push_back(m_container->consumer(&e.skip_value_ptr(), m_token));
       }
     }
     if (const auto* p = m_node->m_any_of) {
       for (const auto& e : p->get_array()) {
-        m_any_of.push_back(m_container->consumer(&e.skip_value_ptr()));
+        m_any_of.push_back(m_container->consumer(&e.skip_value_ptr(), m_token));
       }
     }
     if (const auto* p = m_node->m_one_of) {
       for (const auto& e : p->get_array()) {
-        m_one_of.push_back(m_container->consumer(&e.skip_value_ptr()));
+        m_one_of.push_back(m_container->consumer(&e.skip_value_ptr(), m_token));
       }
     }
     if (const auto* p = m_node->m_not) {
-      m_not = m_container->consumer(p);
+      m_not = m_container->consumer(p, m_token);
     }
     for (const auto& e : m_node->m_schema_dependencies) {
-      m_schema_dependencies.emplace(e.first, m_container->consumer(e.second));
+      m_schema_dependencies.emplace(e.first,
+                                    m_container->consumer(e.second, m_token));
     }
   }
 
@@ -1615,18 +1671,18 @@ class schema_consumer {
     if (m_match && m_count.empty()) {
       if (const auto* p = m_node->m_items) {
         if (p->is_object()) {
-          m_item = m_container->consumer(p);
+          m_item = m_container->consumer(p, m_token);
         } else {
           const auto& a = p->get_array();
           if (!a.empty()) {
-            m_item = m_container->consumer(&a[0].skip_value_ptr());
+            m_item = m_container->consumer(&a[0].skip_value_ptr(), m_token);
           }
         }
       }
       if (!m_item) {
         if (const auto* p = m_node->m_additional_items) {
           if (p->is_object()) {
-            m_item = m_container->consumer(p);
+            m_item = m_container->consumer(p, m_token);
           }
         }
       }
@@ -1669,18 +1725,18 @@ class schema_consumer {
     if (m_match && (m_count.size() == 1)) {
       if (const auto* p = m_node->m_items) {
         if (p->is_object()) {
-          m_item = m_container->consumer(p);
+          m_item = m_container->consumer(p, m_token);
         } else {
           const auto& a = p->get_array();
           if (next < a.size()) {
-            m_item = m_container->consumer(&a[next].skip_value_ptr());
+            m_item = m_container->consumer(&a[next].skip_value_ptr(), m_token);
           }
         }
       }
       if (!m_item) {
         if (const auto* p = m_node->m_additional_items) {
           if (p->is_object()) {
-            m_item = m_container->consumer(p);
+            m_item = m_container->consumer(p, m_token);
           }
         }
       }
@@ -1779,12 +1835,12 @@ class schema_consumer {
         const auto it = o.find(sv);
         if (it != o.end()) {
           m_properties.push_back(
-              m_container->consumer(&it->second.skip_value_ptr()));
+              m_container->consumer(&it->second.skip_value_ptr(), m_token));
         }
       }
       for (const auto& e : m_node->m_pattern_properties) {
-        if (boost::regex_search(sv.begin(), sv.end(), e.first)) {
-          m_properties.push_back(m_container->consumer(e.second));
+        if (regex_find(*e.first, sv)) {
+          m_properties.push_back(m_container->consumer(e.second, m_token));
         }
       }
       if (m_properties.empty()) {
@@ -1794,7 +1850,7 @@ class schema_consumer {
               m_match = false;
             }
           } else {
-            m_properties.push_back(m_container->consumer(p));
+            m_properties.push_back(m_container->consumer(p, m_token));
           }
         }
       }
@@ -1909,17 +1965,19 @@ class schema_container
   }
 
   [[nodiscard]] std::unique_ptr<schema_consumer<Traits>> consumer(
-      const basic_value<Traits>* p) const {
+      const basic_value<Traits>* p,
+      arangodb::ICancellationToken const* token) const {
     const auto it = m_nodes.find(p);
     if (it == m_nodes.end()) {
       throw std::logic_error("invalid node ptr, no schema registered");
     }
     return std::make_unique<schema_consumer<Traits>>(this->shared_from_this(),
-                                                     *it->second);
+                                                     *it->second, token);
   }
 
-  [[nodiscard]] std::unique_ptr<schema_consumer<Traits>> consumer() const {
-    return consumer(&m_value);
+  [[nodiscard]] std::unique_ptr<schema_consumer<Traits>> consumer(
+      arangodb::ICancellationToken const* token) const {
+    return consumer(&m_value, token);
   }
 };
 
@@ -1934,15 +1992,15 @@ class basic_schema {
   explicit basic_schema(const basic_value<Traits>& v)
       : m_container(std::make_shared<internal::schema_container<Traits>>(v)) {}
 
-  [[nodiscard]] std::unique_ptr<internal::schema_consumer<Traits>> consumer()
-      const {
-    return m_container->consumer();
+  [[nodiscard]] std::unique_ptr<internal::schema_consumer<Traits>> consumer(
+      arangodb::ICancellationToken const* token) const {
+    return m_container->consumer(token);
   }
 
   [[nodiscard]] bool validate(const basic_value<Traits>& v) const {
     // TODO: Value validation should be implemented independently,
     // as it could be more efficient than Events validation!
-    const auto c = consumer();
+    const auto c = consumer(nullptr);
     events::from_value(*c, v);
     return c->finalize();
   }
