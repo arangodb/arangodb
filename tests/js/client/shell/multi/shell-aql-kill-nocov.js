@@ -167,6 +167,11 @@ function aqlKillSuite () {
       runAbortQueryTest("FOR i IN 1..10000000 RETURN SLEEP(1)");
     },
 
+    testAbortSchemaValidateQuery: function () {
+      runAbortQueryTest(`RETURN SCHEMA_VALIDATE({x: "${"a".repeat(30)}!"}, ` +
+        `{rule: {type: "object", properties: {x: {type: "string", pattern: "^(a+)+$"}}}})`);
+    },
+
     // test killing the query via the Job API
     testCancelWriteQuery: function () {
       runCancelQueryTest(`FOR i IN 1..10000000 INSERT {} INTO ${cn}`);
