@@ -68,7 +68,8 @@ const {
   tearDownApiTestData,
   DB,
   DOC_COLLECTION,
-  singleOnly
+  singleOnly,
+  clusterOnly
 } = require('@arangodb/testutils/apitest-fixtures');
 
 function indexApiAuthzSuite () {
@@ -134,7 +135,10 @@ function indexApiAuthzSuite () {
         "UseCollection db=d name=c level=read",
         ...singleOnly([
           "UseCollection db=d name=c level=writedata"
-        ])
+        ]),
+        ...clusterOnly([
+        "UseCollection db=_system name=_analyzers level=read",
+        "UseCollection db=d name=_analyzers level=read"])
       ], endObserve());
       if (res.parsedBody && res.parsedBody.id) {
         dropIndex(res.parsedBody.id);
