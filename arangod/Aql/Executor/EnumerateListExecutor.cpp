@@ -182,7 +182,8 @@ EnumerateListExecutor::EnumerateListExecutor(Fetcher& fetcher,
       _trx(_infos.getQuery().newTrxContext()),
       _currentRow{CreateInvalidInputRowHint{}},
       _inputArrayPosition(0),
-      _inputArrayLength(0) {
+      _inputArrayLength(0),
+      _arrayIterator(velocypack::ArrayIterator::Empty{}) {
   TRI_ASSERT(_infos.getMode() == EnumerateListNode::kEnumerateArray);
   if (_infos.hasFilter()) {
     _expressionContext = std::make_unique<EnumerateListExpressionContext>(
@@ -213,14 +214,15 @@ void EnumerateListExecutor::initializeNewRow(
   _inputArrayLength = inputList.length();
 
   _inputArrayPosition = 0;
+  _arrayIterator =
+      inputList.isRange()
+          ? velocypack::ArrayIterator{velocypack::ArrayIterator::Empty{}}
+          : velocypack::ArrayIterator{inputList.slice()};
 }
 
 bool EnumerateListExecutor::processArrayElement(OutputAqlItemRow& output) {
-  AqlValue const& inputList = _currentRow.getValue(_infos.getInputRegister());
   bool mustDestroy;
-  AqlValue innerValue =
-      getAqlValue(inputList, _inputArrayPosition, mustDestroy);
-  // auto str_val = innerValue.slice().stringView();
+  AqlValue innerValue = getCurrentElement(mustDestroy);
   AqlValueGuard guard(innerValue, mustDestroy);
 
   TRI_IF_FAILURE("EnumerateListBlock::getSome") {
@@ -245,13 +247,12 @@ size_t EnumerateListExecutor::skipArrayElement(size_t toSkip) {
   if (toSkip <= _inputArrayLength - _inputArrayPosition) {
     // if we're skipping less or exact the amount of elements we can skip with
     // toSkip
-    _inputArrayPosition += toSkip;
     skipped = toSkip;
   } else if (toSkip > _inputArrayLength - _inputArrayPosition) {
     // we can only skip the max amount of values we've in our array
     skipped = _inputArrayLength - _inputArrayPosition;
-    _inputArrayPosition = _inputArrayLength;
   }
+  advanceArrayPosition(skipped);
   return skipped;
 }
 
@@ -277,7 +278,7 @@ EnumerateListExecutor::produceRows(AqlItemBlockInputRange& inputRange,
       // item was filtered out
       stats.incrFiltered();
     }
-    ++_inputArrayPosition;
+    advanceArrayPosition(1);
 
     _killCheckCounter = (_killCheckCounter + 1) % 1024;
     if (ADB_UNLIKELY(_killCheckCounter == 0 && _infos.getQuery().killed())) {
@@ -313,11 +314,8 @@ EnumerateListExecutor::skipRowsRange(AqlItemBlockInputRange& inputRange,
       // we have a filter. we need to apply the filter for each
       // document first, and only count those as skipped that
       // matched the filter.
-      AqlValue const& inputList =
-          _currentRow.getValue(_infos.getInputRegister());
       bool mustDestroy;
-      AqlValue innerValue =
-          getAqlValue(inputList, _inputArrayPosition, mustDestroy);
+      AqlValue innerValue = getCurrentElement(mustDestroy);
       AqlValueGuard guard(innerValue, mustDestroy);
 
       if (checkFilter(innerValue)) {
@@ -327,7 +325,7 @@ EnumerateListExecutor::skipRowsRange(AqlItemBlockInputRange& inputRange,
       }
 
       // always advance input position
-      ++_inputArrayPosition;
+      advanceArrayPosition(1);
     } else {
       // no filter. we can skip many documents at once
       auto const skip = std::invoke([&] {
@@ -373,15 +371,24 @@ bool EnumerateListExecutor::checkFilter(AqlValue const& currentValue) {
   return a.toBoolean();
 }
 
-/// @brief create an AqlValue from the inVariable using the current _index
-AqlValue EnumerateListExecutor::getAqlValue(AqlValue const& inVarReg,
-                                            size_t const& pos,
-                                            bool& mustDestroy) {
+AqlValue EnumerateListExecutor::getCurrentElement(bool& mustDestroy) const {
   TRI_IF_FAILURE("EnumerateListBlock::getAqlValue") {
     THROW_ARANGO_EXCEPTION(TRI_ERROR_DEBUG);
   }
 
-  return inVarReg.at(pos, mustDestroy, true);
+  AqlValue const& inputList = _currentRow.getValue(_infos.getInputRegister());
+  if (inputList.isRange()) {
+    return inputList.at(_inputArrayPosition, mustDestroy, true);
+  }
+
+  auto const element = _arrayIterator.value();
+  mustDestroy = !inputList.isPointer();
+  return mustDestroy ? AqlValue(element) : AqlValue(element.begin());
+}
+
+void EnumerateListExecutor::advanceArrayPosition(size_t count) {
+  _inputArrayPosition += count;
+  _arrayIterator.forward(count);
 }
 
 EnumerateListObjectExecutor::EnumerateListObjectExecutor(

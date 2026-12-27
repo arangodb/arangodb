@@ -109,8 +109,7 @@ using NodeAliasMap = std::map<ExecutionNodeId, ExecutionNodeId>;
  *                      INTERNAL_GATHER
  *
  */
-class CloneWorker final
-    : public WalkerWorker<ExecutionNode, WalkerUniqueness::NonUnique> {
+class CloneWorker final : public WalkerWorker<ExecutionNode> {
  public:
   explicit CloneWorker(ExecutionNode* rootNode, GatherNode* internalGather,
                        ScatterNode* internalScatter,
@@ -154,7 +153,7 @@ CloneWorker::CloneWorker(ExecutionNode* root, GatherNode* internalGather,
       _nodeAliases{nodeAliases} {}
 
 void CloneWorker::process() {
-  _root->flatWalk(*this, ExecutionNode::FlattenType::INLINE_ALL);
+  _root->walk(*this);
 
   // Home-brew early cancel: We collect the processed nodes on a stack
   // and process them in reverse order in processAfter

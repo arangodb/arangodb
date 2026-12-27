@@ -348,14 +348,18 @@ class ExecutionNode {
   /// does not recalculate the estimate if already calculated
   CostEstimate getCost() const;
 
-  /// @brief walk a complete execution plan recursively
-  bool walk(WalkerWorkerBase<ExecutionNode>& worker);
-
-  bool walkSubqueriesFirst(WalkerWorkerBase<ExecutionNode>& worker);
-
-  enum class FlattenType { NONE, INLINE_ASYNC, INLINE_ALL };
-
-  bool flatWalk(WalkerWorkerBase<ExecutionNode>& worker, FlattenType);
+  /// @brief calls worker.before() and worker.after() exactly once for this
+  /// node and every node reachable through its dependencies:
+  /// - before(n) is called after before() of every parent of n.
+  /// - after(n) is called after after() of every dependency of n.
+  /// - The after() calls come in the reverse order of the before() calls.
+  /// - For a SubqueryNode, the subquery is walked after its dependencies and
+  ///   before after() of the node, between enterSubquery() and
+  ///   leaveSubquery().
+  /// Every parent of a reachable node must itself be reachable from this node,
+  /// except for the parents of this node. If before() returns true, the walk
+  /// stops and returns true.
+  bool walk(WalkerWorker<ExecutionNode>& worker);
 
   /// serialize parents of each node (used in the explainer)
   static constexpr unsigned SERIALIZE_PARENTS = 1;
@@ -666,10 +670,6 @@ class ExecutionNode {
  public:
   /// @brief used as "type traits" for ExecutionNodes and derived classes
   static constexpr bool IsExecutionNode = true;
-
- private:
-  bool doWalk(WalkerWorkerBase<ExecutionNode>& worker, bool subQueryFirst,
-              FlattenType flattenType);
 };
 
 }  // namespace aql

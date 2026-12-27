@@ -28,8 +28,7 @@
 
 namespace arangodb::aql {
 
-class CalculationNodeVarFinder final
-    : public WalkerWorker<ExecutionNode, WalkerUniqueness::NonUnique> {
+class CalculationNodeVarFinder final : public WalkerWorker<ExecutionNode> {
   Variable const* _lookingFor;
 
   containers::SmallVector<ExecutionNode*, 8>& _out;
@@ -45,7 +44,7 @@ class CalculationNodeVarFinder final
 };
 
 class CalculationNodeVarExistenceFinder final
-    : public WalkerWorker<ExecutionNode, WalkerUniqueness::NonUnique> {
+    : public WalkerWorker<ExecutionNode> {
   Variable const* _lookingFor;
 
   VarSet _currentUsedVars;

@@ -36,6 +36,7 @@
 #include "Indexes/IndexFactory.h"
 #include "Logger/Logger.h"
 #include "Logger/LogMacros.h"
+#include "Metrics/Builder.h"
 #include "Metrics/ClusterMetricsFeature.h"
 #include "Metrics/Metric.h"
 #include "Metrics/MetricKey.h"
@@ -80,9 +81,9 @@ IResearchDataStore::Stats IResearchLinkCoordinator::getStats() const {
   }
   auto& metrics = data->metrics;
   auto labels = absl::StrCat(  // clang-format off
-      "db=\"", getDbName(), "\","
-      "view=\"", getViewId(), "\","
-      "collection=\"", getCollectionName(), "\","
+      "db=\"", metrics::escapeLabelValue(getDbName()), "\","
+      "view=\"", metrics::escapeLabelValue(getViewId()), "\","
+      "collection=\"", metrics::escapeLabelValue(getCollectionName()), "\","
       "index_id=\"", id().id(), "\"");  // clang-format on
   return {
       metrics.get<std::uint64_t>("arangodb_search_num_docs", labels),

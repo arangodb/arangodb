@@ -28,6 +28,7 @@
 #include "Aql/WalkerWorker.h"
 #include "Aql/types.h"
 #include "Basics/Exceptions.h"
+#include "Containers/HashSet.h"
 
 #include <iosfwd>
 #include <map>
@@ -74,8 +75,7 @@ using RegVarMapStack = std::vector<RegVarMap>;
 ///       level below it). It would of course suffice when this would be done
 ///       at the SubqueryEndNode.
 template<typename T>
-struct RegisterPlanWalkerT final
-    : public WalkerWorker<T, WalkerUniqueness::NonUnique> {
+struct RegisterPlanWalkerT final : public WalkerWorker<T> {
   using RegisterPlan = RegisterPlanT<T>;
 
   explicit RegisterPlanWalkerT(
