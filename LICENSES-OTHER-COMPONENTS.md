@@ -1348,7 +1348,7 @@ License Id: -
 #### semver
 
 * Name: semver
-* Version: 7.8.4
+* Version: 7.8.6
 * Project Home: <https://github.com/npm/node-semver>
 * License: <https://raw.githubusercontent.com/npm/node-semver/main/LICENSE>
 * License Name: ISC
