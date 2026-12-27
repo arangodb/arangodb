@@ -34,8 +34,7 @@ class Condition;
 class ExecutionPlan;
 
 /// @brief Traversal condition finder
-class TraversalConditionFinder final
-    : public WalkerWorker<ExecutionNode, WalkerUniqueness::NonUnique> {
+class TraversalConditionFinder final : public WalkerWorker<ExecutionNode> {
  public:
   TraversalConditionFinder(ExecutionPlan* plan, bool* planAltered);
 

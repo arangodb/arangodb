@@ -25,6 +25,7 @@
 #include "Aql/Variable.h"
 #include "Aql/WalkerWorker.h"
 #include "Containers/FlatHashMap.h"
+#include "Containers/HashSet.h"
 
 #include <Containers/Enumerate.h>
 
@@ -42,8 +43,7 @@ struct VarUsageFinderT;
 using VarUsageFinder = VarUsageFinderT<ExecutionNode>;
 
 template<class T>
-struct VarUsageFinderT final
-    : public WalkerWorker<T, WalkerUniqueness::NonUnique> {
+struct VarUsageFinderT final : public WalkerWorker<T> {
   VarSetStack _usedLaterStack{VarSet{}};
   VarSetStack _varsValidStack{VarSet{}};
 

@@ -520,6 +520,7 @@
       type: cluster
       size: large
       parallelity: 5
+      buckets: 3
     requires:
       fips: false
     args:

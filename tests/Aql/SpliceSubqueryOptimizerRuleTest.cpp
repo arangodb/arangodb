@@ -54,8 +54,7 @@ using namespace arangodb::aql;
 using namespace arangodb::containers;
 
 namespace {
-struct Comparator final
-    : public WalkerWorker<ExecutionNode, WalkerUniqueness::NonUnique> {
+struct Comparator final : public WalkerWorker<ExecutionNode> {
   Comparator(Comparator const&) = delete;
   Comparator& operator=(Comparator const&) = delete;
 

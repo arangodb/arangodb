@@ -365,8 +365,7 @@ std::optional<arangodb::ShardID> getSingleShardId(
 }
 
 /// WalkerWorker to track collection variable dependencies
-class CollectionVariableTracker final
-    : public WalkerWorker<ExecutionNode, WalkerUniqueness::NonUnique> {
+class CollectionVariableTracker final : public WalkerWorker<ExecutionNode> {
   using DependencyPair = std::pair<Variable const*, Collection const*>;
   using DependencySet = std::unordered_set<DependencyPair, PairHash>;
   bool _stop;
@@ -470,8 +469,7 @@ class CollectionVariableTracker final
 };
 
 /// WalkerWorker for restrictToSingleShard
-class RestrictToSingleShardChecker final
-    : public WalkerWorker<ExecutionNode, WalkerUniqueness::NonUnique> {
+class RestrictToSingleShardChecker final : public WalkerWorker<ExecutionNode> {
   struct AllShards {};
 
   ExecutionPlan* _plan;

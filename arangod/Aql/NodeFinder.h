@@ -28,8 +28,8 @@
 
 namespace arangodb::aql {
 
-template<typename T, WalkerUniqueness U>
-class NodeFinder final : public WalkerWorker<ExecutionNode, U> {
+template<typename T>
+class NodeFinder final : public WalkerWorker<ExecutionNode> {
   containers::SmallVector<ExecutionNode*, 8>& _out;
 
   T _lookingFor;
@@ -47,8 +47,7 @@ class NodeFinder final : public WalkerWorker<ExecutionNode, U> {
   }
 };
 
-class EndNodeFinder final
-    : public WalkerWorker<ExecutionNode, WalkerUniqueness::NonUnique> {
+class EndNodeFinder final : public WalkerWorker<ExecutionNode> {
   containers::SmallVector<ExecutionNode*, 8>& _out;
 
   std::vector<bool> _found;

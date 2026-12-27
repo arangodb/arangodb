@@ -145,9 +145,7 @@ struct ExecutionNodeMock {
 
   auto getRegsToKeep() -> RegIdSetStack const& { return _regsToKeep; }
 
-  auto walk(
-      WalkerWorker<ExecutionNodeMock, WalkerUniqueness::NonUnique>& worker)
-      -> bool {
+  auto walk(WalkerWorker<ExecutionNodeMock>& worker) -> bool {
     if (worker.before(this)) {
       return true;
     }
