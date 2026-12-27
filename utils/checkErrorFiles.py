@@ -1,17 +1,22 @@
 #!/usr/bin/env python3
-"""Checks the driver error files that utils/generateErrorfile.py makes
-(errors.ts, errno.py, error.go) against errors.dat: each error must be in
-them once, with its code, under a valid and unique name, and errno.py must
-compile.
+"""Checks the error files that utils/generateErrorfile.py makes from errors.dat.
 
-usage: checkErrorFiles.py <errors.dat> <file>... [--stamp <file>]
+--js <errors.js>: the committed errors.js must be exactly what the generator
+  makes from errors.dat.
+<file>...: driver error files that a build made (errors.ts, errno.py,
+  error.go); each error must be in them once, with its code, under a valid
+  and unique name, and errno.py must run.
+
+usage: checkErrorFiles.py <errors.dat> [--js <errors.js>] [<file>...] [--stamp <file>]
 """
 import csv
 import io
 import keyword
 import os.path
 import re
+import subprocess
 import sys
+import tempfile
 
 
 def read_errors(source):
@@ -106,17 +111,36 @@ def check_go(text, errors):
 CHECKS = {"errno.py": check_py, "errors.ts": check_ts, "error.go": check_go}
 
 
+def check_js(source, committed):
+  generator = os.path.join(os.path.dirname(os.path.abspath(__file__)), "generateErrorfile.py")
+  with tempfile.TemporaryDirectory() as tmp:
+    generated = os.path.join(tmp, "errors.js")
+    subprocess.run([sys.executable, generator, source, generated], check=True)
+    with open(generated, "rb") as a, open(committed, "rb") as b:
+      if a.read() == b.read():
+        return []
+  return [f"{committed} is out of date with {source}, regenerate it with:\n"
+          f"  python3 utils/generateErrorfile.py lib/Basics/errors.dat js/common/bootstrap/errors.js"]
+
+
+def take_option(argv, name):
+  if name not in argv:
+    return argv, None
+  i = argv.index(name)
+  if i + 1 >= len(argv):
+    raise SystemExit(__doc__)
+  return argv[:i] + argv[i + 2:], argv[i + 1]
+
+
 def main(argv):
-  stamp = None
-  if "--stamp" in argv:
-    i = argv.index("--stamp")
-    stamp = argv[i + 1]
-    argv = argv[:i] + argv[i + 2:]
-  if len(argv) < 3:
+  argv, stamp = take_option(argv, "--stamp")
+  argv, js = take_option(argv, "--js")
+  if len(argv) < 2 or (js is None and len(argv) < 3):
     print(__doc__, file=sys.stderr)
     return 1
-  errors = read_errors(argv[1])
-  problems = []
+  source = argv[1]
+  problems = check_js(source, js) if js is not None else []
+  errors = read_errors(source)
   for path in argv[2:]:
     name = os.path.basename(path)
     if name not in CHECKS:
