@@ -86,6 +86,15 @@ TEST(CollectionSampleOptionsTest, rejects_count_above_limit) {
                      "--collection-sample.max-count");
 }
 
+TEST(CollectionSampleOptionsTest, max_count_zero_disables_limit) {
+  auto const body = velocypack::Parser::fromJson(
+      R"({"format": "keys", "count": 18446744073709551615})");
+  auto const result = parseCollectionSampleRequest(
+      body->slice(), CollectionSampleLimits{.maxCount = 0}, kDefaultSeed);
+  ASSERT_TRUE(result.ok()) << result.errorMessage();
+  EXPECT_EQ(18446744073709551615ULL, result->count);
+}
+
 TEST(CollectionSampleOptionsTest, rejects_body_that_is_not_an_object) {
   for (auto const* json : {"[]", R"("count")", "42", "null"}) {
     auto const result = parse(json);

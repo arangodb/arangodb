@@ -31,6 +31,8 @@ struct CollectionSampleOptionsProvider
                           CollectionSampleFeatureOptions> {
   void declareOptionsImpl(std::shared_ptr<options::ProgramOptions> opts,
                           CollectionSampleFeatureOptions& options);
+  void validateOptionsImpl(std::shared_ptr<options::ProgramOptions> opts,
+                           CollectionSampleFeatureOptions& options);
 };
 
 }  // namespace arangodb

@@ -45,6 +45,7 @@ struct CollectionSampleOptions {
 auto formatSampleSeed(std::uint64_t seed) -> std::string;
 
 struct CollectionSampleLimits {
+  // 0 means no limit.
   std::uint64_t maxCount;
 };
 

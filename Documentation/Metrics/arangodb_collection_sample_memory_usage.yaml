@@ -17,7 +17,8 @@ description: |
   multiple of the chunk size and can be a little larger than the memory
   in use.
 
-  The value cannot exceed `--collection-sample.max-memory-usage`.
+  The value cannot exceed `--collection-sample.max-memory-usage`, unless
+  that option is `0`, which disables the limit.
 troubleshoot: |
   If the value is often close to `--collection-sample.max-memory-usage`,
   sample requests fail with HTTP 503. Check

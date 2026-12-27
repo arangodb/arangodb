@@ -73,7 +73,9 @@
   returns the same keys; `seed` is optional and, as in the request body, a
   decimal string. The startup options
   `--collection-sample.max-count` and `--collection-sample.max-memory-usage`
-  limit the size of a sample and the memory the API uses. The new
+  limit the size of a sample and the memory the API uses. The maximum count is
+  1000000 by default. The memory limit is 10 % of the RAM size minus 2 GiB by
+  default, and at least 256 MiB. For both options, `0` disables the limit. The new
   `arangodb_collection_sample_*` metrics report how it is used.
 
 

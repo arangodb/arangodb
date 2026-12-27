@@ -29,10 +29,10 @@ namespace arangodb {
 namespace {
 
 // 10 % of the RAM that is left after 2 GiB for the rest of the server, and at
-// least 64 MiB.
+// least 256 MiB.
 auto defaultMaxMemoryUsage() -> std::uint64_t {
   auto constexpr reserved = std::uint64_t{2} << 30;
-  auto constexpr minimum = std::uint64_t{64} << 20;
+  auto constexpr minimum = std::uint64_t{256} << 20;
   auto const physical = PhysicalMemory::getValue();
   if (physical <= reserved) {
     return minimum;
