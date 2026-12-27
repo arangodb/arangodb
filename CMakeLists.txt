@@ -1293,6 +1293,45 @@ endforeach()
 
 add_custom_target(errorfiles ALL DEPENDS ${ERROR_FILES_GEN})
 
+# Error files for the drivers (TypeScript, Python, Go), made in the build
+# directory only (error-files/), never installed or packaged, and checked
+# against errors.dat by utils/checkErrorFiles.py. Release and nightly builds
+# make them by default.
+if(BUILD_REPO_INFO STREQUAL "release" OR BUILD_REPO_INFO STREQUAL "nightly")
+  set(GENERATE_ERROR_FILES_OTHER_LANGUAGES_DEFAULT ON)
+else()
+  set(GENERATE_ERROR_FILES_OTHER_LANGUAGES_DEFAULT OFF)
+endif()
+option(GENERATE_ERROR_FILES_OTHER_LANGUAGES
+  "generate the error files for the drivers (TypeScript, Python, Go)"
+  ${GENERATE_ERROR_FILES_OTHER_LANGUAGES_DEFAULT})
+
+if(GENERATE_ERROR_FILES_OTHER_LANGUAGES)
+  set(DRIVER_ERROR_FILES_DIR ${CMAKE_BINARY_DIR}/error-files)
+  set(DRIVER_ERROR_FILES)
+  foreach(f errors.ts errno.py error.go)
+    add_custom_command(
+      OUTPUT ${DRIVER_ERROR_FILES_DIR}/${f}
+      COMMAND ${CMAKE_COMMAND} -E make_directory ${DRIVER_ERROR_FILES_DIR}
+      COMMAND ${PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/utils/generateErrorfile.py ${CMAKE_SOURCE_DIR}/${ERRORS_DAT} ${DRIVER_ERROR_FILES_DIR}/${f}.tmp ${ARANGODB_VERSION}
+      COMMAND ${CMAKE_COMMAND} -E rename ${DRIVER_ERROR_FILES_DIR}/${f}.tmp ${DRIVER_ERROR_FILES_DIR}/${f}
+      DEPENDS ${CMAKE_SOURCE_DIR}/${ERRORS_DAT} ${CMAKE_SOURCE_DIR}/utils/generateErrorfile.py ${ARANGODB_VERSION_FILE}
+      COMMENT "Building driver error file ${f}"
+      VERBATIM
+    )
+    list(APPEND DRIVER_ERROR_FILES ${DRIVER_ERROR_FILES_DIR}/${f})
+  endforeach()
+
+  add_custom_command(
+    OUTPUT ${DRIVER_ERROR_FILES_DIR}/checked.stamp
+    COMMAND ${PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/utils/checkErrorFiles.py ${CMAKE_SOURCE_DIR}/${ERRORS_DAT} ${DRIVER_ERROR_FILES} --stamp ${DRIVER_ERROR_FILES_DIR}/checked.stamp
+    DEPENDS ${DRIVER_ERROR_FILES} ${CMAKE_SOURCE_DIR}/utils/checkErrorFiles.py
+    COMMENT "Checking driver error files"
+    VERBATIM
+  )
+  add_custom_target(drivererrorfiles ALL DEPENDS ${DRIVER_ERROR_FILES_DIR}/checked.stamp)
+endif()
+
 set(EXIT_CODE_FILES
   lib/Basics/exitcodes.h
   js/common/bootstrap/exitcodes.js
