@@ -1,6 +1,10 @@
 v3.11.14.8 (XXXX-XX-XX)
 -----------------------
 
+* Updated node modules:
+ - semver to 7.8.6 to resolve CVE-2026-137201
+ - semver (eslint) to 5.7.3 to resolve CVE-2026-137201
+
 * Updated timezone database as of 14.12.2026.
 
 * Updated node modules:

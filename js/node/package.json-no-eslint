@@ -28,7 +28,7 @@
     "netmask": "^2.0.2",
     "qs": "^6.16.1",
     "range-parser": "^1.2.1",
-    "semver": "^7.5.4",
+    "semver": "^7.8.6",
     "statuses": "^1.5.0",
     "timezone": "^1.0.23",
     "type-is": "^1.6.18",
