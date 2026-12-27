@@ -2168,7 +2168,7 @@ License Id: BSD
 #### semver
 
 Name: semver
-Version: 5.7.0
+Version: 5.7.3
 Project Home: https://github.com/npm/node-semver
 License: https://raw.githubusercontent.com/arangodb/arangodb/devel/js/node/node_modules/eslint/node_modules/semver/LICENSE
 License Name: ISC License
@@ -2177,7 +2177,7 @@ License Id: ISC
 #### semver
 
 Name: semver
-Version: 6.0.0
+Version: 7.8.6
 Project Home: https://github.com/npm/node-semver
 License: https://raw.githubusercontent.com/arangodb/arangodb/devel/js/node/node_modules/semver/LICENSE
 License Name: ISC License
