@@ -19,6 +19,57 @@ def wrap(string, width=80, ind1=0, ind2=0, prefix=''):
 
   return newstring + string
 
+def shortName(error):
+  return error[0][len("ERROR_"):] if error[0].startswith("ERROR_") else error[0]
+
+def to_camel_case(snake_str):
+  return "".join(x.capitalize() for x in snake_str.lower().split("_"))
+
+def oneLine(string):
+  return " ".join(string.split())
+
+# generate Go file from errors (error.go, for the Go driver)
+def genGoFile(errors, version):
+  names = ["Err" + to_camel_case(shortName(e)) for e in errors]
+  out = "// auto-generated file generated from errors.dat\n"\
+      + "\n"\
+      + f"// ArangoDB {version}\n"\
+      + "\n"\
+      + "package driver\n"\
+      + "\n"\
+      + "const (\n"
+  for name, e in zip(names, errors):
+    out += f"\t// {oneLine(e[2])}\n"
+    out += f"\t{name} = {e[1]}\n"
+  out += ")\n"
+  return out
+
+# generate TypeScript file from errors (errors.ts, for the JavaScript driver)
+def genTsFile(errors, version):
+  out = prologue\
+      + f"/// ArangoDB {version}\n"\
+      + "\n"
+  for e in errors:
+    out += f"export const {e[0]} = {e[1]};\n"
+
+  out += "\nexport const errors = {\n"
+  for e in errors:
+    out += f"  {e[0]}: {{ code: {e[1]}, message: {quotedErrorMessage(e)} }},\n"
+  out += "} as const;\n"
+
+  out += """
+export type ErrorType = keyof typeof errors;
+
+export function fromCode(code: number): ErrorType {
+  for (const [key, value] of Object.entries(errors)) {
+    if (value.code === code) {
+      return key as ErrorType;
+    }
+  }
+  return "ERROR_FAILED";
+}
+"""
+  return out
 
 # generate javascript file from errors
 def genJsFile(errors):
@@ -56,6 +107,13 @@ def genJsFile(errors):
       + "}());\n"\
       + "\n"
 
+  return out
+
+# generate Python file from errors (errno.py, for the Python driver)
+def genPyFile(errors, version):
+  out = f'"""ArangoDB {version} error codes, generated from errors.dat by utils/generateErrorfile.py."""\n'
+  for e in errors:
+    out += f"\n# {oneLine(e[2])}\n{shortName(e)} = {e[1]}\n"
   return out
 
 def quotedErrorMessage(error):
@@ -131,11 +189,16 @@ constexpr static frozen::unordered_map<ErrorCode, const char*, {numErrorMessages
 prologue = "/// auto-generated file generated from errors.dat\n"\
          + "\n"
 
-if len(sys.argv) < 3:
-  print("usage: {} <sourcefile> <outfile>".format(sys.argv[0]), file=sys.stderr)
+usage = "usage: {} <sourcefile> <outfile> [<version>]\n"\
+        "  outfile: errors.js, voc-errors.h, error-registry.h, or with <version>\n"\
+        "  errors.ts, errno.py, error.go (optionally with a .tmp suffix)".format(sys.argv[0])
+
+if len(sys.argv) < 3 or len(sys.argv) > 4:
+  print(usage, file=sys.stderr)
   sys.exit(1)
 
 source = sys.argv[1]
+version = sys.argv[3] if len(sys.argv) == 4 else None
 
 # read input file
 
@@ -166,14 +229,25 @@ extension = os.path.splitext(outfile)[1]
 basename = os.path.basename(outfile)
 filename = basename if extension != ".tmp" else os.path.splitext(basename)[0]
 
-if filename == "errors.js":
-  out = genJsFile(errorsList)
-elif filename == "voc-errors.h":
-  out = genCHeaderFile(errorsList)
-elif filename == "error-registry.h":
-  out = genErrorRegistryHeaderFile(errorsList)
+generators = {
+  "errors.js": genJsFile,
+  "voc-errors.h": genCHeaderFile,
+  "error-registry.h": genErrorRegistryHeaderFile,
+}
+# files for the drivers; they name the version, which the committed errors.js
+# must not, so that a version bump does not change it
+versionedGenerators = {
+  "errors.ts": genTsFile,
+  "errno.py": genPyFile,
+  "error.go": genGoFile,
+}
+
+if filename in generators and version is None:
+  out = generators[filename](errorsList)
+elif filename in versionedGenerators and version is not None:
+  out = versionedGenerators[filename](errorsList, version)
 else:
-  print("usage: {} <sourcefile> <outfile>".format(sys.argv[0]), file=sys.stderr)
+  print(usage, file=sys.stderr)
   sys.exit(1)
 
 with io.open(outfile, mode="w", encoding="utf-8", newline="") as out_fh:
