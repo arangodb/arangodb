@@ -496,6 +496,7 @@
       type: cluster
       size: large
       parallelity: 5
+      buckets: 3
     args:
       dumpAgencyOnError: true
     suites:
