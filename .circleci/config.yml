@@ -157,12 +157,18 @@ jobs:
               echo "Not a push-triggered pipeline (<< pipeline.trigger.type >>); leaving infrastructure pipelines alone."
               exit 0
             fi
+            # GitHub App pipelines carry the commit in trigger_parameters.git;
+            # .vcs is only set for OAuth pipelines.
             SUBJECT="$(curl -s --header "Circle-Token: $CIRCLECI_TOKEN" \
-              "https://circleci.com/api/v2/pipeline/<< pipeline.id >>" | jq -r '.vcs.commit.subject // ""')"
-            if [ "$SUBJECT" = "chore: update Docker image tags" ]; then
-              echo "This push is the infrastructure pipeline's own tag-bump commit; not cancelling."
-              exit 0
-            fi
+              "https://circleci.com/api/v2/pipeline/<< pipeline.id >>" | \
+              jq -r '(.trigger_parameters.git.commit_message // .vcs.commit.subject // "") | split("\n")[0] // ""')"
+            echo "Commit subject: ${SUBJECT}"
+            case "$SUBJECT" in
+              "chore: update Docker image tags"|"chore: update Docker image tags and product image base pins")
+                echo "This push is the infrastructure pipeline's own tag-bump commit; not cancelling."
+                exit 0
+                ;;
+            esac
             PIPE_IDS=$(curl -s --header "Circle-Token: $CIRCLECI_TOKEN" \
               "https://circleci.com/api/v2/project/gh/arangodb/arangodb/pipeline?branch=$CIRCLE_BRANCH" | \
               jq -r '.items[]|select(.state == "created")|select(.id != "<< pipeline.id >>")|.id')
