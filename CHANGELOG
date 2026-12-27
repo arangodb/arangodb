@@ -1,6 +1,10 @@
 3.12.16 (XXXX-XX-XX)
 --------------------
 
+* Updated node modules:
+ - semver to 7.8.6 to resolve CVE-2026-137201
+ - minimatch 10.2.5 patched with the upstream fix to resolve CVE-2026-140006
+
 * Teach `scripts/startLocalCluster.sh` to run with RBAC mode, provided
   the operator executable is installed in the PATH.
 

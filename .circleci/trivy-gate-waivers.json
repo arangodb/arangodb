@@ -15,6 +15,22 @@
         { "file": "js/node/node_modules/minimatch/dist/esm/index.js", "contains": "globParts.length >= braceExpandMax" },
         { "file": "js/node/node_modules/minimatch/dist/esm/index.js", "contains": "if (globParts.length > 1000)" }
       ]
+    },
+    {
+      "id": "CVE-2026-140006",
+      "package": "minimatch",
+      "severity": "MEDIUM",
+      "class": "design-acceptance",
+      "detected": "2026-12-01",
+      "expires": "2027-12-01",
+      "reason": "Fixed by js/node/patches/minimatch+10.2.5.patch, a backport of the minimatch 11.0.8 fix (escape() escapes a leading ! or #, braceExpand() keeps escaped backslashes and [{]/[}] classes, unescape() reverses the @(!) form); Trivy still reports it because it matches on the 10.2.5 version. The upgrade to minimatch 11 is not taken in 3.12 because it drops the makeRe/AST exports Foxx services may use.",
+      "approved-by": "Vadim Kondratev",
+      "requires": [
+        { "file": "js/node/node_modules/minimatch/dist/commonjs/escape.js", "contains": "return (windowsPathsNoEscape ? '@(!)' : '\\\\!') + e.slice(1);" },
+        { "file": "js/node/node_modules/minimatch/dist/commonjs/index.js", "contains": "let p = pattern.replace(" },
+        { "file": "js/node/node_modules/minimatch/dist/esm/escape.js", "contains": "return (windowsPathsNoEscape ? '@(!)' : '\\\\!') + e.slice(1);" },
+        { "file": "js/node/node_modules/minimatch/dist/esm/index.js", "contains": "let p = pattern.replace(" }
+      ]
     }
   ]
 }
