@@ -39,6 +39,11 @@ version: 2.1
 #                       them via "docker save" into the workspace (no push
 #                       here); [build-fips-image] adds one more job per arch
 #                       for arangodb/core-fips-preview, from the FIPS compile
+#                       [test-deliveries-content] makes build-package and
+#                       build-nightly-docker-image check what they built
+#                       (scripts/packaging/tests/): versions, stripped
+#                       binaries, no server JS, linking, FIPS provider; a
+#                       failed check fails the job and blocks the publish
 #   scan-packages       ClamAV scan of all packages [scan-viruses]; the AV
 #                       database is cached in ${CLAMAV_BUCKET} (S3, from the
 #                       clamav-aws-bucket context); one <file>.clamav report
@@ -274,6 +279,10 @@ parameters:
     type: boolean
     default: false
     description: "Once publish-nightly has succeeded, trigger the benchmarks pipeline (benchmarks.yml) on this branch with the parameters of the former benchmark schedule (benchmark=ann, build-arango=false) plus run-origin=nightly (workflow ann-benchmark-docker-nightly), run against the arangodb/core-preview image this nightly just published (exact version tag). Meant to be set by the scheduled nightly triggers. Has no effect on pr-run pipelines (nothing is published) or without build-ubuntu-images (no image to benchmark): the config generator drops the trigger-benchmarks job then."
+  test-deliveries-content:
+    type: boolean
+    default: false
+    description: "Check the content of every built delivery (TAR.GZ bundles and Docker images) with the scripts in scripts/packaging/tests/: versions, stripped binaries, no JavaScript in the server, static or dynamic linking, FIPS provider loads. A failed check fails the job that built the delivery, so nothing is published. Meant to be set by the scheduled nightly triggers."
 
 commands:
   github-auth:
@@ -1163,6 +1172,16 @@ jobs:
             export ARCH=<< parameters.arch >>
             export PACKAGES_OUT=/tmp/nightly/packages/<< parameters.arch >>
             scripts/packaging/build-targz.sh
+      - when:
+          condition: << pipeline.parameters.test-deliveries-content >>
+          steps:
+            - run:
+                name: Test the content of the tar packages
+                command: |
+                  cd /tmp/nightly/packages/<< parameters.arch >>
+                  T=/root/project/scripts/packaging/tests/test-tarball.sh
+                  "${T}" arangodb4e-linux-*.tar.gz server "${ARANGODB_VERSION}"
+                  "${T}" arangodb4e-client-linux-*.tar.gz client "${ARANGODB_VERSION}"
       - persist_to_workspace:
           root: /tmp/nightly
           paths:
@@ -1330,6 +1349,31 @@ jobs:
 
               docker save -o /tmp/nightly/docker/${IMAGE_NAME}-<< parameters.arch >>.tar "${VERSION_TAG}"
             done
+      - when:
+          condition: << pipeline.parameters.test-deliveries-content >>
+          steps:
+            - run:
+                name: Test the content of the Docker images
+                command: |
+                  if ! command -v file > /dev/null; then
+                    sudo apt-get update
+                    sudo apt-get install -y file
+                  fi
+                  VERSION="$(cat /tmp/nightly/nightly-version.txt)"
+                  if [ "<< parameters.arch >>" = "arm64" ]; then
+                    TAG_ARCH="arm64v8"
+                  else
+                    TAG_ARCH="<< parameters.arch >>"
+                  fi
+                  if [ "<< parameters.fips >>" = "true" ]; then
+                    IMAGES=(core-fips)
+                  else
+                    IMAGES=(core client-tools)
+                  fi
+                  for KIND in "${IMAGES[@]}"; do
+                    /home/circleci/project/scripts/packaging/tests/test-docker-image.sh \
+                      "arangodb/${KIND}-preview:${VERSION}-${TAG_ARCH}" "${KIND}" "${VERSION}"
+                  done
       - run:
           name: Write image build report
           command: |
