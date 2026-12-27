@@ -1,8 +1,70 @@
+diff --git a/node_modules/minimatch/dist/commonjs/escape.js b/node_modules/minimatch/dist/commonjs/escape.js
+index 83a713a..9b1d685 100644
+--- a/node_modules/minimatch/dist/commonjs/escape.js
++++ b/node_modules/minimatch/dist/commonjs/escape.js
+@@ -17,14 +17,26 @@ const escape = (s, { windowsPathsNoEscape = false, magicalBraces = false, } = {}
+     // don't need to escape +@! because we escape the parens
+     // that make those magic, and escaping ! as [!] isn't valid,
+     // because [!]] is a valid glob class meaning not ']'.
+-    if (magicalBraces) {
+-        return windowsPathsNoEscape ?
+-            s.replace(/[?*()[\]{}]/g, '[$&]')
+-            : s.replace(/[?*()[\]\\{}]/g, '\\$&');
++    // However, at the start of the pattern, '!' negates the pattern and
++    // '#' makes it a comment, so the first character is handled below.
++    // ArangoDB: backport of the minimatch 11.0.8 fix (GHSA-c859-jr93-m5j4)
++    const e = magicalBraces ?
++        windowsPathsNoEscape ? s.replace(/[?*()[\]{}]/g, '[$&]')
++            : s.replace(/[?*()[\]\\{}]/g, '\\$&')
++        : windowsPathsNoEscape ? s.replace(/[?*()[\]]/g, '[$&]')
++            : s.replace(/[?*()[\]\\]/g, '\\$&');
++    const c = e.charAt(0);
++    if (c === '#') {
++        return (windowsPathsNoEscape ? '[#]' : '\\#') + e.slice(1);
+     }
+-    return windowsPathsNoEscape ?
+-        s.replace(/[?*()[\]]/g, '[$&]')
+-        : s.replace(/[?*()[\]\\]/g, '\\$&');
++    if (c === '!') {
++        // '[!]' can not be used, because '[!' starts a negated class, and
++        // '\' is a path separator in windowsPathsNoEscape mode. '@(!)'
++        // matches only '!'. If extglobs are disabled with `noext`, it
++        // matches nothing, rather than everything.
++        return (windowsPathsNoEscape ? '@(!)' : '\\!') + e.slice(1);
++    }
++    return e;
+ };
+ exports.escape = escape;
+ //# sourceMappingURL=escape.js.map
+\ No newline at end of file
 diff --git a/node_modules/minimatch/dist/commonjs/index.js b/node_modules/minimatch/dist/commonjs/index.js
-index 5a69834..f1e6834 100644
+index 5a69834..728f21c 100644
 --- a/node_modules/minimatch/dist/commonjs/index.js
 +++ b/node_modules/minimatch/dist/commonjs/index.js
-@@ -453,6 +453,8 @@ class Minimatch {
+@@ -154,7 +154,21 @@ const braceExpand = (pattern, options = {}) => {
+         // shortcut. no need to expand.
+         return [pattern];
+     }
+-    return (0, brace_expansion_1.expand)(pattern, { max: options.braceExpandMax });
++    // ArangoDB: backport of the minimatch 11.0.8 fix (GHSA-c859-jr93-m5j4)
++    // brace-expansion turns each escaped backslash '\\' into a single '\',
++    // which then escapes the next character instead, and can turn an
++    // escaped magic character (for example '\\\*') into a live one.
++    // Double every pair, so an escaped backslash comes back out still
++    // escaped. The parity of each run of backslashes is unchanged.
++    let p = pattern.replace(/\\\\/g, '\\\\\\\\');
++    // brace-expansion does not know about [...] classes. In
++    // windowsPathsNoEscape mode, escape() writes a literal brace as '[{]'
++    // or '[}]'. Escape the brace for brace-expansion, which removes that
++    // backslash again, leaving '[{]' or '[}]'.
++    if (options.windowsPathsNoEscape || options[('allowWindow' + 'sEscape')] === false) {
++        p = p.replace(/\[([{}])\]/g, '[\\$1]');
++    }
++    return (0, brace_expansion_1.expand)(p, { max: options.braceExpandMax });
+ };
+ exports.braceExpand = braceExpand;
+ exports.minimatch.braceExpand = exports.braceExpand;
+@@ -453,6 +467,8 @@ class Minimatch {
      // **/*/<rest> -> */**/<rest> <== not valid because ** doesn't follow
      // this WOULD be allowed if ** did follow symlinks, or * didn't
      firstPhasePreProcess(globParts) {
@@ -11,7 +73,7 @@ index 5a69834..f1e6834 100644
          let didSomething = false;
          do {
              didSomething = false;
-@@ -480,7 +482,8 @@ class Minimatch {
+@@ -480,7 +496,8 @@ class Minimatch {
                          p === '..' ||
                          !p2 ||
                          p2 === '.' ||
@@ -21,7 +83,7 @@ index 5a69834..f1e6834 100644
                          continue;
                      }
                      didSomething = true;
-@@ -537,6 +540,10 @@ class Minimatch {
+@@ -537,6 +554,10 @@ class Minimatch {
      // {<pre>/**/<rest>,<pre>/**/<p>/<rest>} -> <pre>/**/<rest>
      // ^-- not valid because ** doens't follow symlinks
      secondPhasePreProcess(globParts) {
@@ -32,11 +94,88 @@ index 5a69834..f1e6834 100644
          for (let i = 0; i < globParts.length - 1; i++) {
              for (let j = i + 1; j < globParts.length; j++) {
                  const matched = this.partsMatch(globParts[i], globParts[j], !this.preserveMultipleSlashes);
+diff --git a/node_modules/minimatch/dist/commonjs/unescape.js b/node_modules/minimatch/dist/commonjs/unescape.js
+index ad648fb..5ab3cd5 100644
+--- a/node_modules/minimatch/dist/commonjs/unescape.js
++++ b/node_modules/minimatch/dist/commonjs/unescape.js
+@@ -21,6 +21,11 @@ exports.unescape = void 0;
+  * unescaped.
+  */
+ const unescape = (s, { windowsPathsNoEscape = false, magicalBraces = true, } = {}) => {
++    // ArangoDB: backport of the minimatch 11.0.8 fix (GHSA-c859-jr93-m5j4)
++    // escape() writes a leading '!' as '@(!)' in windowsPathsNoEscape mode
++    if (windowsPathsNoEscape && s.startsWith('@(!)')) {
++        return ('!' + (0, exports.unescape)(s.slice(4), { windowsPathsNoEscape, magicalBraces }));
++    }
+     if (magicalBraces) {
+         return windowsPathsNoEscape ?
+             s.replace(/\[([^/\\])\]/g, '$1')
+diff --git a/node_modules/minimatch/dist/esm/escape.js b/node_modules/minimatch/dist/esm/escape.js
+index 46d0ec8..bcbc840 100644
+--- a/node_modules/minimatch/dist/esm/escape.js
++++ b/node_modules/minimatch/dist/esm/escape.js
+@@ -14,13 +14,25 @@ export const escape = (s, { windowsPathsNoEscape = false, magicalBraces = false,
+     // don't need to escape +@! because we escape the parens
+     // that make those magic, and escaping ! as [!] isn't valid,
+     // because [!]] is a valid glob class meaning not ']'.
+-    if (magicalBraces) {
+-        return windowsPathsNoEscape ?
+-            s.replace(/[?*()[\]{}]/g, '[$&]')
+-            : s.replace(/[?*()[\]\\{}]/g, '\\$&');
++    // However, at the start of the pattern, '!' negates the pattern and
++    // '#' makes it a comment, so the first character is handled below.
++    // ArangoDB: backport of the minimatch 11.0.8 fix (GHSA-c859-jr93-m5j4)
++    const e = magicalBraces ?
++        windowsPathsNoEscape ? s.replace(/[?*()[\]{}]/g, '[$&]')
++            : s.replace(/[?*()[\]\\{}]/g, '\\$&')
++        : windowsPathsNoEscape ? s.replace(/[?*()[\]]/g, '[$&]')
++            : s.replace(/[?*()[\]\\]/g, '\\$&');
++    const c = e.charAt(0);
++    if (c === '#') {
++        return (windowsPathsNoEscape ? '[#]' : '\\#') + e.slice(1);
+     }
+-    return windowsPathsNoEscape ?
+-        s.replace(/[?*()[\]]/g, '[$&]')
+-        : s.replace(/[?*()[\]\\]/g, '\\$&');
++    if (c === '!') {
++        // '[!]' can not be used, because '[!' starts a negated class, and
++        // '\' is a path separator in windowsPathsNoEscape mode. '@(!)'
++        // matches only '!'. If extglobs are disabled with `noext`, it
++        // matches nothing, rather than everything.
++        return (windowsPathsNoEscape ? '@(!)' : '\\!') + e.slice(1);
++    }
++    return e;
+ };
+ //# sourceMappingURL=escape.js.map
+\ No newline at end of file
 diff --git a/node_modules/minimatch/dist/esm/index.js b/node_modules/minimatch/dist/esm/index.js
-index a5e6fa8..82f1367 100644
+index a5e6fa8..450d647 100644
 --- a/node_modules/minimatch/dist/esm/index.js
 +++ b/node_modules/minimatch/dist/esm/index.js
-@@ -444,6 +444,8 @@ export class Minimatch {
+@@ -148,7 +148,21 @@ export const braceExpand = (pattern, options = {}) => {
+         // shortcut. no need to expand.
+         return [pattern];
+     }
+-    return expand(pattern, { max: options.braceExpandMax });
++    // ArangoDB: backport of the minimatch 11.0.8 fix (GHSA-c859-jr93-m5j4)
++    // brace-expansion turns each escaped backslash '\\' into a single '\',
++    // which then escapes the next character instead, and can turn an
++    // escaped magic character (for example '\\\*') into a live one.
++    // Double every pair, so an escaped backslash comes back out still
++    // escaped. The parity of each run of backslashes is unchanged.
++    let p = pattern.replace(/\\\\/g, '\\\\\\\\');
++    // brace-expansion does not know about [...] classes. In
++    // windowsPathsNoEscape mode, escape() writes a literal brace as '[{]'
++    // or '[}]'. Escape the brace for brace-expansion, which removes that
++    // backslash again, leaving '[{]' or '[}]'.
++    if (options.windowsPathsNoEscape || options[('allowWindow' + 'sEscape')] === false) {
++        p = p.replace(/\[([{}])\]/g, '[\\$1]');
++    }
++    return expand(p, { max: options.braceExpandMax });
+ };
+ minimatch.braceExpand = braceExpand;
+ // parse a component of the expanded set.
+@@ -444,6 +458,8 @@ export class Minimatch {
      // **/*/<rest> -> */**/<rest> <== not valid because ** doesn't follow
      // this WOULD be allowed if ** did follow symlinks, or * didn't
      firstPhasePreProcess(globParts) {
@@ -45,7 +184,7 @@ index a5e6fa8..82f1367 100644
          let didSomething = false;
          do {
              didSomething = false;
-@@ -471,7 +473,8 @@ export class Minimatch {
+@@ -471,7 +487,8 @@ export class Minimatch {
                          p === '..' ||
                          !p2 ||
                          p2 === '.' ||
@@ -55,7 +194,7 @@ index a5e6fa8..82f1367 100644
                          continue;
                      }
                      didSomething = true;
-@@ -528,6 +531,10 @@ export class Minimatch {
+@@ -528,6 +545,10 @@ export class Minimatch {
      // {<pre>/**/<rest>,<pre>/**/<p>/<rest>} -> <pre>/**/<rest>
      // ^-- not valid because ** doens't follow symlinks
      secondPhasePreProcess(globParts) {
@@ -66,3 +205,19 @@ index a5e6fa8..82f1367 100644
          for (let i = 0; i < globParts.length - 1; i++) {
              for (let j = i + 1; j < globParts.length; j++) {
                  const matched = this.partsMatch(globParts[i], globParts[j], !this.preserveMultipleSlashes);
+diff --git a/node_modules/minimatch/dist/esm/unescape.js b/node_modules/minimatch/dist/esm/unescape.js
+index 19ce86e..e5f912c 100644
+--- a/node_modules/minimatch/dist/esm/unescape.js
++++ b/node_modules/minimatch/dist/esm/unescape.js
+@@ -18,6 +18,11 @@
+  * unescaped.
+  */
+ export const unescape = (s, { windowsPathsNoEscape = false, magicalBraces = true, } = {}) => {
++    // ArangoDB: backport of the minimatch 11.0.8 fix (GHSA-c859-jr93-m5j4)
++    // escape() writes a leading '!' as '@(!)' in windowsPathsNoEscape mode
++    if (windowsPathsNoEscape && s.startsWith('@(!)')) {
++        return ('!' + unescape(s.slice(4), { windowsPathsNoEscape, magicalBraces }));
++    }
+     if (magicalBraces) {
+         return windowsPathsNoEscape ?
+             s.replace(/\[([^/\\])\]/g, '$1')
