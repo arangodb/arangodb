@@ -277,6 +277,32 @@ but do not include `Documentation/Metrics/allMetrics.yaml` in your PR
 (as was a previous policy). The file is only generated if you add
 `-d` as command line option to the script.
 
+### Adding error codes
+
+Error codes are declared in `lib/Basics/errors.dat` (name, code, message,
+description). The C++ headers `voc-errors.h` and `error-registry.h` are
+generated from it in the build directory.
+
+`js/common/bootstrap/errors.js` is generated from it too, but committed. The
+build writes it into the source tree, so after a build `git status` shows it
+as modified; commit it together with the `errors.dat` change. It can also be
+regenerated without a build:
+
+    python3 utils/generateErrorfile.py lib/Basics/errors.dat js/common/bootstrap/errors.js
+
+The error files for the drivers (`errors.ts`, `errno.py`, `error.go`) are
+made in `error-files/` in the build directory, depending on the CMake setting
+`GENERATE_ERROR_FILES_OTHER_LANGUAGES`:
+
+- `AUTO` (default): release and nightly builds (`BUILD_REPO_INFO`) only
+- `ON`: always (the test and preview Docker image presets set it)
+- `OFF`: never
+
+They are not installed or packaged. The build checks them against
+`errors.dat` with `utils/checkErrorFiles.py`, and a failed check fails the
+build. To get them locally, configure with
+`-DGENERATE_ERROR_FILES_OTHER_LANGUAGES=On`.
+
 ---
 
 ## Building

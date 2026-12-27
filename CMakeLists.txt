@@ -1252,6 +1252,55 @@ endforeach()
 
 add_custom_target(errorfiles ALL DEPENDS ${ERROR_FILES_GEN})
 
+# Error files for the drivers (TypeScript, Python, Go), made in the build
+# directory only (error-files/), never installed or packaged, and checked
+# against errors.dat by utils/checkErrorFiles.py. AUTO (the default) makes
+# them for release and nightly builds, decided anew at every configure.
+set(GENERATE_ERROR_FILES_OTHER_LANGUAGES AUTO CACHE STRING
+  "generate the error files for the drivers (TypeScript, Python, Go): AUTO (release and nightly builds), ON or OFF")
+set_property(CACHE GENERATE_ERROR_FILES_OTHER_LANGUAGES PROPERTY STRINGS AUTO ON OFF)
+string(TOUPPER "${GENERATE_ERROR_FILES_OTHER_LANGUAGES}" DRIVER_ERROR_FILES_MODE)
+if(DRIVER_ERROR_FILES_MODE STREQUAL "AUTO")
+  if(BUILD_REPO_INFO STREQUAL "release" OR BUILD_REPO_INFO STREQUAL "nightly")
+    set(DRIVER_ERROR_FILES_ENABLED ON)
+  else()
+    set(DRIVER_ERROR_FILES_ENABLED OFF)
+  endif()
+elseif(DRIVER_ERROR_FILES_MODE MATCHES "^(ON|TRUE|YES|1)$")
+  set(DRIVER_ERROR_FILES_ENABLED ON)
+elseif(DRIVER_ERROR_FILES_MODE MATCHES "^(OFF|FALSE|NO|0)$")
+  set(DRIVER_ERROR_FILES_ENABLED OFF)
+else()
+  message(FATAL_ERROR "GENERATE_ERROR_FILES_OTHER_LANGUAGES must be AUTO, ON or OFF, got '${GENERATE_ERROR_FILES_OTHER_LANGUAGES}'")
+endif()
+message(STATUS "Driver error files (GENERATE_ERROR_FILES_OTHER_LANGUAGES=${GENERATE_ERROR_FILES_OTHER_LANGUAGES}): ${DRIVER_ERROR_FILES_ENABLED}")
+
+if(DRIVER_ERROR_FILES_ENABLED)
+  set(DRIVER_ERROR_FILES_DIR ${CMAKE_BINARY_DIR}/error-files)
+  set(DRIVER_ERROR_FILES)
+  foreach(f errors.ts errno.py error.go)
+    add_custom_command(
+      OUTPUT ${DRIVER_ERROR_FILES_DIR}/${f}
+      COMMAND ${CMAKE_COMMAND} -E make_directory ${DRIVER_ERROR_FILES_DIR}
+      COMMAND ${PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/utils/generateErrorfile.py ${CMAKE_SOURCE_DIR}/${ERRORS_DAT} ${DRIVER_ERROR_FILES_DIR}/${f}.tmp ${ARANGODB_VERSION}
+      COMMAND ${CMAKE_COMMAND} -E rename ${DRIVER_ERROR_FILES_DIR}/${f}.tmp ${DRIVER_ERROR_FILES_DIR}/${f}
+      DEPENDS ${CMAKE_SOURCE_DIR}/${ERRORS_DAT} ${CMAKE_SOURCE_DIR}/utils/generateErrorfile.py ${CMAKE_SOURCE_DIR}/CMakeLists.txt
+      COMMENT "Building driver error file ${f}"
+      VERBATIM
+    )
+    list(APPEND DRIVER_ERROR_FILES ${DRIVER_ERROR_FILES_DIR}/${f})
+  endforeach()
+
+  add_custom_command(
+    OUTPUT ${DRIVER_ERROR_FILES_DIR}/checked.stamp
+    COMMAND ${PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/utils/checkErrorFiles.py ${CMAKE_SOURCE_DIR}/${ERRORS_DAT} ${DRIVER_ERROR_FILES} --stamp ${DRIVER_ERROR_FILES_DIR}/checked.stamp
+    DEPENDS ${DRIVER_ERROR_FILES} ${CMAKE_SOURCE_DIR}/utils/checkErrorFiles.py
+    COMMENT "Checking driver error files"
+    VERBATIM
+  )
+  add_custom_target(drivererrorfiles ALL DEPENDS ${DRIVER_ERROR_FILES_DIR}/checked.stamp)
+endif()
+
 set(EXIT_CODE_FILES
   lib/Basics/exitcodes.h
   js/common/bootstrap/exitcodes.js
