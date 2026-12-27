@@ -398,6 +398,16 @@ Builds without `USE_FIPS` refuse to start with `--server.fips-enable`. The
 when its `build-fips-image` parameter is set, contains these files (generated
 at image build time) and its `arangod.conf` enables the option.
 
+The FIPS images (`core-fips-preview`, `core-fips-test`) contain no shell and no
+entrypoint script. Start `arangod` directly, for example
+`docker run -p 8529:8529 IMAGE arangod --server.endpoint tcp://0.0.0.0:8529
+--server.authentication false`: by default it only listens on localhost, and
+`ARANGO_ROOT_PASSWORD`, `ARANGO_NO_AUTH` and `/docker-entrypoint-initdb.d` are
+ignored (`ARANGODB_DEFAULT_ROOT_PASSWORD` sets the root password of a new
+database). Jobs that start the server through `sh` or `/entrypoint.sh`, like
+the benchmarks pipeline, don't work with these images. To look at the files,
+use `docker export` or, in Kubernetes, `kubectl debug`.
+
 To run a CircleCI test pipeline in FIPS mode, trigger it with `use-fips: true`:
 every workflow (including sanitizer builds) is then compiled with `USE_FIPS`,
 the tests start the servers with `--server.fips-enable`, and the workflow names
@@ -405,6 +415,21 @@ carry `-fips` (e.g. `x64-fips-pr-tsan`). The test image always contains the
 provider and its configuration. Docker images requested in such a pipeline are
 `arangodb/core-fips-test` / `arangodb/core-fips-preview`, while the client-tools
 image still comes from a regular, fully static build.
+
+### Checking the deliveries
+
+With `test-deliveries-content: true`, the nightly-packages pipeline checks every
+delivery it builds right after building it, with the scripts in
+`scripts/packaging/tests/`: the versions, which binaries keep their symbols, no
+JavaScript in the server, static or dynamic linking, and that the FIPS image
+loads the FIPS provider. A failed check fails the job, and nothing is
+published. The scripts also work on a downloaded delivery:
+
+    scripts/packaging/tests/test-docker-image.sh IMAGE core|core-fips|client-tools VERSION
+    scripts/packaging/tests/test-tarball.sh BUNDLE.tar.gz server|client VERSION
+
+When the strip policy (`scripts/packaging/strip-install-tree.sh`), the bundle
+layout (`build-targz.sh`) or the image content changes, update these checks.
 
 ### Building Locally
 
