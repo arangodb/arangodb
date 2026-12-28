@@ -36,7 +36,7 @@ class Identifier {
   typedef std::uint64_t BaseType;
 
  public:
-  constexpr Identifier() noexcept : _id(0) {}
+  constexpr Identifier() noexcept = default;
   constexpr explicit Identifier(BaseType id) noexcept : _id(id) {}
   Identifier(Identifier const& other) noexcept = default;
   Identifier& operator=(Identifier const& other) noexcept = default;
@@ -71,12 +71,12 @@ class Identifier {
   bool operator>=(Identifier const& other) const noexcept;
 
   template<class Inspector>
-  inline friend auto inspect(Inspector& f, Identifier& p) {
+  friend auto inspect(Inspector& f, Identifier& p) {
     return f.apply(p._id);
   }
 
  private:
-  BaseType _id;
+  BaseType _id = 0;
 };
 
 // Identifier should not be bigger than the BaseType

@@ -57,10 +57,10 @@ futures::Future<OperationResult> GraphCrud::getVertex(
     std::string const& collectionName, std::string const& key,
     std::optional<RevisionId> rev) {
   // check if the vertex collection is part of the graph
-  OperationOptions options;
   Result checkVertexRes = internal::checkVertexCollectionAvailability(
       _vocbase, _graph, collectionName);
   if (checkVertexRes.fail()) {
+    OperationOptions options;
     co_return OperationResult(checkVertexRes, options);
   }
   co_return co_await getDocument(collectionName, key, std::move(rev));
@@ -70,10 +70,10 @@ futures::Future<OperationResult> GraphCrud::getEdge(
     std::string const& definitionName, std::string const& key,
     std::optional<RevisionId> rev) {
   // check if the edge collection is part of the graph
-  OperationOptions options;
   Result checkEdgeRes =
       internal::checkEdgeCollectionAvailability(_graph, definitionName);
   if (checkEdgeRes.fail()) {
+    OperationOptions options;
     co_return OperationResult(checkEdgeRes, options);
   }
   co_return co_await getDocument(definitionName, key, std::move(rev));
@@ -83,10 +83,10 @@ futures::Future<OperationResult> GraphCrud::removeEdge(
     std::string const& definitionName, std::string const& key,
     std::optional<RevisionId> rev, bool waitForSync, bool returnOld) {
   // check if the edge collection is part of the graph
-  OperationOptions options;
   Result checkEdgeRes =
       internal::checkEdgeCollectionAvailability(_graph, definitionName);
   if (checkEdgeRes.fail()) {
+    OperationOptions options;
     co_return OperationResult(checkEdgeRes, options);
   }
 
@@ -99,10 +99,10 @@ futures::Future<OperationResult> GraphCrud::updateEdge(
     VPackSlice document, std::optional<RevisionId> rev, bool waitForSync,
     bool returnOld, bool returnNew, bool keepNull) {
   // check if the edge collection is part of the graph
-  OperationOptions options;
   Result checkEdgeRes =
       internal::checkEdgeCollectionAvailability(_graph, definitionName);
   if (checkEdgeRes.fail()) {
+    OperationOptions options;
     co_return OperationResult(checkEdgeRes, options);
   }
 
@@ -124,10 +124,10 @@ futures::Future<OperationResult> GraphCrud::replaceEdge(
     VPackSlice document, std::optional<RevisionId> rev, bool waitForSync,
     bool returnOld, bool returnNew, bool keepNull) {
   // check if the edge collection is part of the graph
-  OperationOptions options;
   Result checkEdgeRes =
       internal::checkEdgeCollectionAvailability(_graph, definitionName);
   if (checkEdgeRes.fail()) {
+    OperationOptions options;
     co_return OperationResult(checkEdgeRes, options);
   }
 
@@ -148,10 +148,10 @@ futures::Future<OperationResult> GraphCrud::createEdge(
     std::string const& definitionName, VPackSlice document, bool waitForSync,
     bool returnNew) {
   // check if edgeCollection is available in the graph definition
-  OperationOptions options;
   Result checkEdgeRes =
       internal::checkEdgeCollectionAvailability(_graph, definitionName);
   if (checkEdgeRes.fail()) {
+    OperationOptions options;
     co_return OperationResult(checkEdgeRes, options);
   }
 
@@ -172,10 +172,10 @@ futures::Future<OperationResult> GraphCrud::updateVertex(
     VPackSlice document, std::optional<RevisionId> rev, bool waitForSync,
     bool returnOld, bool returnNew, bool keepNull) {
   // check if the vertex collection is part of the graph
-  OperationOptions options;
   Result checkVertexRes = internal::checkVertexCollectionAvailability(
       _vocbase, _graph, collectionName);
   if (checkVertexRes.fail()) {
+    OperationOptions options;
     co_return OperationResult(checkVertexRes, options);
   }
 
@@ -202,10 +202,10 @@ futures::Future<OperationResult> GraphCrud::replaceVertex(
     VPackSlice document, std::optional<RevisionId> rev, bool waitForSync,
     bool returnOld, bool returnNew, bool keepNull) {
   // check if the vertex collection is part of the graph
-  OperationOptions options;
   Result checkVertexRes = internal::checkVertexCollectionAvailability(
       _vocbase, _graph, collectionName);
   if (checkVertexRes.fail()) {
+    OperationOptions options;
     co_return OperationResult(checkVertexRes, options);
   }
 
@@ -231,10 +231,10 @@ futures::Future<OperationResult> GraphCrud::createVertex(
     std::string const& collectionName, VPackSlice document, bool waitForSync,
     bool returnNew) {
   // check if the vertex collection is part of the graph
-  OperationOptions options;
   Result checkVertexRes = internal::checkVertexCollectionAvailability(
       _vocbase, _graph, collectionName);
   if (checkVertexRes.fail()) {
+    OperationOptions options;
     co_return OperationResult(checkVertexRes, options);
   }
 
@@ -259,10 +259,10 @@ futures::Future<OperationResult> GraphCrud::removeVertex(
     std::string const& collectionName, std::string const& key,
     std::optional<RevisionId> rev, bool waitForSync, bool returnOld) {
   // check if the vertex collection is part of the graph
-  OperationOptions options;
   Result checkVertexRes = internal::checkVertexCollectionAvailability(
       _vocbase, _graph, collectionName);
   if (checkVertexRes.fail()) {
+    OperationOptions options;
     co_return OperationResult(checkVertexRes, options);
   }
   co_return co_await removeEdgeOrVertex(collectionName, key, rev, waitForSync,
@@ -396,9 +396,8 @@ GraphCrud::validateEdge(std::string const& definitionName,
 
   Result tRes = co_await trx->beginAsync();
 
-  OperationOptions options;
-
   if (!tRes.ok()) {
+    OperationOptions options;
     co_return std::make_pair(OperationResult(tRes, options), nullptr);
   }
 
@@ -626,8 +625,7 @@ futures::Future<OperationResult> GraphCrud::removeEdgeOrVertex(
       bindVars->add("toDeleteId", VPackValue(toDeleteId));
       bindVars->close();
 
-      auto query =
-          arangodb::aql::Query::create(_ctx, queryString, std::move(bindVars));
+      auto query = aql::Query::create(_ctx, queryString, std::move(bindVars));
       auto queryResult = query->executeSync();
 
       if (queryResult.result.fail()) {

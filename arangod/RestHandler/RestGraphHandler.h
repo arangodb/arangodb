@@ -23,17 +23,18 @@
 #pragma once
 
 #include <optional>
+#include <memory>
 
-#include "Graph/GraphManager.h"
 #include "RestHandler/RestVocbaseBaseHandler.h"
 
 namespace arangodb {
 
 namespace graph {
 class Graph;
-}
+class GraphManager;
+}  // namespace graph
 
-class RestGraphHandler : public arangodb::RestVocbaseBaseHandler {
+class RestGraphHandler : public RestVocbaseBaseHandler {
  private:
   enum class GraphProperty { VERTICES, EDGES };
 
@@ -45,9 +46,9 @@ class RestGraphHandler : public arangodb::RestVocbaseBaseHandler {
   RestGraphHandler(application_features::ApplicationServer& server,
                    GeneralRequest* request, GeneralResponse* response);
 
-  ~RestGraphHandler() = default;
+  ~RestGraphHandler() override;
 
-  char const* name() const override final { return "RestGraphHandler"; }
+  char const* name() const final { return "RestGraphHandler"; }
 
   auto executeAsync() -> futures::Future<futures::Unit> override;
 
@@ -58,37 +59,37 @@ class RestGraphHandler : public arangodb::RestVocbaseBaseHandler {
 
   Result returnError(ErrorCode errorNumber, std::string_view message);
 
-  futures::Future<arangodb::Result> executeGharial();
+  futures::Future<Result> executeGharial();
 
   // /_api/gharial
-  arangodb::Result graphsAction();
+  Result graphsAction();
 
   // /_api/gharial/{graph-name}
-  arangodb::Result graphAction(graph::Graph& graph);
+  Result graphAction(graph::Graph& graph);
 
   // /_api/gharial/{graph-name}/vertex
-  futures::Future<arangodb::Result> vertexSetsAction(graph::Graph& graph);
+  futures::Future<Result> vertexSetsAction(graph::Graph& graph);
 
   // /_api/gharial/{graph-name}/edge
-  futures::Future<arangodb::Result> edgeSetsAction(graph::Graph& graph);
+  futures::Future<Result> edgeSetsAction(graph::Graph& graph);
 
   // /_api/gharial/{graph-name}/vertex/{collection-name}
-  futures::Future<arangodb::Result> vertexSetAction(
+  futures::Future<Result> vertexSetAction(
       graph::Graph& graph, std::string const& vertexCollectionName);
 
   // /_api/gharial/{graph-name}/edge/{definition-name}
-  futures::Future<arangodb::Result> edgeSetAction(
-      graph::Graph& graph, std::string const& edgeDefinitionName);
+  futures::Future<Result> edgeSetAction(graph::Graph& graph,
+                                        std::string const& edgeDefinitionName);
 
   // /_api/gharial/{graph-name}/vertex/{collection-name}/{vertex-key}
-  futures::Future<arangodb::Result> vertexAction(
-      graph::Graph& graph, std::string const& vertexCollectionName,
-      std::string const& vertexKey);
+  futures::Future<Result> vertexAction(graph::Graph& graph,
+                                       std::string const& vertexCollectionName,
+                                       std::string const& vertexKey);
 
   // /_api/gharial/{graph-name}/edge/{definition-name}/{edge-key}
-  futures::Future<arangodb::Result> edgeAction(
-      graph::Graph& graph, std::string const& edgeDefinitionName,
-      std::string const& edgeKey);
+  futures::Future<Result> edgeAction(graph::Graph& graph,
+                                     std::string const& edgeDefinitionName,
+                                     std::string const& edgeKey);
 
   // GET /_api/gharial/{graph-name}/vertex/{collection-name}/{vertex-key}
   [[nodiscard]] futures::Future<futures::Unit> vertexActionRead(
@@ -96,23 +97,23 @@ class RestGraphHandler : public arangodb::RestVocbaseBaseHandler {
       std::string const& key);
 
   // DELETE /_api/gharial/{graph-name}/vertex/{collection-name}/{vertex-key}
-  futures::Future<arangodb::Result> vertexActionRemove(
-      graph::Graph& graph, std::string const& collectionName,
-      std::string const& key);
+  futures::Future<Result> vertexActionRemove(graph::Graph& graph,
+                                             std::string const& collectionName,
+                                             std::string const& key);
 
   // PATCH /_api/gharial/{graph-name}/vertex/{collection-name}/{vertex-key}
-  futures::Future<arangodb::Result> vertexActionUpdate(
-      graph::Graph& graph, std::string const& collectionName,
-      std::string const& key);
+  futures::Future<Result> vertexActionUpdate(graph::Graph& graph,
+                                             std::string const& collectionName,
+                                             std::string const& key);
 
   // PUT /_api/gharial/{graph-name}/vertex/{collection-name}/{vertex-key}
-  futures::Future<arangodb::Result> vertexActionReplace(
-      graph::Graph& graph, std::string const& collectionName,
-      std::string const& key);
+  futures::Future<Result> vertexActionReplace(graph::Graph& graph,
+                                              std::string const& collectionName,
+                                              std::string const& key);
 
   // POST /_api/gharial/{graph-name}/vertex/{collection-name}/{vertex-key}
-  futures::Future<arangodb::Result> vertexActionCreate(
-      graph::Graph& graph, std::string const& collectionName);
+  futures::Future<Result> vertexActionCreate(graph::Graph& graph,
+                                             std::string const& collectionName);
 
   // GET /_api/gharial/{graph-name}/edge/{definition-name}/{edge-key}
   [[nodiscard]] futures::Future<futures::Unit> edgeActionRead(
@@ -120,23 +121,23 @@ class RestGraphHandler : public arangodb::RestVocbaseBaseHandler {
       std::string const& key);
 
   // DELETE /_api/gharial/{graph-name}/edge/{definition-name}/{edge-key}
-  futures::Future<arangodb::Result> edgeActionRemove(
-      graph::Graph& graph, std::string const& definitionName,
-      std::string const& key);
+  futures::Future<Result> edgeActionRemove(graph::Graph& graph,
+                                           std::string const& definitionName,
+                                           std::string const& key);
 
   // POST /_api/gharial/{graph-name}/edge/{definition-name}/{edge-key}
-  futures::Future<arangodb::Result> edgeActionCreate(
-      graph::Graph& graph, std::string const& definitionName);
+  futures::Future<Result> edgeActionCreate(graph::Graph& graph,
+                                           std::string const& definitionName);
 
   // PATCH /_api/gharial/{graph-name}/edge/{definition-name}/{edge-key}
-  futures::Future<arangodb::Result> edgeActionUpdate(
-      graph::Graph& graph, std::string const& collectionName,
-      std::string const& key);
+  futures::Future<Result> edgeActionUpdate(graph::Graph& graph,
+                                           std::string const& collectionName,
+                                           std::string const& key);
 
   // PUT /_api/gharial/{graph-name}/edge/{definition-name}/{edge-key}
-  futures::Future<arangodb::Result> edgeActionReplace(
-      graph::Graph& graph, std::string const& collectionName,
-      std::string const& key);
+  futures::Future<Result> edgeActionReplace(graph::Graph& graph,
+                                            std::string const& collectionName,
+                                            std::string const& key);
 
   std::unique_ptr<graph::Graph> getGraph(std::string const& graphName);
 
@@ -167,12 +168,12 @@ class RestGraphHandler : public arangodb::RestVocbaseBaseHandler {
 
   void addEtagHeader(velocypack::Slice slice);
 
-  futures::Future<arangodb::Result> vertexModify(
-      graph::Graph& graph, std::string const& collectionName,
-      std::string const& key, bool isPatch);
+  futures::Future<Result> vertexModify(graph::Graph& graph,
+                                       std::string const& collectionName,
+                                       std::string const& key, bool isPatch);
 
-  futures::Future<arangodb::Result> vertexCreate(
-      graph::Graph& graph, std::string const& collectionName);
+  futures::Future<Result> vertexCreate(graph::Graph& graph,
+                                       std::string const& collectionName);
 
   void generateVertexModified(bool wasSynchronous, VPackSlice resultSlice,
                               const velocypack::Options& options);
@@ -188,20 +189,21 @@ class RestGraphHandler : public arangodb::RestVocbaseBaseHandler {
                        VPackSlice resultSlice,
                        const velocypack::Options& options);
 
-  futures::Future<arangodb::Result> edgeModify(
-      graph::Graph& graph, std::string const& collectionName,
-      std::string const& key, bool isPatch);
+  futures::Future<Result> edgeModify(graph::Graph& graph,
+                                     std::string const& collectionName,
+                                     std::string const& key, bool isPatch);
 
-  futures::Future<arangodb::Result> edgeCreate(
-      graph::Graph& graph, std::string const& collectionName);
+  futures::Future<Result> edgeCreate(graph::Graph& graph,
+                                     std::string const& collectionName);
 
-  futures::Future<arangodb::Result> documentModify(
-      graph::Graph& graph, std::string const& collectionName,
-      std::string const& key, bool isPatch, TRI_col_type_e colType);
+  futures::Future<Result> documentModify(graph::Graph& graph,
+                                         std::string const& collectionName,
+                                         std::string const& key, bool isPatch,
+                                         TRI_col_type_e colType);
 
-  futures::Future<arangodb::Result> documentCreate(
-      graph::Graph& graph, std::string const& collectionName,
-      TRI_col_type_e colType);
+  futures::Future<Result> documentCreate(graph::Graph& graph,
+                                         std::string const& collectionName,
+                                         TRI_col_type_e colType);
 
   Result graphActionReadGraphConfig(graph::Graph const& graph);
 
@@ -221,28 +223,29 @@ class RestGraphHandler : public arangodb::RestVocbaseBaseHandler {
 
   // edges
   // PATCH /_api/gharial/{graph-name}/edge/{definition-name}
-  futures::Future<arangodb::Result> editEdgeDefinition(
+  futures::Future<Result> editEdgeDefinition(
       graph::Graph& graph, std::string const& edgeDefinitionName);
 
   // DELETE /_api/gharial/{graph-name}/edge/{definition-name}
-  futures::Future<arangodb::Result> removeEdgeDefinition(
+  futures::Future<Result> removeEdgeDefinition(
       graph::Graph& graph, std::string const& edgeDefinitionName);
 
   // POST /_api/gharial/{graph-name}/edge/
-  futures::Future<arangodb::Result> createEdgeDefinition(graph::Graph& graph);
+  futures::Future<Result> createEdgeDefinition(graph::Graph& graph);
 
   // edgeDefinitionName may be omitted when action == CREATE
-  futures::Future<arangodb::Result> modifyEdgeDefinition(
+  futures::Future<Result> modifyEdgeDefinition(
       graph::Graph& graph, EdgeDefinitionAction action,
       std::string edgeDefinitionName = {});
 
-  futures::Future<arangodb::Result> modifyVertexDefinition(
+  futures::Future<Result> modifyVertexDefinition(
       graph::Graph& graph, VertexDefinitionAction action,
       std::string vertexDefinitionName);
 
   std::optional<RevisionId> handleRevision() const;
 
  private:
-  graph::GraphManager _graphManager;
+  // pimpl: avoid excessive includes
+  std::unique_ptr<graph::GraphManager> const _graphManager;
 };
 }  // namespace arangodb
