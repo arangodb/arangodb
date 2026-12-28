@@ -83,6 +83,10 @@ parameters:
     type: boolean
     default: false
     description: "Once publish-nightly has succeeded, trigger the benchmarks pipeline (benchmarks.yml) on this branch with the parameters of the former benchmark schedule (benchmark=ann, build-arango=false) plus run-origin=nightly (workflow ann-benchmark-docker-nightly), run against the arangodb/core-preview image this nightly just published (exact version tag). Meant to be set by the scheduled nightly triggers. Has no effect on pr-run pipelines (nothing is published) or without build-ubuntu-images (no image to benchmark): the config generator drops the trigger-benchmarks job then."
+  test-deliveries-content:
+    type: boolean
+    default: false
+    description: "Check the content of every built delivery (TAR.GZ bundles and Docker images) with the scripts in scripts/packaging/tests/: versions, stripped binaries, no JavaScript in the server, static or dynamic linking, FIPS provider loads. A failed check fails the job that built the delivery, so nothing is published. Meant to be set by the scheduled nightly triggers."
 
 jobs:
   cancel-redundant-pipelines:

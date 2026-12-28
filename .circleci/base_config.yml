@@ -544,7 +544,7 @@ commands:
           command: |
             # Only use-fips compiles hand one over. arangod loads it from these
             # fixed paths (lib/Ssl/FipsFeature.cpp); fipsinstall writes its
-            # config as the entrypoint of the FIPS server images does.
+            # config as the build of the FIPS server images does.
             if [ -f build/fips/fips.so ]; then
               install -D -m 755 build/fips/fips.so /opt/lib/ossl-modules/fips.so
               install -D -m 644 build/fips/fips-only.cnf /opt/ssl/fips-only.cnf
@@ -1141,11 +1141,14 @@ jobs:
 
             docker build --pull --no-cache --platform linux/<< parameters.arch >> --build-arg arch=<< parameters.arch >> ${BASE_ARGS} "${SERVER_ARGS[@]}" -t "${SERVER_TAG}" --file deploy-ubuntu.dockerfile .
             if [ "<< parameters.fips >>" = "true" ]; then
-              # USE_FIPS links glibc dynamically, so every shared library
-              # arangod needs has to be in the image.
-              if docker run --rm --platform linux/<< parameters.arch >> --entrypoint ldd \
-                   "${SERVER_TAG}" /usr/sbin/arangod | grep 'not found'; then
-                echo "arangod in ${SERVER_TAG} misses the shared libraries listed above" >&2
+              # USE_FIPS links glibc dynamically, so arangod only starts with
+              # every shared library in the image, and it only loads the module
+              # if arangod.conf enables FIPS. It exits after the version check.
+              # --log.output + keeps the log visible, grep eats stdout.
+              if ! docker run --rm --platform linux/<< parameters.arch >> --user 1000:0 \
+                   "${SERVER_TAG}" arangod --log.level ssl=info --log.output + \
+                   --database.check-version true | grep 'FIPS module was loaded'; then
+                echo "arangod in ${SERVER_TAG} does not start with the FIPS module" >&2
                 exit 1
               fi
             fi

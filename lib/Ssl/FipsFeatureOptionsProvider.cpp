@@ -70,8 +70,7 @@ configuration in `/opt/ssl/fips-only.cnf`, which includes the
 `/opt/ssl/fipsmodule.cnf` file generated for the installed module with
 `openssl fipsinstall`. The server refuses to start if any of these files is
 missing or if the provider cannot be loaded. The FIPS Docker images contain
-these files, and their entrypoint sets this option if the `USE_FIPS`
-environment variable is set (the default in these images).
+these files, and their `/etc/arangodb4/arangod.conf` sets this option.
 
 This option is only available in builds with FIPS support. Other builds refuse
 to start if it is set to `true`.)");

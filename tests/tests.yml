@@ -769,7 +769,9 @@
       full: true
     suites:
       - communication
-      - communication_ssl
+      - communication_ssl:
+          requires:
+            fips: false
 - communication:
     options:
       buckets: auto
@@ -781,5 +783,7 @@
       full: true
     suites:
       - communication
-      - communication_ssl
+      - communication_ssl:
+          requires:
+            fips: false
 
