@@ -62,6 +62,9 @@ class IResearchViewHeapSortExecutor
   size_t _scannedCount{};
   size_t _bufferedCount{};
   bool _bufferFilled{};
+#ifdef USE_ENTERPRISE
+  bool _warnedOptimizeTopKDisabled{};
+#endif
 };
 
 template<typename ExecutionTraits>

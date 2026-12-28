@@ -11,9 +11,10 @@
 #            re-pinned by the infrastructure pipeline (pin-product-base)
 #   build    scripts/docker/build/linux, the build image
 #   test     scripts/docker/test, the test image and the images built on it
-# The infrastructure pipeline pins build and test anew for each rebuild of
-# these images and commits the pins with the image digests. The images carry
-# their pins as the labels com.arangodb.ubuntu.digest and .snapshot.
+# The infrastructure pipeline rebuilds build and test on these pins (with
+# pin-images-base on the current base and snapshot) and commits the pins with
+# the image digests. The images carry their pins as the labels
+# com.arangodb.ubuntu.digest and .snapshot.
 #
 # The build image compiles the OpenSSL FIPS provider from the source VERSIONS
 # pins: OPENSSL_FIPS_VERSION and the SHA-256 of its tarball,
@@ -32,6 +33,9 @@
 #                                            the current digest of its
 #                                            ubuntu:<version> and the snapshot of
 #                                            the hour before the current one
+#   image-pins.sh keep-base <family> [<ref>...]
+#                                            the same, but else the pins VERSIONS
+#                                            has
 #   image-pins.sh set-base <family> <digest> <snapshot>
 #   image-pins.sh base <family>              "<digest> <snapshot>" pinned for it
 #   image-pins.sh base-ref <family>          its ubuntu:<version>
@@ -226,9 +230,10 @@ base_of() {
 # (so that a rerun for images built already keeps theirs), else to the current
 # digest of its ubuntu:<version> (a manifest list with linux/amd64 and
 # linux/arm64) and the archive snapshot of the start of the hour before the
-# current one: the archive state of a past time no longer changes.
+# current one: the archive state of a past time no longer changes. With mode
+# keep (keep-base), else to the pins VERSIONS has.
 pin_base() {
-  local family="$1" ref body b a; shift
+  local mode="$1" family="$2" ref body b a; shift 2
   family_prefix "${family}" > /dev/null || return 1
   for ref in "$@"; do
     if b="$(base_of "${ref}" 2> /dev/null)"; then
@@ -237,6 +242,11 @@ pin_base() {
       return 0
     fi
   done
+  if [ "${mode}" = keep ]; then
+    b="$(get_base "${family}")" || return 1
+    echo "${family}: keeps ${b% *}, Ubuntu archive snapshot ${b#* }"
+    return 0
+  fi
   ref="$(base_ref "${family}")" || return 1
   body="$(mktemp)"
   fetch_index "${ref}" "${body}" || { rm -f "${body}"; return 1; }
@@ -279,7 +289,8 @@ case "${cmd}" in
   digest) digest_of "$1" ;;
   check) check "$@" ;;
   check-ci) check_ci "$1" "$2" ;;
-  pin-base) pin_base "${1-}" "${@:2}" ;;
+  pin-base) pin_base new "${1-}" "${@:2}" ;;
+  keep-base) pin_base keep "${1-}" "${@:2}" ;;
   set-base) set_base "${1-}" "${2-}" "${3-}" ;;
   base) get_base "${1-}" ;;
   base-ref) base_ref "${1-}" ;;

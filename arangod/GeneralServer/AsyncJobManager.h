@@ -22,6 +22,7 @@
 
 #pragma once
 
+#include <stop_token>
 #include <unordered_map>
 #include <vector>
 
@@ -74,7 +75,7 @@ class AsyncJobManager {
       JobList;
 
  public:
-  AsyncJobManager();
+  explicit AsyncJobManager(std::stop_token softShutdownToken);
   ~AsyncJobManager();
 
  public:
@@ -98,21 +99,13 @@ class AsyncJobManager {
   void finishAsyncJob(RestHandler*);
   std::pair<uint64_t, uint64_t> getNrPendingAndDone();
 
-  void initiateSoftShutdown() {
-    _softShutdownOngoing.store(true, std::memory_order_relaxed);
-  }
-
  private:
   basics::ReadWriteLock _lock;
   JobList _jobs;
 
-  ////////////////////////////////////////////////////////////////////////////
-  /// @brief flag, if a soft shutdown is ongoing, this is used for the soft
-  /// shutdown feature in coordinators, it is initially `false` and is set
-  /// to true once a soft shutdown has begun.
-  ////////////////////////////////////////////////////////////////////////////
-
-  std::atomic<bool> _softShutdownOngoing;
+  /// @brief token, shared by ApplicationServer; stop is requested when a
+  /// coordinator softShutDown starts
+  std::stop_token _softShutdownToken;
 };
 }  // namespace rest
 }  // namespace arangodb

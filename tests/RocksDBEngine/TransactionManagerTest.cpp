@@ -23,14 +23,17 @@
 #include "gtest/gtest.h"
 
 #include <chrono>
+#include <stop_token>
 #include <thread>
 
 #include "ApplicationFeatures/ApplicationServer.h"
 #include "Metrics/Counter.h"
+#include "RocksDBEngine/StorageEngineDataTest.h"
 #include "Transaction/Manager.h"
 #include "Transaction/ManagerFeature.h"
+#include "Transaction/OperationOrigin.h"
 
-using namespace arangodb;
+namespace arangodb::tests {
 
 // -----------------------------------------------------------------------------
 // --SECTION--                                                        test suite
@@ -44,7 +47,7 @@ TEST(RocksDBTransactionManager, test_non_overlapping) {
   metrics::Counter expiredTransactions{0, "arangodb_transactions_expired_total",
                                        "", ""};
   transaction::Manager tm(server, transaction::ManagerFeatureOptions{},
-                          expiredTransactions);
+                          expiredTransactions, std::stop_token{});
 
   EXPECT_EQ(tm.getActiveTransactionCount(), 0);
   EXPECT_TRUE(tm.holdTransactions(500));
@@ -67,7 +70,7 @@ TEST(RocksDBTransactionManager, test_overlapping) {
   metrics::Counter expiredTransactions{0, "arangodb_transactions_expired_total",
                                        "", ""};
   transaction::Manager tm(server, transaction::ManagerFeatureOptions{},
-                          expiredTransactions);
+                          expiredTransactions, std::stop_token{});
 
   std::chrono::milliseconds five(5);
 
@@ -98,3 +101,20 @@ TEST(RocksDBTransactionManager, test_overlapping) {
   guard.reset();
   EXPECT_EQ(tm.getActiveTransactionCount(), 0);
 }
+
+TEST_F(StorageEngineDataTest, ManagedTransactionIsRefusedDuringSoftShutdown) {
+  auto database = makeDatabase("testDatabase", 42);
+  std::stop_source softShutdown;
+  metrics::Counter expired{0, "arangodb_transactions_expired_total", "", ""};
+  transaction::Manager tm(_suite->server, transaction::ManagerFeatureOptions{},
+                          expired, softShutdown.get_token());
+  softShutdown.request_stop();
+
+  auto res = tm.createManagedTrx(
+                   *database, VPackSlice::emptyObjectSlice(),
+                   transaction::OperationOriginInternal{"unit test"}, false)
+                 .waitAndGet();
+  EXPECT_EQ(res.errorNumber(), TRI_ERROR_SHUTTING_DOWN);
+}
+
+}  // namespace arangodb::tests

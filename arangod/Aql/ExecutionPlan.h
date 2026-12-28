@@ -223,12 +223,6 @@ class ExecutionPlan {
                        std::initializer_list<ExecutionNode::NodeType> const&,
                        bool enterSubqueries) const;
 
-  /// @brief find unique nodes of certain types
-  void findUniqueNodesOfType(
-      containers::SmallVector<ExecutionNode*, 8>& result,
-      std::initializer_list<ExecutionNode::NodeType> const&,
-      bool enterSubqueries) const;
-
   /// @brief find all end nodes in a plan
   void findEndNodes(containers::SmallVector<ExecutionNode*, 8>& result,
                     bool enterSubqueries) const;
@@ -334,12 +328,6 @@ class ExecutionPlan {
                                      std::string_view name);
 
  private:
-  template<WalkerUniqueness U>
-  /// @brief find nodes of certain types
-  void findNodesOfType(containers::SmallVector<ExecutionNode*, 8>& result,
-                       std::initializer_list<ExecutionNode::NodeType> const&,
-                       bool enterSubqueries) const;
-
   /// @brief creates a calculation node
   ExecutionNode* createCalculation(Variable*, AstNode const*, ExecutionNode*);
 

@@ -34,111 +34,9 @@
 #include "Aql/Query.h"
 #include "Aql/Variable.h"
 #include "Aql/Ast.h"
-#include "Aql/WalkerWorker.h"
 #include "Containers/SmallVector.h"
-#include "Containers/details/short_alloc.h"
-
-#include <set>
 
 namespace arangodb::aql {
-using EN = ExecutionNode;
-
-namespace {
-
-void findSubqueriesSuitableForSplicing(
-    ExecutionPlan const& plan,
-    containers::SmallVector<SubqueryNode*, 8>& result) {
-  TRI_ASSERT(result.empty());
-  using ResultVector = decltype(result);
-
-  using SuitableNodeSet =
-      std::set<SubqueryNode*, std::less<>,
-               containers::detail::short_alloc<SubqueryNode*, 128,
-                                               alignof(SubqueryNode*)>>;
-
-  // This finder adds all subquery nodes in pre-order to its `result` parameter,
-  // and all nodes that are suitable for splicing to `suitableNodes`. Suitable
-  // means that neither the containing subquery contains unsuitable nodes - at
-  // least not in an ancestor of the subquery - nor the subquery contains
-  // unsuitable nodes (directly, not recursively).
-  //
-  // It will be used in a fashion where the recursive walk on subqueries is done
-  // *before* the recursive walk on dependencies.
-  // It maintains a stack of bools for every subquery level. The topmost bool
-  // holds whether we've encountered a skipping block so far.
-  // When leaving a subquery, we decide whether it is suitable for splicing by
-  // inspecting the two topmost bools in the stack - the one belonging to the
-  // insides of the subquery, which we're going to pop right now, and the one
-  // belonging to the containing subquery.
-  //
-  // *All* subquery nodes will be added to &result in pre-order, and all
-  // *suitable* subquery nodes will be added to &suitableNodes. The latter can
-  // be omitted later, as soon as support for spliced subqueries / shadow rows
-  // is complete.
-
-  class Finder final
-      : public WalkerWorker<ExecutionNode, WalkerUniqueness::NonUnique> {
-   public:
-    explicit Finder(ResultVector& result, SuitableNodeSet& suitableNodes)
-        : _result{result}, _suitableNodes{suitableNodes} {}
-
-    bool before(ExecutionNode* node) final {
-      TRI_ASSERT(node->getType() != EN::MUTEX);  // should never appear here
-      if (node->getType() == ExecutionNode::SUBQUERY) {
-        _result.emplace_back(ExecutionNode::castTo<SubqueryNode*>(node));
-      }
-      return false;
-    }
-
-    bool enterSubquery(ExecutionNode*, ExecutionNode*) final {
-      ++_isSuitableLevel;
-      return true;
-    }
-
-    void leaveSubquery(ExecutionNode* subQuery, ExecutionNode*) final {
-      TRI_ASSERT(_isSuitableLevel != 0);
-      --_isSuitableLevel;
-      _suitableNodes.emplace(ExecutionNode::castTo<SubqueryNode*>(subQuery));
-    }
-
-   private:
-    // all subquery nodes will be added to _result in pre-order
-    ResultVector& _result;
-    // only suitable subquery nodes will be added to this set
-    SuitableNodeSet& _suitableNodes;
-    size_t _isSuitableLevel{1};  // push the top-level query
-  };
-
-  using SuitableNodeArena = SuitableNodeSet::allocator_type::arena_type;
-  SuitableNodeArena suitableNodeArena{};
-  SuitableNodeSet suitableNodes{suitableNodeArena};
-
-  auto finder = Finder{result, suitableNodes};
-  plan.root()->walkSubqueriesFirst(finder);
-
-  {  // remove unsuitable nodes from result
-    auto i = size_t{0};
-    auto j = size_t{0};
-    for (; j < result.size(); ++j) {
-      TRI_ASSERT(i <= j);
-      if (suitableNodes.count(result[j]) > 0) {
-        if (i != j) {
-          TRI_ASSERT(suitableNodes.count(result[i]) == 0);
-          result[i] = result[j];
-#ifdef ARANGODB_ENABLE_MAINTAINER_MODE
-          // To allow for the assert above
-          result[j] = nullptr;
-#endif
-        }
-        ++i;
-      }
-    }
-    TRI_ASSERT(i <= result.size());
-    result.resize(i);
-  }
-}
-
-}  // namespace
 
 // Splices in subqueries by replacing subquery nodes by
 // a SubqueryStartNode and a SubqueryEndNode with the subquery's nodes
@@ -147,12 +45,11 @@ void spliceSubqueriesRule(Optimizer* opt, std::unique_ptr<ExecutionPlan> plan,
                           OptimizerRule const& rule) {
   bool modified = false;
 
-  containers::SmallVector<SubqueryNode*, 8> subqueryNodes;
-  findSubqueriesSuitableForSplicing(*plan, subqueryNodes);
+  // The walk finds an outer subquery before the subqueries inside it. Splicing
+  // relies on that, so we don't iterate over spliced queries here.
+  containers::SmallVector<ExecutionNode*, 8> subqueryNodes;
+  plan->findNodesOfType(subqueryNodes, ExecutionNode::SUBQUERY, true);
 
-  // Note that we rely on the order `subqueryNodes` in the sense that, for
-  // nested subqueries, the outer subquery must come before the inner, so we
-  // don't iterate over spliced queries here.
   auto forAllDeps = [](ExecutionNode* node, auto cb) {
     for (; node != nullptr; node = node->getFirstDependency()) {
       TRI_ASSERT(node->getType() != ExecutionNode::SUBQUERY_START);
@@ -161,7 +58,8 @@ void spliceSubqueriesRule(Optimizer* opt, std::unique_ptr<ExecutionPlan> plan,
     }
   };
 
-  for (auto const& sq : subqueryNodes) {
+  for (auto* node : subqueryNodes) {
+    auto* sq = ExecutionNode::castTo<SubqueryNode*>(node);
     modified = true;
     auto evenNumberOfRemotes = true;
 

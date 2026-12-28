@@ -90,8 +90,7 @@ void Optimizer::addPlanAndRerun(std::unique_ptr<ExecutionPlan> plan,
 }
 
 #ifdef ARANGODB_ENABLE_MAINTAINER_MODE
-class NoSubqueryChecker
-    : public WalkerWorker<ExecutionNode, WalkerUniqueness::NonUnique> {
+class NoSubqueryChecker : public WalkerWorker<ExecutionNode> {
   bool before(ExecutionNode* node) override {
     TRI_ASSERT(node->getType() != ExecutionNode::SUBQUERY);
     return false;
@@ -100,8 +99,7 @@ class NoSubqueryChecker
 
 // Check the plan for inconsistencies, like more than one parent or dependency,
 // or mismatching parents and dependencies in adjacent nodes.
-class PlanChecker
-    : public WalkerWorker<ExecutionNode, WalkerUniqueness::NonUnique> {
+class PlanChecker : public WalkerWorker<ExecutionNode> {
  public:
   explicit PlanChecker(ExecutionPlan& plan) : _plan{plan} {}
 
@@ -435,7 +433,7 @@ void Optimizer::createPlans(std::unique_ptr<ExecutionPlan> plan,
 namespace {
 
 bool willUseV8(ExecutionPlan const& plan) {
-  struct V8Checker : WalkerWorkerBase<ExecutionNode> {
+  struct V8Checker : WalkerWorker<ExecutionNode> {
     bool before(ExecutionNode* n) override {
       if (n->getType() == ExecutionNode::CALCULATION &&
           static_cast<CalculationNode*>(n)->expression()->willUseV8()) {
@@ -458,7 +456,7 @@ void activateCallstackSplit(ExecutionPlan& plan) {
   }
 
   auto const& options = plan.getAst()->query().queryOptions();
-  struct CallstackSplitter : WalkerWorkerBase<ExecutionNode> {
+  struct CallstackSplitter : WalkerWorker<ExecutionNode> {
     explicit CallstackSplitter(size_t maxNodes)
         : maxNodesPerCallstack(maxNodes) {}
     bool before(ExecutionNode* n) override {

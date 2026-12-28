@@ -23,7 +23,11 @@ parameters:
     type: enum
     enum: ["test", "build", "all", "none"]
     default: "all"
-    description: "Image set to rebuild: 'test' (test runner + driver images), 'build' (Ubuntu compiler image), 'all' (both), each on the current Ubuntu base and package snapshot, or 'none'."
+    description: "Image set to rebuild: 'test' (test runner + driver images), 'build' (Ubuntu compiler image), 'all' (both), on the Ubuntu base and package snapshot VERSIONS pins (see pin-images-base), or 'none'."
+  pin-images-base:
+    type: boolean
+    default: false
+    description: "Also re-pin the Ubuntu base digest and package snapshot of the images rebuild-images rebuilds (VERSIONS BUILD_BASE_*, TEST_BASE_*) to the current ones. Off, a rebuild keeps them, so the Ubuntu packages (GCC, glibc and the others) stay as they are. No effect with rebuild-images 'none'."
   pin-product-base:
     type: boolean
     default: false

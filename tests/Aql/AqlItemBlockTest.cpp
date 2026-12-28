@@ -616,11 +616,15 @@ TEST_F(ReceivedShadowRowsSharingValueTest, clone_for_scatter) {
 
 TEST_F(ReceivedShadowRowsSharingValueTest, move_into_separate_output_blocks) {
   auto received = receiveTwoShadowRowsSharingValue();
+  // OutputAqlItemRow holds references to the register sets, so they must
+  // outlive it
+  RegIdSet const outputRegisters{};
   RegIdFlatSetStack const registersToKeep{RegIdFlatSet{0}, RegIdFlatSet{0}};
+  RegIdFlatSet const registersToClear{};
 
   auto moveShadowRow = [&](size_t row) {
-    OutputAqlItemRow output{itemBlockManager.requestBlock(1, 1), RegIdSet{},
-                            registersToKeep, RegIdFlatSet{}};
+    OutputAqlItemRow output{itemBlockManager.requestBlock(1, 1),
+                            outputRegisters, registersToKeep, registersToClear};
     ShadowAqlItemRow source{received, row};
     output.moveRow(source);
     output.advanceRow();

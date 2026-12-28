@@ -104,9 +104,24 @@ void IResearchViewHeapSortExecutor<ExecutionTraits>::reset(
     [[maybe_unused]] bool needFullCount) {
   Base::reset();
 #ifdef USE_ENTERPRISE
-  if (!needFullCount) {
+  // A soft-limit batch does not calculate fullCount. WAND only visits top-k
+  // candidates, so calculating fullCount later would return an incomplete
+  // count.
+  if (!(needFullCount || this->_infos.getQuery().queryOptions().fullCount)) {
     this->_wand = this->_infos.optimizeTopK().makeWandContext(
         this->_infos.heapSort(), this->_scorers);
+  } else {
+    this->_wand = {};
+    auto const& heapSort = this->_infos.heapSort();
+    if (!this->_infos.optimizeTopK().empty() && !heapSort.empty() &&
+        heapSort.front().isScore() && !heapSort.front().ascending &&
+        !_warnedOptimizeTopKDisabled) {
+      _warnedOptimizeTopKDisabled = true;
+      this->_infos.getQuery().warnings().registerWarning(
+          TRI_ERROR_DISABLED,
+          "When fullCount is requested, optimizeTopK is disabled so that all "
+          "matching documents are read and the total count is accurate.");
+    }
   }
 #endif
   _totalCount = 0;

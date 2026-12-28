@@ -33,6 +33,8 @@
 #include "VocBase/LogicalDataSource.h"
 #include "VocBase/voc-types.h"
 
+#include <velocypack/String.h>
+
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -66,6 +68,13 @@ struct AstNode;
 struct Variable;
 }  // namespace aql
 
+template<typename T>
+struct async;
+template<typename T>
+class ResultT;
+class CollectionSampleMemory;
+struct CollectionSampleMetricsRecord;
+struct CollectionSampleOptions;
 class CollectionNameResolver;
 struct Database;
 class DataSourceId;
@@ -363,6 +372,12 @@ class Methods {
                                               CountType type,
                                               OperationOptions const& options);
 
+  /// @brief draw a uniform sample of the documents in a collection
+  auto sampleAsync(std::string const& collectionName,
+                   CollectionSampleOptions const& options,
+                   CollectionSampleMemory& memory)
+      -> async<ResultT<VPackString>>;
+
   /// @brief factory for IndexIterator objects from AQL
   /// note: the caller must have read-locked the underlying collection when
   /// calling this method
@@ -565,6 +580,17 @@ class Methods {
   futures::Future<OperationResult> countLocal(std::string const& collectionName,
                                               CountType type,
                                               OperationOptions options);
+
+  auto sampleCoordinator(std::string const& collectionName,
+                         CollectionSampleOptions const& options,
+                         CollectionSampleMemory& memory)
+      -> async<ResultT<VPackString>>;
+
+  auto sampleLocal(std::string const& collectionName,
+                   CollectionSampleOptions const& options,
+                   CollectionSampleMemory& memory,
+                   CollectionSampleMetricsRecord& metrics)
+      -> async<ResultT<VPackString>>;
 
   /// @brief add a collection by id, with the name supplied
   Result addCollection(DataSourceId, std::string_view, AccessMode::Type);

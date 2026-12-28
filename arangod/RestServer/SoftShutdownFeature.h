@@ -28,8 +28,6 @@
 #include <velocypack/Builder.h>
 #include <velocypack/Slice.h>
 
-#include <atomic>
-
 namespace arangodb {
 
 class SoftShutdownTracker;
@@ -59,15 +57,13 @@ class SoftShutdownTracker
   // new instances are no longer allowed to start. This class tracks
   // the number of these things in flight, so that the real shut down
   // can be triggered, once all tracked activity has ceased.
-  // This class has customers, like the CursorRepositories of each vocbase,
-  // these customers can on creation get a reference to an atomic counter,
-  // which they can increase and decrease, the highest bit in the counter
-  // is initially set, soft shutdown state is indicated when the highest
-  // bit in each counter is reset. Then no new activity should be begun.
+  // Its customers (the CursorRepository of each vocbase, the transaction
+  // manager and the AsyncJobManager) get a stop_token from the
+  // ApplicationServer on construction. Once soft shutdown starts, the stop
+  // is requested and they no longer begin new activity.
 
  private:
   application_features::ApplicationServer& _server;
-  std::atomic<bool> _softShutdownOngoing;  // flag, if soft shutdown is ongoing
   std::mutex _workItemMutex;
   Scheduler::WorkHandle _workItem;  // used for soft shutdown checker
   std::function<void(bool)> _checkFunc;
@@ -99,14 +95,6 @@ class SoftShutdownTracker
   void initiateSoftShutdown();
 
   void cancelChecker();
-
-  bool softShutdownOngoing() const {
-    return _softShutdownOngoing.load(std::memory_order_relaxed);
-  }
-
-  std::atomic<bool> const* getSoftShutdownFlag() const {
-    return &_softShutdownOngoing;
-  }
 
   Status getStatus() const;
 

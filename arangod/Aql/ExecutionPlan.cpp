@@ -104,38 +104,12 @@ static constexpr std::initializer_list<ExecutionNode::NodeType>
 
 #ifdef ARANGODB_ENABLE_MAINTAINER_MODE
 /// @brief validate the counters of the plan
-struct NodeCounter final
-    : public WalkerWorker<ExecutionNode, WalkerUniqueness::NonUnique> {
+struct NodeCounter final : public WalkerWorker<ExecutionNode> {
   std::array<uint32_t, ExecutionNode::MAX_NODE_TYPE_VALUE> counts;
-  std::unordered_set<ExecutionNode const*> seen;
 
   NodeCounter() : counts{} {}
 
-  bool enterSubquery(ExecutionNode*, ExecutionNode*) override final {
-    return true;
-  }
-
-  void after(ExecutionNode* en) override final {
-    if (seen.find(en) == seen.end()) {
-      // There is a chance that we ahve the same node twice
-      // if we have multiple streams leading to it (e.g. Distribute)
-      counts[en->getType()]++;
-      seen.emplace(en);
-    }
-  }
-
-  bool done(ExecutionNode* en) override final {
-    if (en->getType() == ExecutionNode::MUTEX && seen.find(en) != seen.end()) {
-      return true;
-    }
-    if (!arangodb::ServerState::instance()->isDBServer() ||
-        (en->getType() != ExecutionNode::REMOTE &&
-         en->getType() != ExecutionNode::SCATTER &&
-         en->getType() != ExecutionNode::DISTRIBUTE)) {
-      return WalkerWorker<ExecutionNode, WalkerUniqueness::NonUnique>::done(en);
-    }
-    return false;
-  }
+  void after(ExecutionNode* en) override final { counts[en->getType()]++; }
 };
 #endif
 
@@ -2571,7 +2545,13 @@ ExecutionNode* ExecutionPlan::fromNode(AstNode const* node) {
   return en;
 }
 
-template<WalkerUniqueness U>
+/// @brief find nodes of a certain type
+void ExecutionPlan::findNodesOfType(
+    containers::SmallVector<ExecutionNode*, 8>& result,
+    ExecutionNode::NodeType type, bool enterSubqueries) const {
+  findNodesOfType(result, {type}, enterSubqueries);
+}
+
 /// @brief find nodes of certain types
 void ExecutionPlan::findNodesOfType(
     containers::SmallVector<ExecutionNode*, 8>& result,
@@ -2583,33 +2563,10 @@ void ExecutionPlan::findNodesOfType(
       [this](ExecutionNode::NodeType type) -> bool { return contains(type); });
   if (haveNodes) {
     // found a node type that is in the plan
-    NodeFinder<std::initializer_list<ExecutionNode::NodeType>, U> finder(
+    NodeFinder<std::initializer_list<ExecutionNode::NodeType>> finder(
         types, result, enterSubqueries);
     root()->walk(finder);
   }
-}
-
-/// @brief find nodes of a certain type
-void ExecutionPlan::findNodesOfType(
-    containers::SmallVector<ExecutionNode*, 8>& result,
-    ExecutionNode::NodeType type, bool enterSubqueries) const {
-  findNodesOfType<WalkerUniqueness::NonUnique>(result, {type}, enterSubqueries);
-}
-
-/// @brief find nodes of certain types
-void ExecutionPlan::findNodesOfType(
-    containers::SmallVector<ExecutionNode*, 8>& result,
-    std::initializer_list<ExecutionNode::NodeType> const& types,
-    bool enterSubqueries) const {
-  findNodesOfType<WalkerUniqueness::NonUnique>(result, types, enterSubqueries);
-}
-
-/// @brief find nodes of certain types
-void ExecutionPlan::findUniqueNodesOfType(
-    containers::SmallVector<ExecutionNode*, 8>& result,
-    std::initializer_list<ExecutionNode::NodeType> const& types,
-    bool enterSubqueries) const {
-  findNodesOfType<WalkerUniqueness::Unique>(result, types, enterSubqueries);
 }
 
 /// @brief find all end nodes in a plan
@@ -3091,8 +3048,7 @@ IndexHint ExecutionPlan::firstUnsatisfiedForcedIndexHint() const {
 
 #ifdef ARANGODB_ENABLE_MAINTAINER_MODE
 /// @brief show an overview over the plan
-struct Shower final
-    : public WalkerWorker<ExecutionNode, WalkerUniqueness::NonUnique> {
+struct Shower final : public WalkerWorker<ExecutionNode> {
   int indent;
 
   Shower() : indent(0) {}
@@ -3228,7 +3184,7 @@ struct Shower final
 /// @brief show an overview over the plan
 void ExecutionPlan::show() const {
   Shower shower;
-  _root->flatWalk(shower, ExecutionNode::FlattenType::INLINE_ALL);
+  _root->walk(shower);
 }
 
 #endif

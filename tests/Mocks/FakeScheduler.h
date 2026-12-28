@@ -65,6 +65,8 @@ struct FakeScheduler : Scheduler {
   }
 
   std::vector<std::unique_ptr<WorkItemBase>> _queue;
+  // simulate full queues: refuse every bounded push
+  bool rejectBoundedItems = false;
 };
 
 }  // namespace arangodb::tests

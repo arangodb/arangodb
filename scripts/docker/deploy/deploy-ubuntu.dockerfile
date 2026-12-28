@@ -92,14 +92,23 @@ RUN echo "UTC" > /etc/timezone
 # FIPS files (only populated when USE_FIPS=1)
 COPY --from=fips /fips-files/ /opt/
 
+# USE_FIPS=1: generate fipsmodule.cnf here, not in the entrypoint, so that the
+# image also works when arangod is started directly (e.g. by the Kubernetes
+# operator) and with a read-only root filesystem. With -self_test_onload the
+# file only holds the settings and the checksum of fips.so (the self-tests run
+# on every load), so it is the same on every machine.
+RUN if [ -f /opt/lib/ossl-modules/fips.so ]; then \
+      openssl fipsinstall -pedantic -self_test_onload \
+          -module /opt/lib/ossl-modules/fips.so \
+          -out /opt/ssl/fipsmodule.cnf; \
+    fi
+
 # The following is magic for unholy OpenShift security business.
 # Containers in OpenShift by default run with a random UID but with GID 0,
 # and we want that they can access the database and doc directories even
-# without a volume mount. /opt/ssl only exists with USE_FIPS=1, where the
-# entrypoint writes fipsmodule.cnf into it:
+# without a volume mount:
 RUN chgrp 0 /var/lib/arangodb4 && \
-    chmod 775 /var/lib/arangodb4 && \
-    if [ -d /opt/ssl ]; then chgrp 0 /opt/ssl && chmod 775 /opt/ssl; fi
+    chmod 775 /var/lib/arangodb4
 
 COPY entrypoint-ubuntu.sh /entrypoint.sh
 RUN ["chmod", "+x", "/entrypoint.sh"]

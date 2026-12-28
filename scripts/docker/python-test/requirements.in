@@ -1,7 +1,7 @@
-# python-arango's docs/requirements.txt (as of commit f713c51384080e7a) and
-# allure-pytest; scripts/docker/pip-lock.sh locks them, with what they need,
-# into requirements.txt.
+# What the python driver tests (tests/py.yml, tests/py-async.yml) need on top
+# of the image's apt packages: python-arango's requests_toolbelt and PyJWT,
+# and allure-pytest for the test results. scripts/docker/pip-lock.sh locks
+# them, with what they need, into requirements.txt.
 requests_toolbelt
 PyJWT
-sphinx_rtd_theme
 allure-pytest

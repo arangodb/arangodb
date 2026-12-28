@@ -47,8 +47,7 @@ using EN = ExecutionNode;
 
 namespace {
 
-struct SortToIndexNode final
-    : public WalkerWorker<ExecutionNode, WalkerUniqueness::NonUnique> {
+struct SortToIndexNode final : public WalkerWorker<ExecutionNode> {
   ExecutionPlan* _plan;
   SortNode* _sortNode;
   std::vector<std::pair<Variable const*, bool>> _sorts;

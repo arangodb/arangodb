@@ -60,8 +60,7 @@ static constexpr std::initializer_list<EN::NodeType> undistributeNodeTypes{
     EN::UPDATE, EN::REPLACE, EN::REMOVE};
 
 /// WalkerWorker for undistributeRemoveAfterEnumColl
-class RemoveToEnumCollFinder final
-    : public WalkerWorker<ExecutionNode, WalkerUniqueness::NonUnique> {
+class RemoveToEnumCollFinder final : public WalkerWorker<ExecutionNode> {
   ExecutionPlan* _plan;
   ::arangodb::containers::HashSet<ExecutionNode*>& _toUnlink;
   bool _foundModification;

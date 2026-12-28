@@ -22,20 +22,17 @@
 
 #include "CursorRepository.h"
 
-#include "ApplicationFeatures/ApplicationServer.h"
 #include "Aql/Query.h"
 #include "Aql/QueryCursor.h"
 #include "Aql/QueryResult.h"
 #include "Async/async.h"
 #include "Basics/ScopeGuard.h"
 #include "Basics/system-functions.h"
-#include "Cluster/ServerState.h"
 #include "Containers/SmallVector.h"
 #include "Logger/LogMacros.h"
 #include "Logger/Logger.h"
 #include "Logger/LoggerStream.h"
 #include "Metrics/Gauge.h"
-#include "RestServer/SoftShutdownFeature.h"
 #include "Utils/ExecContext.h"
 #include "VocBase/ticks.h"
 #include "VocBase/vocbase.h"
@@ -60,23 +57,12 @@ using namespace arangodb;
 
 CursorRepository::CursorRepository(
     TRI_vocbase_t& vocbase, metrics::Gauge<uint64_t>* numberOfCursorsMetric,
-    metrics::Gauge<uint64_t>* memoryUsageMetric)
+    metrics::Gauge<uint64_t>* memoryUsageMetric,
+    std::stop_token softShutdownToken)
     : _vocbase(vocbase),
-      _softShutdownOngoing(nullptr),
+      _softShutdownToken(std::move(softShutdownToken)),
       _numberOfCursorsMetric(numberOfCursorsMetric),
-      _memoryUsageMetric(memoryUsageMetric) {
-  if (ServerState::instance()->isCoordinator()) {
-    try {
-      auto const& softShutdownFeature{
-          _vocbase.server().getFeature<SoftShutdownFeature>()};
-      auto& softShutdownTracker{softShutdownFeature.softShutdownTracker()};
-      _softShutdownOngoing = softShutdownTracker.getSoftShutdownFlag();
-    } catch (...) {
-      // Ignore problem, happens only in unit tests and at worst, we do
-      // not have access to the flag.
-    }
-  }
-}
+      _memoryUsageMetric(memoryUsageMetric) {}
 
 ////////////////////////////////////////////////////////////////////////////////
 /// @brief destroy a cursor repository
@@ -168,8 +154,7 @@ Cursor* CursorRepository::createFromQueryResult(aql::QueryResult&& result,
                                                 bool isRetriable) {
   TRI_ASSERT(result.data != nullptr);
 
-  if (_softShutdownOngoing != nullptr &&
-      _softShutdownOngoing->load(std::memory_order_relaxed)) {
+  if (_softShutdownToken.stop_requested()) {
     // Refuse to create the cursor:
     THROW_ARANGO_EXCEPTION_MESSAGE(TRI_ERROR_SHUTTING_DOWN,
                                    "Coordinator soft shutdown ongoing.");
@@ -194,8 +179,7 @@ futures::Future<Cursor*> CursorRepository::createQueryStream(
     bool isRetriable) {
   TRI_ASSERT(q->queryOptions().stream);
 
-  if (_softShutdownOngoing != nullptr &&
-      _softShutdownOngoing->load(std::memory_order_relaxed)) {
+  if (_softShutdownToken.stop_requested()) {
     // Refuse to create the cursor:
     THROW_ARANGO_EXCEPTION_MESSAGE(TRI_ERROR_SHUTTING_DOWN,
                                    "Coordinator soft shutdown ongoing.");

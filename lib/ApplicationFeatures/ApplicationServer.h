@@ -27,6 +27,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <stop_token>
 #include <span>
 #include <string>
 #include <string_view>
@@ -162,7 +163,13 @@ class ApplicationServer {
   void run(int argc, char* argv[]);
 
   // signal a soft shutdown (only used for coordinators so far)
-  void initiateSoftShutdown();
+  // returns false if soft shutdown was already ongoing
+  bool initiateSoftShutdown();
+
+  // share stop_token of softShutDown starting
+  std::stop_token softShutdownToken() const noexcept {
+    return _softShutdownSource.get_token();
+  }
 
   // signal the server to shut down
   void beginShutdown();
@@ -387,6 +394,8 @@ class ApplicationServer {
 
   // the current state
   std::atomic<State> _state;
+
+  std::stop_source _softShutdownSource;
 
   // the shared program options
   std::shared_ptr<options::ProgramOptions> _options;
