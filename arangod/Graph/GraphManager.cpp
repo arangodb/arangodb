@@ -732,20 +732,10 @@ bool GraphManager::onlySatellitesUsed(Graph const* graph) const {
 }
 
 Result GraphManager::readGraphs(velocypack::Builder& builder) const {
-  std::string const queryStr{
-      "FOR g IN _graphs RETURN MERGE(g, {name: g._key})"};
-  return readGraphByQuery(builder, queryStr);
-}
-
-Result GraphManager::readGraphKeys(velocypack::Builder& builder) const {
-  std::string const queryStr{"FOR g IN _graphs RETURN g._key"};
-  return readGraphByQuery(builder, queryStr);
-}
-
-Result GraphManager::readGraphByQuery(velocypack::Builder& builder,
-                                      std::string const& queryStr) const {
-  auto query = arangodb::aql::Query::create(
-      ctx(), arangodb::aql::QueryString(queryStr), nullptr);
+  using namespace std::string_view_literals;
+  constexpr auto queryStr =
+      "FOR g IN _graphs RETURN MERGE(g, {name: g._key})"sv;
+  auto query = aql::Query::create(ctx(), aql::QueryString{queryStr}, nullptr);
   query->queryOptions().skipAudit = true;
 
   LOG_TOPIC("f6782", DEBUG, arangodb::Logger::GRAPHS)

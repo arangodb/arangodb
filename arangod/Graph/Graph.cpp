@@ -22,6 +22,7 @@
 
 #include "Graph.h"
 
+#include "GraphManager.h"
 #include "ApplicationFeatures/ApplicationServer.h"
 #include "Aql/AstNode.h"
 #include "Aql/Query.h"
@@ -913,3 +914,55 @@ auto Graph::updateInitial(
       << "Called illegal internal function, other implementations of this "
          "class should have covered this call (Enterprise Edition)";
 }
+
+namespace arangodb::graph::internal {
+
+Result checkEdgeCollectionAvailability(Graph const& graph,
+                                       std::string const& edgeCollectionName) {
+  if (!graph.edgeCollections().contains(edgeCollectionName)) {
+    return {TRI_ERROR_GRAPH_EDGE_COLLECTION_NOT_USED};
+  }
+  return {};
+}
+
+Result checkVertexCollectionAvailability(
+    Database const& database, Graph const& graph,
+    std::string const& vertexCollectionName,
+    VertexValidationOrigin edgeDocumentOrigin) {
+  // first check whether the collection is part of the graph
+  bool found = false;
+  if (graph.vertexCollections().contains(vertexCollectionName) ||
+      graph.orphanCollections().contains(vertexCollectionName)) {
+    found = true;
+  }
+
+  if (!found) {
+    if (edgeDocumentOrigin == VertexValidationOrigin::FROM_ATTRIBUTE ||
+        edgeDocumentOrigin == VertexValidationOrigin::TO_ATTRIBUTE) {
+      std::string_view originString = "_from";
+      if (edgeDocumentOrigin == VertexValidationOrigin::TO_ATTRIBUTE) {
+        originString = "_to";
+      }
+
+      return Result(
+          TRI_ERROR_GRAPH_REFERENCED_VERTEX_COLLECTION_NOT_PART_OF_THE_GRAPH,
+          absl::StrCat("referenced ", originString, " collection '",
+                       vertexCollectionName, "' is not part of the graph"));
+    }
+    return Result(TRI_ERROR_GRAPH_COLLECTION_NOT_PART_OF_THE_GRAPH);
+  }
+
+  // check if the collection is available
+  std::shared_ptr<LogicalCollection> def =
+      GraphManager::getCollectionByName(database, vertexCollectionName);
+
+  if (def == nullptr) {
+    return Result(TRI_ERROR_GRAPH_VERTEX_COL_DOES_NOT_EXIST,
+                  vertexCollectionName + " " +
+                      std::string{TRI_errno_string(
+                          TRI_ERROR_GRAPH_VERTEX_COL_DOES_NOT_EXIST)});
+  }
+
+  return Result(TRI_ERROR_NO_ERROR);
+}
+}  // namespace arangodb::graph::internal

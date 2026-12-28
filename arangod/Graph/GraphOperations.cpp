@@ -22,10 +22,8 @@
 
 #include "GraphOperations.h"
 
-#include <velocypack/Buffer.h>
 #include <velocypack/Collection.h>
 #include <velocypack/Iterator.h>
-#include <array>
 #include <boost/range/join.hpp>
 #include <utility>
 
@@ -49,13 +47,24 @@
 using namespace arangodb;
 using namespace arangodb::graph;
 
-std::shared_ptr<transaction::Context> GraphOperations::ctx() {
-  if (!_ctx) {
-    _ctx = std::make_shared<transaction::StandaloneContext>(_vocbase,
-                                                            _operationOrigin);
+namespace {
+
+/// @brief creates a vpack { _key: key } or { _key: key, _rev: rev }
+/// (depending on whether rev is set)
+std::shared_ptr<velocypack::Buffer<uint8_t>> _getSearchSlice(
+    std::string const& key, std::optional<RevisionId>& rev) {
+  VPackBuilder builder;
+  {
+    VPackObjectBuilder guard(&builder);
+    builder.add(StaticStrings::KeyString, VPackValue(key));
+    if (rev) {
+      builder.add(StaticStrings::RevString, VPackValue(rev.value().toString()));
+    }
   }
-  return _ctx;
+
+  return builder.steal();
 }
+}  // namespace
 
 void GraphOperations::checkForUsedEdgeCollections(
     const Graph& graph, std::string const& collectionName,
@@ -113,7 +122,8 @@ futures::Future<OperationResult> GraphOperations::eraseEdgeDefinition(
   }
 
   // check if edgeCollection is available
-  Result res = checkEdgeCollectionAvailability(edgeDefinitionName);
+  Result res =
+      internal::checkEdgeCollectionAvailability(_graph, edgeDefinitionName);
   if (res.fail()) {
     co_return OperationResult(res, options);
   }
@@ -130,7 +140,7 @@ futures::Future<OperationResult> GraphOperations::eraseEdgeDefinition(
   _graph.toPersistence(builder);
   builder.close();
 
-  SingleCollectionTransaction trx(ctx(), StaticStrings::GraphsCollection,
+  SingleCollectionTransaction trx(_ctx, StaticStrings::GraphsCollection,
                                   AccessMode::Type::WRITE);
   trx.addHint(transaction::Hints::Hint::SINGLE_OPERATION);
 
@@ -188,58 +198,6 @@ futures::Future<OperationResult> GraphOperations::eraseEdgeDefinition(
   co_return result;
 }
 
-Result GraphOperations::checkEdgeCollectionAvailability(
-    std::string const& edgeCollectionName) {
-  bool found = _graph.edgeCollections().find(edgeCollectionName) !=
-               _graph.edgeCollections().end();
-
-  if (!found) {
-    return Result(TRI_ERROR_GRAPH_EDGE_COLLECTION_NOT_USED);
-  }
-
-  return Result(TRI_ERROR_NO_ERROR);
-}
-
-Result GraphOperations::checkVertexCollectionAvailability(
-    std::string const& vertexCollectionName,
-    VertexValidationOrigin edgeDocumentOrigin) {
-  // first check whether the collection is part of the graph
-  bool found = false;
-  if (_graph.vertexCollections().contains(vertexCollectionName) ||
-      _graph.orphanCollections().contains(vertexCollectionName)) {
-    found = true;
-  }
-
-  if (!found) {
-    if (edgeDocumentOrigin == VertexValidationOrigin::FROM_ATTRIBUTE ||
-        edgeDocumentOrigin == VertexValidationOrigin::TO_ATTRIBUTE) {
-      std::string_view originString = "_from";
-      if (edgeDocumentOrigin == VertexValidationOrigin::TO_ATTRIBUTE) {
-        originString = "_to";
-      }
-
-      return Result(
-          TRI_ERROR_GRAPH_REFERENCED_VERTEX_COLLECTION_NOT_PART_OF_THE_GRAPH,
-          absl::StrCat("referenced ", originString, " collection '",
-                       vertexCollectionName, "' is not part of the graph"));
-    }
-    return Result(TRI_ERROR_GRAPH_COLLECTION_NOT_PART_OF_THE_GRAPH);
-  }
-
-  // check if the collection is available
-  std::shared_ptr<LogicalCollection> def =
-      GraphManager::getCollectionByName(_vocbase, vertexCollectionName);
-
-  if (def == nullptr) {
-    return Result(TRI_ERROR_GRAPH_VERTEX_COL_DOES_NOT_EXIST,
-                  vertexCollectionName + " " +
-                      std::string{TRI_errno_string(
-                          TRI_ERROR_GRAPH_VERTEX_COL_DOES_NOT_EXIST)});
-  }
-
-  return Result(TRI_ERROR_NO_ERROR);
-}
-
 futures::Future<OperationResult> GraphOperations::editEdgeDefinition(
     VPackSlice edgeDefinitionSlice, VPackSlice definitionOptions,
     bool waitForSync, std::string const& edgeDefinitionName) {
@@ -259,7 +217,8 @@ futures::Future<OperationResult> GraphOperations::editEdgeDefinition(
   EdgeDefinition const& edgeDefinition = maybeEdgeDef.get();
 
   // check if edgeCollection is available
-  Result res = checkEdgeCollectionAvailability(edgeDefinitionName);
+  Result res =
+      internal::checkEdgeCollectionAvailability(_graph, edgeDefinitionName);
   if (res.fail()) {
     co_return OperationResult(res, options);
   }
@@ -302,7 +261,7 @@ futures::Future<OperationResult> GraphOperations::editEdgeDefinition(
     co_return OperationResult{TRI_ERROR_GRAPH_INTERNAL_DATA_CORRUPT, options};
   }
 
-  SingleCollectionTransaction trx(ctx(), StaticStrings::GraphsCollection,
+  SingleCollectionTransaction trx(_ctx, StaticStrings::GraphsCollection,
                                   AccessMode::Type::WRITE);
 
   res = co_await trx.beginAsync();
@@ -429,7 +388,7 @@ futures::Future<OperationResult> GraphOperations::addOrphanCollection(
   _graph.toPersistence(builder);
   builder.close();
 
-  SingleCollectionTransaction trx(ctx(), StaticStrings::GraphsCollection,
+  SingleCollectionTransaction trx(_ctx, StaticStrings::GraphsCollection,
                                   AccessMode::Type::WRITE);
 
   res = co_await trx.beginAsync();
@@ -478,7 +437,8 @@ futures::Future<OperationResult> GraphOperations::eraseOrphanCollection(
 
   // check if collection exists in the database
   bool collectionExists = true;
-  Result res = checkVertexCollectionAvailability(collectionName);
+  Result res = internal::checkVertexCollectionAvailability(_vocbase, _graph,
+                                                           collectionName);
   if (res.fail()) {
     if (res.is(TRI_ERROR_GRAPH_VERTEX_COL_DOES_NOT_EXIST)) {
       // in this case, we are allowed just to drop it out of the definition
@@ -510,7 +470,7 @@ futures::Future<OperationResult> GraphOperations::eraseOrphanCollection(
 
   OperationResult result(Result(), options);
   {
-    SingleCollectionTransaction trx(ctx(), StaticStrings::GraphsCollection,
+    SingleCollectionTransaction trx(_ctx, StaticStrings::GraphsCollection,
                                     AccessMode::Type::WRITE);
     trx.addHint(transaction::Hints::Hint::SINGLE_OPERATION);
 
@@ -612,7 +572,8 @@ futures::Future<OperationResult> GraphOperations::getVertex(
     std::optional<RevisionId> rev) {
   // check if the vertex collection is part of the graph
   OperationOptions options;
-  Result checkVertexRes = checkVertexCollectionAvailability(collectionName);
+  Result checkVertexRes = internal::checkVertexCollectionAvailability(
+      _vocbase, _graph, collectionName);
   if (checkVertexRes.fail()) {
     co_return OperationResult(checkVertexRes, options);
   }
@@ -624,7 +585,8 @@ futures::Future<OperationResult> GraphOperations::getEdge(
     std::optional<RevisionId> rev) {
   // check if the edge collection is part of the graph
   OperationOptions options;
-  Result checkEdgeRes = checkEdgeCollectionAvailability(definitionName);
+  Result checkEdgeRes =
+      internal::checkEdgeCollectionAvailability(_graph, definitionName);
   if (checkEdgeRes.fail()) {
     co_return OperationResult(checkEdgeRes, options);
   }
@@ -637,12 +599,11 @@ futures::Future<OperationResult> GraphOperations::getDocument(
   OperationOptions options;
   options.ignoreRevs = !rev.has_value();
 
-  VPackBufferPtr searchBuffer = _getSearchSlice(key, rev);
+  auto searchBuffer = _getSearchSlice(key, rev);
   VPackSlice search{searchBuffer->data()};
 
   // find and load collection given by name or identifier
-  SingleCollectionTransaction trx(ctx(), collectionName,
-                                  AccessMode::Type::READ);
+  SingleCollectionTransaction trx(_ctx, collectionName, AccessMode::Type::READ);
   trx.addHint(transaction::Hints::Hint::SINGLE_OPERATION);
 
   Result res = co_await trx.beginAsync();
@@ -661,26 +622,13 @@ futures::Future<OperationResult> GraphOperations::getDocument(
   co_return result;
 }
 
-GraphOperations::VPackBufferPtr GraphOperations::_getSearchSlice(
-    std::string const& key, std::optional<RevisionId>& rev) const {
-  VPackBuilder builder;
-  {
-    VPackObjectBuilder guard(&builder);
-    builder.add(StaticStrings::KeyString, VPackValue(key));
-    if (rev) {
-      builder.add(StaticStrings::RevString, VPackValue(rev.value().toString()));
-    }
-  }
-
-  return builder.steal();
-}
-
 futures::Future<OperationResult> GraphOperations::removeEdge(
     std::string const& definitionName, std::string const& key,
     std::optional<RevisionId> rev, bool waitForSync, bool returnOld) {
   // check if the edge collection is part of the graph
   OperationOptions options;
-  Result checkEdgeRes = checkEdgeCollectionAvailability(definitionName);
+  Result checkEdgeRes =
+      internal::checkEdgeCollectionAvailability(_graph, definitionName);
   if (checkEdgeRes.fail()) {
     co_return OperationResult(checkEdgeRes, options);
   }
@@ -757,7 +705,8 @@ futures::Future<OperationResult> GraphOperations::updateEdge(
     bool returnOld, bool returnNew, bool keepNull) {
   // check if the edge collection is part of the graph
   OperationOptions options;
-  Result checkEdgeRes = checkEdgeCollectionAvailability(definitionName);
+  Result checkEdgeRes =
+      internal::checkEdgeCollectionAvailability(_graph, definitionName);
   if (checkEdgeRes.fail()) {
     co_return OperationResult(checkEdgeRes, options);
   }
@@ -781,7 +730,8 @@ futures::Future<OperationResult> GraphOperations::replaceEdge(
     bool returnOld, bool returnNew, bool keepNull) {
   // check if the edge collection is part of the graph
   OperationOptions options;
-  Result checkEdgeRes = checkEdgeCollectionAvailability(definitionName);
+  Result checkEdgeRes =
+      internal::checkEdgeCollectionAvailability(_graph, definitionName);
   if (checkEdgeRes.fail()) {
     co_return OperationResult(checkEdgeRes, options);
   }
@@ -830,7 +780,7 @@ GraphOperations::validateEdge(std::string const& definitionName,
   trxOptions.waitForSync = waitForSync;
 
   auto trx = std::make_unique<transaction::Methods>(
-      ctx(), readCollections, writeCollections, exclusiveCollections,
+      _ctx, readCollections, writeCollections, exclusiveCollections,
       trxOptions);
 
   Result tRes = co_await trx->beginAsync();
@@ -904,8 +854,9 @@ std::pair<OperationResult, bool> GraphOperations::validateEdgeContent(
       if (pos != std::string::npos) {
         fromCollectionName = fromString.substr(0, pos);
         // check if vertex collections are part of the graph definition
-        auto foundFromRes = checkVertexCollectionAvailability(
-            fromCollectionName, VertexValidationOrigin::FROM_ATTRIBUTE);
+        auto foundFromRes = internal::checkVertexCollectionAvailability(
+            _vocbase, _graph, fromCollectionName,
+            internal::VertexValidationOrigin::FROM_ATTRIBUTE);
         if (foundFromRes.fail()) {
           return OperationResult(foundFromRes, options);
         }
@@ -923,8 +874,9 @@ std::pair<OperationResult, bool> GraphOperations::validateEdgeContent(
       size_t pos = toString.find('/');
       if (pos != std::string::npos) {
         toCollectionName = toString.substr(0, pos);
-        auto foundToRes = checkVertexCollectionAvailability(
-            toCollectionName, VertexValidationOrigin::TO_ATTRIBUTE);
+        auto foundToRes = internal::checkVertexCollectionAvailability(
+            _vocbase, _graph, toCollectionName,
+            internal::VertexValidationOrigin::TO_ATTRIBUTE);
         if (foundToRes.fail()) {
           return OperationResult(foundToRes, options);
         }
@@ -980,7 +932,8 @@ futures::Future<OperationResult> GraphOperations::createEdge(
     bool returnNew) {
   // check if edgeCollection is available in the graph definition
   OperationOptions options;
-  Result checkEdgeRes = checkEdgeCollectionAvailability(definitionName);
+  Result checkEdgeRes =
+      internal::checkEdgeCollectionAvailability(_graph, definitionName);
   if (checkEdgeRes.fail()) {
     co_return OperationResult(checkEdgeRes, options);
   }
@@ -1003,7 +956,8 @@ futures::Future<OperationResult> GraphOperations::updateVertex(
     bool returnOld, bool returnNew, bool keepNull) {
   // check if the vertex collection is part of the graph
   OperationOptions options;
-  Result checkVertexRes = checkVertexCollectionAvailability(collectionName);
+  Result checkVertexRes = internal::checkVertexCollectionAvailability(
+      _vocbase, _graph, collectionName);
   if (checkVertexRes.fail()) {
     co_return OperationResult(checkVertexRes, options);
   }
@@ -1013,7 +967,7 @@ futures::Future<OperationResult> GraphOperations::updateVertex(
 
   transaction::Options trxOptions;
   trxOptions.waitForSync = waitForSync;
-  transaction::Methods trx(ctx(), {}, writeCollections, {}, trxOptions);
+  transaction::Methods trx(_ctx, {}, writeCollections, {}, trxOptions);
 
   Result tRes = co_await trx.beginAsync();
 
@@ -1032,7 +986,8 @@ futures::Future<OperationResult> GraphOperations::replaceVertex(
     bool returnOld, bool returnNew, bool keepNull) {
   // check if the vertex collection is part of the graph
   OperationOptions options;
-  Result checkVertexRes = checkVertexCollectionAvailability(collectionName);
+  Result checkVertexRes = internal::checkVertexCollectionAvailability(
+      _vocbase, _graph, collectionName);
   if (checkVertexRes.fail()) {
     co_return OperationResult(checkVertexRes, options);
   }
@@ -1042,7 +997,7 @@ futures::Future<OperationResult> GraphOperations::replaceVertex(
 
   transaction::Options trxOptions;
   trxOptions.waitForSync = waitForSync;
-  transaction::Methods trx(ctx(), {}, writeCollections, {}, trxOptions);
+  transaction::Methods trx(_ctx, {}, writeCollections, {}, trxOptions);
 
   Result tRes = co_await trx.beginAsync();
 
@@ -1060,7 +1015,8 @@ futures::Future<OperationResult> GraphOperations::createVertex(
     bool returnNew) {
   // check if the vertex collection is part of the graph
   OperationOptions options;
-  Result checkVertexRes = checkVertexCollectionAvailability(collectionName);
+  Result checkVertexRes = internal::checkVertexCollectionAvailability(
+      _vocbase, _graph, collectionName);
   if (checkVertexRes.fail()) {
     co_return OperationResult(checkVertexRes, options);
   }
@@ -1069,7 +1025,7 @@ futures::Future<OperationResult> GraphOperations::createVertex(
 
   std::vector<std::string> writeCollections;
   writeCollections.emplace_back(collectionName);
-  transaction::Methods trx(ctx(), {}, writeCollections, {}, trxOptions);
+  transaction::Methods trx(_ctx, {}, writeCollections, {}, trxOptions);
 
   Result res = co_await trx.beginAsync();
 
@@ -1090,8 +1046,19 @@ futures::Future<OperationResult> GraphOperations::removeEdgeOrVertex(
   options.returnOld = returnOld;
   options.ignoreRevs = !rev.has_value();
 
-  VPackBufferPtr searchBuffer = _getSearchSlice(key, rev);
+  auto searchBuffer = _getSearchSlice(key, rev);
   VPackSlice search{searchBuffer->data()};
+
+  // TODO We need to check all edge definitions and read in resulting edge
+  //      collections to find incident edges.
+  //      We must not allow to delete a vertex and leave hanging edges.
+  //      But the user might not be allowed to read all graphs (in particular
+  //      the edge definitions), nor have see/read/write permissions on all
+  //      edge collections of interest.
+  //      We'll have to look up the edges either way: But we have to refuse if
+  //      the user isn't allowed to remove the documents. And we must not reveal
+  //      the documents or edge collections, unless the user has permission to
+  //      see them.
 
   // check for used edge definitions in ALL graphs
   GraphManager gmngr{_vocbase, _operationOrigin};
@@ -1131,7 +1098,7 @@ futures::Future<OperationResult> GraphOperations::removeEdgeOrVertex(
 
   transaction::Options trxOptions;
   trxOptions.waitForSync = waitForSync;
-  transaction::Methods trx{ctx(), {}, trxCollections, {}, trxOptions};
+  transaction::Methods trx{_ctx, {}, trxCollections, {}, trxOptions};
   trx.addHint(transaction::Hints::Hint::GLOBAL_MANAGED);
 
   res = co_await trx.beginAsync();
@@ -1160,7 +1127,7 @@ futures::Future<OperationResult> GraphOperations::removeEdgeOrVertex(
       bindVars->close();
 
       auto query =
-          arangodb::aql::Query::create(ctx(), queryString, std::move(bindVars));
+          arangodb::aql::Query::create(_ctx, queryString, std::move(bindVars));
       auto queryResult = query->executeSync();
 
       if (queryResult.result.fail()) {
@@ -1182,7 +1149,8 @@ futures::Future<OperationResult> GraphOperations::removeVertex(
     std::optional<RevisionId> rev, bool waitForSync, bool returnOld) {
   // check if the vertex collection is part of the graph
   OperationOptions options;
-  Result checkVertexRes = checkVertexCollectionAvailability(collectionName);
+  Result checkVertexRes = internal::checkVertexCollectionAvailability(
+      _vocbase, _graph, collectionName);
   if (checkVertexRes.fail()) {
     co_return OperationResult(checkVertexRes, options);
   }
@@ -1193,10 +1161,6 @@ futures::Future<OperationResult> GraphOperations::removeVertex(
 bool GraphOperations::collectionExists(std::string const& collection) const {
   GraphManager gmngr{_vocbase, _operationOrigin};
   return gmngr.collectionExists(collection);
-}
-
-bool GraphOperations::hasROPermissionsFor(std::string const& collection) const {
-  return hasPermissionsFor(collection, AccessLevel::Read);
 }
 
 bool GraphOperations::hasRWPermissionsFor(std::string const& collection) const {
@@ -1229,7 +1193,7 @@ Result GraphOperations::checkEdgeDefinitionPermissions(
   std::stringstream stringstream;
   stringstream << "When checking permissions for edge definition `"
                << edgeDefinition.getName() << "` of graph `" << databaseName
-               << "." << graph().name() << "`: ";
+               << "." << _graph.name() << "`: ";
   std::string const logprefix = stringstream.str();
 
   // collect all used collections in one container
