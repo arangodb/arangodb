@@ -51,14 +51,14 @@ class RocksDBReplicationManager {
   /// @brief creates a new context which must be later returned using release()
   /// or destroy(); guarantees that RocksDB file deletion is disabled while
   /// there are active contexts
-  RocksDBReplicationContextGuard createContext(RocksDBEngine&, double ttl,
-                                               SyncerId syncerId,
-                                               ServerId clientId,
-                                               std::string const& patchCount);
+  RocksDBReplicationContextGuard createContext(
+      RocksDBEngine&, double ttl, SyncerId syncerId, ServerId clientId,
+      std::string const& patchCount, std::string database, std::string user);
 
   /// @brief remove a context by id
   ResultT<std::tuple<SyncerId, ServerId, std::string>> remove(
-      RocksDBReplicationId id);
+      RocksDBReplicationId id, std::string const& database,
+      std::string const& user, bool callerIsSuperuser);
 
   /// @brief find an existing context by id
   /// if found, the context will be returned with the isUsed() flag set to true.
@@ -68,11 +68,21 @@ class RocksDBReplicationManager {
   RocksDBReplicationContextGuard find(
       RocksDBReplicationId, double ttl = replutils::BatchInfo::DefaultTimeout);
 
+  /// @brief Find an existing context by ID for the given caller.
+  /// Returns an empty guard if the context does not exist or the caller is not
+  /// allowed to use it. The context must later be returned using release() or
+  /// destroy().
+  RocksDBReplicationContextGuard find(
+      RocksDBReplicationId id, std::string const& database,
+      std::string const& user, bool callerIsSuperuser,
+      double ttl = replutils::BatchInfo::DefaultTimeout);
+
   /// @brief find an existing context by id and extend lifetime
   /// may be used concurrently on used contexts
   /// populates clientId
   ResultT<std::tuple<SyncerId, ServerId, std::string>> extendLifetime(
-      RocksDBReplicationId, double ttl = replutils::BatchInfo::DefaultTimeout);
+      RocksDBReplicationId id, double ttl, std::string const& database,
+      std::string const& user, bool callerIsSuperuser);
 
   /// @brief return a context for later use (if deleted = false - otherwise
   /// remove the context)
@@ -96,6 +106,14 @@ class RocksDBReplicationManager {
   void beginShutdown();
 
  private:
+  /// @brief Find a context by ID and verify that the caller is allowed to use
+  /// it. The caller must already hold _lock. Returns _contexts.end() if the
+  /// context does not exist or access is denied.
+  std::unordered_map<RocksDBReplicationId,
+                     std::shared_ptr<RocksDBReplicationContext>>::iterator
+  lookupContext(RocksDBReplicationId id, std::string const& database,
+                std::string const& user, bool callerIsSuperuser);
+
   /// @brief return a context for garbage collection
   void destroy(RocksDBReplicationContext*);
 

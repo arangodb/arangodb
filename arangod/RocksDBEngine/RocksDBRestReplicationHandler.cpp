@@ -24,6 +24,8 @@
 
 #include "ApplicationFeatures/ApplicationServer.h"
 #include "Basics/StaticStrings.h"
+#include "Cluster/ServerState.h"
+#include "Utils/ExecContext.h"
 #include "Basics/StringBuffer.h"
 #include "Basics/VelocyPackHelper.h"
 #include "Basics/system-functions.h"
@@ -58,6 +60,37 @@ using namespace arangodb;
 using namespace arangodb::basics;
 using namespace arangodb::rest;
 using namespace arangodb::rocksutils;
+
+namespace {
+
+struct ReplicationBatchCaller {
+  std::string user;
+  bool superuser;
+};
+
+// The coordinator forwards the request to the DB server as the cluster
+// superuser and passes the original username in ReplicationAuthUser.
+// Trust this header only for requests from the cluster superuser,
+// so clients cannot provide their own value.
+ReplicationBatchCaller replicationBatchCaller(GeneralRequest const& request) {
+  bool found = false;
+  auto const& headerUser =
+      request.header(StaticStrings::ReplicationAuthUser, found);
+  auto const& exec = ExecContext::current();
+  if (found && exec.isSuperuser()) {
+    return {headerUser, false};
+  }
+  return {std::string{exec.user()}, exec.isSuperuserOrDisabled()};
+}
+
+}  // namespace
+
+RocksDBReplicationContextGuard RocksDBRestReplicationHandler::findBatch(
+    RocksDBReplicationId id, double ttl) {
+  auto caller = replicationBatchCaller(*_request);
+  return _manager->find(id, _vocbase.name(), caller.user, caller.superuser,
+                        ttl);
+}
 
 RocksDBRestReplicationHandler::RocksDBRestReplicationHandler(
     application_features::ApplicationServer& server, GeneralRequest* request,
@@ -99,8 +132,10 @@ RocksDBRestReplicationHandler::handleCommandBatch() {
         VelocyPackHelper::getNumericValue<double>(
             body, "ttl", replutils::BatchInfo::DefaultTimeout));
     auto& engine = _vocbase.engine<RocksDBEngine>();
+    auto caller = replicationBatchCaller(*_request);
     auto ctx =
-        _manager->createContext(engine, ttl, syncerId, clientId, patchCount);
+        _manager->createContext(engine, ttl, syncerId, clientId, patchCount,
+                                _vocbase.name(), std::move(caller.user));
 
     if (!patchCount.empty()) {
       auto triple =
@@ -169,7 +204,9 @@ RocksDBRestReplicationHandler::handleCommandBatch() {
         VelocyPackHelper::getNumericValue<double>(
             body, "ttl", replutils::BatchInfo::DefaultTimeout));
 
-    auto res = _manager->extendLifetime(id, ttl);
+    auto caller = replicationBatchCaller(*_request);
+    auto res = _manager->extendLifetime(id, ttl, _vocbase.name(), caller.user,
+                                        caller.superuser);
     if (res.fail()) {
       generateError(std::move(res).result());
       co_return;
@@ -192,7 +229,9 @@ RocksDBRestReplicationHandler::handleCommandBatch() {
     // delete an existing blocker
     auto id = static_cast<TRI_voc_tick_t>(StringUtils::uint64(suffixes[1]));
 
-    auto res = _manager->remove(id);
+    auto caller = replicationBatchCaller(*_request);
+    auto res =
+        _manager->remove(id, _vocbase.name(), caller.user, caller.superuser);
     if (res.fail()) {
       generateError(std::move(res).result());
       co_return;
@@ -229,7 +268,7 @@ void RocksDBRestReplicationHandler::handleCommandInventory() {
     return;
   }
 
-  auto ctx = _manager->find(StringUtils::uint64(batchId));
+  auto ctx = findBatch(StringUtils::uint64(batchId));
   if (!ctx) {
     generateError(rest::ResponseCode::NOT_FOUND, TRI_ERROR_CURSOR_NOT_FOUND,
                   "context was not found");
@@ -322,7 +361,7 @@ RocksDBRestReplicationHandler::handleCommandCreateKeys() {
   uint64_t batchId = _request->parsedValue("batchId", uint64_t(0));
 
   // find context
-  auto ctx = _manager->find(batchId);
+  auto ctx = findBatch(batchId);
   if (!ctx) {
     generateError(rest::ResponseCode::NOT_FOUND, TRI_ERROR_CURSOR_NOT_FOUND,
                   "batchId not specified");
@@ -398,7 +437,7 @@ void RocksDBRestReplicationHandler::handleCommandGetKeys() {
   std::tie(batchId, cid) = extractBatchAndCid(keysId);
 
   // get context
-  auto ctx = _manager->find(batchId);
+  auto ctx = findBatch(batchId);
   if (!ctx) {
     generateError(rest::ResponseCode::NOT_FOUND, TRI_ERROR_CURSOR_NOT_FOUND,
                   "batchId not specified, expired or invalid in another way");
@@ -457,7 +496,7 @@ void RocksDBRestReplicationHandler::handleCommandFetchKeys() {
   DataSourceId cid;
   std::tie(batchId, cid) = extractBatchAndCid(keysId);
 
-  auto ctx = _manager->find(batchId);
+  auto ctx = findBatch(batchId);
   if (!ctx) {
     generateError(rest::ResponseCode::NOT_FOUND, TRI_ERROR_CURSOR_NOT_FOUND,
                   "batchId not specified or not found");
@@ -525,7 +564,7 @@ void RocksDBRestReplicationHandler::handleCommandRemoveKeys() {
   std::string const& keysId = suffixes[1];  // <batchId>-<cid>
   auto [batchId, cid] = extractBatchAndCid(keysId);
 
-  auto ctx = _manager->find(batchId);
+  auto ctx = findBatch(batchId);
   if (ctx) {
     ctx->releaseIterators(_vocbase, cid);
   }
@@ -567,7 +606,7 @@ void RocksDBRestReplicationHandler::handleCommandDump() {
   }
 
   // acquire context
-  auto ctx = _manager->find(contextId, /*ttl*/ 0);
+  auto ctx = findBatch(contextId, /*ttl*/ 0);
   if (!ctx) {
     generateError(
         rest::ResponseCode::NOT_FOUND, TRI_ERROR_HTTP_BAD_PARAMETER,
@@ -721,7 +760,7 @@ void RocksDBRestReplicationHandler::handleCommandRevisionTree() {
 
   std::string_view errorReason = "did not find tree for snapshot";
   {
-    auto c = _manager->find(ctx.batchId);
+    auto c = findBatch(ctx.batchId);
     if (c) {  // we have the RocksDBReplicationContext!
       // See if we can get the revision tree from the context:
       tree = c->getPrefetchedRevisionTree(collectionGuid);

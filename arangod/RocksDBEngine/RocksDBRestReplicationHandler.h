@@ -24,6 +24,8 @@
 
 #include "RestHandler/RestReplicationHandler.h"
 
+#include "Replication/utilities.h"
+#include "RocksDBEngine/RocksDBReplicationContextGuard.h"
 #include "RocksDBEngine/RocksDBReplicationManager.h"
 
 namespace arangodb {
@@ -40,6 +42,11 @@ class RocksDBRestReplicationHandler : public RestReplicationHandler {
   }
 
  private:
+  /// @brief look up a batch the current caller is allowed to use
+  RocksDBReplicationContextGuard findBatch(
+      RocksDBReplicationId id,
+      double ttl = replutils::BatchInfo::DefaultTimeout);
+
   /// @brief handle a batch command
   futures::Future<futures::Unit> handleCommandBatch() override;
 

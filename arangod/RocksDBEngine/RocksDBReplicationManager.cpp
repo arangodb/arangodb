@@ -55,13 +55,14 @@ RocksDBReplicationManager::~RocksDBReplicationManager() {
 /// there are active contexts
 RocksDBReplicationContextGuard RocksDBReplicationManager::createContext(
     RocksDBEngine& engine, double ttl, SyncerId const syncerId,
-    ServerId const clientId, std::string const& patchCount) {
+    ServerId const clientId, std::string const& patchCount,
+    std::string database, std::string user) {
   // patchCount should only be set on single servers or DB servers
   TRI_ASSERT(patchCount.empty() || (ServerState::instance()->isSingleServer() ||
                                     ServerState::instance()->isDBServer()));
 
   auto context = std::make_shared<RocksDBReplicationContext>(
-      engine, ttl, syncerId, clientId);
+      engine, ttl, syncerId, clientId, std::move(database), std::move(user));
 
   RocksDBReplicationId const id = context->id();
 
@@ -111,23 +112,44 @@ RocksDBReplicationContextGuard RocksDBReplicationManager::createContext(
   return RocksDBReplicationContextGuard(*this, std::move(context));
 }
 
-/// @brief remove a context by id
-ResultT<std::tuple<SyncerId, ServerId, std::string>>
-RocksDBReplicationManager::remove(RocksDBReplicationId id) {
-  std::lock_guard mutexLocker{_lock};
-
+/// @brief look up a context by id and check that the caller may use it
+std::unordered_map<RocksDBReplicationId,
+                   std::shared_ptr<RocksDBReplicationContext>>::iterator
+RocksDBReplicationManager::lookupContext(RocksDBReplicationId id,
+                                         std::string const& database,
+                                         std::string const& user,
+                                         bool callerIsSuperuser) {
   auto it = _contexts.find(id);
-
   if (it == _contexts.end()) {
-    // not found
-    return {TRI_ERROR_CURSOR_NOT_FOUND};
+    return it;
   }
-
-  LOG_TOPIC("71233", TRACE, Logger::REPLICATION)
-      << "removing replication context " << id;
 
   auto& context = it->second;
   TRI_ASSERT(context != nullptr);
+  if (context == nullptr ||
+      !context->canAccess(database, user, callerIsSuperuser)) {
+    return _contexts.end();
+  }
+  return it;
+}
+
+/// @brief remove a context by id
+ResultT<std::tuple<SyncerId, ServerId, std::string>>
+RocksDBReplicationManager::remove(RocksDBReplicationId id,
+                                  std::string const& database,
+                                  std::string const& user,
+                                  bool callerIsSuperuser) {
+  std::lock_guard mutexLocker{_lock};
+
+  auto it = lookupContext(id, database, user, callerIsSuperuser);
+  if (it == _contexts.end()) {
+    return {TRI_ERROR_CURSOR_NOT_FOUND};
+  }
+
+  auto& context = it->second;
+
+  LOG_TOPIC("71233", TRACE, Logger::REPLICATION)
+      << "removing replication context " << id;
 
   SyncerId syncerId = context->syncerId();
   ServerId clientId = context->replicationClientServerId();
@@ -162,25 +184,44 @@ RocksDBReplicationContextGuard RocksDBReplicationManager::find(
   return RocksDBReplicationContextGuard(*this, context);
 }
 
+/// @brief find an existing context by id for a caller
+RocksDBReplicationContextGuard RocksDBReplicationManager::find(
+    RocksDBReplicationId id, std::string const& database,
+    std::string const& user, bool callerIsSuperuser, double ttl) {
+  std::lock_guard mutexLocker{_lock};
+
+  auto it = lookupContext(id, database, user, callerIsSuperuser);
+  if (it == _contexts.end()) {
+    LOG_TOPIC("629ab", TRACE, Logger::REPLICATION)
+        << "trying to find non-existing context " << id;
+    return RocksDBReplicationContextGuard(*this);
+  }
+
+  auto& context = it->second;
+  context->extendLifetime(ttl);
+
+  return RocksDBReplicationContextGuard(*this, context);
+}
+
 /// @brief find an existing context by id and extend lifetime
 /// may be used concurrently on used contexts
 /// populates clientId
 ResultT<std::tuple<SyncerId, ServerId, std::string>>
-RocksDBReplicationManager::extendLifetime(RocksDBReplicationId id, double ttl) {
+RocksDBReplicationManager::extendLifetime(RocksDBReplicationId id, double ttl,
+                                          std::string const& database,
+                                          std::string const& user,
+                                          bool callerIsSuperuser) {
   std::lock_guard mutexLocker{_lock};
 
-  auto it = _contexts.find(id);
-
+  auto it = lookupContext(id, database, user, callerIsSuperuser);
   if (it == _contexts.end()) {
-    // not found
     return {TRI_ERROR_CURSOR_NOT_FOUND};
   }
 
+  auto& context = it->second;
+
   LOG_TOPIC("71234", TRACE, Logger::REPLICATION)
       << "extending lifetime of replication context " << id;
-
-  auto& context = it->second;
-  TRI_ASSERT(context != nullptr);
 
   // populate clientId
   SyncerId syncerId = context->syncerId();
@@ -211,7 +252,8 @@ void RocksDBReplicationManager::release(
 /// @brief return a context for garbage collection
 void RocksDBReplicationManager::destroy(RocksDBReplicationContext* context) {
   if (context != nullptr) {
-    remove(context->id());
+    std::lock_guard mutexLocker{_lock};
+    _contexts.erase(context->id());
   }
 }
 
