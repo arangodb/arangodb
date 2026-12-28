@@ -244,9 +244,7 @@ futures::Future<OperationResult> GraphCrud::createVertex(
   writeCollections.emplace_back(collectionName);
   transaction::Methods trx(_ctx, {}, writeCollections, {}, trxOptions);
 
-  Result res = co_await trx.beginAsync();
-
-  if (!res.ok()) {
+  if (auto res = co_await trx.beginAsync(); !res.ok()) {
     OperationOptions options;
     co_return OperationResult(res, options);
   }
@@ -288,7 +286,8 @@ futures::Future<OperationResult> GraphCrud::getDocument(
     co_return OperationResult(res, options);
   }
 
-  OperationResult result = trx.document(collectionName, search, options);
+  OperationResult result =
+      co_await trx.documentAsync(collectionName, search, options);
 
   res = co_await trx.finishAsync(result.result);
 
@@ -402,8 +401,9 @@ GraphCrud::validateEdge(std::string const& definitionName,
   }
 
   if (foundEdgeDefinition) {
-    res = validateEdgeVertices(fromCollectionName, fromCollectionKey,
-                               toCollectionName, toCollectionKey, *trx.get());
+    res = co_await validateEdgeVertices(fromCollectionName, fromCollectionKey,
+                                        toCollectionName, toCollectionKey,
+                                        *trx.get());
 
     if (res.fail()) {
       co_return std::make_pair(std::move(res), nullptr);
@@ -413,7 +413,7 @@ GraphCrud::validateEdge(std::string const& definitionName,
   co_return std::make_pair(std::move(res), std::move(trx));
 }
 
-OperationResult GraphCrud::validateEdgeVertices(
+async<OperationResult> GraphCrud::validateEdgeVertices(
     std::string const& fromCollectionName, std::string const& fromCollectionKey,
     std::string const& toCollectionName, std::string const& toCollectionKey,
     transaction::Methods& trx) {
@@ -430,16 +430,16 @@ OperationResult GraphCrud::validateEdgeVertices(
   }
 
   OperationOptions options;
-  OperationResult resultFrom =
-      trx.document(fromCollectionName, bF.slice(), options);
-  OperationResult resultTo =
-      trx.document(toCollectionName, bT.slice(), options);
+  auto resultFrom =
+      co_await trx.documentAsync(fromCollectionName, bF.slice(), options);
+  auto resultTo =
+      co_await trx.documentAsync(toCollectionName, bT.slice(), options);
 
   // actual result doesn't matter here
   if (resultFrom.ok() && resultTo.ok()) {
-    return OperationResult(TRI_ERROR_NO_ERROR, options);
+    co_return OperationResult(TRI_ERROR_NO_ERROR, options);
   } else {
-    return OperationResult(TRI_ERROR_ARANGO_DOCUMENT_NOT_FOUND, options);
+    co_return OperationResult(TRI_ERROR_ARANGO_DOCUMENT_NOT_FOUND, options);
   }
 }
 

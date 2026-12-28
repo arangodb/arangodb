@@ -24,6 +24,7 @@
 #pragma once
 
 #include "Assertions/ProdAssert.h"
+#include "Async/async.h"
 #include "Futures/Future.h"
 #include "Transaction/OperationOrigin.h"
 
@@ -145,11 +146,10 @@ class GraphCrud {
 
   // @brief This function is checking whether the given _from and _to vertex
   // documents are available or not
-  OperationResult validateEdgeVertices(std::string const& fromCollectionName,
-                                       std::string const& fromCollectionKey,
-                                       std::string const& toCollectionName,
-                                       std::string const& toCollectionKey,
-                                       transaction::Methods& trx);
+  async<OperationResult> validateEdgeVertices(
+      std::string const& fromCollectionName,
+      std::string const& fromCollectionKey, std::string const& toCollectionName,
+      std::string const& toCollectionKey, transaction::Methods& trx);
 
   // @brief This function is checking whether the given document defines _from
   // and _to attributes or not and checks if they are correct or invalid if

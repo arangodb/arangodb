@@ -63,7 +63,7 @@ futures::Future<OperationResult> GraphOperations::changeEdgeDefinitionForGraph(
   // remove old definition, insert the new one instead
   Result res = graph.replaceEdgeDefinition(newEdgeDef);
   if (res.fail()) {
-    return OperationResult(res, options);
+    co_return OperationResult(res, options);
   }
 
   builder.openObject();
@@ -73,11 +73,12 @@ futures::Future<OperationResult> GraphOperations::changeEdgeDefinitionForGraph(
   GraphManager gmngr{_vocbase, _operationOrigin};
   res = gmngr.ensureAllCollections(&_graph, waitForSync);
   if (res.fail()) {
-    return OperationResult(res, options);
+    co_return OperationResult(res, options);
   }
 
   // now write to database
-  return trx.update(StaticStrings::GraphsCollection, builder.slice(), options);
+  co_return co_await trx.updateAsync(StaticStrings::GraphsCollection,
+                                     builder.slice(), options);
 }
 
 futures::Future<OperationResult> GraphOperations::eraseEdgeDefinition(
@@ -121,8 +122,8 @@ futures::Future<OperationResult> GraphOperations::eraseEdgeDefinition(
     res = co_await trx.finishAsync(res);
     co_return OperationResult(res, options);
   }
-  OperationResult result =
-      trx.update(StaticStrings::GraphsCollection, builder.slice(), options);
+  OperationResult result = co_await trx.updateAsync(
+      StaticStrings::GraphsCollection, builder.slice(), options);
 
   if (dropCollection) {
     std::unordered_set<std::string> collectionsToBeRemoved;
@@ -453,8 +454,8 @@ futures::Future<OperationResult> GraphOperations::eraseOrphanCollection(
     OperationOptions options;
     options.waitForSync = waitForSync;
 
-    result =
-        trx.update(StaticStrings::GraphsCollection, builder.slice(), options);
+    result = co_await trx.updateAsync(StaticStrings::GraphsCollection,
+                                      builder.slice(), options);
     res = co_await trx.finishAsync(result.result);
   }
 
