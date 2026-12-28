@@ -4,6 +4,7 @@ add_library(arango_graph STATIC
   Graph.cpp
   GraphManager.cpp
   GraphOperations.cpp
+  GraphCrud.cpp
   ShortestPathOptions.cpp
   PathType.cpp
   TraverserOptions.cpp
