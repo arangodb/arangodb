@@ -36,8 +36,8 @@
 //                            nor RocksDBRestReplicationHandler::
 //                            handleCommandBatch() performs an ExecContext::can()
 //                            check, so only the base UseDatabase question is
-//                            observed. Extend and delete are still limited to
-//                            the user and database that created the batch.
+//                            observed. A batch can still be used only by the
+//                            user and database that created it.
 //   restore-collection (PUT) handleCommandRestoreCollection() asks
 //                            canRestoreCollection(overwrite), where `overwrite`
 //                            is the parsed "overwrite" URL parameter OR'ed with

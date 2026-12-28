@@ -22,8 +22,8 @@
 // /
 // //////////////////////////////////////////////////////////////////////////////
 
-// SEC-129: extend and delete of a replication batch are limited to the user
-// and database that created it.
+// SEC-129: a replication batch can be used only by the user and database
+// that created it.
 
 const jsunity = require("jsunity");
 const { assertEqual } = jsunity.jsUnity.assertions;
@@ -31,7 +31,7 @@ const arango = require("@arangodb").arango;
 const db = require("internal").db;
 const users = require("@arangodb/users");
 const IM = require("@arangodb/test-helper").getInstanceInfo();
-const FORBIDDEN = require("internal").errors.ERROR_FORBIDDEN.code;
+const NOT_FOUND = require("internal").errors.ERROR_CURSOR_NOT_FOUND.code;
 
 function replicationBatchScopeSuite() {
   const dbA = "BatchScopeA";
@@ -54,6 +54,11 @@ function replicationBatchScopeSuite() {
 
   const deleteBatch = (database, id) => {
     return arango.DELETE_RAW(`/_db/${database}/_api/replication/batch/${id}`);
+  };
+
+  const inventoryBatch = (database, id) => {
+    return arango.GET_RAW(
+      `/_db/${database}/_api/replication/inventory?batchId=${id}`);
   };
 
   return {
@@ -92,12 +97,12 @@ function replicationBatchScopeSuite() {
 
       login(dbB, reader);
       const extend = extendBatch(dbB, id);
-      assertEqual(403, extend.code, JSON.stringify(extend));
-      assertEqual(FORBIDDEN, extend.parsedBody.errorNum, JSON.stringify(extend));
+      assertEqual(404, extend.code, JSON.stringify(extend));
+      assertEqual(NOT_FOUND, extend.parsedBody.errorNum, JSON.stringify(extend));
 
       const remove = deleteBatch(dbB, id);
-      assertEqual(403, remove.code, JSON.stringify(remove));
-      assertEqual(FORBIDDEN, remove.parsedBody.errorNum, JSON.stringify(remove));
+      assertEqual(404, remove.code, JSON.stringify(remove));
+      assertEqual(NOT_FOUND, remove.parsedBody.errorNum, JSON.stringify(remove));
 
       login(dbA, owner);
       const stillThere = extendBatch(dbA, id);
@@ -114,12 +119,12 @@ function replicationBatchScopeSuite() {
 
       login(dbA, reader);
       const extend = extendBatch(dbA, id);
-      assertEqual(403, extend.code, JSON.stringify(extend));
-      assertEqual(FORBIDDEN, extend.parsedBody.errorNum, JSON.stringify(extend));
+      assertEqual(404, extend.code, JSON.stringify(extend));
+      assertEqual(NOT_FOUND, extend.parsedBody.errorNum, JSON.stringify(extend));
 
       const remove = deleteBatch(dbA, id);
-      assertEqual(403, remove.code, JSON.stringify(remove));
-      assertEqual(FORBIDDEN, remove.parsedBody.errorNum, JSON.stringify(remove));
+      assertEqual(404, remove.code, JSON.stringify(remove));
+      assertEqual(NOT_FOUND, remove.parsedBody.errorNum, JSON.stringify(remove));
 
       login(dbA, owner);
       const stillThere = extendBatch(dbA, id);
@@ -136,16 +141,39 @@ function replicationBatchScopeSuite() {
 
       login(dbB, owner);
       const extend = extendBatch(dbB, id);
-      assertEqual(403, extend.code, JSON.stringify(extend));
-      assertEqual(FORBIDDEN, extend.parsedBody.errorNum, JSON.stringify(extend));
+      assertEqual(404, extend.code, JSON.stringify(extend));
+      assertEqual(NOT_FOUND, extend.parsedBody.errorNum, JSON.stringify(extend));
 
       const remove = deleteBatch(dbB, id);
-      assertEqual(403, remove.code, JSON.stringify(remove));
-      assertEqual(FORBIDDEN, remove.parsedBody.errorNum, JSON.stringify(remove));
+      assertEqual(404, remove.code, JSON.stringify(remove));
+      assertEqual(NOT_FOUND, remove.parsedBody.errorNum, JSON.stringify(remove));
 
       login(dbA, owner);
       const stillThere = extendBatch(dbA, id);
       assertEqual(204, stillThere.code, JSON.stringify(stillThere));
+      const removed = deleteBatch(dbA, id);
+      assertEqual(204, removed.code, JSON.stringify(removed));
+    },
+
+    testOtherUserCannotUseBatch: function () {
+      login(dbA, owner);
+      const created = createBatch(dbA);
+      assertEqual(200, created.code, JSON.stringify(created));
+      const id = created.parsedBody.id;
+
+      login(dbA, reader);
+      const denied = inventoryBatch(dbA, id);
+      assertEqual(404, denied.code, JSON.stringify(denied));
+      assertEqual(NOT_FOUND, denied.parsedBody.errorNum, JSON.stringify(denied));
+
+      login(dbB, owner);
+      const otherDb = inventoryBatch(dbB, id);
+      assertEqual(404, otherDb.code, JSON.stringify(otherDb));
+      assertEqual(NOT_FOUND, otherDb.parsedBody.errorNum, JSON.stringify(otherDb));
+
+      login(dbA, owner);
+      const allowed = inventoryBatch(dbA, id);
+      assertEqual(200, allowed.code, JSON.stringify(allowed));
       const removed = deleteBatch(dbA, id);
       assertEqual(204, removed.code, JSON.stringify(removed));
     },

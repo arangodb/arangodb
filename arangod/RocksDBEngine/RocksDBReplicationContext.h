@@ -237,8 +237,8 @@ class RocksDBReplicationContext {
 
   std::string const& clientInfo() const { return _clientInfo; }
 
-  // Only the user who created the batch or a superuser can extend or delete it,
-  // and only in the database where it was created.
+  // Only the user who created the batch or a superuser can use it, and only in
+  // the database where it was created.
   bool canAccess(std::string const& database, std::string const& user,
                  bool callerIsSuperuser) const noexcept;
 

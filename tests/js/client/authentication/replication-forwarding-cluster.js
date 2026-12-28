@@ -185,8 +185,8 @@ function ReplicationForwardingSuite() {
     },
 
     // SEC-129: Even though the DB server handles the forwarded request as the
-    // cluster superuser, only the user who created the batch can extend or delete
-    // it, and only in the database where it was created.
+    // cluster superuser, only the user who created the batch can use it, and
+    // only in the database where it was created.
     testBatchForwardIsScopedToUserAndDatabase: function () {
       const { server } = locateShard();
       const server_q = encodeURIComponent(server);
@@ -210,18 +210,18 @@ function ReplicationForwardingSuite() {
         arango.reconnect(IM.endpoint, dbName, roUser, 'foobar');
         let extend = arango.PUT_RAW(
           `/_api/replication/batch/${id}?DBserver=${server_q}`, { ttl: 120 });
-        assertEqual(403, extend.code, JSON.stringify(extend));
+        assertEqual(404, extend.code, JSON.stringify(extend));
         let remove = arango.DELETE_RAW(
           `/_api/replication/batch/${id}?DBserver=${server_q}`);
-        assertEqual(403, remove.code, JSON.stringify(remove));
+        assertEqual(404, remove.code, JSON.stringify(remove));
 
         arango.reconnect(IM.endpoint, other, rwUser, 'foobar');
         extend = arango.PUT_RAW(
           `/_api/replication/batch/${id}?DBserver=${server_q}`, { ttl: 120 });
-        assertEqual(403, extend.code, JSON.stringify(extend));
+        assertEqual(404, extend.code, JSON.stringify(extend));
         remove = arango.DELETE_RAW(
           `/_api/replication/batch/${id}?DBserver=${server_q}`);
-        assertEqual(403, remove.code, JSON.stringify(remove));
+        assertEqual(404, remove.code, JSON.stringify(remove));
 
         arango.reconnect(IM.endpoint, dbName, rwUser, 'foobar');
         extend = arango.PUT_RAW(

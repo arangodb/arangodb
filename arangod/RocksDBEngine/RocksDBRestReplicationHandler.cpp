@@ -85,6 +85,13 @@ ReplicationBatchCaller replicationBatchCaller(GeneralRequest const& request) {
 
 }  // namespace
 
+RocksDBReplicationContextGuard RocksDBRestReplicationHandler::findBatch(
+    RocksDBReplicationId id, double ttl) {
+  auto caller = replicationBatchCaller(*_request);
+  return _manager->find(id, _vocbase.name(), caller.user, caller.superuser,
+                        ttl);
+}
+
 RocksDBRestReplicationHandler::RocksDBRestReplicationHandler(
     application_features::ApplicationServer& server, GeneralRequest* request,
     GeneralResponse* response)
@@ -261,7 +268,7 @@ void RocksDBRestReplicationHandler::handleCommandInventory() {
     return;
   }
 
-  auto ctx = _manager->find(StringUtils::uint64(batchId));
+  auto ctx = findBatch(StringUtils::uint64(batchId));
   if (!ctx) {
     generateError(rest::ResponseCode::NOT_FOUND, TRI_ERROR_CURSOR_NOT_FOUND,
                   "context was not found");
@@ -354,7 +361,7 @@ RocksDBRestReplicationHandler::handleCommandCreateKeys() {
   uint64_t batchId = _request->parsedValue("batchId", uint64_t(0));
 
   // find context
-  auto ctx = _manager->find(batchId);
+  auto ctx = findBatch(batchId);
   if (!ctx) {
     generateError(rest::ResponseCode::NOT_FOUND, TRI_ERROR_CURSOR_NOT_FOUND,
                   "batchId not specified");
@@ -430,7 +437,7 @@ void RocksDBRestReplicationHandler::handleCommandGetKeys() {
   std::tie(batchId, cid) = extractBatchAndCid(keysId);
 
   // get context
-  auto ctx = _manager->find(batchId);
+  auto ctx = findBatch(batchId);
   if (!ctx) {
     generateError(rest::ResponseCode::NOT_FOUND, TRI_ERROR_CURSOR_NOT_FOUND,
                   "batchId not specified, expired or invalid in another way");
@@ -489,7 +496,7 @@ void RocksDBRestReplicationHandler::handleCommandFetchKeys() {
   DataSourceId cid;
   std::tie(batchId, cid) = extractBatchAndCid(keysId);
 
-  auto ctx = _manager->find(batchId);
+  auto ctx = findBatch(batchId);
   if (!ctx) {
     generateError(rest::ResponseCode::NOT_FOUND, TRI_ERROR_CURSOR_NOT_FOUND,
                   "batchId not specified or not found");
@@ -557,7 +564,7 @@ void RocksDBRestReplicationHandler::handleCommandRemoveKeys() {
   std::string const& keysId = suffixes[1];  // <batchId>-<cid>
   auto [batchId, cid] = extractBatchAndCid(keysId);
 
-  auto ctx = _manager->find(batchId);
+  auto ctx = findBatch(batchId);
   if (ctx) {
     ctx->releaseIterators(_vocbase, cid);
   }
@@ -599,7 +606,7 @@ void RocksDBRestReplicationHandler::handleCommandDump() {
   }
 
   // acquire context
-  auto ctx = _manager->find(contextId, /*ttl*/ 0);
+  auto ctx = findBatch(contextId, /*ttl*/ 0);
   if (!ctx) {
     generateError(
         rest::ResponseCode::NOT_FOUND, TRI_ERROR_HTTP_BAD_PARAMETER,
@@ -753,7 +760,7 @@ void RocksDBRestReplicationHandler::handleCommandRevisionTree() {
 
   std::string_view errorReason = "did not find tree for snapshot";
   {
-    auto c = _manager->find(ctx.batchId);
+    auto c = findBatch(ctx.batchId);
     if (c) {  // we have the RocksDBReplicationContext!
       // See if we can get the revision tree from the context:
       tree = c->getPrefetchedRevisionTree(collectionGuid);
