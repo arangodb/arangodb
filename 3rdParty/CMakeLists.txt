@@ -242,7 +242,6 @@ add_subdirectory(fuerte)
 set(TAOCPP_JSON_BUILD_TESTS    OFF CACHE BOOL "Build taocpp::json test programs"    FORCE)
 set(TAOCPP_JSON_BUILD_EXAMPLES OFF CACHE BOOL "Build taocpp::json example programs" FORCE)
 add_subdirectory(taocpp-json)
-add_subdirectory(json-schema-validation)
 
 ################################################################################
 ## tzdata

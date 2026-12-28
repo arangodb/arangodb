@@ -297,6 +297,8 @@ Upstream is: https://github.com/taocpp/json
 
 - On upgrade do not add unnecessary files (e.g. src, tests, contrib)
   and update the commit hash in `./taocpp-json.version`.
+- `contrib/schema.hpp` was moved to `lib/SchemaValidation` and is maintained
+  there. Do not re-add it on upgrade.
   
 ## tzdata
 
