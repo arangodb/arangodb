@@ -128,6 +128,9 @@ class ExecutionBlock {
 
   ExecutionNodeStats& stats() noexcept;
 
+  /// @brief data rows produced, counted for the misestimate factor
+  [[nodiscard]] uint64_t items() const noexcept { return _items; }
+
   [[nodiscard]] auto printBlockInfo() const -> std::string const;
   [[nodiscard]] auto printTypeInfo() const -> std::string const;
 
@@ -167,6 +170,9 @@ class ExecutionBlock {
   std::vector<ExecutionBlock*>::iterator _dependencyPos;
 
   ExecutionNodeStats _execNodeStats;
+
+  bool _countItems;
+  uint64_t _items = 0;
 
   /// @brief start time of execution of block. initially -1.0 (used only
   /// in assertions). will be reset to -1.0 will be set to current time

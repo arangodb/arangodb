@@ -156,6 +156,13 @@ class ExecutionEngine {
       std::map<aql::ExecutionNodeId, aql::ExecutionNodeId>& aliases);
 #endif
 
+  template<typename F>
+  void forEveryBlock(F&& f) const {
+    for (auto const& block : _blocks) {
+      f(*block);
+    }
+  }
+
 #ifdef ARANGODB_USE_GOOGLE_TESTS
   std::vector<std::unique_ptr<ExecutionBlock>> const& blocksForTesting() const {
     return _blocks;

@@ -258,6 +258,25 @@ processing logic, which then also accounts for the queries' runtime. It is thus
 expected that the lifetime of streaming queries is longer than for regular
 queries.)");
 
+  options
+      ->addOption("--query.misestimate-factor",
+                  "Report plan nodes whose estimated and produced number of "
+                  "rows differ by more than this factor (0 = off).",
+                  new DoubleParameter(&opts.misestimateFactor, 1.0, 0.0))
+      .setIntroducedIn(40001)
+      .setLongDescription(R"(If set to a value greater than 1, the slow query
+log message of a finished query names each plan node whose number of produced
+rows differs from the optimizer's estimate by more than this factor in either
+direction, with its estimate and its actual count. Nodes that run on
+DB-Servers are not covered.)");
+
+  options
+      ->addOption("--query.log-misestimates",
+                  "Log every finished query with a plan node off by more than "
+                  "`--query.misestimate-factor`, slow or not.",
+                  new BooleanParameter(&opts.logMisestimates))
+      .setIntroducedIn(40001);
+
   // query plan cache
   options
       ->addOption(
@@ -576,6 +595,13 @@ void QueryRegistryOptionsProvider::validateOptionsImpl(
         << opts.maxAsyncPrefetchSlotsPerQuery
         << "). the latter option must not be set to a higher value than the "
            "former";
+    FATAL_ERROR_EXIT();
+  }
+
+  if (opts.misestimateFactor != 0.0 && opts.misestimateFactor <= 1.0) {
+    LOG_TOPIC("0d3a7", FATAL, Logger::AQL)
+        << "invalid value for `--query.misestimate-factor`. expecting 0 or a "
+           "value > 1";
     FATAL_ERROR_EXIT();
   }
 

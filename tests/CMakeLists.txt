@@ -177,6 +177,7 @@ set(ARANGODB_TESTS_SOURCES
   Aql/JoinStrategy/TwoIndicesUniqueJoinTest.cpp
   Aql/NodeWalkerTest.cpp
   Aql/ParserTest.cpp
+  Aql/PlanNodeEstimatesTest.cpp
   Aql/ProjectionsTest.cpp
   Aql/QueryCursorTest.cpp
   Aql/QueryHelper.cpp
