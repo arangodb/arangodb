@@ -27,6 +27,8 @@
 #include "Metrics/Counter.h"
 #include "Metrics/Gauge.h"
 
+#include <limits>
+
 namespace arangodb {
 namespace {
 
@@ -40,7 +42,9 @@ auto roundUpToChunks(std::uint64_t bytes) -> std::uint64_t {
 CollectionSampleMemoryBudget::CollectionSampleMemoryBudget(
     std::uint64_t limit, metrics::Gauge<std::uint64_t>& usage,
     metrics::Counter& limitReached) noexcept
-    : _limit(limit), _usage(usage), _limitReached(limitReached) {}
+    : _limit(limit == 0 ? std::numeric_limits<std::uint64_t>::max() : limit),
+      _usage(usage),
+      _limitReached(limitReached) {}
 
 auto CollectionSampleMemoryBudget::tryReserve(std::uint64_t bytes) noexcept
     -> bool {

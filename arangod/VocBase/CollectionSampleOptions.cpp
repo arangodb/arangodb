@@ -60,7 +60,7 @@ struct DecimalUint64Transformer {
 
 auto checkCountLimit(std::uint64_t count, CollectionSampleLimits const& limits)
     -> inspection::Status {
-  if (count > limits.maxCount) {
+  if (limits.maxCount != 0 && count > limits.maxCount) {
     return {absl::StrCat("must not be greater than ", limits.maxCount,
                          ", the value of --collection-sample.max-count")};
   }

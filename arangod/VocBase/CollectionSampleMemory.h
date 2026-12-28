@@ -32,6 +32,7 @@ namespace arangodb {
 // exact reservation.
 class CollectionSampleMemoryBudget {
  public:
+  // A limit of 0 means no limit.
   CollectionSampleMemoryBudget(std::uint64_t limit,
                                metrics::Gauge<std::uint64_t>& usage,
                                metrics::Counter& limitReached) noexcept;

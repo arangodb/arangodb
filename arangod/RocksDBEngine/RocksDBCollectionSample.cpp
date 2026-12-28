@@ -41,6 +41,9 @@
 #include <rocksdb/status.h>
 #include <velocypack/Builder.h>
 
+#include <algorithm>
+#include <cstdint>
+#include <limits>
 #include <memory>
 #include <ranges>
 #include <span>
@@ -107,10 +110,19 @@ class PrimaryKeyCursor {
 
 using RankedKey = sampling::RankedKey<std::string>;
 
+// The count can be any 64-bit value. Capping the slots keeps the size from
+// wrapping around to a small value that the memory budget would accept.
+auto calcSlotBytes(std::uint64_t count) -> std::uint64_t {
+  constexpr auto kMaxSlots =
+      std::uint64_t{std::numeric_limits<std::int64_t>::max()} /
+      sizeof(RankedKey);
+  return std::min(count, kMaxSlots) * sizeof(RankedKey);
+}
+
 class KeyReservoir {
  public:
   KeyReservoir(CollectionSampleMemory& memory, std::uint64_t count)
-      : _memory(memory, count * sizeof(RankedKey)), _slots(count) {}
+      : _memory(memory, calcSlotBytes(count)), _slots(count) {}
 
   auto slots() noexcept -> std::span<RankedKey> { return _slots; }
   auto assign(std::size_t index,

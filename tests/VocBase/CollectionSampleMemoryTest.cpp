@@ -117,6 +117,29 @@ TEST_F(CollectionSampleMemoryTest, requests_share_the_limit) {
   EXPECT_EQ(3 * kChunk, usage.load());
 }
 
+TEST_F(CollectionSampleMemoryTest, limit_zero_disables_limit) {
+  auto& budget = makeBudget(0);
+  {
+    auto memory = CollectionSampleMemory{budget};
+    auto constexpr bytes = std::uint64_t{1} << 62;
+    memory.increase(bytes);
+    EXPECT_EQ(bytes, usage.load());
+  }
+  EXPECT_EQ(0U, usage.load());
+  EXPECT_EQ(0U, limitReached.load());
+}
+
+// Without a limit, the shared usage still must not wrap around.
+TEST_F(CollectionSampleMemoryTest, limit_zero_rejects_overflowing_usage) {
+  auto& budget = makeBudget(0);
+  auto first = CollectionSampleMemory{budget};
+  auto second = CollectionSampleMemory{budget};
+  auto constexpr bytes = std::uint64_t{1} << 63;
+  first.increase(bytes);
+  expectResourceLimit(second, bytes);
+  EXPECT_EQ(bytes, usage.load());
+}
+
 TEST_F(CollectionSampleMemoryTest, scope_releases_its_memory) {
   auto memory = CollectionSampleMemory{makeBudget(10 * kChunk)};
   memory.increase(10);

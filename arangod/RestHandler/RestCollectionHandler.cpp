@@ -455,8 +455,7 @@ async<void> RestCollectionHandler::handleSample(std::string const& name) {
     co_return;
   }
   auto const limits = CollectionSampleLimits{
-      .maxCount = isDBServer ? std::numeric_limits<std::uint64_t>::max()
-                             : feature.options().maxCount};
+      .maxCount = isDBServer ? 0 : feature.options().maxCount};
   auto const options = parseCollectionSampleRequest(
       body, limits,
       RandomGenerator::interval(std::numeric_limits<std::uint64_t>::max()));

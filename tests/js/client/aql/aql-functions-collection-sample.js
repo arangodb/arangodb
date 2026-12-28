@@ -160,9 +160,9 @@ function AqlCollectionSampleSuite() {
     },
 
     testCountAboveMaxCount: function () {
-      // The default of --collection-sample.max-count is 100000.
+      // The default of --collection-sample.max-count is 1000000.
       assertQueryError(errors.ERROR_BAD_PARAMETER.code,
-                       'RETURN COLLECTION_SAMPLE(@@cn, 100001)', { '@cn': cn });
+                       'RETURN COLLECTION_SAMPLE(@@cn, 1000001)', { '@cn': cn });
     },
 
     // As in the REST API, the seed is a decimal string, because AQL numbers
