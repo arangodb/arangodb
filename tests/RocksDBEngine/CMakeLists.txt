@@ -10,6 +10,7 @@ add_library(arango_tests_rocksdb_engine OBJECT
   LogicalCollectionDescriptorTest.cpp
   DocumentTest.cpp
   IndexTest.cpp
+  GeoIndexTest.cpp
   VectorIndexTest.cpp)
 
 target_include_directories(arango_tests_rocksdb_engine PRIVATE
