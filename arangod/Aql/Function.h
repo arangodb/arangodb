@@ -46,7 +46,7 @@ struct Function {
 
   /// @brief arbitrary function flags. note that these must be mutually
   /// exclusive when bit-ORed
-  enum class Flags : uint8_t {
+  enum class Flags : uint16_t {
     None = 0,
 
     /// @brief whether or not the function is deterministic (i.e. its results
@@ -91,6 +91,10 @@ struct Function {
     /// optimizations and transformations. not supposed to be used by end users
     /// and thus not documented in the official list of available AQL functions.
     Internal = 128,
+
+    /// @brief whether or not the function is pure, i.e. its result depends only
+    /// on its argument values (and server settings that are fixed at startup).
+    Pure = 256,
   };
 
   /// @brief helper for building flags

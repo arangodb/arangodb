@@ -50,7 +50,7 @@ Function::Function(std::string const& name, char const* arguments,
       << "registered AQL function '" << name
       << "'. cacheable: " << hasFlag(Flags::Cacheable)
       << ", deterministic: " << hasFlag(Flags::Deterministic)
-      << ", canRunOnDBServerCluster: "
+      << ", pure: " << hasFlag(Flags::Pure) << ", canRunOnDBServerCluster: "
       << hasFlag(Flags::CanRunOnDBServerCluster)
       << ", canRunOnDBServerOneShard: "
       << hasFlag(Flags::CanRunOnDBServerOneShard)
@@ -65,6 +65,11 @@ Function::Function(std::string const& name, char const* arguments,
   // in the future.
   TRI_ASSERT(!hasFlag(Flags::CanRunOnDBServerCluster) ||
              hasFlag(Flags::CanRunOnDBServerOneShard));
+
+  TRI_ASSERT(!hasFlag(Flags::Pure) ||
+             (hasFlag(Flags::Deterministic) && hasFlag(Flags::Cacheable) &&
+              !hasFlag(Flags::CanReadDocuments)))
+      << "invalid flags for pure AQL function: " << name;
 
   // functions that read documents are not usable in analyzers.
   TRI_ASSERT(!hasFlag(Flags::CanReadDocuments) ||
