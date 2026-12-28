@@ -69,6 +69,45 @@ function TransactionCommitAbortOverwhelmSuite () {
     }
   };
 
+  // Waits, deliberately without a timeout, until the async job has finished, and
+  // returns the response of the original request.
+  let waitForJobResult = (id) => {
+    while (true) {
+      const res = arango.PUT_RAW(`/_api/job/${id}`, {});
+      if (res.code !== 204) {
+        // only the response of a finished job carries its id. without it, the
+        // job API itself has failed, e.g. because the job is unknown.
+        assertEqual(id, res.headers["x-arango-async-id"], res);
+        return res;
+      }
+      internal.sleep(0.1);
+    }
+  };
+
+  // Floods the scheduler queue with async inserts into "d", which block while an
+  // exclusive trx on "d" is running. Returns the ids of the accepted jobs.
+  let floodWithBlockedInserts = () => {
+    let ids = [];
+    for (let i = 0; i < 3000; i++) {
+      const res = arango.POST_RAW(`/_api/document/d`, {}, {"X-Arango-Async": "store"});
+      if (res.code === 202) {
+        ids.push(res.headers["x-arango-async-id"]);
+      } else {
+        // the server may reject requests if its queue is full
+        assertEqual(503, res.code, res);
+      }
+    }
+    return ids;
+  };
+
+  // Waits for all given insert jobs and returns how many of them succeeded.
+  // Blocked inserts may legitimately fail on slow (e.g. sanitizer) builds, for
+  // example by running into a lock timeout.
+  let waitForSuccessfulInserts = (ids) => {
+    return ids.map(waitForJobResult)
+      .filter((res) => res.code === 201 || res.code === 202).length;
+  };
+
   return {
     setUp: function () {
       db._createDatabase(cn);
@@ -158,18 +197,13 @@ function TransactionCommitAbortOverwhelmSuite () {
     },
 
     testQueryNotBlockedForAlreadyStartedTransaction : function () {
-      const header = {"X-Arango-Async": "store"};
-
       // start an exclusive trx
       let trx = db._createTransaction({
         collections: { exclusive: "d" }
       });
 
       try {
-        for (let i = 0; i < 3000; i++) {
-          // flood scheduler queue with requests that will block because of the exclusive trx
-          arango.POST_RAW(`/_api/document/d`, {}, header);
-        }
+        const ids = floodWithBlockedInserts();
 
         // run an AQL query in the transaction - this must make progress
         trx.query("FOR i IN 1..1000 INSERT {} INTO d");
@@ -177,16 +211,8 @@ function TransactionCommitAbortOverwhelmSuite () {
         trx.commit();
         trx = null;
 
-        let count;
-        let tries = 0;
-        while (++tries < 600) {
-          count = db._collection("d").count();
-          if (count === 4000) {
-            break;
-          }
-          internal.sleep(0.1);
-        }
-        assertEqual(4000, count);
+        const inserted = waitForSuccessfulInserts(ids);
+        assertEqual(1000 + inserted, db._collection("d").count());
       } finally {
         if (trx !== null) {
           trx.commit();
@@ -195,18 +221,13 @@ function TransactionCommitAbortOverwhelmSuite () {
     },
 
     testInsertNotBlockedForAlreadyStartedTransaction : function () {
-      const header = {"X-Arango-Async": "store"};
-
       // start an exclusive trx
       let trx = db._createTransaction({
         collections: { exclusive: "d" }
       });
 
       try {
-        for (let i = 0; i < 3000; i++) {
-          // flood scheduler queue with requests that will block because of the exclusive trx
-          arango.POST_RAW(`/_api/document/d`, {}, header);
-        }
+        const ids = floodWithBlockedInserts();
 
         for (let i = 0; i < 1000; i++) {
           // insert multiple documents in the transaction - this must make progress
@@ -216,16 +237,8 @@ function TransactionCommitAbortOverwhelmSuite () {
         trx.commit();
         trx = null;
 
-        let count;
-        let tries = 0;
-        while (++tries < 600) {
-          count = db._collection("d").count();
-          if (count === 4000) {
-            break;
-          }
-          internal.sleep(0.1);
-        }
-        assertEqual(4000, count);
+        const inserted = waitForSuccessfulInserts(ids);
+        assertEqual(1000 + inserted, db._collection("d").count());
       } finally {
         if (trx !== null) {
           trx.commit();
