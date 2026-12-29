@@ -55,6 +55,7 @@
 #include <velocypack/Slice.h>
 #include <velocypack/Value.h>
 #include "Indexes/Index.h"
+#include "Indexes/Properties/VectorIndexDescriptor.h"
 #include "VocBase/Identifiers/LocalDocumentId.h"
 #include "VocBase/LogicalCollection.h"
 #include <rocksdb/db.h>
@@ -139,23 +140,20 @@ vector::RocksDBFaissIteratorContext makeFaissIteratorContext(
 
 }  // namespace
 
-RocksDBVectorIndex::RocksDBVectorIndex(IndexId iid, LogicalCollection& coll,
-                                       arangodb::velocypack::Slice info)
-    : RocksDBIndex(iid, coll, info,
+RocksDBVectorIndex::RocksDBVectorIndex(LogicalCollection& coll,
+                                       VectorIndexDescriptor descriptor)
+    : RocksDBIndex(coll, descriptor.common,
                    RocksDBColumnFamilyManager::get(
                        RocksDBColumnFamilyManager::Family::VectorIndex),
                    /*useCache*/ false,
                    /*cacheManager*/ nullptr,
                    /*engine*/
                    coll.vocbase().engine<RocksDBEngine>()),
-      _storedValues(
-          Index::parseFields(info.get(StaticStrings::IndexStoredValues),
-                             /*allowEmpty*/ true,
-                             /*allowExpansion*/ false)) {
+      _definition(std::move(descriptor.params)),
+      _storedValues(std::move(descriptor.storedValues)) {
   TRI_ASSERT(type() == IndexType::Vector);
-  velocypack::deserialize(info.get("params"), _definition);
 
-  auto metadata = loadVectorIndexMetadata(info);
+  auto metadata = loadVectorIndexMetadata(descriptor.trainedData.slice());
   _trainedData = std::move(metadata.trainedData);
   _formatVersion = metadata.formatVersion;
 
@@ -182,7 +180,7 @@ RocksDBVectorIndex::RocksDBVectorIndex(IndexId iid, LogicalCollection& coll,
 RocksDBVectorIndex::~RocksDBVectorIndex() = default;
 
 vector::Metadata RocksDBVectorIndex::loadVectorIndexMetadata(
-    velocypack::Slice info) const {
+    velocypack::Slice trainedData) const {
   // Try the V2 slot first, then fall back to the V1 slot. The slots are
   // distinct so an old binary that only knows the V1 slot will simply miss
   // V2 metadata after a downgrade and treat the index as unusable
@@ -200,11 +198,11 @@ vector::Metadata RocksDBVectorIndex::loadVectorIndexMetadata(
     auto slice =
         velocypack::Slice(reinterpret_cast<uint8_t const*>(raw.data()));
     velocypack::deserialize(slice, result);
-  } else if (auto data = info.get("trainedData"); !data.isNone()) {
+  } else if (!trainedData.isNone()) {
     // Backwards compatibility: load from definitions CF for pre-migration
     // indexes. Such records contain only TrainedData fields, so formatVersion
     // stays at the default kV1.
-    velocypack::deserialize(data, result.trainedData);
+    velocypack::deserialize(trainedData, result.trainedData);
   } else {
     // Brand-new index: stamp it with the current on-disk format. Has no
     // effect for indexes without storedValues since their entry layout is

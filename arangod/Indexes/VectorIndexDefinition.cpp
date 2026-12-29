@@ -22,12 +22,19 @@
 
 #include "VectorIndexDefinition.h"
 
+#include "Basics/Exceptions.h"
 #include "Basics/StaticStrings.h"
+#include "Basics/VelocyPackHelper.h"
 #include "Indexes/Index.h"
 #include "Indexes/IndexFactory.h"
+#include "Indexes/Properties/IndexDescriptor.h"
+#include "Inspection/VPack.h"
+#include "VocBase/Properties/InspectContexts.h"
 
 #include <velocypack/Builder.h>
 #include <velocypack/Slice.h>
+
+#include <tuple>
 
 namespace arangodb {
 
@@ -45,6 +52,34 @@ Result VectorIndexDefinition::normalize(velocypack::Builder& normalized,
 
   return IndexFactory::enhanceJsonIndexVector(definition, normalized,
                                               isCreation);
+}
+
+ResultT<IndexDescriptor> VectorIndexDefinition::parse(
+    velocypack::Slice definition) const {
+  VectorIndexDescriptor descriptor;
+  try {
+    // order decides which error a restore reports
+    std::ignore = IndexCommonProperties::parsePaths(
+        definition.get(StaticStrings::IndexFields), /*allowExpansion*/ false);
+    std::ignore = basics::VelocyPackHelper::stringUInt64(
+        definition.get(StaticStrings::ObjectId));
+    std::ignore = IndexCommonProperties::parsePaths(
+        definition.get(StaticStrings::IndexStoredValues),
+        /*allowExpansion*/ false);
+    // ignoreUnknownFields below would make it lenient
+    velocypack::deserialize(definition.get("params"), descriptor.params);
+    velocypack::deserialize(definition, descriptor,
+                            {.ignoreUnknownFields = true},
+                            InspectInternalContext{});
+  } catch (basics::Exception const& ex) {
+    return Result{ex.code(), ex.message()};
+  }
+
+  if (!definition.get(StaticStrings::IndexName).isString()) {
+    descriptor.common.name = IndexCommonProperties::defaultName(definition);
+  }
+
+  return IndexDescriptor{std::move(descriptor)};
 }
 
 }  // namespace arangodb

@@ -32,6 +32,8 @@ struct VectorIndexDefinition : public IndexDefinition {
   Result normalize(velocypack::Builder& normalized,
                    velocypack::Slice definition, bool isCreation,
                    Database const& vocbase) const override;
+
+  ResultT<IndexDescriptor> parse(velocypack::Slice definition) const override;
 };
 
 }  // namespace arangodb
