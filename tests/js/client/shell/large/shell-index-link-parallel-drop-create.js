@@ -46,10 +46,12 @@ function ParallelIndexLinkCreateDropSuite() {
   return {
     setUpAll : function () {
       clients = [];
-      db._drop(cn);
-      db._dropView(vn);
-      db._createView(vn, "arangosearch", {});
-      let c = db._create(cn);
+      let c = IM.withPlanSync(() => {
+        db._drop(cn);
+        db._dropView(vn);
+        db._createView(vn, "arangosearch", {});
+        return db._create(cn);
+      });
 
       // fill with some initial data
       let docs = [];
