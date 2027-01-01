@@ -33,6 +33,7 @@ class FilterCriteria:
 
     # Build configuration
     architecture: Optional[Architecture] = None  # Current build architecture
+    run_upgrade_tests: bool = False  # whether to run the rta upgrade tests
     build_variant: Optional[BuildVariant] = None  # Build variant (for instrumentation)
 
     # Deployment type filter (None = accept all deployment types)
@@ -132,6 +133,9 @@ def _check_requirements_match(requires: TestRequirements, criteria: FilterCriter
     if requires.fips is True and not criteria.fips:
         return False
     if requires.fips is False and criteria.fips:
+        return False
+
+    if requires.run_upgrade_tests is True and not criteria.run_upgrade_tests:
         return False
 
     return True

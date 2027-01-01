@@ -8,6 +8,7 @@ successfully and that complex structures work correctly.
 import pytest
 from pathlib import Path
 from src.config_lib import TestDefinitionFile, DeploymentType
+from src.filters import FilterCriteria, filter_jobs
 
 
 TESTS_DIR = Path(__file__).parent.parent.parent / "tests"
@@ -85,3 +86,20 @@ class TestParsingIntegration:
                 assert (
                     job.repository.git_branch
                 ), f"Job in {yaml_file.name} should have git_branch"
+
+    def test_upgrade_jobs_only_run_when_requested(self):
+        """All RTA upgrade jobs require run-upgrade-tests and run on every architecture."""
+        test_def = TestDefinitionFile.from_yaml_file(str(TESTS_DIR / "upgrade.yml"))
+        jobs = list(test_def.jobs.values())
+
+        assert jobs
+        for job in jobs:
+            assert job.job_type == "run-rta-tests"
+            assert job.requires.run_upgrade_tests is True
+            assert job.arguments.extra_args.get("run-upgrade") is True
+            assert job.requires.architecture is None
+
+        assert filter_jobs(test_def, FilterCriteria()) == []
+        assert len(
+            filter_jobs(test_def, FilterCriteria(run_upgrade_tests=True))
+        ) == len(jobs)

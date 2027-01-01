@@ -359,6 +359,7 @@ class TestVariantSelection:
             test_image="img",
             arangosh_args="",
             extra_args="",
+            run_upgrade_tests=False,
             gtest=False,
             full=False,
             clang_tidy=False,
