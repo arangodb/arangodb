@@ -1,4 +1,5 @@
 add_library(arango_cluster_methods STATIC
+  AgencyDiagnosis.cpp
   ClusterAdminOperations.cpp
   ClusterCollectionSample.cpp
   ClusterHotBackup.cpp
