@@ -477,6 +477,9 @@ async<void> Query::prepareQuery() {
 
     std::unique_ptr<ExecutionPlan> plan;
     init(/*createProfile*/ true);
+    if (_queryProfile) {
+      _queryProfile->registerInQueryList();
+    }
 
     enterState(QueryExecutionState::ValueType::PARSING);
 
@@ -556,9 +559,6 @@ async<void> Query::prepareQuery() {
       registry->registerSnippets(_snippets);
     }
 
-    if (_queryProfile) {
-      _queryProfile->registerInQueryList();
-    }
     registerQueryInTransactionState();
 
     // suspend during prepare, but after register in query list: the latter
@@ -1808,6 +1808,10 @@ void Query::setResult(Result&& res) noexcept {
 
 /// @brief enter a new state
 void Query::enterState(QueryExecutionState::ValueType state) {
+  if (killed()) {
+    THROW_ARANGO_EXCEPTION(TRI_ERROR_QUERY_KILLED);
+  }
+
   LOG_TOPIC("d8767", DEBUG, Logger::QUERIES)
       << elapsedSince(_startTime)
       << " Query::enterState: " << QueryExecutionState::toString(state)
