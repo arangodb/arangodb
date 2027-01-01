@@ -45,6 +45,22 @@ jsunity.run(function IResearchAqlTestSuite_SearchAlias_NonCluster() {
   
   suite.setUpAll = function () {
       suite.internal.createCollectionsAndData();
+      db._dropView("Issue23883View");
+      db._drop("Issue23883Collection");
+      let issue23883Collection = db._create("Issue23883Collection");
+      issue23883Collection.insert([
+        { _key: "missing_doc", code: "abc" },
+        { _key: "null_doc", code: "abc", v1: null },
+        { _key: "value_doc", code: "abc", v1: 42 }
+      ]);
+      issue23883Collection.ensureIndex({
+        type: "inverted",
+        name: "inv_explicit",
+        fields: ["v1", "code"]
+      });
+      db._createView("Issue23883View", "search-alias", {
+        indexes: [{ collection: "Issue23883Collection", index: "inv_explicit" }]
+      });
       db._dropView("UnitTestsViewArrayView");
       
       db.UnitTestsWithArrayCollection.ensureIndex(
@@ -94,6 +110,8 @@ jsunity.run(function IResearchAqlTestSuite_SearchAlias_NonCluster() {
       {indexes:[{collection:"TestsCollectionWithLongFields", index:"invertedIndexWithLongPrimarySort"}]});
     };
   suite.tearDownAll = function () {
+      db._dropView("Issue23883View");
+      db._drop("Issue23883Collection");
       db._dropView("UnitTestsWithArrayView");
       db._dropView("WithPrimarySort");
       db._dropView("WithStoredValues");
@@ -102,6 +120,22 @@ jsunity.run(function IResearchAqlTestSuite_SearchAlias_NonCluster() {
       suite.internal.dropCollections();
       analyzers.remove("customAnalyzer", true);
     };
+  suite.testIssue23883ExplicitMissingAndNull = function () {
+    const query = function (search) {
+      return db._query(
+        "FOR d IN Issue23883View SEARCH " + search +
+        " SORT d._key RETURN d._key"
+      ).toArray();
+    };
+
+    assertEqual(["null_doc", "value_doc"], query("EXISTS(d.v1)"));
+    assertEqual(["null_doc"], query("EXISTS(d.v1, 'null')"));
+    assertEqual(["missing_doc"], query("NOT EXISTS(d.v1)"));
+    assertEqual(["null_doc", "value_doc"],
+                 query("MIN_MATCH(d.code == 'abc', EXISTS(d.v1), 2)"));
+    assertEqual(["null_doc"], query("d.v1 == null"));
+    assertEqual(["missing_doc", "value_doc"], query("d.v1 != null"));
+  };
   suite.setUp = function () {
       db._drop("UnitTestsCollection");
       let c = db._create("UnitTestsCollection");
