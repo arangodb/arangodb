@@ -66,18 +66,6 @@ auto toRenewalThreshold(double seconds) -> arangodb::JwtClock::duration {
   return std::chrono::duration_cast<arangodb::JwtClock::duration>(
       std::chrono::duration<double>{seconds});
 }
-
-auto tokenPath(arangodb::TokenRequest request) -> char const* {
-  // no default: -Wswitch flags a new TokenRequest without a path
-  switch (request) {
-    case arangodb::TokenRequest::kAuthenticate:
-      return "/_open/auth";
-    case arangodb::TokenRequest::kRenew:
-      return "/_open/auth/renew";
-  }
-  TRI_ASSERT(false);
-  return "";
-}
 }  // anonymous namespace
 
 namespace arangodb {
